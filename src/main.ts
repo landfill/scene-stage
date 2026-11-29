@@ -1,22 +1,25 @@
 import '@fontsource/vt323/400.css';
 import '@fontsource/gowun-batang/400.css';
 import '@fontsource/gowun-batang/700.css';
-import '@fontsource/instrument-serif/400.css';
-import '@fontsource/instrument-serif/400-italic.css';
+import '@fontsource/gowun-dodum/400.css';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
 import './style.css';
 import {
   bySlug,
   detailUrl,
   playUrl,
   readRoute,
+  readQuery,
   roomUrl,
-  visible,
   works,
   type Category,
   type Route,
+  type Sort,
   type Work,
 } from './catalog';
-import { cassette, filters, inspect, missing, rackItem, relatedOf, shell } from './room/views';
+import { cassette, inspect, missing, relatedOf, shell } from './room/views';
+import { Shelf } from './room/shelf';
 import { TV } from './room/tv';
 import { Deck } from './room/deck';
 import { onSfxChange, setSfx, sfx, sfxEnabled, wake } from './room/sound';
@@ -28,7 +31,6 @@ document.querySelector('#app')!.innerHTML = shell();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const room = $('room');
-const shelf = $<HTMLUListElement>('shelf');
 const dialog = $<HTMLDialogElement>('inspect');
 const guide = $<HTMLDialogElement>('guide');
 const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -70,34 +72,42 @@ function meta(r: Route) {
 }
 
 // ── 선반 ────────────────────────────────────────────────────
-function drawShelf(category: Category) {
-  const list = visible(category);
-  if (!list.includes(selected)) selected = list[0] || works[0];
-  $('filters').innerHTML = filters(category);
-  shelf.innerHTML = works.map((w) => rackItem(w, category, selected.slug)).join('');
+const shelf = new Shelf($('shelf'), {
+  announce,
+  onHover: (w) => choose(w, { quiet: true }),
+  onFocus: (w) => choose(w, { quiet: true, url: true }),
+});
+const ask = $<HTMLInputElement>('ask');
+const sortBtns = [...document.querySelectorAll<HTMLButtonElement>('.sort[data-sort]')];
+const syncSort = () => sortBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === shelf.query.sort)));
+/** 선반 상태를 주소에서 읽어 다시 꽂는다 */
+function drawShelf() {
+  shelf.query = readQuery();
+  ask.value = shelf.query.q;
+  syncSort();
+  shelf.render();
 }
 function choose(w: Work, opts: { focus?: boolean; url?: boolean; quiet?: boolean } = {}) {
-  if (selected !== w) {
-    selected = w;
-    for (const b of shelf.querySelectorAll<HTMLButtonElement>('.tape')) {
-      const on = b.dataset.tape === w.slug;
-      b.classList.toggle('current', on);
-      b.tabIndex = on ? 0 : -1;
-    }
-    if (!opts.quiet) sfx.slide();
-  }
-  if (opts.focus) $(`tape-${w.slug}`)?.focus({ preventScroll: false });
+  if (selected !== w && !opts.quiet) sfx.slide();
+  selected = w;
+  if (shelf.current !== w || opts.focus) shelf.select(w, !!opts.focus);
   if (tv.state === 'preview') tv.showPreview(w);
-  if (opts.url && current.name === 'room') history.replaceState(history.state, '', roomUrl(current.category, w.slug));
+  if (opts.url && current.name === 'room') history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
   room.style.setProperty('--tint', w.ink);
 }
-function step(d: number) {
-  const list = visible(current.category);
-  const i = list.indexOf(selected) + d;
-  if (list[i]) {
-    choose(list[i], { focus: true, url: true });
-    announce(`${list[i].title}, ${i + 1} / ${list.length}`);
-  }
+/** 선반 상태(분류·찾기·정렬)를 바꾸고 주소에 남긴다 */
+function setQuery(patch: Partial<typeof shelf.query>, push: boolean) {
+  shelf.query = { ...shelf.query, ...patch };
+  if (patch.sort) shelf.render();
+  const list = shelf.filter();
+  if (list.length && !list.includes(selected)) choose(list[0], { quiet: true });
+  else if (list.length === 1) choose(list[0], { quiet: true });
+  shelf.select(selected, false);
+  const url = roomUrl(shelf.query, selected.slug);
+  if (push) history.pushState({}, '', url);
+  else history.replaceState(history.state, '', url);
+  current = readRoute();
+  return list;
 }
 
 // ── 손에 든 테이프(꺼내 보기) ─────────────────────────────────
@@ -209,7 +219,7 @@ function closeInspect() {
   if (history.state?.from === 'room') history.back();
   else {
     const slug = inspectWork?.slug;
-    history.replaceState({}, '', roomUrl(current.category, slug));
+    history.replaceState({}, '', roomUrl(shelf.query, slug));
     void apply(readRoute());
   }
 }
@@ -344,11 +354,17 @@ async function setMode(mode: 'room' | 'play') {
   if (room.dataset.mode === mode) return;
   const change = () => {
     room.dataset.mode = mode;
+    if (mode === 'play') window.scrollTo(0, 0);
   };
-  const vt = (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } })
-    .startViewTransition;
-  if (vt && !reduced()) await vt.call(document, change).finished.catch(() => {});
-  else change();
+  type VT = { finished: Promise<void>; ready: Promise<void>; updateCallbackDone: Promise<void> };
+  const vt = (document as Document & { startViewTransition?: (cb: () => void) => VT }).startViewTransition;
+  if (vt && !reduced()) {
+    // 창 크기가 바뀌는 등으로 전환이 중단돼도 화면 갱신은 이뤄진다. 세 약속 모두 거부를 받아 둔다.
+    const t = vt.call(document, change);
+    t.ready.catch(() => {});
+    t.updateCallbackDone.catch(() => {});
+    await t.finished.catch(() => {});
+  } else change();
 }
 
 // ── 라우팅 ────────────────────────────────────────────────────
@@ -356,9 +372,13 @@ async function apply(r: Route, fromPop = false) {
   const prev = current;
   current = r;
   meta(r);
-  if (prev.category !== r.category || !shelf.children.length) drawShelf(r.category);
+  if (r.name === 'room') {
+    const q = readQuery();
+    if (q.category !== shelf.query.category || q.q !== shelf.query.q || q.sort !== shelf.query.sort) drawShelf();
+  }
+  void prev;
   const w = 'work' in r ? r.work : r.name === 'room' ? bySlug(r.slug) : undefined;
-  if (w && visible(r.category).includes(w)) choose(w, { quiet: true });
+  if (w) choose(w, { quiet: true });
 
   if (r.name === 'play') {
     if (dialog.open) await dismissInspect();
@@ -394,17 +414,17 @@ document.addEventListener('click', (ev) => {
     ev.preventDefault();
     if (busy) return;
     const fromRoom = current.name === 'room';
-    history.pushState({ from: fromRoom ? 'room' : current.name }, '', a.pathname === '/' ? roomUrl(current.category, selected.slug) : a.pathname);
+    history.pushState({ from: fromRoom ? 'room' : current.name }, '', a.pathname === '/' ? roomUrl(shelf.query, selected.slug) : a.pathname);
     void apply(readRoute());
     return;
   }
-  const tape = t.closest<HTMLButtonElement>('.tape');
+  const tape = t.closest<HTMLButtonElement>('.tape[data-tape]');
   if (tape) {
     if (busy) return;
     const w = bySlug(tape.dataset.tape)!;
     choose(w, { quiet: true });
     sfx.slide();
-    history.replaceState(history.state, '', roomUrl(current.category, w.slug));
+    history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
     history.pushState({ from: 'room' }, '', detailUrl(w));
     current = readRoute();
     meta(current);
@@ -413,15 +433,15 @@ document.addEventListener('click', (ev) => {
   }
   const f = t.closest<HTMLButtonElement>('.filter');
   if (f && current.name === 'room') {
-    const category = f.dataset.category as Category;
-    if (category === current.category) return;
+    // 칸 이름표: 누르면 그 칸만 펼치고, 다시 누르면 선반 전체로
+    const pick = f.dataset.category as Category;
+    const category = pick === shelf.query.category ? 'all' : pick;
     sfx.click();
-    history.pushState({}, '', roomUrl(category, selected.slug));
-    current = { name: 'room', category, slug: selected.slug };
-    drawShelf(category);
-    choose(selected, { quiet: true });
-    $(`filter-${category}`).focus();
-    announce(`${f.textContent?.replace(/\d+$/, '')} 테이프 ${visible(category).length}개`);
+    // '전체 선반 보기'는 찾기어까지 비운다
+    if (pick === 'all') ask.value = '';
+    const list = setQuery(pick === 'all' ? { category, q: '' } : { category }, true);
+    (category === 'all' ? $(`filter-${pick === 'all' ? shelf.current.category : pick}`) : f)?.focus();
+    announce(category === 'all' ? `선반 전체, 테이프 ${list.length}개` : `${f.firstChild?.textContent} 칸, 테이프 ${list.length}개`);
     return;
   }
   if (t.closest('#k-eject')) {
@@ -447,29 +467,36 @@ const syncSfx = (on: boolean) => {
   const b = $('sfx');
   b.setAttribute('aria-pressed', String(on));
   b.querySelector('span')!.textContent = on ? '효과음 켬' : '효과음 끔';
+  b.setAttribute('aria-label', on ? '효과음 끄기' : '효과음 켜기');
   b.classList.toggle('off', !on);
 };
 onSfxChange(syncSfx);
 syncSfx(sfxEnabled());
 
-// 선반: 가리키면 TV 채널이 바뀐다
-shelf.addEventListener('pointerover', (ev) => {
-  const tape = (ev.target as Element).closest<HTMLButtonElement>('.tape');
-  if (tape && (ev as PointerEvent).pointerType === 'mouse') choose(bySlug(tape.dataset.tape)!, { quiet: true });
+// 찾기와 정렬
+let askTimer = 0;
+ask.addEventListener('input', () => {
+  clearTimeout(askTimer);
+  askTimer = window.setTimeout(() => {
+    const list = setQuery({ q: ask.value }, false);
+    announce(ask.value.trim() ? (list.length ? `테이프 ${list.length}개를 찾았습니다` : '찾는 테이프가 없습니다') : '선반 전체');
+  }, 140);
 });
-shelf.addEventListener('focusin', (ev) => {
-  const tape = (ev.target as Element).closest<HTMLButtonElement>('.tape');
-  if (tape) choose(bySlug(tape.dataset.tape)!, { quiet: true });
+ask.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' || ev.key === 'ArrowDown') {
+    ev.preventDefault();
+    const first = shelf.visible()[0];
+    if (first) choose(first, { focus: true });
+  }
 });
-shelf.addEventListener('keydown', (ev) => {
-  if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') step(1);
-  else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') step(-1);
-  else if (ev.key === 'Home') step(-99);
-  else if (ev.key === 'End') step(99);
-  else return;
-  ev.preventDefault();
-});
-
+sortBtns.forEach((b) =>
+  b.addEventListener('click', () => {
+    if (b.dataset.sort === shelf.query.sort) return;
+    sfx.click();
+    setQuery({ sort: b.dataset.sort as Sort }, false);
+    syncSort();
+  }),
+);
 // 손에 든 테이프: Esc·바깥 누르기는 선반으로 돌려놓기
 dialog.addEventListener('cancel', (ev) => {
   ev.preventDefault();
@@ -509,7 +536,7 @@ history.scrollRestoration = 'manual';
 const first = readRoute();
 current = first;
 meta(first);
-drawShelf(first.category);
+drawShelf();
 if ('work' in first) selected = first.work;
 else if (first.name === 'room' && first.slug) selected = bySlug(first.slug)!;
 choose(selected, { quiet: true });

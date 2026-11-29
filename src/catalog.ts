@@ -53,11 +53,45 @@ export function readRoute(): Route {
   if (!work) return { name: 'missing', category };
   return { name: m[2] ? 'play' : 'inspect', category, work };
 }
-export function roomUrl(category: Category, slug?: string) {
-  const q = new URLSearchParams();
-  if (category !== 'all') q.set('category', category);
-  if (slug) q.set('tape', slug);
-  return q.size ? '/?' + q : '/';
+// ── 선반 상태: 분류, 찾기, 정렬 ───────────────────────────────
+export const sorts = { shelf: '진열순', title: '제목순', runtime: '짧은 순' } as const;
+export type Sort = keyof typeof sorts;
+export interface ShelfQuery {
+  category: Category;
+  q: string;
+  sort: Sort;
 }
-export const visible = (category: Category) =>
-  works.filter((w) => category === 'all' || w.category === category);
+export function readQuery(p = new URLSearchParams(location.search)): ShelfQuery {
+  const sort = p.get('sort') || 'shelf';
+  return {
+    category: readCategory(p),
+    q: (p.get('q') || '').slice(0, 60),
+    sort: Object.hasOwn(sorts, sort) ? (sort as Sort) : 'shelf',
+  };
+}
+export function roomUrl(query: ShelfQuery, slug?: string) {
+  const p = new URLSearchParams();
+  if (query.category !== 'all') p.set('category', query.category);
+  if (query.q.trim()) p.set('q', query.q.trim());
+  if (query.sort !== 'shelf') p.set('sort', query.sort);
+  if (slug) p.set('tape', slug);
+  return p.size ? '/?' + p : '/';
+}
+const fold = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, '');
+const haystack = new Map(
+  works.map((w) => [
+    w.slug,
+    fold([w.title, w.subtitle, w.artist ?? '', w.sourceTitle, w.spine, categoryName(w), ...w.tags, w.description].join(' ')),
+  ]),
+);
+/** 가게 주인에게 묻기: 제목·부제·아티스트·원작·분류·태그·소개에서 찾는다. 띄어쓰기는 무시한다. */
+export const matchesText = (w: Work, q: string) => !q.trim() || haystack.get(w.slug)!.includes(fold(q));
+export const matches = (w: Work, query: ShelfQuery) =>
+  (query.category === 'all' || w.category === query.category) && matchesText(w, query.q);
+export function ordered(list: Work[], sort: Sort) {
+  const out = [...list];
+  if (sort === 'title') out.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  else if (sort === 'runtime') out.sort((a, b) => a.runtime - b.runtime);
+  else out.sort((a, b) => a.featuredOrder - b.featuredOrder);
+  return out;
+}

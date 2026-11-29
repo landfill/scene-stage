@@ -202,7 +202,7 @@ export class Deck {
     this.muted = !this.muted;
     setMuted(this.muted);
     this.el.mute.setAttribute('aria-pressed', String(this.muted));
-    this.el.mute.innerHTML = icon(this.muted ? 'muted' : 'sound');
+    this.el.mute.querySelector('.cap')!.innerHTML = icon(this.muted ? 'muted' : 'sound');
     this.el.mute.setAttribute('aria-label', this.muted ? '작품 소리 켜기' : '작품 소리 끄기');
     this.tv.osd('tr', this.muted ? 'MUTE' : 'VOL ▮▮▮▮▮▮', 1600);
   }
@@ -257,7 +257,8 @@ export class Deck {
     for (const b of [el.rew, el.ff, el.mute, el.full, el.eject]) b.disabled = !loaded;
     el.play.disabled = !loaded;
     el.seek.disabled = s === 'loading' || s === 'rewinding' || !loaded;
-    el.play.innerHTML = icon(s === 'playing' ? 'pause' : 'play');
+    el.play.querySelector('.cap')!.innerHTML = icon(s === 'playing' ? 'pause' : 'play');
+    el.play.querySelector('small')!.textContent = s === 'playing' ? 'Pause' : 'Play';
     el.play.setAttribute('aria-label', s === 'playing' ? '일시정지' : '재생');
     el.mode.textContent = {
       empty: 'NO TAPE',

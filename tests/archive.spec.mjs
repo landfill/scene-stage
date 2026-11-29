@@ -53,7 +53,8 @@ for (const work of works) {
     await expect(filter).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(new RegExp(`category=${work.category}`));
     // 다른 분류의 테이프는 어둠 속으로 물러나 고를 수 없다
-    await expect(page.locator('.slot:not(.off) .tape')).toHaveCount(1);
+    await expect(page.locator('.row:not(.collapsed) .slot[data-slug]:not(.off) .spine')).toHaveCount(1);
+    await expect(page.locator('.row.collapsed')).toHaveCount(2);
     await page.locator(`#tape-${work.slug}`).click();
     await expect(page).toHaveURL(`/works/${work.slug}`);
     const dialog = page.getByRole('dialog');
@@ -135,16 +136,44 @@ test('키보드로 고르고 꺼내고 돌려놓기', async ({ page, isMobile })
   test.skip(isMobile, '키보드 탐색은 데스크톱에서 검사');
   await page.goto('/');
   await page.locator('#tape-kenny-g').focus();
-  await page.keyboard.press('ArrowRight');
+  // ↓ 로 다음 칸(오늘의 음악)으로 옮긴다
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#tape-claude-artifact')).toBeFocused();
+  await expect(page).toHaveURL('/?tape=claude-artifact');
+  await expect(page.locator('#preview .pv.in img').last()).toHaveAttribute('src', '/covers/after-the-last-word.jpg');
+  await page.keyboard.press('ArrowDown');
   await expect(page.locator('#tape-love-affair')).toBeFocused();
-  await expect(page).toHaveURL('/?tape=love-affair');
-  await expect(page.locator('#preview .pv.in img').last()).toHaveAttribute('src', '/covers/love-affair.jpg');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: '데크에 넣고 감상' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#tape-love-affair')).toBeFocused();
+});
+
+test('가게 주인에게 묻기와 정렬', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#ask').fill('피아노');
+  await expect(page).toHaveURL(/q=%ED%94%BC%EC%95%84%EB%85%B8/);
+  await expect(page.locator('#rack-state-text')).toHaveText('“피아노” 2개');
+  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(2);
+  await expect(page.locator('#row-jazz')).toHaveClass(/empty/);
+  // Enter: 첫 결과로 포커스가 간다
+  await page.locator('#ask').press('Enter');
+  await expect(page.locator('.rows .spine:focus')).toHaveCount(1);
+  // 새로고침해도 찾기가 남는다
+  await page.reload();
+  await expect(page.locator('#ask')).toHaveValue('피아노');
+  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(2);
+  await page.locator('#ask').fill('없는테이프');
+  await expect(page.locator('#rack-empty')).toBeVisible();
+  await page.locator('#filter-all').click();
+  await expect(page.locator('#ask')).toHaveValue('');
+  await expect(page.locator('#rack-empty')).toBeHidden();
+  await expect(page).toHaveURL('/?tape=claude-artifact');
+  await page.locator('.sort[data-sort="runtime"]').click();
+  await expect(page.locator('.sort[data-sort="runtime"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/sort=runtime/);
 });
 
 test('안내 창은 Esc로 닫힌다', async ({ page }) => {
@@ -155,13 +184,16 @@ test('안내 창은 Esc로 닫힌다', async ({ page }) => {
   await expect(page.locator('#guide')).toBeHidden();
 });
 
-test('모바일 선반은 밀어서 넘긴다', async ({ page, isMobile }) => {
+test('모바일 선반은 칸마다 밀어서 넘긴다', async ({ page, isMobile }) => {
   test.skip(!isMobile, '터치 스크롤은 모바일에서 검사');
   await page.goto('/');
-  const shelf = page.locator('#shelf');
-  await expect(shelf).toHaveCSS('overflow-x', 'auto');
-  await shelf.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-  await expect(page.locator('#tape-claude-artifact')).toBeInViewport();
+  const row = page.locator('#row-jazz .spines');
+  await expect(row).toHaveCSS('overflow-x', 'auto');
+  // 신작 코너의 세 표지는 잘리지 않고 한 화면에 들어온다
+  for (const w of works) {
+    const box = await page.locator(`#face-${w.slug}`).boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
 });
 
 test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
