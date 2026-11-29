@@ -1,0 +1,127 @@
+// 브라운관: 화면 상태, 노이즈, 화면 표시(OSD), 켜고 끄기.
+import { previewCard } from './views';
+import type { Work } from '../catalog';
+import { sfx } from './sound';
+
+export type ScreenState = 'off' | 'preview' | 'blue' | 'loading' | 'playing';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export class TV {
+  screen = $('screen');
+  host = $('work-host');
+  private preview = $('preview');
+  private canvas = $<HTMLCanvasElement>('static');
+  private g = this.canvas.getContext('2d')!;
+  private img = this.g.createImageData(192, 108);
+  private noise = 0; // 0…1
+  private noiseTarget = 0;
+  private raf = 0;
+  private osdTimers = new Map<string, number>();
+  private previewSlug = '';
+  constructor(private reduced: () => boolean) {}
+
+  get state() {
+    return this.screen.dataset.state as ScreenState;
+  }
+  set(state: ScreenState) {
+    this.screen.dataset.state = state;
+    document.getElementById('tv-led')!.classList.toggle('on', state !== 'off');
+  }
+
+  /** 노이즈 세기. 서서히 목표로 다가간다. burst는 잠깐 치솟았다 가라앉는다. */
+  static(level: number, burst = false) {
+    if (this.reduced()) {
+      this.noise = this.noiseTarget = 0;
+      this.canvas.style.opacity = '0';
+      return;
+    }
+    if (burst) this.noise = Math.max(this.noise, level);
+    else this.noiseTarget = level;
+    if (!this.raf) this.raf = requestAnimationFrame(this.draw);
+  }
+  private draw = () => {
+    this.raf = 0;
+    this.noise += (this.noiseTarget - this.noise) * 0.12;
+    if (this.noise < 0.01 && this.noiseTarget === 0) {
+      this.noise = 0;
+      this.canvas.style.opacity = '0';
+      return;
+    }
+    const d = this.img.data,
+      t = performance.now() / 1000;
+    // 굵은 가로 띠(트래킹)가 천천히 내려간다
+    const band = ((t * 0.35) % 1.4) * 108 - 20;
+    for (let y = 0; y < 108; y++) {
+      const inBand = Math.abs(y - band) < 7;
+      const row = inBand ? 1.4 : 1;
+      for (let x = 0; x < 192; x++) {
+        const v = Math.random() * 255 * row;
+        const i = (y * 192 + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+    }
+    this.g.putImageData(this.img, 0, 0);
+    this.canvas.style.opacity = String(Math.min(1, this.noise));
+    this.raf = requestAnimationFrame(this.draw);
+  };
+
+  /** 화면 표시. pos: tl(상태) tr(카운터) c(가운데 안내) bl(제목) */
+  osd(pos: 'tl' | 'tr' | 'c' | 'bl', text: string, hold = 0) {
+    const el = $(`osd-${pos}`);
+    el.textContent = text;
+    el.classList.toggle('show', !!text);
+    clearTimeout(this.osdTimers.get(pos));
+    if (hold && text) this.osdTimers.set(pos, window.setTimeout(() => el.classList.remove('show'), hold));
+  }
+  clearOsd() {
+    for (const p of ['tl', 'tr', 'c', 'bl'] as const) this.osd(p, '');
+  }
+
+  /** 미리보기 채널 바꾸기: 짧은 노이즈와 함께 표지가 비친다 */
+  showPreview(w: Work, quiet = false) {
+    if (this.previewSlug === w.slug) return;
+    this.previewSlug = w.slug;
+    const next = document.createElement('div');
+    next.className = 'pv';
+    next.innerHTML = previewCard(w);
+    this.preview.append(next);
+    requestAnimationFrame(() => next.classList.add('in'));
+    const old = [...this.preview.children].slice(0, -1);
+    setTimeout(() => old.forEach((o) => o.remove()), 600);
+    if (this.state === 'preview' && !quiet) {
+      this.static(0.85, true);
+      sfx.channel();
+      this.osd('tr', 'CH ' + w.id.slice(-2), 1800);
+    }
+  }
+
+  /** 전원: 가로줄이 펼쳐지며 켜지고, 한 점으로 모이며 꺼진다 */
+  async power(on: boolean) {
+    sfx.power(on);
+    if (this.reduced()) {
+      if (!on) this.set('off');
+      return;
+    }
+    const anim = this.screen.animate(
+      on
+        ? [
+            { transform: 'scale(1, .004)', filter: 'brightness(4)' },
+            { transform: 'scale(1, .004)', filter: 'brightness(4)', offset: 0.25 },
+            { transform: 'scale(1, 1)', filter: 'brightness(1.6)', offset: 0.6 },
+            { transform: 'scale(1, 1)', filter: 'brightness(1)' },
+          ]
+        : [
+            { transform: 'scale(1, 1)', filter: 'brightness(1)' },
+            { transform: 'scale(1, .006)', filter: 'brightness(3)', offset: 0.55 },
+            { transform: 'scale(.002, .006)', filter: 'brightness(5)', offset: 0.9 },
+            { transform: 'scale(0, 0)', filter: 'brightness(5)' },
+          ],
+      { duration: on ? 620 : 420, easing: 'cubic-bezier(.2,.7,.2,1)' },
+    );
+    if (on) this.static(1, true);
+    await anim.finished.catch(() => {});
+    if (!on) this.set('off');
+  }
+}

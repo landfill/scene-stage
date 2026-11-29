@@ -1,0 +1,16 @@
+/* Kenny G — 원본 index.html의 자막 스타일을 TV 화면(host) 안으로 한정. 단위는 화면 폭(cqi) 기준 */
+.kg-host { overflow: hidden; background: #000; container-type: inline-size; }
+.kg-stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.kg-caps { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.kg-caps .cap { position: absolute; max-width: 62%; font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif; font-style: italic; font-size: clamp(10px, 2.3cqi, 27px); }
+.kg-caps .cap.tl, .kg-caps .cap.bl { left: 7%; text-align: left; }
+.kg-caps .cap.tr, .kg-caps .cap.br { right: 7%; text-align: right; }
+.kg-caps .cap.tl, .kg-caps .cap.tr { top: 13%; }
+.kg-caps .cap.bl, .kg-caps .cap.br { bottom: 13%; }
+.kg-caps .ln { will-change: opacity, transform; }
+.kg-caps .ln + .ln { margin-top: 0.55em; }
+.kg-caps p { margin: 0; word-break: keep-all; }
+.kg-caps .en { font-weight: 600; line-height: 1.4; letter-spacing: 0.02em; }
+.kg-caps .ko { font-family: 'Gowun Batang', 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', serif; font-weight: 700; font-size: 0.68em; line-height: 1.6; letter-spacing: 0.06em; opacity: 0.9; }
+.kg-caps .cap.light { color: #fdf4e6; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 14px rgba(0, 0, 0, 0.6), 0 0 34px rgba(0, 0, 0, 0.45); }
+.kg-caps .cap.dark { color: #2a140a; text-shadow: 0 0 2px rgba(255, 244, 226, 0.85), 0 0 12px rgba(255, 238, 214, 0.75), 0 0 30px rgba(255, 232, 200, 0.55); }

@@ -1,0 +1,14 @@
+/* Love Affair — 원본 style.css의 화면 요소를 TV 화면(host) 안으로 한정 */
+.la-host { overflow: hidden; background: #120a07; }
+.la-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.la-gl:active { cursor: grabbing; }
+.la-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(20, 8, 0, 0.55) 100%); }
+.la-caption {
+  position: absolute; left: 50%; bottom: 9%; margin: 0; transform: translateX(-50%); width: min(88%, 760px);
+  text-align: center; font-family: 'Gowun Batang', 'Apple SD Gothic Neo', serif; font-weight: 700;
+  font-size: clamp(12px, 2.1cqi, 20px); line-height: 1.6; letter-spacing: 0.02em; color: #fff3df;
+  text-shadow: 0 2px 0 rgba(30, 10, 0, 0.8), 0 0 14px rgba(30, 10, 0, 0.8);
+  opacity: 0; transition: opacity 1.2s; pointer-events: none; word-break: keep-all;
+}
+.la-caption.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .la-caption { transition: none; } }
