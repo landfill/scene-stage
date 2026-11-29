@@ -1,141 +1,218 @@
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
+const categoryName = { jazz: '재즈 연주', music: '오늘의 음악', scene: '오늘의 장면' };
+const seconds = (s) => s.split(':').reduce((a, v) => a * 60 + Number(v), 0);
+const counter = async (page) => seconds(await page.locator('#vfd-count').textContent());
+
+/** 페이지 오류와 콘솔 오류를 모은다 */
+function collectErrors(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  return errors;
+}
+async function expectPlaying(page) {
+  await expect(page.locator('#vfd-mode')).toHaveText('PLAY ▶', { timeout: 60_000 });
+  const a = await counter(page);
+  await expect.poll(() => counter(page), { timeout: 15_000 }).toBeGreaterThan(a);
+}
+
+test.describe.configure({ timeout: 120_000 });
+
 for (const work of works) {
-  test(work.title + ' 직접 접속과 새로고침', async ({ page, request }) => {
-    const path = '/works/' + work.slug;
-    const html = await request.get(path);
-    expect(html.status()).toBe(200);
-    const markup = await html.text();
-    expect(markup).toContain('<title>' + work.title + ' ·');
-    expect(markup).toContain('content="'+work.description+'"');
-    expect(markup).toContain('content="'+work.cover+'"');
-    for (const nav of [() => page.goto(path), () => page.reload()]) {
-      await nav();
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(work.title);
-      await expect(page.getByRole('link', { name: '새 탭에서 감상' })).toHaveAttribute(
-        'href',
-        work.experienceUrl,
-      );
-      await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
-        'content',
-        work.description,
-      );
+  test(`${work.title} 직접 접속과 새로고침`, async ({ page, request }) => {
+    for (const [path, label] of [
+      [`/works/${work.slug}`, ''],
+      [`/works/${work.slug}/play`, ' 감상'],
+    ]) {
+      const res = await request.get(path);
+      expect(res.status()).toBe(200);
+      const html = await res.text();
+      expect(html).toContain(`<title>${work.title}${label} ·`);
+      expect(html).toContain(`content="${work.description}"`);
+      expect(html).toContain(`content="${work.cover}"`);
     }
-    await page.getByRole('link', { name: '아카이브로 돌아가기' }).click();
-    await expect(page.locator('.info-copy h2')).toHaveText(work.title);
+    for (const nav of [() => page.goto(`/works/${work.slug}`), () => page.reload()]) {
+      await nav();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(work.title);
+      await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveAttribute('href', work.originalUrl);
+    }
+    await page.getByRole('button', { name: '선반에 돌려놓기' }).click();
+    await expect(page).toHaveURL(new RegExp(`/\\?tape=${work.slug}$`));
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
-  test(work.title + ' 분류 → 목록 → 감상 → 복원', async ({ page, context }) => {
-    const category = { jazz: '재즈 연주', music: '오늘의 음악', scene: '오늘의 장면' }[work.category];
-    // The destination is checked here without depending on a third-party network.
-    // The original public players are exercised separately in the live check.
-    await context.route(work.experienceUrl, (route) =>
-      route.fulfill({ status: 200, body: '<title>원본 목적지</title>' }),
-    );
+
+  test(`${work.title} 분류 → 꺼내기 → 데크에 넣기 → 재생 → 꺼내기`, async ({ page }) => {
+    const errors = collectErrors(page);
     await page.goto('/');
-    await page.getByRole('button', { name: category, exact: true }).click();
-    await expect(page.locator('.case')).toHaveCount(1);
-    await expect(page.locator('.case.open')).toHaveAttribute('href', '/works/' + work.slug);
-    await page.getByRole('button', { name: '목록', exact: true }).click();
-    await page.reload();
-    await expect(page.getByRole('button', { name: category, exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.locator('.list .index-item')).toHaveCount(1);
-    await page.locator('.list .index-item').click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(work.title);
-    await page.reload();
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByRole('link', { name: '새 탭에서 감상' }).click(),
-    ]);
-    await popup.waitForURL(work.experienceUrl, { waitUntil: 'domcontentloaded' });
-    expect(popup.url()).toBe(work.experienceUrl);
-    expect(await popup.evaluate(() => window.opener === null)).toBe(true);
-    await popup.close();
-    await page.goBack();
-    await expect(page.getByRole('button', { name: '목록', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByRole('button', { name: category, exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.locator('#index-' + work.slug)).toBeFocused();
-    await page.getByRole('button', { name: '선반', exact: true }).click();
-    await expect(page.locator('.info-copy h2')).toHaveText(work.title);
+    const filter = page.locator(`#filter-${work.category}`);
+    await expect(filter).toContainText(categoryName[work.category]);
+    await filter.click();
+    await expect(filter).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(new RegExp(`category=${work.category}`));
+    // 다른 분류의 테이프는 어둠 속으로 물러나 고를 수 없다
+    await expect(page.locator('.row:not(.collapsed) .slot[data-slug]:not(.off) .spine')).toHaveCount(1);
+    await expect(page.locator('.row.collapsed')).toHaveCount(2);
+    await page.locator(`#tape-${work.slug}`).click();
+    await expect(page).toHaveURL(`/works/${work.slug}`);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: '뒷면 보기' }).click();
+    await expect(page.locator('#case')).toHaveClass(/flipped/);
+    await dialog.getByRole('button', { name: '데크에 넣고 감상' }).click();
+    await expect(page).toHaveURL(`/works/${work.slug}/play`);
+    await expect(page.locator('#room')).toHaveAttribute('data-mode', 'play');
+    await expectPlaying(page);
+    expect(await page.locator('#work-host > *').count()).toBeGreaterThan(0);
+
+    // 일시정지: 카운터가 멈춘다
+    await page.locator('#k-play').click();
+    await expect(page.locator('#vfd-mode')).toHaveText('PAUSE');
+    const paused = await counter(page);
+    await page.waitForTimeout(1500);
+    expect(await counter(page)).toBe(paused);
+
+    // 꺼내기: 손에 든 테이프로 돌아오고 화면에는 아무것도 남지 않는다
+    await page.locator('#k-eject').click();
+    await expect(page).toHaveURL(`/works/${work.slug}`);
+    await expect(page.locator('#work-host > *')).toHaveCount(0);
+    await expect(page.locator('#vfd-mode')).toHaveText('NO TAPE');
+    // 카세트가 선반으로 돌아가는 연출이 끝나면 다시 손에 든다
+    await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(`/?category=${work.category}&tape=${work.slug}`);
+    await expect(page.locator(`#tape-${work.slug}`)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test(`${work.title} 세 번 넣고 꺼내도 자원이 남지 않는다`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto(`/works/${work.slug}`);
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole('button', { name: '데크에 넣고 감상' }).click();
+      await expectPlaying(page);
+      await page.goBack();
+      await expect(page).toHaveURL(`/works/${work.slug}`);
+      await expect(page.locator('#work-host > *')).toHaveCount(0);
+    }
+    expect(errors).toEqual([]);
   });
 }
 
-test('키보드만으로 선택, 상세, 원본 링크, 복원', async ({ page }) => {
+test('감상 주소로 바로 들어오면 PLAY를 눌러 시작한다', async ({ page }) => {
+  await page.goto('/works/claude-artifact/play');
+  const play = page.locator('#screen-play');
+  await expect(play).toBeVisible({ timeout: 30_000 });
+  await play.click();
+  await expectPlaying(page);
+  // 단축키: 10초 앞으로, 소리 끄기
+  const before = await counter(page);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => counter(page)).toBeGreaterThanOrEqual(before + 9);
+  await page.keyboard.press('m');
+  await expect(page.locator('#k-mute')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('끝까지 보면 되감고 대여 카드에 반납 도장을 찍는다', async ({ page }) => {
+  await page.goto('/works/claude-artifact/play');
+  await page.locator('#screen-play').click();
+  await expectPlaying(page);
+  await page.evaluate(() => {
+    const s = document.getElementById('k-seek');
+    s.value = '360';
+    s.dispatchEvent(new Event('change'));
+  });
+  await expect(page.locator('#screen')).toHaveAttribute('data-stamp', /^반납 \d\d\.\d\d$/, { timeout: 20_000 });
+  await expect(page.locator('#vfd-count')).toHaveText('0:00:00');
+  const card = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-rental')));
+  expect(card['claude-artifact']).toHaveLength(1);
+  // 손에 들면 뒷면 대여 카드에도 도장이 보인다
+  await page.locator('#k-eject').click();
+  await expect(page.locator('.face.back .stamp-cell b')).toHaveCount(1);
+});
+
+test('키보드로 고르고 꺼내고 돌려놓기', async ({ page, isMobile }) => {
+  test.skip(isMobile, '키보드 탐색은 데스크톱에서 검사');
   await page.goto('/');
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: '본문으로 이동' })).toBeFocused();
-  for (let i = 0; i < 16; i++) {
-    await page.keyboard.press('Tab');
-    if (await page.locator('#case-kenny-g').evaluate((el) => el === document.activeElement)) break;
-  }
-  await expect(page.locator('#case-kenny-g')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#case-love-affair')).toBeFocused();
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowRight');
+  await page.locator('#tape-kenny-g').focus();
+  // ↓ 로 다음 칸(오늘의 음악)으로 옮긴다
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#tape-claude-artifact')).toBeFocused();
+  await expect(page).toHaveURL('/?tape=claude-artifact');
+  await expect(page.locator('#preview .pv.in img').last()).toHaveAttribute('src', '/covers/after-the-last-word.jpg');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#tape-love-affair')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: '새 탭에서 감상' })).toBeFocused();
-  await page.goBack();
-  await expect(page.locator('#case-love-affair')).toBeFocused();
-  await expect(page.locator('.info-copy h2')).toHaveText('Love Affair');
-});
-
-test('선반 드래그와 상세 진입', async ({ page, context, isMobile }) => {
-  await page.goto('/');
-  const area = await page.locator('.stage').boundingBox();
-  const x = area.x + area.width * 0.6,
-    y = area.y + area.height * 0.55;
-  if (isMobile) {
-    const session = await context.newCDPSession(page);
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (let d = 10; d <= 80; d += 10)
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x: x - d, y }],
-      });
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  } else {
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x - 80, y, { steps: 8 });
-    await page.mouse.up();
-  }
-  await expect(page.locator('.info-copy h2')).toHaveText('Love Affair');
-  const link = page.getByRole('link', { name: '작품 상세 보기', exact: true });
-  if (isMobile) await link.tap();
-  else await link.click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Love Affair');
-});
-
-test('화면 너비, 동작 줄이기, 안내 닫기', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
-  await page.getByRole('button', { name: '이용 안내' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: '데크에 넣고 감상' })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: '이용 안내' })).toBeFocused();
-  for (const [width, height] of [
-    [320, 640],
-    [390, 844],
-    [844, 390],
-    [1440, 900],
-  ]) {
-    await page.setViewportSize({ width, height });
-    await page.goto('/?tape=claude-artifact');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole('link', { name: '작품 상세 보기', exact: true }).click();
-    await expect(page.getByRole('link', { name: '새 탭에서 감상' })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator('#tape-love-affair')).toBeFocused();
+});
+
+test('가게 주인에게 묻기와 정렬', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#ask').fill('피아노');
+  await expect(page).toHaveURL(/q=%ED%94%BC%EC%95%84%EB%85%B8/);
+  await expect(page.locator('#rack-state-text')).toHaveText('“피아노” 2개');
+  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(2);
+  await expect(page.locator('#row-jazz')).toHaveClass(/empty/);
+  // Enter: 첫 결과로 포커스가 간다
+  await page.locator('#ask').press('Enter');
+  await expect(page.locator('.rows .spine:focus')).toHaveCount(1);
+  // 새로고침해도 찾기가 남는다
+  await page.reload();
+  await expect(page.locator('#ask')).toHaveValue('피아노');
+  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(2);
+  await page.locator('#ask').fill('없는테이프');
+  await expect(page.locator('#rack-empty')).toBeVisible();
+  await page.locator('#filter-all').click();
+  await expect(page.locator('#ask')).toHaveValue('');
+  await expect(page.locator('#rack-empty')).toBeHidden();
+  await expect(page).toHaveURL('/?tape=claude-artifact');
+  await page.locator('.sort[data-sort="runtime"]').click();
+  await expect(page.locator('.sort[data-sort="runtime"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/sort=runtime/);
+});
+
+test('안내 창은 Esc로 닫힌다', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#help').click();
+  await expect(page.locator('#guide')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#guide')).toBeHidden();
+});
+
+test('모바일 선반은 칸마다 밀어서 넘긴다', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '터치 스크롤은 모바일에서 검사');
+  await page.goto('/');
+  const row = page.locator('#row-jazz .spines');
+  await expect(row).toHaveCSS('overflow-x', 'auto');
+  // 신작 코너의 세 표지는 잘리지 않고 한 화면에 들어온다
+  for (const w of works) {
+    const box = await page.locator(`#face-${w.slug}`).boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
+});
+
+test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
+  for (const width of [320, 390, 844, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/', '/works/kenny-g', '/works/love-affair/play']) {
+      await page.goto(path);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(overflow, `${width}px ${path}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test('동작 줄이기에서도 넣기와 꺼내기가 끝난다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/works/love-affair');
+  await page.getByRole('button', { name: '데크에 넣고 감상' }).click();
+  await expectPlaying(page);
+  await expect(page.locator('.cassette')).toHaveCount(0);
+  await page.locator('#k-eject').click();
+  await expect(page).toHaveURL('/works/love-affair');
 });

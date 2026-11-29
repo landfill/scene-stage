@@ -8,19 +8,29 @@
     "artist": "Kenny G",
     "sourceTitle": "Dying Young",
     "description": "무대에 홀로 선 연주자와 소프라노 색소폰. 케니 지의 선율을 따라 복셀로 빚은 공연장과 영화 속 풍경을 오갑니다.",
-    "tags": ["색소폰", "영화 음악", "복셀 아트"],
+    "backline": "소프라노 색소폰 한 대, 일곱 개의 풍경.",
+    "tags": [
+      "색소폰",
+      "영화 음악",
+      "복셀 아트"
+    ],
     "cover": "/covers/kenny-g.jpg",
     "coverAlt": "소프라노 색소폰을 연주하는 긴 곱슬머리 연주자의 흑백 표지",
     "spine": "Kenny G",
     "ink": "#24364f",
     "paper": "#f1ebd4",
-    "experienceType": "external",
-    "experienceUrl": "https://kenny-g.vercel.app/",
+    "experienceType": "embedded",
+    "originalUrl": "https://kenny-g.vercel.app/",
     "credits": "오늘의 무대 · Dying Young",
-    "rights": "MIDI에서 옮긴 멜로디와 코드로 합성한 반주를 사용한 웹 작품입니다.",
+    "rights": "MIDI에서 옮긴 멜로디와 코드로 합성한 반주를 브라우저가 그 자리에서 연주합니다.",
     "publishedAt": null,
     "featuredOrder": 1,
-    "relatedIds": ["002", "003"]
+    "relatedIds": [
+      "002",
+      "003"
+    ],
+    "runtime": 265,
+    "origin": "landfill/kennyG @ 7c94701"
   },
   {
     "id": "002",
@@ -31,19 +41,29 @@
     "artist": null,
     "sourceTitle": "러브 어페어 (1994)",
     "description": "햇살이 스미는 방에서 지니가 피아노를 치고 테리가 허밍을 얹습니다. 영화 〈러브 어페어〉의 한 장면을 작은 복셀 무대에서 다시 만납니다.",
-    "tags": ["피아노", "영화 장면", "복셀 아트"],
+    "backline": "말하지 않아도 전해지는 마음이 있다.",
+    "tags": [
+      "피아노",
+      "영화 장면",
+      "복셀 아트"
+    ],
     "cover": "/covers/love-affair.jpg",
     "coverAlt": "햇살이 비치는 창가의 그랜드피아노를 담은 장밋빛 표지",
     "spine": "Love Affair",
     "ink": "#884d3e",
     "paper": "#f3d7bd",
-    "experienceType": "external",
-    "experienceUrl": "https://love-affair.vercel.app/",
+    "experienceType": "embedded",
+    "originalUrl": "https://love-affair.vercel.app/",
     "credits": "러브 어페어 · 복셀 헌정",
-    "rights": "1994년 영화에 바치는 비영리 팬 오마주입니다. 피아노와 허밍, 장면은 원본 웹 작품에서 코드로 생성합니다.",
+    "rights": "1994년 영화에 바치는 비영리 팬 오마주입니다. 피아노와 허밍, 장면은 모두 코드로 생성합니다.",
     "publishedAt": null,
     "featuredOrder": 2,
-    "relatedIds": ["001", "003"]
+    "relatedIds": [
+      "001",
+      "003"
+    ],
+    "runtime": 126,
+    "origin": "landfill/LoveAffair @ 3a380a1"
   },
   {
     "id": "003",
@@ -54,18 +74,28 @@
     "artist": null,
     "sourceTitle": "Claude Artifact 예시",
     "description": "한 장의 공연 포스터 위로 여섯 분의 재즈가 흐릅니다. 테너 색소폰과 피아노, 베이스, 드럼과 콩가가 번갈아 들려주는 솔로를 따라가 보세요.",
-    "tags": ["재즈 5중주", "포스터 애니메이션", "솔로"],
+    "backline": "다섯 목소리, 한 방, 240마디.",
+    "tags": [
+      "재즈 5중주",
+      "포스터 애니메이션",
+      "솔로"
+    ],
     "cover": "/covers/after-the-last-word.jpg",
     "coverAlt": "무대 조명 아래 재즈 연주자들이 모인 녹색 판화풍 표지",
     "spine": "After the Last Word",
     "ink": "#394e41",
     "paper": "#dbdfaf",
-    "experienceType": "external",
-    "experienceUrl": "https://claude.ai/artifact/QsnbyfLSRTivFWzXDf6Neo",
+    "experienceType": "embedded",
+    "originalUrl": "https://claude.ai/artifact/QsnbyfLSRTivFWzXDf6Neo",
     "credits": "After the Last Word — 재즈 5중주 포스터 애니메이션 · Claude Artifact",
-    "rights": "원본 아티팩트에 내장된 녹음으로 감상합니다.",
+    "rights": "제작 때 함께 만든 녹음으로 감상합니다. 연주자의 동작은 실제 MIDI 노트 4,993개를 따릅니다.",
     "publishedAt": null,
     "featuredOrder": 3,
-    "relatedIds": ["001", "002"]
+    "relatedIds": [
+      "001",
+      "002"
+    ],
+    "runtime": 363,
+    "origin": "Claude Artifact 제작본"
   }
 ]
