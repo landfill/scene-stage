@@ -130,5 +130,38 @@
     ],
     "runtime": 309,
     "origin": "landfill/1917 @ 58e3214"
+  },
+  {
+    "id": "005",
+    "slug": "dying-young-intro",
+    "title": "Dying Young",
+    "subtitle": "Intro Motion",
+    "category": "music",
+    "artist": null,
+    "sourceTitle": "오늘의 무대 소개 모션",
+    "description": "‘브라우저에서 만나는 작은 공연장’을 소개하는 20초 모션입니다. 공연 입장을 누르면 픽셀 무대의 사중주가 연주를 시작하고, 잠시 멈췄다가 원하는 순간으로 건너뛴 뒤 엔드 카드로 닫힙니다.",
+    "backline": "클릭 한 번으로, 공연 속으로.",
+    "tags": [
+      "소개 모션",
+      "픽셀 무대",
+      "캔버스 애니메이션"
+    ],
+    "cover": "/covers/dying-young-intro.jpg",
+    "coverAlt": "금빛 원형 무대 위에서 색소폰 주자와 드러머가 연주하는 픽셀 표지",
+    "spine": "Dying Young Intro",
+    "ink": "#2b2216",
+    "paper": "#f3ebdd",
+    "experienceType": "embedded",
+    "originalUrl": "https://claude.ai/artifact/QRGxJgzwZGjiUTJtToZzPm",
+    "credits": "오늘의 무대 · Dying Young 소개 모션",
+    "rights": "Claude Artifact로 만든 소개 모션입니다. 그림과 움직임은 모두 캔버스 코드로 그리며 소리는 없습니다.",
+    "publishedAt": null,
+    "featuredOrder": 5,
+    "relatedIds": [
+      "001",
+      "003"
+    ],
+    "runtime": 20,
+    "origin": "Claude Artifact QRGxJgzwZGjiUTJtToZzPm (version 1793368952-084f)"
   }
 ]
