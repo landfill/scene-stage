@@ -201,7 +201,7 @@ export class StreetWorld {
         pylon: this.dir.texture,
         transoms,
         hallName: haloLetters(hallV.name, 'CONCERT HALL · 공연장', 10.5 / 1.9),
-        marquee: marquee(`${cinV.name} · CINEMA · 오늘 상영 ${films.length}편`, films, 4.1 / 0.62),
+        marquee: marquee(`${cinV.name} · CINEMA · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
         blade: blade(cinV.sign, 'CINEMA'),
         plaque: plaque('ARCHIVE GALLERY', '아카이브 갤러리'),
       },
@@ -244,7 +244,7 @@ export class StreetWorld {
   }
 
   private transomAspect(id: VenueId) {
-    return id === 'cinema' ? 4.1 / 0.62 : 2.8 / 0.62;
+    return id === 'cinema' ? 4.2 / 0.38 : 2.8 / 0.62;
   }
 
   setMotion(on: boolean) {
@@ -289,7 +289,7 @@ export class StreetWorld {
     const p = this.district.pylon;
     const uc = (uv.u0 + uv.u1) / 2,
       vc = (uv.v0 + uv.v1) / 2;
-    const m = p.place.m((uc - 0.5) * p.w, p.bottom + p.h * (1 - vc), 0.006);
+    const m = p.place.m((uc - 0.5) * p.w, p.bottom + p.h * (1 - vc), 0.022);
     const hl = p.highlight;
     hl.matrixAutoUpdate = false;
     hl.matrix.copy(m).multiply(new THREE.Matrix4().makeScale((uv.u1 - uv.u0) * p.w, (uv.v1 - uv.v0) * p.h, 1));

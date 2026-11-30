@@ -71,6 +71,10 @@ export interface DistrictOut {
   lamps: THREE.Light[];
 }
 
+/** 빛나는 글자판: 붙은 면과 앞뒤를 다투지 않도록 깊이를 조금 당긴다 */
+function signMat(map: THREE.Texture, k = 1) {
+  return new THREE.MeshBasicMaterial({ map, toneMapped: true, color: new THREE.Color(k, k, k), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+}
 /** 바닥 위 둥근 빛 */
 function pool(b: Batch, x: number, z: number, r: number, k: number, color = WARM) {
   b.put('pool', glowQuad(r * 2, r * 2, color, k, true), new THREE.Matrix4().setPosition(x, 0.02, z));
@@ -180,8 +184,8 @@ function cinema(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('lobbyBack', panel(door.w, door.h), P.m(0, door.h / 2, -0.99));
   b.put('lobbyFloor', panel(door.w, 1), P.m(0, 0.012, -0.5, 0, -Math.PI / 2));
   // 차양: 흰 글판(장면 쪽에서 글자를 붙인다)과 아래 다운라이트
-  b.put('steel', box(4.2, 0.7, 1.4), P.m(0, 3.25, 0.7));
-  b.put('lamp', box(3.6, 0.03, 0.05), P.m(0, 2.89, 1.3));
+  b.put('steel', box(4.4, 1.0, 1.4), P.m(0, 3.35, 0.7));
+  b.put('lamp', box(3.8, 0.03, 0.05), P.m(0, 2.835, 1.3));
   b.put('pool', glowQuad(4.2, 3.2, SOFT, 0.85, true), P.m(0, 0.018, 1.7));
   // 벽 원통등(위아래로 빛) — 위층 창 사이
   for (const u of [-8.85, -4.6, 0, 4.6, 8.85]) {
@@ -455,7 +459,7 @@ function pylon(b: Batch, scene: THREE.Scene, boardTex: THREE.Texture) {
   b.put('steel', box(0.08, bottom + 0.05, 0.08), P.m(w / 2 - 0.2, (bottom + 0.05) / 2, -0.07));
   b.put('pool', glowQuad(2.8, 1.8, SOFT, 0.45, true), P.m(0, 0.02, 0.8));
   const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: true }));
-  board.applyMatrix4(P.m(0, bottom + h / 2, 0.002));
+  board.applyMatrix4(P.m(0, bottom + h / 2, 0.012));
   board.name = 'pylon';
   scene.add(board);
   const highlight = new THREE.Mesh(
@@ -478,7 +482,7 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
         if (!s) return;
         b.put('steel', box(s.w + 0.14, s.h + 0.14, 0.12), P.m(s.u, s.y, 0.06));
         const lb = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: p.cover, toneMapped: true }));
-        lb.applyMatrix4(P.m(s.u, s.y, 0.125));
+        lb.applyMatrix4(P.m(s.u, s.y, 0.135));
         scene.add(lb);
         // 라이트박스가 벽에 번지는 빛
         b.put('wash', glowQuad(s.w + 1.1, s.h + 1.1, SOFT, 0.18, false), P.m(s.u, s.y, 0.03));
@@ -487,7 +491,7 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
           new THREE.PlaneGeometry(L.w, L.h),
           new THREE.MeshStandardMaterial({ map: p.label, emissive: '#ffffff', emissiveMap: p.label, emissiveIntensity: 0.1, roughness: 0.7 }),
         );
-        lm.applyMatrix4(P.m(s.u, L.y, 0.025));
+        lm.applyMatrix4(P.m(s.u, L.y, 0.036));
         scene.add(lm);
         b.put('steel', box(L.w + 0.04, L.h + 0.04, 0.02), P.m(s.u, L.y, 0.01));
         const lk = p.link;
@@ -544,10 +548,11 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
     // 문 위 안내(고른 작품)
     const tw = d.w,
       th = 0.62;
-    const ty = v.id === 'cinema' ? 3.15 : d.y + d.h / 2 + 0.42;
-    const tw0 = v.id === 'cinema' ? 4.1 : tw;
-    const transom = new THREE.Mesh(new THREE.PlaneGeometry(tw0, th), new THREE.MeshBasicMaterial({ map: transoms.get(v.id)!, toneMapped: true }));
-    transom.applyMatrix4(P.m(d.u, ty, v.id === 'cinema' ? 1.405 : 0.03));
+    // 극장은 차양 앞면 아래 띠, 공연장은 유리문 위(멀리언 앞)
+    const cin = v.id === 'cinema';
+    const ty = cin ? 3.07 : d.y + d.h / 2 + 0.42;
+    const transom = new THREE.Mesh(new THREE.PlaneGeometry(cin ? 4.2 : tw, cin ? 0.38 : th), signMat(transoms.get(v.id)!));
+    transom.applyMatrix4(P.m(d.u, ty, cin ? 1.43 : 0.12));
     scene.add(transom);
     const slide = P.p(1, 0, 0).sub(P.p(0, 0, 0));
     const inward = P.p(0, 0, -1).sub(P.p(0, 0, 0));
@@ -603,14 +608,16 @@ export function buildDistrict(
   name.applyMatrix4(hp.m(0, 9.0, 0.08));
   scene.add(name);
   const cp = places.get('cinema')!;
-  const mq = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 0.62), new THREE.MeshBasicMaterial({ map: tex.marquee, toneMapped: true, color: new THREE.Color(0.82, 0.8, 0.76) }));
-  mq.applyMatrix4(cp.m(0, 3.6, 1.405));
+  const mq = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.5), signMat(tex.marquee, 0.82));
+  mq.applyMatrix4(cp.m(0, 3.58, 1.43));
   scene.add(mq);
-  const bladeM = new THREE.MeshBasicMaterial({ map: tex.blade, toneMapped: true, side: THREE.DoubleSide, color: new THREE.Color(1.2, 1.2, 1.2) });
-  const bladeMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.6), bladeM);
-  bladeMesh.applyMatrix4(cp.m(-8.55, 6.4, 0.7, Math.PI / 2));
-  scene.add(bladeMesh);
-  b.put('steel', box(0.1, 3.8, 1.0), cp.m(-8.55, 6.4, 0.55));
+  // 세로 간판: 두께 있는 상자의 양면에 글자판
+  b.put('steel', box(0.16, 3.75, 1.0), cp.m(-8.55, 6.4, 0.6));
+  for (const s of [1, -1]) {
+    const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.6), signMat(tex.blade, 1.2));
+    blade.applyMatrix4(cp.m(-8.55 + s * 0.09, 6.4, 0.6, (s * Math.PI) / 2));
+    scene.add(blade);
+  }
   const pq = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: tex.plaque, transparent: true, toneMapped: true }));
   pq.applyMatrix4(G.m(5.2, 9.3, 0.02));
   scene.add(pq);
