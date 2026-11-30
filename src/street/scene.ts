@@ -457,10 +457,11 @@ export class StreetScene {
     this.box(0.45, 0.25, 0.45, x, 0.25, z, '#2e2c44');
     const hallPosters = this.posters.filter((p) => p.venue === 'hall');
     const cinemaPosters = this.posters.filter((p) => p.venue === 'cinema');
-    // 팔 높이: 작품 판이 여러 장 매달려도 걷는 사람 머리 위에 오도록
+    // 팔 높이: 작품 판이 여러 장 매달려도 맨 아래 판이 걷는 사람 머리(눈높이 1.65) 위에 오도록, 판이 늘면 팔을 올린다
+    const armY = (base: number, n: number) => Math.max(base, 1.95 + 0.4 + (n - 1) * 0.36);
     const arms: [Venue, number, -1 | 1, number, PosterSpec[]][] = [
-      [VENUES[0], 3.55, -1, -0.32, hallPosters],
-      [VENUES[1], 2.85, 1, 0.3, cinemaPosters],
+      [VENUES[0], armY(3.55, hallPosters.length), -1, -0.32, hallPosters],
+      [VENUES[1], armY(2.85, cinemaPosters.length), 1, 0.3, cinemaPosters],
     ];
     for (const [v, y, dir, ry, list] of arms) {
       const W = 2.45,

@@ -9,6 +9,7 @@ const loaders: Record<string, () => Promise<{ mount: Mount }>> = {
   'dying-young-intro': () => import('./dying-young-intro/index'),
   'small-hours': () => import('./small-hours/index'),
   'ai-popup-book': () => import('./ai-popup-book/index'),
+  whitney: () => import('./whitney/index'),
 };
 const cache = new Map<string, Promise<{ mount: Mount }>>();
 const loaded = new Map<string, { mount: Mount }>();

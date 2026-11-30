@@ -1,0 +1,68 @@
+/* I Will Always Love You — 원본 index.html의 <style>에서 화면 안의 요소(무대·픽셀 장면·캡션·레터박스·페이드)만 옮겨
+   .wh 아래로 가뒀다. 화면 영역(TV, 공연장 무대) 하나가 무대이므로 고정 위치는 그 영역 기준으로 바꾸고,
+   창 단위(vw, vh)는 영역 단위(cqw, cqh)로 바꿨다. 재생 막대·시작·엔딩 화면은 데크·공연장이 맡아 뺐다. */
+.wh {
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Noto Serif KR', 'Nanum Myeongjo', 'Apple SD Gothic Neo', 'Malgun Gothic', Georgia, serif;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font-family: var(--serif);
+  -webkit-font-smoothing: antialiased;
+  container-type: size;
+}
+.wh *, .wh *::before { box-sizing: border-box; }
+.wh canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wh .wh-pixel { object-fit: cover; image-rendering: pixelated; image-rendering: crisp-edges; opacity: 0; transition: none; }
+.wh .wh-fade { position: absolute; inset: 0; background: #000; opacity: 1; pointer-events: none; }
+.wh .wh-bars .b { position: absolute; left: 0; right: 0; height: 8.5cqh; background: #000; }
+.wh .wh-bars .t { top: 0; }
+.wh .wh-bars .bt { bottom: 0; }
+.wh .wh-caps { position: absolute; inset: 0; pointer-events: none; }
+.wh .cap { position: absolute; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity 1.6s ease; padding: 0 6cqw; text-shadow: 0 0 18px rgba(0, 0, 0, 0.85), 0 2px 30px rgba(0, 0, 0, 0.6); }
+.wh .cap.on { opacity: 1; }
+/* 영문을 크게, 한글을 작게 */
+.wh .cap .ko { font-size: clamp(11px, 1.5cqw, 22px); letter-spacing: 0.06em; font-weight: 400; color: #e8d8bc; }
+.wh .cap .en { font-style: italic; font-size: clamp(12px, 2.1cqw, 30px); letter-spacing: 0.06em; color: #fbf2e2; margin-top: 0.5em; }
+.wh .cap.low { bottom: 13cqh; }
+/* 자동 배치 위치 (장면마다 달라진다) */
+.wh .cap.pos { left: auto; right: auto; width: min(42cqw, 620px); padding: 0; }
+.wh .cap.pos .en { font-size: clamp(12px, 1.9cqw, 27px); line-height: 1.45; margin-top: 0; }
+.wh .cap.pos .ko { font-size: clamp(10px, 1.35cqw, 20px); line-height: 1.5; margin-top: 0.45em; }
+.wh .cap.pos.long .en { font-size: clamp(11px, 1.5cqw, 21px); }
+.wh .cap.pos.long .ko { font-size: clamp(10px, 1.15cqw, 17px); }
+.wh .cap.pos-tl { top: 14cqh; left: 6cqw; text-align: left; }
+.wh .cap.pos-tr { top: 14cqh; right: 6cqw; text-align: right; }
+.wh .cap.pos-ml { top: 42cqh; left: 5cqw; text-align: left; }
+.wh .cap.pos-mr { top: 42cqh; right: 5cqw; text-align: right; }
+.wh .cap.pos-bl { bottom: 14cqh; left: 6cqw; text-align: left; }
+.wh .cap.pos-br { bottom: 14cqh; right: 6cqw; text-align: right; }
+.wh .cap.pos-bc { bottom: 13cqh; left: 50%; transform: translateX(-50%); text-align: center; width: min(80cqw, 1000px); }
+.wh .cap.pos-tc { top: 13cqh; left: 50%; transform: translateX(-50%); text-align: center; width: min(80cqw, 1000px); }
+.wh .cap.pos.on { animation: wh-capdrift 9s ease-in-out infinite alternate; }
+.wh .cap.pos-bc.on, .wh .cap.pos-tc.on { animation: none; }
+@keyframes wh-capdrift { from { translate: 0 5px; } to { translate: 0 -5px; } }
+.wh .cap.left { bottom: 19cqh; text-align: left; padding-left: 8cqw; }
+.wh .cap.left .ko::before { content: ''; display: block; width: 44px; height: 1px; background: rgba(255, 230, 190, 0.7); margin-bottom: 14px; }
+.wh .cap.title { top: 40%; }
+.wh .cap.title .en { white-space: nowrap; font-style: normal; font-size: clamp(13px, 3cqw, 48px); letter-spacing: 0.32em; margin: 0; color: #fff; text-indent: 0.32em; }
+.wh .cap.title .ko { margin-top: 1.4em; font-size: clamp(10px, 1.2cqw, 17px); letter-spacing: 0.4em; color: #d8c8a8; }
+.wh .cap.hero { top: 39%; }
+.wh .cap.hero .en { font-size: clamp(22px, 6cqw, 96px); letter-spacing: 0.04em; color: #fffaf0; margin: 0; text-shadow: 0 0 40px rgba(255, 200, 120, 0.55), 0 0 90px rgba(255, 150, 80, 0.35); }
+.wh .cap.hero .ko { margin-top: 1em; letter-spacing: 0.5em; text-indent: 0.5em; font-size: clamp(11px, 1.6cqw, 24px); color: #ffe6c4; }
+.wh .cap.words { top: 40%; }
+.wh .cap.words .en { font-style: italic; font-size: clamp(22px, 6.6cqw, 104px); margin: 0; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 46px rgba(255, 220, 160, 0.7), 0 0 110px rgba(255, 170, 90, 0.45); }
+.wh .cap.words .w { display: inline-block; margin: 0 0.16em; opacity: 0; transform: translateY(14px) scale(0.96); filter: blur(10px); transition: opacity 1.4s ease, transform 1.4s ease, filter 1.4s ease; }
+.wh .cap.words.on .w { opacity: 1; transform: none; filter: blur(0); transition-delay: calc(var(--i) * 0.9s); }
+.wh .cap.giant { top: 30%; }
+.wh .cap.giant .en { font-size: clamp(60px, 22cqw, 380px); font-style: italic; line-height: 1; margin: 0; color: #fffdf6; text-shadow: 0 0 60px rgba(255, 220, 150, 0.8), 0 0 160px rgba(255, 160, 80, 0.55); letter-spacing: 0.02em; }
+.wh .cap.giant .ko { letter-spacing: 0.6em; text-indent: 0.6em; font-size: clamp(11px, 1.8cqw, 26px); margin-top: 0.2em; color: #ffe6c4; }
+.wh .cap.small { bottom: 12cqh; }
+.wh .cap.small .en { font-style: normal; font-size: clamp(9px, 1.1cqw, 16px); letter-spacing: 0.6em; text-indent: 0.6em; color: #d8c8a8; margin: 0; }
+.wh .ch { display: inline-block; opacity: 0; transform: translateY(8px); filter: blur(6px); transition: opacity 1.3s ease, transform 1.3s ease, filter 1.3s ease; white-space: pre; }
+.wh .on .ch { opacity: 1; transform: none; filter: blur(0); transition-delay: calc(var(--i) * var(--step, 55ms)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wh .cap.pos.on { animation: none; }
+}
