@@ -56,14 +56,14 @@ button { cursor: pointer; }
 .street[data-mode='venue'] .spots, .street[data-mode='venue'] .front { visibility: hidden; }
 /* 건물 앞에 섰는데 화면 밖에 걸린 포스터: 가장자리의 작은 이름표 */
 .edge-label { display: none; }
-.spot.poster.edge {
+.spot.edge {
   width: auto; height: auto; min-height: 36px; padding: 0 12px; display: flex; align-items: center; border-radius: 18px;
   background: rgba(10, 9, 16, 0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   font-family: var(--display); font-size: 13px; color: rgba(255, 236, 205, 0.9); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
 }
-.spot.poster.edge .edge-label { display: inline; }
-.spot.poster.edge[data-edge='right'] .edge-label::after { content: ' →'; color: var(--lamp); }
-.spot.poster.edge[data-edge='left'] .edge-label::before { content: '← '; color: var(--lamp); }
+.spot.edge .edge-label { display: inline; }
+.spot.edge[data-edge='right'] .edge-label::after { content: ' →'; color: var(--lamp); }
+.spot.edge[data-edge='left'] .edge-label::before { content: '← '; color: var(--lamp); }
 
 /* ── 건물 앞: 글자는 장면 속 명판에 있다. 여기 있는 것은 화면 낭독기용 ── */
 .front { position: absolute; inset: 0; pointer-events: none; }

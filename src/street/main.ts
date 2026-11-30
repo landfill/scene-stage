@@ -62,7 +62,7 @@ document.querySelector('#app')!.innerHTML = `
         .join('')}
     </div>
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
-    <button class="spot door" id="enter" hidden><span class="sr">입장</span></button>
+    <button class="spot door" id="enter" hidden><span class="sr">입장</span><span class="edge-label" aria-hidden="true">입장</span></button>
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
@@ -131,7 +131,8 @@ async function boot() {
   const v = venueById(q.get('at'));
   if (v) {
     const w = bySlug(q.get('work'));
-    arrive(v, w && workVenue(w) === v.id ? w : worksAt(v.id)[0], true);
+    const named = !!w && workVenue(w) === v.id;
+    arrive(v, named ? w : worksAt(v.id)[0], named);
   } else setMode('street');
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   frame(performance.now());
@@ -176,6 +177,9 @@ function frame(now: number) {
   world.render();
   place();
   sound.update(cam.position, rig.yaw, Math.hypot(rig.vx, rig.vz));
+  root.dataset.x = rig.x.toFixed(2);
+  root.dataset.z = rig.z.toFixed(2);
+  root.dataset.yaw = rig.yaw.toFixed(3);
 }
 
 // ── 걷기 ─────────────────────────────────────────────────────
@@ -471,6 +475,8 @@ function showFront(focus: boolean) {
   renderBill();
   if (chosen) void loadWork(chosen.slug).catch(() => {});
   if (root.dataset.ready) showHint('front');
+  // 새 자리에서 한 장 그려 버튼 자리를 맞춘 뒤 초점을 준다
+  if (focus) frame(performance.now());
   if (focus) (root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
   announce(`${at.name} ${at.sign} 앞입니다. ${chosen ? chosen.title + ' 포스터 앞에 섰습니다.' : ''}`);
 }
@@ -625,6 +631,7 @@ function leaveVenue(fromHistory = false) {
   requestAnimationFrame(() => curtain.classList.remove('on'));
   if (!fromHistory && history.state?.street === 'venue') history.back();
   else if (!fromHistory && at) history.replaceState({ street: 'front' }, '', frontUrl(at, chosen));
+  frame(performance.now());
   root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`)?.focus({ preventScroll: true });
 }
 addEventListener('popstate', () => {
@@ -692,7 +699,19 @@ function place() {
   });
   const v = at;
   const doorQ = v ? A.doors.get(v.id) : null;
-  put(door, v && doorQ && (mode === 'front' || mode === 'travel') ? world.project(doorQ, W, H) : null, 4);
+  const dr = v && doorQ && (mode === 'front' || mode === 'travel') ? world.project(doorQ, W, H) : null;
+  // 포스터 앞에 바짝 서서 문이 화면 밖이면, 그쪽 가장자리에 작은 '입장' 이름표(키보드·화면 낭독기도 닿게)
+  if (v && mode === 'front' && (!dr || dr.x + dr.w < 12 || dr.x > W - 12)) {
+    const side = dr ? (dr.x > W / 2 ? 'right' : 'left') : 'right';
+    door.hidden = false;
+    door.classList.add('edge');
+    door.dataset.edge = side;
+    door.style.width = door.style.height = '';
+    door.style.transform = `translate(${side === 'right' ? 'calc(' + W + 'px - 100% - 10px)' : '10px'}, ${Math.round(H - 150 - docked[side]++ * 46)}px)`;
+  } else {
+    door.classList.remove('edge');
+    put(door, dr, 4);
+  }
   const linkQ = chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
   put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
 }
