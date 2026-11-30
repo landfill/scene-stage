@@ -152,19 +152,25 @@ test('키보드로 고르고 꺼내고 돌려놓기', async ({ page, isMobile })
 });
 
 test('가게 주인에게 묻기와 정렬', async ({ page }) => {
+  // 찾기 대상: 제목·부제·아티스트·원작·옆면·분류 이름·태그·소개(src/catalog.ts의 matchesText와 같다)
+  const fold = (s) => s.toLowerCase().normalize('NFC').replace(/\s+/g, '');
+  const hits = works.filter((w) =>
+    fold([w.title, w.subtitle, w.artist ?? '', w.sourceTitle, w.spine, categoryName[w.category], ...w.tags, w.description].join(' ')).includes('피아노'),
+  );
   await page.goto('/');
   await page.locator('#ask').fill('피아노');
   await expect(page).toHaveURL(/q=%ED%94%BC%EC%95%84%EB%85%B8/);
-  await expect(page.locator('#rack-state-text')).toHaveText('“피아노” 2개');
-  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(2);
-  await expect(page.locator('#row-jazz')).toHaveClass(/empty/);
+  await expect(page.locator('#rack-state-text')).toHaveText(`“피아노” ${hits.length}개`);
+  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(hits.length);
+  for (const cat of ['jazz', 'music', 'scene'])
+    if (!hits.some((w) => w.category === cat)) await expect(page.locator(`#row-${cat}`)).toHaveClass(/empty/);
   // Enter: 첫 결과로 포커스가 간다
   await page.locator('#ask').press('Enter');
   await expect(page.locator('.rows .spine:focus')).toHaveCount(1);
   // 새로고침해도 찾기가 남는다
   await page.reload();
   await expect(page.locator('#ask')).toHaveValue('피아노');
-  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(2);
+  await expect(page.locator('.rows .slot[data-slug]:not(.off)')).toHaveCount(hits.length);
   await page.locator('#ask').fill('없는테이프');
   await expect(page.locator('#rack-empty')).toBeVisible();
   await page.locator('#filter-all').click();

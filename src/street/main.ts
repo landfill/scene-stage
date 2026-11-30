@@ -569,16 +569,18 @@ function place() {
     } else tag.hidden = true;
   }
   if (mode === 'front' && at) {
+    const docked = { left: 0, right: 0 };
     posterSpots.querySelectorAll<HTMLElement>('.poster').forEach((p) => {
       const r = scene.project(A.posters.get(p.dataset.work!)!, W, H);
-      // 좁은 화면에서 화면 밖에 걸린 포스터는 가장자리에 이름표로 붙인다(눌러서 그쪽으로)
+      // 좁은 화면에서 화면 밖에 걸린 포스터는 가장자리에 이름표로 붙인다(눌러서 그쪽으로). 여럿이면 아래로 쌓는다
       if (r && (r.x + r.w < 12 || r.x > W - 12)) {
-        const right = r.x > W / 2;
+        const side = r.x > W / 2 ? 'right' : 'left';
+        const y = Math.round(H * 0.22) + docked[side]++ * 50;
         p.hidden = false;
         p.classList.add('edge');
-        p.dataset.edge = right ? 'right' : 'left';
+        p.dataset.edge = side;
         p.style.width = p.style.height = '';
-        p.style.transform = `translate(${right ? 'calc(' + W + 'px - 100% - 10px)' : '10px'}, ${Math.round(H * 0.3)}px)`;
+        p.style.transform = `translate(${side === 'right' ? 'calc(' + W + 'px - 100% - 10px)' : '10px'}, ${y}px)`;
       } else {
         p.classList.remove('edge');
         put(p, r, 6);
