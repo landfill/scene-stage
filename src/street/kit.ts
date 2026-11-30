@@ -1,0 +1,177 @@
+// 장면을 짓는 도구: 미터 단위 UV를 가진 상자·벽(구멍 뚫린)·판, 같은 재질끼리 합치는 묶음, 빛 무늬(더하기 합성) 판.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type Tile = [number, number]; // 텍스처 한 장의 가로·세로(미터)
+
+/** 상자: 면마다 실제 크기에 맞춰 UV를 늘린다(tile이 없으면 0..1) */
+export function box(w: number, h: number, d: number, tile?: Tile) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (tile) {
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    // 면 순서 +x, -x, +y, -y, +z, -z, 면마다 꼭짓점 4개
+    const size: [number, number][] = [
+      [d, h],
+      [d, h],
+      [w, d],
+      [w, d],
+      [w, h],
+      [w, h],
+    ];
+    for (let f = 0; f < 6; f++)
+      for (let k = 0; k < 4; k++) {
+        const i = f * 4 + k;
+        uv.setXY(i, (uv.getX(i) * size[f][0]) / tile[0], (uv.getY(i) * size[f][1]) / tile[1]);
+      }
+  }
+  return g;
+}
+/** 세운 판(xy 평면, +z를 본다). 왼쪽 아래가 (x0,y0) */
+export function panel(w: number, h: number, tile?: Tile) {
+  const g = new THREE.PlaneGeometry(w, h);
+  if (tile) {
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / tile[0], (uv.getY(i) * h) / tile[1]);
+  }
+  return g;
+}
+export interface Hole {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** 구멍 뚫린 벽(xy 평면, +z를 본다, 왼쪽 아래가 원점). 구멍 둘레에 깊이 있는 문설주를 붙인다 */
+export function wall(w: number, h: number, holes: Hole[], tile: Tile, reveal = 0.22) {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.lineTo(w, 0);
+  s.lineTo(w, h);
+  s.lineTo(0, h);
+  s.lineTo(0, 0);
+  for (const o of holes) {
+    const p = new THREE.Path();
+    p.moveTo(o.x, o.y);
+    p.lineTo(o.x, o.y + o.h);
+    p.lineTo(o.x + o.w, o.y + o.h);
+    p.lineTo(o.x + o.w, o.y);
+    p.lineTo(o.x, o.y);
+    s.holes.push(p);
+  }
+  const g = new THREE.ShapeGeometry(s);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / tile[0], pos.getY(i) / tile[1]);
+  const parts: THREE.BufferGeometry[] = [g.toNonIndexed()];
+  // 문설주: 구멍 네 변을 따라 안쪽으로 들어가는 얇은 면
+  for (const o of holes) {
+    const sides: [number, number, number, number, number][] = [
+      // x, y, 길이, 회전(어느 쪽을 보는가), 방향(0 가로 1 세로)
+      [o.x + o.w / 2, o.y + o.h, o.w, -Math.PI / 2, 0],
+      [o.x + o.w / 2, o.y, o.w, Math.PI / 2, 0],
+      [o.x, o.y + o.h / 2, o.h, Math.PI / 2, 1],
+      [o.x + o.w, o.y + o.h / 2, o.h, -Math.PI / 2, 1],
+    ];
+    for (const [x, y, len, rot, vert] of sides) {
+      if (vert === 0 && y === o.y && o.y < 0.01) continue; // 바닥에 닿은 문 아래는 없다
+      const p = panel(vert ? reveal : len, vert ? len : reveal, tile);
+      if (vert) p.rotateY(rot);
+      else p.rotateX(rot);
+      p.translate(x, y, -reveal / 2);
+      parts.push(p.toNonIndexed());
+    }
+  }
+  return mergeGeometries(parts)!;
+}
+
+/** 같은 재질끼리 한 덩어리로 합친다 */
+export class Batch {
+  private parts = new Map<string, THREE.BufferGeometry[]>();
+  constructor(private mats: Record<string, THREE.Material>) {}
+  put(key: string, g: THREE.BufferGeometry, m?: THREE.Matrix4) {
+    if (m) g.applyMatrix4(m);
+    const ng = g.index ? g.toNonIndexed() : g;
+    for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv' && a !== 'color') ng.deleteAttribute(a);
+    if (!ng.attributes.uv) ng.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((ng.attributes.position.count as number) * 2), 2));
+    if (!ng.attributes.normal) ng.computeVertexNormals();
+    const list = this.parts.get(key) ?? [];
+    list.push(ng);
+    this.parts.set(key, list);
+  }
+  /** 조립해서 장면에 넣는다 */
+  build(scene: THREE.Object3D) {
+    const out: THREE.Mesh[] = [];
+    for (const [key, list] of this.parts) {
+      const mat = this.mats[key];
+      if (!mat) throw new Error('재질 없음: ' + key);
+      const hasColor = list.some((g) => g.attributes.color);
+      if (hasColor) for (const g of list) if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      const g = mergeGeometries(list)!;
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = key;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      scene.add(mesh);
+      out.push(mesh);
+    }
+    this.parts.clear();
+    return out;
+  }
+}
+
+/** 놓기: 위치·회전(y축) */
+export const at = (x: number, y: number, z: number, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+
+/** 빛 무늬 판: 색(세기를 곱한)과 함께. 바닥이면 눕힌다 */
+export function glowQuad(w: number, h: number, color: THREE.Color, k: number, flat: boolean) {
+  const g = new THREE.PlaneGeometry(w, h);
+  if (flat) g.rotateX(-Math.PI / 2);
+  const c = new Float32Array(g.attributes.position.count * 3);
+  for (let i = 0; i < c.length; i += 3) {
+    c[i] = color.r * k;
+    c[i + 1] = color.g * k;
+    c[i + 2] = color.b * k;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+export function additive(map: THREE.Texture, opts: Partial<THREE.MeshBasicMaterialParameters> = {}) {
+  return new THREE.MeshBasicMaterial({
+    map,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    toneMapped: false,
+    ...opts,
+  });
+}
+
+/** 잎·풀이 바람에 조금 흔들리게(높이에 비례). 인스턴스 메시와 일반 메시 모두 */
+export function sway(mat: THREE.Material, uniforms: { uTime: { value: number } }, amp = 0.05) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = uniforms.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          vec4 wp0 = modelMatrix * vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            wp0 = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          #endif
+          float k = clamp(position.y + 0.5, 0.0, 1.0);
+          float ph = wp0.x * 0.35 + wp0.z * 0.27;
+          transformed.x += sin(uTime * 1.3 + ph) * ${amp.toFixed(3)} * k;
+          transformed.z += cos(uTime * 1.1 + ph * 1.3) * ${(amp * 0.7).toFixed(3)} * k;
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'sway' + amp;
+  return mat;
+}

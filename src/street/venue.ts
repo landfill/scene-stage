@@ -212,6 +212,8 @@ export class VenueRoom {
     if (!this.inst) return;
     if (this.phase === 'playing') {
       this.inst.pause();
+      // 멈춘 시각을 바로 적는다(느린 기기에서는 다음 프레임까지 이전 시각이 남아 있다)
+      this.el.querySelector('.v-now')!.textContent = clock(this.inst.time(), false);
       this.setPhase('paused');
       this.say('일시정지');
     } else if (this.phase === 'paused' || this.phase === 'ended') void this.play();

@@ -1,4 +1,4 @@
-// 문화예술 거리(시제품): 거리 → 표지판 → 건물 앞 → 입장 → 감상 → 나오기
+// 문화예술 거리: 들머리 안내판 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기. 끌어서 둘러보고 바라보는 쪽으로 걷는다
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
@@ -41,18 +41,39 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(nav.getByRole('button', { name: /오늘의 장면 · 극장/ })).toBeVisible();
   for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
-  // 거리 그림과 붓질 재료
-  for (const f of ['/street/flow.png', '/street/strokes.png']) expect((await page.request.get(f)).status()).toBe(200);
+  // 건물 앞이 아니면 포스터·문 버튼은 없다. 화면 위 카드도 없다
+  await expect(page.locator('#enter')).toBeHidden();
+  await expect(page.locator('.bill, .tag')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test('방향키로 거리를 따라 걷는다', async ({ page }) => {
+test('바라보는 쪽으로 걷고, 돌고, 끌어서 둘러본다', async ({ page, isMobile }) => {
   await open(page);
-  const z = async () => Number(await street(page).getAttribute('data-z'));
-  const z0 = await z();
+  const num = (k) => async () => Number(await street(page).getAttribute(k));
+  // ↑: 앞(북쪽, -z)으로
+  const z0 = await num('data-z')();
   await page.keyboard.down('ArrowUp');
-  await expect.poll(z, { timeout: 15_000 }).toBeLessThan(z0 - 2);
+  await expect.poll(num('data-z'), { timeout: 15_000 }).toBeLessThan(z0 - 1.5);
   await page.keyboard.up('ArrowUp');
+  // →: 오른쪽으로 돈 뒤 ↑: 이번에는 오른쪽(+x)으로 걷는다(뒷걸음이 아니다)
+  const yaw0 = await num('data-yaw')();
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(num('data-yaw'), { timeout: 15_000 }).toBeLessThan(yaw0 - 0.9);
+  await page.keyboard.up('ArrowRight');
+  const x0 = await num('data-x')();
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(num('data-x'), { timeout: 15_000 }).toBeGreaterThan(x0 + 0.8);
+  await page.keyboard.up('ArrowUp');
+  // 끌기: 시선만 돈다
+  if (!isMobile) {
+    const yaw1 = await num('data-yaw')();
+    const vp = page.viewportSize();
+    await page.mouse.move(vp.width * 0.3, vp.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(vp.width * 0.3 + 520, vp.height * 0.2, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(num('data-yaw')).toBeGreaterThan(yaw1 + 0.35);
+  }
 });
 
 for (const work of works) {
@@ -64,9 +85,10 @@ for (const work of works) {
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
     await expect(street(page)).toHaveAttribute('data-at', venueOf(work));
     await expect(page).toHaveURL(new RegExp(`/street\\?at=${venueOf(work)}&work=${work.slug}$`));
+    // 작품 설명은 장면 속 명판에 있고, 화면 낭독기에는 같은 글이 간다. 원본 링크는 명판 위에 겹친다
     const bill = page.locator('#bill');
     await expect(bill.getByRole('heading', { level: 3 })).toHaveText(work.title);
-    await expect(bill.getByRole('link', { name: /원본 서비스/ })).toHaveAttribute('href', work.originalUrl);
+    await expect(page.locator('#origin')).toHaveAttribute('href', work.originalUrl);
     await expect(page.getByRole('group', { name: '포스터' }).getByRole('button', { pressed: true })).toHaveCount(1);
     await page.locator('#enter').click();
     const venue = page.locator('#venue');
@@ -88,8 +110,8 @@ for (const work of works) {
     await expect(page).toHaveURL(new RegExp(`at=${venueOf(work)}&work=${work.slug}$`));
     await expect(page.locator(`.poster[data-work="${work.slug}"]`)).toBeFocused();
     await expect(venue.locator('canvas, audio, video')).toHaveCount(0);
-    // 거리로 돌아간다
-    await page.getByRole('button', { name: /거리로/ }).click();
+    // Esc로 물러서면 거리
+    await page.keyboard.press('Escape');
     await expect(street(page)).toHaveAttribute('data-mode', 'street');
     await expect(page).toHaveURL(/\/street$/);
     expect(errors).toEqual([]);
@@ -104,7 +126,8 @@ test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).click();
   await expect(page.locator('#bill h3')).toHaveText(hall[1].title);
   await expect(page).toHaveURL(new RegExp(`at=hall&work=${hall[1].slug}$`));
-  // 방향키로도 바꾼다
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  // 방향키로도 바꾼다(그 포스터 앞으로 옮겨 선다)
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#bill h3')).not.toHaveText(hall[1].title);
@@ -151,7 +174,7 @@ test('키보드만으로 표지판에서 첫 재생까지', async ({ page, isMob
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
   await page.keyboard.press('Tab');
-  await expect(page.locator('.spot.arm[data-go="hall"]')).toBeFocused();
+  await expect(page.locator('.spot.head[data-go="hall"]')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('.poster[aria-pressed="true"]')).toBeFocused();
@@ -172,7 +195,7 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
     await open(page, '/street?at=hall');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over, `${w}px`).toBeLessThanOrEqual(0);
-    // 프로그램 카드의 입장 버튼은 화면 안에 있다
+    // 문(입장)은 화면 안에 있다
     const box = await page.locator('#enter').boundingBox();
     expect(box && box.y + box.height <= h && box.x >= 0 && box.x + box.width <= w, `${w}px 입장 버튼`).toBeTruthy();
   }

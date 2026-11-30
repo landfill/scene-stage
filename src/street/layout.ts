@@ -1,37 +1,41 @@
-// 거리의 배치. 단위는 미터. x는 오른쪽, y는 위, 거리는 -z 방향으로 뻗는다.
-// 입구 광장(z 0~16)에 표지판이 서고, 왼편에 공연장(오늘의 무대), 오른편에 극장(오늘의 장면)이 있다.
-// 배경 건물은 간판 없는 덩어리로만 둔다(#10: 실제 작품이 있는 건물만 간판을 단다).
+// 문화예술 거리의 평면도. 단위는 미터, y는 위.
+// 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다. 길 왼쪽은 노출 콘크리트 갤러리, 오른쪽은 붉은 벽돌 창고를 고친 극장,
+// 길이 끝나면 광장이 열리고 가운데에 청동 조각, 광장 끝에 내후성 강판을 두른 공연장이 있다. 그 너머는 언덕.
+// 길 들머리의 안내판(표지판)이 두 건물과 거기 걸린 작품을 알려 준다.
 
 export type VenueId = 'hall' | 'cinema';
 
-export interface Venue {
-  id: VenueId;
-  name: string; // 건물 이름(간판)
-  kind: string; // 갈래
-  sign: string; // 표지판 팔에 적는 말
-  side: -1 | 1; // 거리 왼편(-1) 또는 오른편(1)
-  z: number; // 입구 중심
-  width: number; // 정면 너비(z 방향)
-  height: number;
-  /** 건물 앞에서 바라볼 때: 거리 가운데에서 맞은편으로 물러서는 최소 거리 */
-  look: { across: number };
-  /** 정면에서 화면에 담아야 할 높이 범위(바닥 ~ 간판 꼭대기) */
-  band: [number, number];
-  /** 포스터 위치(입구 중심에서 z 방향으로 떨어진 거리, 높이) */
-  posters: { dz: number; y: number; w: number; h: number }[];
+/** 정면 위의 한 자리. u는 정면을 바라볼 때 오른쪽으로 잰 거리, y는 높이(가운데) */
+export interface Slot {
+  u: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
-export const STREET = {
-  /** 길(차도) 반폭, 보도 바깥선(건물 정면) */
-  road: 4,
-  facade: 8,
-  eye: 1.65,
-  /** 걸을 수 있는 범위 */
-  start: 12,
-  end: -86,
-  /** 건물이 이어지는 끝. 그 너머는 그림 속 먼 도시 */
-  far: -170,
-};
+export interface Venue {
+  id: VenueId;
+  name: string;
+  kind: string;
+  sign: string;
+  /** 정면 가운데의 바닥 */
+  x: number;
+  z: number;
+  /** 정면이 바라보는 방향(바깥쪽) */
+  nx: number;
+  nz: number;
+  width: number;
+  height: number;
+  door: Slot;
+  /** 포스터 라이트박스 자리(채우는 순서대로) */
+  posters: Slot[];
+  /** 작품 명판: 포스터 아래, 같은 u */
+  label: { y: number; w: number; h: number };
+  /** 건물 앞에 설 때 정면에서 떨어지는 거리 */
+  stand: number;
+}
+
+export const EYE = 1.62;
 
 export const VENUES: Venue[] = [
   {
@@ -39,47 +43,179 @@ export const VENUES: Venue[] = [
     name: '오늘의 무대',
     kind: '공연',
     sign: '공연장',
-    side: -1,
-    z: -34,
-    width: 22,
-    height: 12.5,
-    look: { across: 3.8 },
-    band: [0.4, 9.7],
-    // 기둥 사이 바깥 칸에 한 장씩, 더 늘면 기둥 바깥쪽으로, 그다음은 정문 위(문 꼭대기와 엔태블러처 사이)
+    x: 0,
+    z: -26,
+    nx: 0,
+    nz: 1,
+    width: 28,
+    height: 11,
+    door: { u: 0, y: 1.45, w: 2.8, h: 2.9 },
+    // 유리 로비 양옆 강판 벽에 안쪽부터 번갈아
     posters: [
-      { dz: 6.4, y: 2.75, w: 1.55, h: 2.15 },
-      { dz: -6.4, y: 2.75, w: 1.55, h: 2.15 },
-      { dz: 9.7, y: 2.75, w: 1.55, h: 2.15 },
-      { dz: -9.7, y: 2.75, w: 1.55, h: 2.15 },
-      { dz: 0, y: 6.35, w: 1.55, h: 2.15 },
+      { u: -5.7, y: 2.85, w: 1.3, h: 1.85 },
+      { u: 5.7, y: 2.85, w: 1.3, h: 1.85 },
+      { u: -7.9, y: 2.85, w: 1.3, h: 1.85 },
+      { u: 7.9, y: 2.85, w: 1.3, h: 1.85 },
+      { u: -10.1, y: 2.85, w: 1.3, h: 1.85 },
+      { u: 10.1, y: 2.85, w: 1.3, h: 1.85 },
     ],
+    label: { y: 1.24, w: 1.3, h: 0.86 },
+    stand: 12.6,
   },
   {
     id: 'cinema',
     name: '오늘의 장면',
     kind: '영화',
     sign: '극장',
-    side: 1,
-    z: -66,
-    width: 15,
-    height: 11,
-    look: { across: 4.4 },
-    band: [0.1, 7.6],
-    // 문 양쪽에 한 장씩, 더 늘면 바깥쪽으로(매표소는 정면 왼쪽 끝)
+    x: 5.4,
+    z: 7,
+    nx: -1,
+    nz: 0,
+    width: 18,
+    height: 9,
+    door: { u: 0, y: 1.35, w: 2.4, h: 2.7 },
+    // 문과 양쪽 진열창 사이 벽돌 기둥
     posters: [
-      { dz: 4.6, y: 1.75, w: 1.3, h: 1.85 },
-      { dz: -4.6, y: 1.75, w: 1.3, h: 1.85 },
-      { dz: 6.3, y: 1.75, w: 1.3, h: 1.85 },
+      { u: -2.3, y: 2.6, w: 1.1, h: 1.56 },
+      { u: 2.3, y: 2.6, w: 1.1, h: 1.56 },
+      { u: -3.85, y: 2.6, w: 1.1, h: 1.56 },
+      { u: 3.85, y: 2.6, w: 1.1, h: 1.56 },
     ],
+    label: { y: 1.2, w: 1.1, h: 0.73 },
+    stand: 6.4,
   },
 ];
 
 export const venueById = (id: string | null | undefined) => VENUES.find((v) => v.id === id);
-
-/** 작품 slug → 건물. 작품 데이터의 분류(scene = 영화)를 따른다. */
+/** 작품 분류 → 건물(scene = 영화) */
 export const venueOf = (category: string): VenueId => (category === 'scene' ? 'cinema' : 'hall');
 
-export const SIGNPOST = { x: 1.25, z: 5.5 };
+/** 정면을 바라볼 때의 오른쪽 */
+export const rightOf = (v: Venue) => ({ x: v.nz, z: -v.nx });
+/** 정면 좌표(u: 오른쪽, off: 정면에서 바깥쪽) → 세계 좌표 */
+export function onFacade(v: Venue, u: number, off = 0) {
+  const r = rightOf(v);
+  return { x: v.x + r.x * u + v.nx * off, z: v.z + r.z * u + v.nz * off };
+}
+/** 정면을 바라보는 고개(yaw). 카메라는 -z를 볼 때 yaw 0, 왼쪽으로 돌면 + */
+export const yawToward = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+export const facingYaw = (v: Venue) => yawToward(-v.nx, -v.nz);
+
+// ── 걸을 수 있는 곳 ─────────────────────────────────────────
+export interface Rect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+export const WALK: Rect[] = [
+  // 입구 길(갤러리 계단 앞 ~ 극장 데크 앞)
+  { x0: -4.3, x1: 3.5, z0: -1.5, z1: 31 },
+  // 극장 문 앞(데크 사이 빈자리)
+  { x0: 3.5, x1: 4.95, z0: 2.2, z1: 11.8 },
+  // 광장
+  { x0: -13.4, x1: 13.4, z0: -24.9, z1: -1.2 },
+  // 광장 북서쪽 모퉁이(언덕 길 들머리)
+  { x0: -17.6, x1: -13.4, z0: -24.9, z1: -21.2 },
+];
+export interface Circle {
+  x: number;
+  z: number;
+  r: number;
+}
+export const SCULPTURE = { x: 0, z: -11, plinth: 2.05 };
+export const PYLON = { x: -2.75, z: 22.6, w: 1.55, h: 2.45, bottom: 0.32 };
+export const TREES = [
+  { x: 9.6, z: -16.5, size: 1, bench: true, seed: 3 },
+  { x: -10.6, z: -5.2, size: 0.72, bench: false, seed: 11 },
+  { x: -15.4, z: -16.5, size: 0.62, bench: false, seed: 19 },
+  { x: 15.2, z: -5, size: 0.55, bench: false, seed: 23 },
+  { x: -5.6, z: 28.6, size: 0.48, bench: false, seed: 31 },
+  { x: 5.2, z: 23.5, size: 0.42, bench: false, seed: 37 },
+];
+export const OBSTACLES: Circle[] = [
+  { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
+  { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
+  { x: TREES[1].x, z: TREES[1].z, r: 1.25 },
+  { x: PYLON.x, z: PYLON.z, r: 0.95 },
+];
+export const START = { x: 0.3, z: 29, yaw: 0, pitch: 0.02 };
+
+const inRect = (r: Rect, x: number, z: number, m = 0) => x >= r.x0 + m && x <= r.x1 - m && z >= r.z0 + m && z <= r.z1 - m;
+export const walkable = (x: number, z: number) => WALK.some((r) => inRect(r, x, z)) && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) >= o.r);
+
+/** (x,z)에서 (nx,nz)로 가려 할 때 갈 수 있는 곳까지: 축을 나눠 미끄러지고, 둥근 장애물에서는 밀려난다 */
+export function slide(x: number, z: number, nx: number, nz: number) {
+  let px = x,
+    pz = z;
+  if (walkable(nx, pz)) px = nx;
+  if (walkable(px, nz)) pz = nz;
+  for (const o of OBSTACLES) {
+    const dx = px - o.x,
+      dz = pz - o.z,
+      d = Math.hypot(dx, dz);
+    if (d < o.r && d > 1e-4) {
+      const k = o.r / d;
+      const ox = o.x + dx * k,
+        oz = o.z + dz * k;
+      if (WALK.some((r) => inRect(r, ox, oz))) {
+        px = ox;
+        pz = oz;
+      }
+    }
+  }
+  return { x: px, z: pz };
+}
+
+/** 선분이 둥근 장애물을 지나는가 */
+function blocked(ax: number, az: number, bx: number, bz: number) {
+  for (const o of OBSTACLES) {
+    const vx = bx - ax,
+      vz = bz - az;
+    const L = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((o.x - ax) * vx + (o.z - az) * vz) / L));
+    if (Math.hypot(ax + vx * t - o.x, az + vz * t - o.z) < o.r + 0.2) return true;
+  }
+  // 길과 광장 사이, 극장 데크 같은 바깥을 가로지르지 않는지 몇 군데 찍어 본다
+  for (let i = 1; i < 12; i++) {
+    const t = i / 12;
+    const x = ax + (bx - ax) * t,
+      z = az + (bz - az) * t;
+    if (!WALK.some((r) => inRect(r, x, z))) return true;
+  }
+  return false;
+}
+const WAYPOINTS = [
+  { x: 0, z: 2 },
+  { x: -0.4, z: 14 },
+  { x: -6.8, z: -11 },
+  { x: 6.8, z: -11 },
+  { x: 0, z: -4.5 },
+  { x: 0, z: -18.5 },
+  { x: 2.4, z: 7 },
+];
+/** a에서 b까지 걸어갈 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 한두 개 고른다 */
+export function route(ax: number, az: number, bx: number, bz: number) {
+  if (!blocked(ax, az, bx, bz)) return [{ x: bx, z: bz }];
+  const d = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+  const a = { x: ax, z: az },
+    b = { x: bx, z: bz };
+  let best: { x: number; z: number }[] | null = null,
+    len = Infinity;
+  for (const w of WAYPOINTS) {
+    if (blocked(ax, az, w.x, w.z) || blocked(w.x, w.z, bx, bz)) continue;
+    const l = d(a, w) + d(w, b);
+    if (l < len) [best, len] = [[w, b], l];
+  }
+  if (best) return best;
+  for (const w of WAYPOINTS)
+    for (const w2 of WAYPOINTS) {
+      if (w === w2 || blocked(ax, az, w.x, w.z) || blocked(w.x, w.z, w2.x, w2.z) || blocked(w2.x, w2.z, bx, bz)) continue;
+      const l = d(a, w) + d(w, w2) + d(w2, b);
+      if (l < len) [best, len] = [[w, w2, b], l];
+    }
+  return best ?? [b];
+}
 
 // ── 시드 고정 난수 ───────────────────────────────────────────
 export function rng(seed: number) {
@@ -91,77 +227,4 @@ export function rng(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** 푸른 시간의 건물 색: 그늘 속이라 차고 어둡다. 가로등 가까이에서만 따뜻해진다. */
-export const WALLS = ['#8a6c48', '#80483f', '#356a70', '#3c5592', '#5d4f8c', '#9a8c70', '#4b6d5d', '#7a5a7a', '#a07a4a', '#40628a', '#6b4f60'];
-export const ROOFS = ['#2c2f5e', '#6a3a3a', '#2f4a5a', '#58354f', '#3e3860'];
-
-export interface Block {
-  side: -1 | 1;
-  z0: number; // 정면의 시작(z가 큰 쪽)
-  z1: number; // 끝
-  height: number;
-  depth: number;
-  color: string;
-  roof: 'flat' | 'gable';
-  shop: boolean; // 1층에 불 켜진 진열창
-  seed: number;
-}
-
-/** 공연장·극장 자리를 비워 두고 양쪽에 배경 건물을 잇는다. */
-export function blocks(): Block[] {
-  const r = rng(41);
-  const out: Block[] = [];
-  for (const side of [-1, 1] as const) {
-    let z = 1.5;
-    while (z > STREET.far) {
-      const top = (v: Venue) => v.z + v.width / 2 + 0.6;
-      const bottom = (v: Venue) => v.z - v.width / 2 - 0.6;
-      // 공연장·극장 자리에 들어섰으면 건너뛴다
-      const inside = VENUES.find((v) => v.side === side && z <= top(v) && z > bottom(v));
-      if (inside) {
-        z = bottom(inside);
-        continue;
-      }
-      let w = 6 + r() * 6;
-      // 다음 블록이 공연장·극장에 닿으면 그 앞에서 끊는다
-      const ahead = VENUES.find((v) => v.side === side && top(v) < z && z - w < top(v));
-      if (ahead) {
-        w = z - top(ahead);
-        if (w < 2.5) {
-          z = top(ahead);
-          continue;
-        }
-      }
-      const far = Math.min(1, -z / 120);
-      out.push({
-        side,
-        z0: z,
-        z1: z - w,
-        height: 5.8 + r() * 5.5 + far * 2.5,
-        depth: 9 + r() * 3,
-        color: WALLS[Math.floor(r() * WALLS.length)],
-        roof: r() < 0.38 ? 'gable' : 'flat',
-        shop: r() < 0.45,
-        seed: Math.floor(r() * 1e6),
-      });
-      z -= w + 0.15 + r() * 0.25;
-    }
-  }
-  return out;
-}
-
-/** 가로등: 보도 가장자리를 따라 13m마다. 광장에는 양옆에 하나씩. */
-export function lamps() {
-  const out: { x: number; z: number }[] = [
-    { x: -9.5, z: 9 },
-    { x: 9.5, z: 9 },
-  ];
-  for (let z = 1; z > STREET.far + 10; z -= 13) {
-    out.push({ x: -(STREET.road + 0.5), z });
-    out.push({ x: STREET.road + 0.5, z: z - 6.5 });
-  }
-  // 건물 앞에 섰을 때 시야를 가리는 맞은편 가로등은 뺀다
-  return out.filter((l) => !VENUES.some((v) => Math.sign(l.x) === -v.side && Math.abs(l.z - v.z) < 6));
 }
