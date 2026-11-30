@@ -1,12 +1,13 @@
 # 원본 코드와 자산
 
-세 작품은 이제 아카이브 안에서 재생됩니다. 원본 서비스와 원본 저장소는 그대로 두었습니다. 아래 보관 묶음의 코드를 `src/works/`로 옮겨 아카이브의 공통 플레이어 규격(`src/player/types.ts`)에 맞게 다시 구성했습니다.
+작품은 모두 아카이브 안에서 재생됩니다. 원본 서비스와 원본 저장소는 그대로 두었습니다. 아래 보관 묶음의 코드를 `src/works/`로 옮겨 아카이브의 공통 플레이어 규격(`src/player/types.ts`)에 맞게 다시 구성했습니다.
 
 | 작품 | 보관 파일과 출처 | 실행 환경과 자산 | 아카이브 이식 |
 | --- | --- | --- | --- |
 | Kenny G | [소스 묶음](sources/kenny-g.tar.gz) · [저장소](https://github.com/landfill/kennyG) · 커밋 `7c94701` | Vite 7, Three.js 0.178, Web Audio. `src/assets/dying-young.mid`, 악곡 데이터, 합성 워커, 복셀·픽셀 장면, 폰트 의존성과 잠금 파일 | `src/works/kenny-g/`. 장면·연출·합성기·자막은 원본 그대로이고, 진입점 `index.js`만 새로 썼습니다. |
 | Love Affair | [소스 묶음](sources/love-affair.tar.gz) · [저장소](https://github.com/landfill/LoveAffair) · 커밋 `3a380a1` | Vite 5, TypeScript, Three.js 0.170. `src/assets/loveaffair.mid`와 파서, 피아노·허밍 합성, 3D 인물·건반·방과 카메라 | `src/works/love-affair/`. Three.js는 0.178로 맞췄습니다. 시점 다섯 개·허밍·픽셀 필터는 데크 리모컨으로 옮겼습니다. |
 | After the Last Word | [소스·녹음 묶음](sources/after-the-last-word.tar.gz) · [공개 Artifact](https://claude.ai/artifact/QsnbyfLSRTivFWzXDf6Neo) | Canvas 2D, 자체 HTML/JS, 표준 Python 빌더. 템플릿, 실제 HTML 두 종, 이벤트 JSON, MIDI, MP3, 제작 노트와 이벤트 감사 결과 | `src/works/after-the-last-word/`. `engine.js`는 템플릿의 palette → render 블록을 그대로 감쌌고, 악보는 `score.json`으로 뽑았습니다. 녹음은 빌드 때 묶음에서 꺼내 `/media/`로 서빙합니다. |
+| 1917 | [소스 묶음](sources/1917.tar.gz) · [저장소](https://github.com/landfill/1917) · 커밋 `58e3214` | Vite 7, TypeScript, Canvas 2D(320×180 픽셀), Web Audio 합성. 이미지·오디오 파일 없음 | `src/works/1917/`. 장면·전환·자막·그림·합성기는 원본 그대로이고, 연출가(`main.ts`)를 `index.ts`로 다시 썼습니다. |
 
 ## 원본 확인과 재현
 
@@ -24,6 +25,9 @@
 | Kenny G | `pipeline.js`: `sizeOf()`로 크기를 받고 `dispose()` 추가. `audio.js`: 공유 컨텍스트 사용, 합성 워커 `cancel()`, 정지 위치 기억(일시정지를 suspend 대신 정지·재시작으로) | 공유 컨텍스트를 멈추면 효과음까지 멈추기 때문입니다. |
 | Love Affair | `audio.ts`: 공유 컨텍스트·출력단과 `dispose()`. `voice.ts`: 워크릿이 `stop` 메시지를 받으면 `process()`가 `false`를 돌려 끝남. `voiceBasic.ts`: 오실레이터 정지 | 연결을 끊어도 `process()`가 `true`면 워크릿이 계속 돌기 때문입니다. |
 | After the Last Word | 시계·조작·URL·검증 블록 대신 `index.ts`의 녹음 재생기. 녹음의 `currentTime`을 기준 시계로 하고 0.12초까지 보간하는 원본 방식은 유지 | |
+| 1917 | 시간표: 프롤로그(봉인 → 명령서 타이핑, 약 11.7초)는 저절로 흐르고, 이야기 장면은 원본의 장면 길이와 전환 시간을 이어 붙여 탐색할 수 있게 함(약 5분 9초). 클릭하면 원본처럼 다음 자막으로 | 원본은 길게 눌러 봉인을 뜯고 클릭으로 넘기는 구조라 데크의 재생·탐색에 맞췄습니다. |
+| 1917 | 질주(XIII)는 시간표에서 60초를 차지. 가만히 두면 `run.ts`의 `autopilot()`이 입력을 대신 만들어 스스로 달리고(쓰러지면 한 번 더, 또 쓰러지면 결말로), 조작하면 직접 달림. 질주 중 방향키·WASD·Shift·Space는 작품이 먼저 가져감 | 보기만 해도 끝까지 가고, 하고 싶으면 할 수 있게 하려는 것입니다. |
+| 1917 | `audio.ts`: 공유 컨텍스트·출력단(`attach`), 일시정지는 출력과 악보 진행만 멈춤(`setPaused`), `dispose()`. 위쪽 버튼(처음으로·건너뛰기·소리)과 장면 선택 창, 시작 버튼 제거. 스틱·질주 버튼은 화면 영역 안 좌표로 | |
 
 원본 저장소에 생긴 수정은 자동으로 들어오지 않습니다. 반영할 때는 위 기준 커밋과의 차이를 보고 해당 파일을 옮깁니다.
 
@@ -31,7 +35,7 @@
 
 ## 아카이브 표지
 
-[세 표지 이미지](../public/covers/)는 내장 imagegen 도구로 새로 만들었습니다. 각 원본을 로컬 JPEG로 변환했습니다. VHS 라벨, 옆면 제목과 바코드는 아카이브가 렌더링합니다.
+[Kenny G, Love Affair, After the Last Word 표지](../public/covers/)는 내장 imagegen 도구로 새로 만들었습니다. 각 원본을 로컬 JPEG로 변환했습니다. 1917 표지는 작품의 IX 장면(불타는 도시) 프레임을 세로로 잘라 픽셀 그대로 키웠습니다. VHS 라벨, 옆면 제목과 바코드는 아카이브가 렌더링합니다.
 
 <details>
 <summary>kenny-g.jpg 생성 프롬프트</summary>

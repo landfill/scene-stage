@@ -97,5 +97,38 @@
     ],
     "runtime": 363,
     "origin": "Claude Artifact 제작본"
+  },
+  {
+    "id": "004",
+    "slug": "1917",
+    "title": "1917",
+    "subtitle": "A Pixel Tribute",
+    "category": "scene",
+    "artist": null,
+    "sourceTitle": "1917 (2019)",
+    "description": "봉인된 명령서 한 통을 들고 서부 전선을 가로지릅니다. 영화 〈1917〉의 열다섯 장면을 픽셀로 다시 짜, 멈추지 않는 카메라처럼 이어 붙였습니다.",
+    "backline": "새벽이 오기 전에, 명령은 닿아야 한다.",
+    "tags": [
+      "전쟁 영화",
+      "원 테이크",
+      "픽셀 아트"
+    ],
+    "cover": "/covers/1917.jpg",
+    "coverAlt": "동트기 직전의 들판에 홀로 선 나무를 그린 픽셀 표지",
+    "spine": "1917",
+    "ink": "#6e3420",
+    "paper": "#e9dcbc",
+    "experienceType": "embedded",
+    "originalUrl": "https://1917-sigma.vercel.app/",
+    "credits": "1917 · 픽셀 재구성",
+    "rights": "2019년 영화에 바치는 비영리 팬 재구성입니다. 그림·음악·효과음은 모두 코드로 생성하고, 영화의 대사와 음악은 옮기지 않았습니다.",
+    "publishedAt": null,
+    "featuredOrder": 4,
+    "relatedIds": [
+      "002",
+      "001"
+    ],
+    "runtime": 309,
+    "origin": "landfill/1917 @ 58e3214"
   }
 ]
