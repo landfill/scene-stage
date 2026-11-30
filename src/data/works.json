@@ -229,5 +229,38 @@
     ],
     "runtime": 615,
     "origin": "landfill/A.I. @ c619416"
+  },
+  {
+    "id": "008",
+    "slug": "whitney",
+    "title": "I Will Always Love You",
+    "subtitle": "A Voxel Stage",
+    "category": "music",
+    "artist": null,
+    "sourceTitle": "오늘의 무대 · 복셀 뮤직비디오",
+    "description": "복셀로 지은 작은 공연장, 스포트라이트 아래 한 가수가 노래합니다. 무대와 객석 사이로 바다, 피아노, 비 오는 도시, 들판, 풍등의 픽셀 장면이 스쳐 갑니다.",
+    "backline": "언제나, 당신을.",
+    "tags": [
+      "발라드",
+      "복셀 아트",
+      "픽셀 장면"
+    ],
+    "cover": "/covers/whitney.jpg",
+    "coverAlt": "비 내리는 밤 창가의 달과 피아노 건반 위로 빛줄기가 솟는 픽셀 그림 표지",
+    "spine": "I Will Always Love You",
+    "ink": "#1a1426",
+    "paper": "#f3e6d0",
+    "experienceType": "embedded",
+    "originalUrl": "https://whitney-nu.vercel.app/",
+    "credits": "오늘의 무대 · I Will Always Love You",
+    "rights": "원곡의 녹음·MIDI·가사는 쓰지 않았습니다. 이 작품을 위해 새로 쓴 워드리스 선율과 반주를 브라우저가 그 자리에서 합성하고, 자막은 곡의 분위기에 맞춘 자작 문구입니다.",
+    "publishedAt": null,
+    "featuredOrder": 8,
+    "relatedIds": [
+      "001",
+      "003"
+    ],
+    "runtime": 278,
+    "origin": "landfill/whitney @ 1b1627a"
   }
 ]
