@@ -1,0 +1,390 @@
+// 거리 한 장면: 렌더러·후처리(블룸), 재질, 짓기, 매 프레임 갱신(문·포스터 빛·흔들림), 화면 좌표 변환.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import type { Work } from '../catalog';
+import { additive, Batch } from './kit';
+import * as TX from './textures';
+import { buildDistrict, type DistrictOut, type Quad } from './district';
+import { buildHills, buildMotes, buildNature, buildSky } from './nature';
+import { blade, directory, haloLetters, marquee, plaque, transom, wallLabel, type Directory, type UV } from './labels';
+import { PYLON, VENUES, onFacade, type VenueId } from './layout';
+
+export interface WorkSpec {
+  work: Work;
+  venue: VenueId;
+  label: string;
+}
+export interface ScreenRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+
+export class StreetWorld {
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(50, 1, 0.08, 1400);
+  private composer!: EffectComposer;
+  private bloom!: UnrealBloomPass;
+  private time = { value: 0 };
+  private district!: DistrictOut;
+  private dir!: Directory;
+  private specs: WorkSpec[] = [];
+  private posterGlow = new Map<string, { cur: number; hover: number; sel: number }>();
+  private doorState = new Map<VenueId, { cur: number; open: number; hover: number; glow: number }>();
+  private pylonTarget: UV | null = null;
+  private cursor!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private cursorOn = 0;
+  private cursorWant = 0;
+  private points: THREE.ShaderMaterial[] = [];
+  private motion = true;
+  private high: boolean;
+  private dpr: number;
+
+  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; high: boolean }) {
+    this.high = opts.high;
+    this.dpr = opts.dpr;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(opts.dpr);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.32;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene.fog = new THREE.FogExp2('#0a1130', 0.0034);
+  }
+
+  /** 재질을 그리고, 거리를 짓는다. progress(0..1) */
+  async build(specs: WorkSpec[], progress: (p: number) => void) {
+    this.specs = specs;
+    const S = this.high ? 1 : 0.5;
+    const steps: [string, () => unknown][] = [
+      ['pavers', () => TX.pavers(1024 * S)],
+      ['ring', () => TX.ringPavers(1024 * S)],
+      ['brick', () => TX.brick(512 * Math.max(S, 0.75))],
+      ['concrete', () => TX.concrete(512 * Math.max(S, 0.75))],
+      ['corten', () => TX.corten(384 * Math.max(S, 0.75))],
+      ['stone', () => TX.stoneWall(512 * Math.max(S, 0.75))],
+      ['wood', () => TX.wood(512 * Math.max(S, 0.75))],
+      ['bark', () => TX.bark(256)],
+    ];
+    const pbr: Record<string, TX.PBR> = {};
+    for (let i = 0; i < steps.length; i++) {
+      pbr[steps[i][0]] = steps[i][1]() as TX.PBR;
+      progress(((i + 1) / steps.length) * 0.5);
+      await nextFrame();
+    }
+    // 반사(청동·유리·젖은 듯한 돌): 남빛 하늘과 따뜻한 창들이 비치는 작은 환경
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const env = new THREE.Scene();
+    env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), new THREE.MeshBasicMaterial({ color: '#0c1430', side: THREE.BackSide })));
+    const warmM = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb870').multiplyScalar(2.2) });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(6, 3 + (i % 3), 0.5), warmM);
+      m.position.set(Math.cos(a) * 30, 2 + (i % 2) * 3, Math.sin(a) * 30);
+      m.lookAt(0, 2, 0);
+      env.add(m);
+    }
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshBasicMaterial({ color: '#3a2c22' }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1;
+    env.add(floor);
+    this.scene.environment = pmrem.fromScene(env, 0.03).texture;
+    this.scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+
+    const std = (p: TX.PBR, o: THREE.MeshStandardMaterialParameters = {}) =>
+      new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, roughness: 1, ...o });
+    const basic = (map: THREE.Texture, k = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k) });
+    const lampCol = (k: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8c').multiplyScalar(k) });
+    const lobbyTex = TX.imageTex(TX.drawLobby, 1024, 768);
+    const sideTex = TX.imageTex((g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#e8b27a');
+      gr.addColorStop(0.5, '#8a5634');
+      gr.addColorStop(1, '#4a2e1c');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+      // 세로 나무 루버와 틈
+      for (let x = 0; x < w; x += 16) {
+        g.fillStyle = 'rgba(20,10,6,0.55)';
+        g.fillRect(x, 0, 3, h);
+        g.fillStyle = 'rgba(255,220,170,0.08)';
+        g.fillRect(x + 4, 0, 2, h);
+      }
+    }, 256, 256);
+    const mats: Record<string, THREE.Material> = {
+      pavers: std(pbr.pavers, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
+      ring: std(pbr.ring, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
+      brick: std(pbr.brick, { normalScale: new THREE.Vector2(1.2, 1.2) }),
+      concrete: std(pbr.concrete, { normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(1.15, 1.13, 1.1) }),
+      corten: std(pbr.corten, { metalness: 0.25, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.5 }),
+      stone: std(pbr.stone, { normalScale: new THREE.Vector2(1.3, 1.3) }),
+      wood: std(pbr.wood),
+      bark: std(pbr.bark, { vertexColors: true, color: '#a89a8a' }),
+      soil: new THREE.MeshStandardMaterial({ color: '#16120e', roughness: 1 }),
+      steel: new THREE.MeshStandardMaterial({ color: '#17171a', metalness: 0.7, roughness: 0.42 }),
+      bronze: new THREE.MeshStandardMaterial({ color: '#a8743e', metalness: 1, roughness: 0.32, envMapIntensity: 1.3 }),
+      glass: new THREE.MeshStandardMaterial({ color: '#9fb2c0', metalness: 0.3, roughness: 0.04, transparent: true, opacity: 0.14, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide }),
+      lamp: lampCol(1.5),
+      lampHot: lampCol(3.0),
+      lobbyBack: basic(lobbyTex, 0.95),
+      lobbySide: basic(sideTex, 0.85),
+      lobbyFloor: new THREE.MeshStandardMaterial({ color: '#4a3628', roughness: 0.22, envMapIntensity: 1.2 }),
+      ceiling: new THREE.MeshBasicMaterial({ color: '#2a1d14' }),
+      shelves: basic(TX.imageTex((g, w, h) => TX.drawShelves(g, w, h, 3), 512, 512), 0.85),
+      gallery: basic(TX.imageTex((g, w, h) => TX.drawGalleryWall(g, w, h, 7), 1024, 512), 0.62),
+      pool: additive(TX.pool()),
+      wash: additive(TX.wash()),
+      down: additive(TX.downWash()),
+    };
+    // 반복 텍스처(포장·벽돌 등)는 UV가 미터 단위라 그대로 반복한다
+    progress(0.6);
+    await nextFrame();
+
+    // 글자판
+    const byVenue = (id: VenueId) => specs.filter((s) => s.venue === id);
+    const doorOf = (id: VenueId) => {
+      const v = VENUES.find((x) => x.id === id)!;
+      return onFacade(v, v.door.u, 0);
+    };
+    const dist = (id: VenueId) => Math.round(Math.hypot(doorOf(id).x - PYLON.x, doorOf(id).z - PYLON.z));
+    const hallV = VENUES.find((v) => v.id === 'hall')!,
+      cinV = VENUES.find((v) => v.id === 'cinema')!;
+    this.dir = directory(
+      [
+        { venue: hallV, arrow: '↑', dist: dist('hall'), works: byVenue('hall').map((s) => ({ slug: s.work.slug, label: s.label })) },
+        { venue: cinV, arrow: '↗', dist: dist('cinema'), works: byVenue('cinema').map((s) => ({ slug: s.work.slug, label: s.label })) },
+      ],
+      PYLON.w / PYLON.h,
+    );
+    const loader = new THREE.TextureLoader();
+    const covers = await Promise.all(
+      specs.map(
+        (s) =>
+          new Promise<THREE.Texture>((ok) =>
+            loader.load(
+              s.work.cover,
+              (t) => {
+                t.colorSpace = THREE.SRGBColorSpace;
+                t.anisotropy = 8;
+                ok(t);
+              },
+              undefined,
+              () => ok(new THREE.Texture()),
+            ),
+          ),
+      ),
+    );
+    progress(0.72);
+    const list = specs.map((s, i) => {
+      const v = VENUES.find((x) => x.id === s.venue)!;
+      const lab = wallLabel(s.work, v, v.label.w / v.label.h);
+      return { slug: s.work.slug, venue: s.venue, cover: covers[i], label: lab.texture, link: lab.link };
+    });
+    const transoms = new Map<VenueId, THREE.Texture>();
+    for (const v of VENUES) transoms.set(v.id, transom(v, byVenue(v.id)[0]?.work.title ?? '', this.transomAspect(v.id)));
+    const films = byVenue('cinema').map((s) => s.work.title);
+    await nextFrame();
+
+    // 짓기
+    const batch = new Batch(mats);
+    this.district = buildDistrict(
+      batch,
+      this.scene,
+      {
+        pylon: this.dir.texture,
+        transoms,
+        hallName: haloLetters(hallV.name, 'CONCERT HALL · 공연장', 10.5 / 1.9),
+        marquee: marquee(`${cinV.name} · CINEMA · 오늘 상영 ${films.length}편`, films, 4.1 / 0.62),
+        blade: blade(cinV.sign, 'CINEMA'),
+        plaque: plaque('ARCHIVE GALLERY', '아카이브 갤러리'),
+      },
+      list,
+    );
+    progress(0.82);
+    await nextFrame();
+    const ups = buildNature(batch, this.scene, this.district.plantLights, this.time, this.high ? 1 : 0.6);
+    batch.build(this.scene);
+    buildHills(this.scene, this.high ? 1 : 0.55);
+    const sky = buildSky(this.scene);
+    this.points.push(sky.stars);
+    this.points.push(buildMotes(this.scene, this.time));
+    progress(0.92);
+    await nextFrame();
+
+    // 빛: 남빛 하늘과 땅의 반사, 옅은 달빛
+    this.scene.add(new THREE.HemisphereLight('#3a4470', '#4a321e', 1.5));
+    const moon = new THREE.DirectionalLight('#9db0ff', 0.35);
+    moon.position.set(-40, 70, 30);
+    this.scene.add(moon);
+    void ups;
+    for (const s of specs) this.posterGlow.set(s.work.slug, { cur: 0, hover: 0, sel: 0 });
+    for (const v of VENUES) this.doorState.set(v.id, { cur: 0, open: 0, hover: 0, glow: 0 });
+    // 바닥 커서: 누르면 걸어갈 자리
+    this.cursor = new THREE.Mesh(
+      new THREE.RingGeometry(0.2, 0.28, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    );
+    this.scene.add(this.cursor);
+
+    // 후처리: 장면 → 블룸 → 톤 매핑
+    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: this.high ? 4 : 0 });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.5, 0.86);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    progress(1);
+  }
+
+  private transomAspect(id: VenueId) {
+    return id === 'cinema' ? 4.1 / 0.62 : 2.8 / 0.62;
+  }
+
+  setMotion(on: boolean) {
+    this.motion = on;
+  }
+
+  resize(w: number, h: number) {
+    this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h);
+    this.bloom?.setSize(Math.round((w * this.dpr) / 2), Math.round((h * this.dpr) / 2));
+    this.camera.aspect = w / h;
+    // 세로 화면은 시야를 넓혀 둘레가 보이게
+    this.camera.fov = w / h < 0.8 ? 68 : w / h < 1.25 ? 58 : 50;
+    this.camera.updateProjectionMatrix();
+    for (const p of this.points) if (p.uniforms.uPix) p.uniforms.uPix.value = this.dpr;
+  }
+
+  // ── 상태 ─────────────────────────────────────────────────
+  setHover(slug: string | null) {
+    for (const [k, s] of this.posterGlow) s.hover = k === slug ? 1 : 0;
+  }
+  setSelected(slug: string | null) {
+    for (const [k, s] of this.posterGlow) s.sel = k === slug ? 1 : 0;
+  }
+  setDoorHover(id: VenueId | null) {
+    for (const [k, s] of this.doorState) s.hover = k === id ? 1 : 0;
+  }
+  setDoorOpen(id: VenueId | null) {
+    for (const [k, s] of this.doorState) s.open = k === id ? 1 : 0;
+  }
+  setTransom(id: VenueId, title: string) {
+    const d = this.district.doors.get(id)!;
+    const v = VENUES.find((x) => x.id === id)!;
+    const old = d.transom.material.map;
+    d.transom.material.map = transom(v, title, this.transomAspect(id));
+    d.transom.material.needsUpdate = true;
+    old?.dispose();
+  }
+  setPylonHover(uv: UV | null) {
+    this.pylonTarget = uv;
+    if (!uv) return;
+    const p = this.district.pylon;
+    const uc = (uv.u0 + uv.u1) / 2,
+      vc = (uv.v0 + uv.v1) / 2;
+    const m = p.place.m((uc - 0.5) * p.w, p.bottom + p.h * (1 - vc), 0.006);
+    const hl = p.highlight;
+    hl.matrixAutoUpdate = false;
+    hl.matrix.copy(m).multiply(new THREE.Matrix4().makeScale((uv.u1 - uv.u0) * p.w, (uv.v1 - uv.v0) * p.h, 1));
+  }
+  /** 안내판에서 그 줄(작품 slug) 또는 건물 이름(건물 id)의 자리 */
+  pylonUV(key: string): UV | null {
+    return this.dir.lines.get(key) ?? this.dir.heads.get(key) ?? null;
+  }
+  setCursor(p: { x: number; z: number } | null) {
+    this.cursorWant = p ? 1 : 0;
+    if (p) this.cursor.position.set(p.x, 0.03, p.z);
+  }
+
+  // ── 앵커(화면 위 버튼이 겹칠 자리) ─────────────────────────
+  get anchors() {
+    const d = this.district,
+      p = d.pylon;
+    const onBoard = (uv: UV): Quad => {
+      const x = (t: number) => (t - 0.5) * p.w,
+        y = (t: number) => p.bottom + p.h * (1 - t);
+      return [p.place.p(x(uv.u0), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v0), 0.01), p.place.p(x(uv.u0), y(uv.v0), 0.01)];
+    };
+    return {
+      heads: new Map([...this.dir.heads].map(([k, uv]) => [k, onBoard(uv)])),
+      lines: new Map([...this.dir.lines].map(([k, uv]) => [k, onBoard(uv)])),
+      board: onBoard({ u0: 0, v0: 0, u1: 1, v1: 1 }),
+      posters: new Map([...d.posters].map(([k, v]) => [k, v.quad])),
+      labels: new Map([...d.posters].map(([k, v]) => [k, v.labelQuad])),
+      links: new Map([...d.posters].map(([k, v]) => [k, v.linkQuad])),
+      doors: new Map([...d.doors].map(([k, v]) => [k, v.quad])),
+      facades: new Map([...d.doors].map(([k, v]) => [k, v.facade])),
+    };
+  }
+  doorInfo(id: VenueId) {
+    return this.district.doors.get(id)!;
+  }
+
+  private v = new THREE.Vector3();
+  /** 세계의 사각형 → 화면 사각형(뒤에 있거나 너무 비스듬하면 null) */
+  project(q: Quad, W: number, H: number): ScreenRect | null {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const p of q) {
+      this.v.copy(p).project(this.camera);
+      if (this.v.z > 1 || this.v.z < -1) return null;
+      const x = ((this.v.x + 1) / 2) * W,
+        y = ((1 - this.v.y) / 2) * H;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  /** 화면의 한 점 → 바닥(y=0) 위 자리 */
+  private ray = new THREE.Raycaster();
+  pickGround(cx: number, cy: number, W: number, H: number) {
+    this.ray.setFromCamera(new THREE.Vector2((cx / W) * 2 - 1, -(cy / H) * 2 + 1), this.camera);
+    const d = this.ray.ray.direction;
+    if (d.y > -0.02) return null;
+    const t = -this.ray.ray.origin.y / d.y;
+    if (t > 80) return null;
+    return { x: this.ray.ray.origin.x + d.x * t, z: this.ray.ray.origin.z + d.z * t };
+  }
+
+  // ── 매 프레임 ─────────────────────────────────────────────
+  update(t: number, dt: number) {
+    if (this.motion) this.time.value = t;
+    const k = Math.min(1, dt * 7);
+    for (const [slug, s] of this.posterGlow) {
+      const want = Math.max(s.hover, s.sel * 0.8);
+      s.cur += (want - s.cur) * k;
+      const p = this.district.posters.get(slug);
+      if (!p) continue;
+      p.lightbox.material.color.setScalar(1 + s.cur * 0.4);
+      p.label.material.emissiveIntensity = 0.1 + Math.max(s.cur, s.sel) * 0.14;
+    }
+    for (const [id, s] of this.doorState) {
+      s.cur += (s.open - s.cur) * Math.min(1, dt * 2.6);
+      s.glow += (s.hover - s.glow) * k;
+      const d = this.district.doors.get(id)!;
+      const v = VENUES.find((x) => x.id === id)!;
+      const off = s.cur * (v.door.w / 2) * 0.92;
+      d.leaves.forEach((leaf, i) => leaf.position.copy(d.shut[i]).addScaledVector(d.slide, (i === 0 ? -1 : 1) * off));
+      d.transom.material.color.setScalar(1 + s.glow * 0.45);
+    }
+    const hl = this.district.pylon.highlight.material as THREE.MeshBasicMaterial;
+    hl.opacity += ((this.pylonTarget ? 0.16 : 0) - hl.opacity) * k;
+    this.cursorOn += (this.cursorWant - this.cursorOn) * k;
+    this.cursor.material.opacity = this.cursorOn * (0.55 + 0.25 * Math.sin(t * 4));
+    this.cursor.visible = this.cursorOn > 0.01;
+  }
+  render() {
+    this.composer.render();
+  }
+}

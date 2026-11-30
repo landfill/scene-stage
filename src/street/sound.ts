@@ -2,7 +2,7 @@
 // 아카이브의 공유 오디오(src/room/sound.ts) 위에서 효과음 줄(sfx)로만 낸다. 소리 스위치는 그 줄을 켜고 끈다.
 // 공연장에서는 녹음된 재즈가 벽 너머처럼 낮게, 극장에서는 영사기 돌아가는 소리가 난다. 가까울수록 커진다.
 import { current, setSfx, sfxEnabled, wake } from '../room/sound';
-import { STREET, VENUES } from './layout';
+import { VENUES, onFacade } from './layout';
 
 type V3 = { x: number; y: number; z: number };
 
@@ -192,7 +192,7 @@ export class StreetSound {
     if (!b || this.inside || !this.hallGain || !this.cinemaGain) return;
     const t = b.ctx.currentTime;
     for (const v of VENUES) {
-      const door = { x: v.side * (STREET.facade + 1), z: v.z };
+      const door = onFacade(v, v.door.u, 1);
       const d = Math.hypot(cam.x - door.x, cam.z - door.z);
       const k = Math.max(0, 1 - d / 42) ** 2;
       const g = v.id === 'hall' ? this.hallGain : this.cinemaGain;
