@@ -19,6 +19,8 @@ export interface PosterSpec {
   venue: VenueId;
   cover: string;
   label: string;
+  /** 극장 차양 글판에 붙는 이름 */
+  title: string;
 }
 type Quad = THREE.Vector3[];
 
@@ -387,7 +389,9 @@ export class StreetScene {
     this.box(2.7, 2.2, 13.6, cx, 4.5, z, '#2a1e2a');
     this.box(2.8, 0.14, 13.8, cx, 5.65, z, gold);
     this.box(2.8, 0.14, 13.8, cx, 3.36, z, gold);
-    const board = signs.marquee(this.renderer, v.name, 'LOVE AFFAIR', '러브 어페어 · 오늘 상영');
+    // 차양 글판: 오늘 상영하는 작품들
+    const films = this.posters.filter((p) => p.venue === v.id);
+    const board = signs.marquee(this.renderer, v.name, films.map((f) => f.title.toUpperCase()).join(' · '), `오늘 상영 · ${films.length}편`);
     this.plane(paintMaterial(this.u, { map: board, emissive: 1.1 }), 8.6, 2.0, new THREE.Vector3(fx - 2.71, 4.5, z), -Math.PI / 2);
     // 차양 테두리 전구: 차례로 깜빡인다
     let k = 0;
@@ -405,8 +409,8 @@ export class StreetScene {
     const lobby = raw('#ffd9a0');
     for (const dz of [-2, 0, 2]) this.window('x-', fx - 0.02, 1.45, z - 0.8 + dz, 1.75, 2.7, lobby);
     this.anchors.doors.set(v.id, this.quadX(fx - 0.05, z - 0.8, 1.45, 5.6, 2.7));
-    this.box(1.2, 2.4, 1.8, fx - 0.6, 1.2, z - 5.6, '#4a1f2c');
-    this.window('x-', fx - 1.22, 1.6, z - 5.6, 1.1, 0.9, raw('#ffd18f'));
+    this.box(1.2, 2.4, 1.6, fx - 0.6, 1.2, z - 6.55, '#4a1f2c');
+    this.window('x-', fx - 1.22, 1.6, z - 6.55, 1.0, 0.9, raw('#ffd18f'));
     // 세로 간판: 거리 쪽(+z)을 향해 멀리서 읽힌다
     const bz = z + v.width / 2 + 0.25;
     const bladeTex = signs.blade(this.renderer, v.sign);

@@ -97,8 +97,14 @@ export function marquee(r: THREE.WebGLRenderer, top: string, title: string, sub:
   ctx.fillStyle = '#1c1612';
   ctx.font = `700 84px ${BATANG}`;
   spaced(ctx, top, 1024, 66, 30);
-  ctx.font = `600 190px ${LABEL}`;
-  spaced(ctx, title, 1024, 230, 24);
+  // 상영작이 늘면 글자를 줄여 한 줄에 넣는다
+  let size = 190;
+  const fit = () => {
+    ctx.font = `600 ${size}px ${LABEL}`;
+    return [...title].reduce((w, ch) => w + ctx.measureText(ch).width, 0) + (size / 190) * 24 * ([...title].length - 1);
+  };
+  while (fit() > 1900 && size > 90) size -= 6;
+  spaced(ctx, title, 1024, 230, (size / 190) * 24);
   ctx.font = `400 64px ${BATANG}`;
   spaced(ctx, sub, 1024, 392, 14);
   return texture(c, r);
