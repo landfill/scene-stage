@@ -1,6 +1,6 @@
 # 오늘의 장면과 오늘의 무대
 
-Kenny G의 〈Dying Young〉, 영화 〈Love Affair〉의 복셀 피아노 장면, Claude Artifact 〈After the Last Word〉, 영화 〈1917〉의 열다섯 장면을 픽셀로 다시 짠 〈1917〉, Claude Artifact로 만든 〈Dying Young〉 소개 모션을 모은 비디오 아카이브입니다. 밤 11시, 불이 꺼지기 전의 비디오 가게를 무대로 삼았습니다. 선반에서 테이프를 꺼내 뒷면을 읽고, 데크에 넣으면 방 안의 브라운관에서 작품이 바로 재생됩니다. 모든 작품이 외부 사이트로 나가지 않고 이 서비스 안에서 돌아갑니다. TypeScript, Vite, Three.js로 만들었습니다.
+Kenny G의 〈Dying Young〉, 영화 〈Love Affair〉의 복셀 피아노 장면, Claude Artifact 〈After the Last Word〉, 영화 〈1917〉의 열다섯 장면을 픽셀로 다시 짠 〈1917〉, Claude Artifact로 만든 〈Dying Young〉 소개 모션, 재즈 트리오 포스터 애니메이션 〈Who Gets the Last Word?〉를 모은 비디오 아카이브입니다. 밤 11시, 불이 꺼지기 전의 비디오 가게를 무대로 삼았습니다. 선반에서 테이프를 꺼내 뒷면을 읽고, 데크에 넣으면 방 안의 브라운관에서 작품이 바로 재생됩니다. 모든 작품이 외부 사이트로 나가지 않고 이 서비스 안에서 돌아갑니다. TypeScript, Vite, Three.js로 만들었습니다.
 
 ## 로컬 미리보기
 
