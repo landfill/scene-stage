@@ -4,6 +4,8 @@ import works from '../src/data/works.json' with { type: 'json' };
 
 const venueOf = (w) => (w.category === 'scene' ? 'cinema' : 'hall');
 const sign = { hall: '공연장', cinema: '극장' };
+/** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
+const plate = (w) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
 
 function collectErrors(page) {
   const errors = [];
@@ -37,7 +39,7 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(nav.getByRole('button')).toHaveCount(2 + works.length);
   await expect(nav.getByRole('button', { name: /오늘의 무대 · 공연장/ })).toBeVisible();
   await expect(nav.getByRole('button', { name: /오늘의 장면 · 극장/ })).toBeVisible();
-  for (const w of works) await expect(nav.getByRole('button', { name: new RegExp(`${w.title}.*${sign[venueOf(w)]}에서 보기`) })).toBeVisible();
+  for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
   // 거리 그림과 붓질 재료
   for (const f of ['/street/flow.png', '/street/strokes.png']) expect((await page.request.get(f)).status()).toBe(200);
@@ -58,7 +60,7 @@ for (const work of works) {
     const errors = collectErrors(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page);
-    await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: new RegExp(`^${work.title}`) }).click();
+    await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${plate(work)} — ${sign[venueOf(work)]}에서 보기`, exact: true }).click();
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
     await expect(street(page)).toHaveAttribute('data-at', venueOf(work));
     await expect(page).toHaveURL(new RegExp(`/street\\?at=${venueOf(work)}&work=${work.slug}$`));

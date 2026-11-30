@@ -448,18 +448,19 @@ export class StreetScene {
   /** 표지판: 쇠기둥, 화살표 팔 둘, 작품 판 */
   private signpost() {
     const { x, z } = SIGNPOST;
-    const g = new THREE.CylinderGeometry(0.075, 0.09, 3.7, 10);
-    g.translate(x, 1.85, z);
+    const g = new THREE.CylinderGeometry(0.075, 0.09, 4.1, 10);
+    g.translate(x, 2.05, z);
     this.add(g, '#25243a');
     const f = new THREE.SphereGeometry(0.13, 10, 8);
-    f.translate(x, 3.78, z);
+    f.translate(x, 4.18, z);
     this.add(f, '#c9a35a');
     this.box(0.45, 0.25, 0.45, x, 0.25, z, '#2e2c44');
     const hallPosters = this.posters.filter((p) => p.venue === 'hall');
     const cinemaPosters = this.posters.filter((p) => p.venue === 'cinema');
+    // 팔 높이: 작품 판이 여러 장 매달려도 걷는 사람 머리 위에 오도록
     const arms: [Venue, number, -1 | 1, number, PosterSpec[]][] = [
-      [VENUES[0], 3.15, -1, -0.32, hallPosters],
-      [VENUES[1], 2.5, 1, 0.3, cinemaPosters],
+      [VENUES[0], 3.55, -1, -0.32, hallPosters],
+      [VENUES[1], 2.85, 1, 0.3, cinemaPosters],
     ];
     for (const [v, y, dir, ry, list] of arms) {
       const W = 2.45,
@@ -491,15 +492,15 @@ export class StreetScene {
         const pw = 1.75,
           ph = 0.27;
         const off = dir * (0.35 + pw / 2);
-        const local = new THREE.Vector3(off, -0.42 - i * 0.4, 0.02);
+        const local = new THREE.Vector3(off, -0.4 - i * 0.36, 0.02);
         const at = local.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(pivot);
         const tex = signs.plate(this.renderer, p.label);
         const m = this.plane(paintMaterial(this.u, { map: tex }), pw, ph, at, ry);
         m.material.side = THREE.DoubleSide;
         // 사슬: 팔(또는 위 판) 아래에서 이 판 위까지
         for (const sx of [-0.7, 0.7]) {
-          const c = new THREE.Vector3(off + sx, i === 0 ? -0.255 : -0.22 - i * 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(pivot);
-          this.box(0.02, i === 0 ? 0.1 : 0.16, 0.02, c.x, c.y, c.z, '#8a8098');
+          const c = new THREE.Vector3(off + sx, i === 0 ? -0.245 : -0.4 - (i - 0.5) * 0.36, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(pivot);
+          this.box(0.02, i === 0 ? 0.08 : 0.11, 0.02, c.x, c.y, c.z, '#8a8098');
         }
         this.anchors.plates.set(p.slug, this.quadOf(m, pw, ph));
       });

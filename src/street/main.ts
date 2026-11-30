@@ -29,7 +29,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const workVenue = (w: Work): VenueId => venueOf(w.category);
 const worksAt = (id: VenueId) => works.filter((w) => workVenue(w) === id);
 const bySlug = (slug: string | null) => works.find((w) => w.slug === slug);
-const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.title);
+/** 표지판 작품 판의 이름: 아티스트가 있으면 '아티스트 · 곡', 없으면 옆면 제목(짧고 서로 구별되는 이름) */
+const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
 
 // ── 화면 뼈대 ─────────────────────────────────────────────────
 document.querySelector('#app')!.innerHTML = `
