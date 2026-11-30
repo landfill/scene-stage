@@ -1,0 +1,55 @@
+/* A.I. 팝업북 — 원본 css/style.css에서 화면 안의 요소만 옮겨 .wai 아래로 가뒀다.
+   아카이브에서는 화면 영역(TV, 극장 스크린) 하나가 무대이므로 고정 위치는 그 영역 기준으로 바꾸고,
+   글자 크기는 창 너비(vw) 대신 그 영역 너비(cqw)를 따른다. 위쪽 버튼·아래쪽 넘기기 막대·책 펼치기 버튼은
+   데크·극장의 리모컨이 맡아 뺐다. */
+.wai {
+  --night: #07080f;
+  --gold: #d9b877;
+  --mist: #a3abc9;
+  --text: #efe9f6;
+  --panel: rgba(9, 11, 22, 0.52);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--text);
+  font-family: 'Gowun Batang', 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', serif;
+  -webkit-font-smoothing: antialiased;
+  container-type: inline-size;
+  color-scheme: dark;
+}
+.wai [hidden] { display: none !important; }
+.wai-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: default; }
+.wai-veil { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 42%, rgba(0, 0, 0, 0) 50%, rgba(3, 4, 10, 0.62) 100%); }
+
+.wai-top { position: absolute; left: 0; right: 0; top: 0; padding: clamp(8px, 2cqw, 14px) clamp(10px, 2.6cqw, 20px) 0; pointer-events: none; }
+.wai-mark { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 500; font-size: clamp(15px, 2.6cqw, 24px); letter-spacing: 0.04em; color: var(--gold); line-height: 1; }
+.wai-mark small { font-family: 'Gowun Batang', serif; font-style: normal; font-size: clamp(9px, 1.3cqw, 12px); letter-spacing: 0.24em; color: var(--mist); margin-left: 10px; vertical-align: 0.25em; }
+.wai-chap { margin-top: 0.5em; font-size: clamp(10px, 1.6cqw, 14px); color: var(--mist); display: flex; gap: 10px; align-items: baseline; opacity: 0; transition: opacity 0.8s; }
+.wai-chap .no { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.15em; font-variant-numeric: tabular-nums; color: var(--gold); }
+.wai-chap .ti { color: var(--text); letter-spacing: 0.06em; }
+.wai.open .wai-chap { opacity: 1; }
+
+.wai-caption { position: absolute; left: 4%; right: 4%; bottom: 6%; display: flex; justify-content: center; pointer-events: none; }
+.wai-caption p { max-width: 34em; margin: 0; text-align: center; font-size: clamp(12px, 2.3cqw, 21px); line-height: 1.8; color: #f6f1fb; word-break: keep-all;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 22px rgba(6, 8, 20, 0.95), 0 0 44px rgba(6, 8, 20, 0.8); transition: opacity 0.55s ease, transform 0.55s ease; }
+.wai-caption p.out { opacity: 0; transform: translateY(6px); }
+.wai.en .wai-caption p { font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(13px, 2.6cqw, 24px); line-height: 1.55; font-weight: 500; }
+.wai.en .wai-chap .ti { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.12em; font-style: italic; letter-spacing: 0.02em; }
+.wai.closing .wai-chap, .wai.closing .wai-caption { opacity: 0; }
+
+.wai-cover { position: absolute; left: 4%; right: 4%; bottom: 5%; display: flex; flex-direction: column; align-items: center; gap: 0.8em; text-align: center; transition: opacity 0.8s; pointer-events: none; }
+.wai.open .wai-cover { opacity: 0; }
+.wai-cover .eyebrow { margin: 0; font-size: clamp(10px, 1.7cqw, 14px); letter-spacing: 0.3em; color: var(--mist); }
+.wai.en .wai-cover .eyebrow { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: clamp(12px, 2cqw, 17px); letter-spacing: 0.12em; }
+.wai-cover .credit { margin: 0; font-size: clamp(9px, 1.3cqw, 11.5px); color: rgba(163, 171, 201, 0.7); max-width: 40em; line-height: 1.7; word-break: keep-all; }
+
+.wai-note { position: absolute; left: 50%; transform: translateX(-50%); top: clamp(44px, 9cqw, 64px); font-size: clamp(10px, 1.4cqw, 12.5px); color: var(--mist); background: var(--panel);
+  border: 1px solid rgba(163, 171, 201, 0.2); padding: 0.55em 1.1em; border-radius: 999px; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
+
+.wai-loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--night); color: var(--mist); font-size: clamp(11px, 1.8cqw, 15px); letter-spacing: 0.24em; transition: opacity 1.2s; text-align: center; padding: 0 1em; }
+.wai-loading.gone { opacity: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wai-caption p, .wai-chap, .wai-cover, .wai-loading { transition: none; }
+}

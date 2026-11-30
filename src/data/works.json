@@ -196,5 +196,38 @@
     ],
     "runtime": 316,
     "origin": "small-hours-last-word.surroundyou.chatgpt.site (2026-11-30)"
+  },
+  {
+    "id": "007",
+    "slug": "ai-popup-book",
+    "title": "A.I.",
+    "subtitle": "Pop-up Book",
+    "category": "scene",
+    "artist": null,
+    "sourceTitle": "A.I. Artificial Intelligence (2001)",
+    "description": "바다가 해안 도시를 삼킨 먼 미래, 사랑하도록 만들어진 아이의 이야기를 열네 장면의 입체 팝업북으로 다시 엮었습니다. 책장을 넘기면 종이 조각이 일어서고, 한 여성 나레이터가 이야기를 읽어 줍니다.",
+    "backline": "사랑을 배운 아이의 이야기.",
+    "tags": [
+      "팝업북",
+      "입체 그림책",
+      "낭독"
+    ],
+    "cover": "/covers/ai-popup-book.jpg",
+    "coverAlt": "바다에 잠긴 도시가 펼쳐진 책장 위로 종이 조각처럼 일어선 팝업북 표지. 달빛 아래 기운 빌딩과 종이배가 떠 있다",
+    "spine": "A.I. 팝업북",
+    "ink": "#1c2748",
+    "paper": "#efe5d1",
+    "experienceType": "embedded",
+    "originalUrl": "https://landfill.github.io/A.I./",
+    "credits": "A.I. 팝업북 · 열네 장면",
+    "rights": "2001년 영화에 바치는 비공식 팬 헌정입니다. 영화의 이미지·음악·대사를 쓰지 않았고, 그림·음악·나레이션 문장은 모두 코드와 새 글로 만들었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 7,
+    "relatedIds": [
+      "004",
+      "002"
+    ],
+    "runtime": 615,
+    "origin": "landfill/A.I. @ c619416"
   }
 ]

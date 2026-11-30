@@ -10,6 +10,7 @@
 | 1917 | [소스 묶음](sources/1917.tar.gz) · [저장소](https://github.com/landfill/1917) · 커밋 `58e3214` | Vite 7, TypeScript, Canvas 2D(320×180 픽셀), Web Audio 합성. 이미지·오디오 파일 없음 | `src/works/1917/`. 장면·전환·자막·그림·합성기는 원본 그대로이고, 연출가(`main.ts`)를 `index.ts`로 다시 썼습니다. |
 | Who Gets the Last Word? | [원본 HTML 묶음](sources/small-hours.tar.gz) · [공개 페이지](https://small-hours-last-word.surroundyou.chatgpt.site/) · 2026-11-30 받음 | HTML 한 장(13.5MB): Canvas 2D 포스터(1000×585), 원곡 MIDI에서 옮긴 악보 데이터, data URI로 넣은 MP3 녹음(5분 16초) | `src/works/small-hours/`. `poster.js`는 그리는 코드를 한 줄도 바꾸지 않고 함수로 감쌌고, 재생기는 `index.ts`에 새로 썼습니다. 녹음은 빌드 때 HTML에서 풀어 `/media/small-hours.mp3`로 서빙합니다. |
 | Dying Young 소개 모션 | [원본 HTML 묶음](sources/dying-young-intro.tar.gz) · [공개 Artifact](https://claude.ai/artifact/QRGxJgzwZGjiUTJtToZzPm) · 버전 `1793368952-084f` | HTML 한 장, Canvas 2D 20초 모션(1920×1080 기준), 구글 글꼴(Cormorant Garamond, Noto Sans KR, Noto Serif KR). 소리 없음 | `src/works/dying-young-intro/`. `motion.js`는 원본 `<script>`의 그리기 코드를 한 줄도 바꾸지 않고 함수로 감쌌고, 재생기는 `index.ts`에 새로 썼습니다. |
+| A.I. 팝업북 | [소스 묶음](sources/ai-popup-book.tar.gz) · [저장소](https://github.com/landfill/A.I.) · 커밋 `c619416` | 빌드 없는 정적 페이지. 전역 스크립트 7개(모듈 없음), Three.js r128(cdnjs), Canvas 2D 종이 조각, Web Audio 합성 음악·효과음, Web Speech API 여성 낭독, 구글 글꼴(Gowun Batang, Cormorant Garamond). 이미지·오디오 파일 없음 | `src/works/ai-popup-book/`. `paper.js`·`scenes.js`·`i18n.js`는 내보내기만 붙였고, `book.js`·`audio.js`·`narration.js`와 `main.js`의 넘기기 부분은 `core/book.js`의 `createBook()` 하나로 감쌌습니다. 재생기(시간표)는 `index.ts`에 새로 썼습니다. |
 
 ## 원본 확인과 재현
 
@@ -32,6 +33,7 @@
 | 1917 | `audio.ts`: 공유 컨텍스트·출력단(`attach`), 일시정지는 출력과 악보 진행만 멈춤(`setPaused`), `dispose()`. 위쪽 버튼(처음으로·건너뛰기·소리)과 장면 선택 창, 시작 버튼 제거. 스틱·질주 버튼은 화면 영역 안 좌표로 | |
 | Who Gets the Last Word? | 캔버스와 동작 줄이기를 인자로 받음. 아래쪽 막대(구간·마디·시계·음소거·재생·탐색)는 데크·공연장이 맡고, 구간 이동은 리모컨 '구간'으로, 구간과 마디는 상태 표시로 | 녹음의 `currentTime`을 기준 시계로 하는 원본 방식은 그대로입니다. |
 | Dying Young 소개 모션 | 캔버스를 인자로 받고, 배율은 기기 배율 대신 화면 영역 크기로(1920×1080 기준, 최대 2배). 구글 글꼴 대신 `@fontsource` 글꼴을 함께 담음. 엔드 카드의 '공연 입장 →'은 외부 서비스 대신 이 아카이브의 Kenny G로(거리에서는 공연장 앞). '다시 보기' 버튼 제거 | 아카이브 밖으로 나가지 않게 하고, 데크·공연장의 다시 보기를 쓰기 위해서입니다. |
+| A.I. 팝업북 | Three.js는 원본과 같은 r128을 별칭 패키지(`three-r128`)로 따로 담음. 화면 크기·마우스는 화면 영역 기준. 시간표: 덮인 표지(3초) → 장마다 넘김 → 0.9초 → 낭독 줄들(줄마다 원본이 자막만 보여 줄 때의 길이, 한국어·영어 중 긴 쪽) → 2.6초, 마지막 장에서 5초(약 10분 15초). 목소리가 줄 길이보다 길면 다 읽을 때까지 시계가 기다림. 위쪽 버튼과 넘기기 막대·책 펼치기 버튼은 리모컨의 장·언어·음악·낭독으로. 처음 언어는 한국어(원본은 영어) | 원본은 낭독이 끝나면 넘기는 구조라 탐색이 없고, Three.js 0.178은 색 관리·빛 단위가 달라 원본과 다르게 보이기 때문입니다. 낭독은 브라우저가 직접 소리 내므로 공통 출력단을 거치지 않습니다. |
 
 원본 저장소에 생긴 수정은 자동으로 들어오지 않습니다. 반영할 때는 위 기준 커밋과의 차이를 보고 해당 파일을 옮깁니다.
 
