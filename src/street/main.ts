@@ -125,7 +125,7 @@ async function boot() {
   flow.minFilter = THREE.LinearFilter;
   strokes.wrapS = strokes.wrapT = THREE.RepeatWrapping;
   strokes.anisotropy = 4;
-  const posters: PosterSpec[] = works.map((w) => ({ slug: w.slug, venue: workVenue(w), cover: w.cover, label: plateLabel(w) }));
+  const posters: PosterSpec[] = works.map((w) => ({ slug: w.slug, venue: workVenue(w), cover: w.cover, label: plateLabel(w), title: w.title }));
   scene = new StreetScene(view, { sky, flow, strokes }, posters, {
     dpr: Math.min(devicePixelRatio || 1, small() ? 1.25 : 1.5),
     antialias: !small(),

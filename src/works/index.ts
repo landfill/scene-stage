@@ -5,6 +5,7 @@ const loaders: Record<string, () => Promise<{ mount: Mount }>> = {
   'kenny-g': () => import('./kenny-g/index.js'),
   'love-affair': () => import('./love-affair/index'),
   'claude-artifact': () => import('./after-the-last-word/index'),
+  '1917': () => import('./1917/index'),
 };
 const cache = new Map<string, Promise<{ mount: Mount }>>();
 const loaded = new Map<string, { mount: Mount }>();

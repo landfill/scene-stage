@@ -53,7 +53,7 @@ for (const work of works) {
     await expect(filter).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(new RegExp(`category=${work.category}`));
     // 다른 분류의 테이프는 어둠 속으로 물러나 고를 수 없다
-    await expect(page.locator('.row:not(.collapsed) .slot[data-slug]:not(.off) .spine')).toHaveCount(1);
+    await expect(page.locator('.row:not(.collapsed) .slot[data-slug]:not(.off) .spine')).toHaveCount(works.filter((w) => w.category === work.category).length);
     await expect(page.locator('.row.collapsed')).toHaveCount(2);
     await page.locator(`#tape-${work.slug}`).click();
     await expect(page).toHaveURL(`/works/${work.slug}`);
@@ -189,8 +189,8 @@ test('모바일 선반은 칸마다 밀어서 넘긴다', async ({ page, isMobil
   await page.goto('/');
   const row = page.locator('#row-jazz .spines');
   await expect(row).toHaveCSS('overflow-x', 'auto');
-  // 신작 코너의 세 표지는 잘리지 않고 한 화면에 들어온다
-  for (const w of works) {
+  // 신작 코너의 세 표지(진열순 상위 3개)는 잘리지 않고 한 화면에 들어온다
+  for (const w of [...works].sort((a, b) => a.featuredOrder - b.featuredOrder).slice(0, 3)) {
     const box = await page.locator(`#face-${w.slug}`).boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
