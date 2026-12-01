@@ -8,8 +8,9 @@ import type { Work } from '../catalog';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
+import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { blade, directory, ghostSign, haloLetters, marquee, neonSign, plaque, transom, wallLabel, type Directory, type UV } from './labels';
+import { addressPlate, banner, blade, chalkboard, chipEdge, chipFace, directory, ghostSign, haloLetters, marquee, neonSign, plaque, transom, wallLabel, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { PYLON, VENUES, onFacade, type VenueId } from './layout';
 
@@ -45,13 +46,22 @@ export class StreetWorld {
   private cursorWant = 0;
   private points: THREE.ShaderMaterial[] = [];
   private motion = true;
-  private high: boolean;
+  private mirror: Mirror | null = null;
+  /** 거울에는 그리지 않는 것: 바닥 자신, 바닥에 붙은 빛 무늬·그림자 판, 먼 땅과 숲 */
+  private mirrorHide: THREE.Object3D[] = [];
+  /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
+  readonly high: boolean;
   private dpr: number;
 
-  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; high: boolean }) {
-    this.high = opts.high;
+  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean }) {
     this.dpr = opts.dpr;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    const software = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+    this.high = opts.quality === 'high' || (opts.quality === 'auto' && !opts.small && !software);
     this.renderer.setPixelRatio(opts.dpr);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.32;
@@ -102,6 +112,8 @@ export class StreetWorld {
     const std = (p: TX.PBR, o: THREE.MeshStandardMaterialParameters = {}) =>
       new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, roughness: 1, ...o });
     const basic = (map: THREE.Texture, k = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k) });
+    const shade = (map: THREE.Texture, color: string, opacity: number) =>
+      new THREE.MeshBasicMaterial({ map, color, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, toneMapped: false, fog: true });
     const lampCol = (k: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8c').multiplyScalar(k) });
     const lobbyTex = TX.imageTex(TX.drawLobby, 1024, 768);
     const sideTex = TX.imageTex((g, w, h) => {
@@ -142,11 +154,32 @@ export class StreetWorld {
       gallery: basic(TX.imageTex((g, w, h) => TX.drawGalleryWall(g, w, h, 7), 1024, 512), 0.62),
       plaster: new THREE.MeshStandardMaterial({ color: '#e7e0d4', roughness: 0.92 }),
       felt: new THREE.MeshStandardMaterial({ color: '#1d6b58', roughness: 0.95 }),
+      // 접지 그림자·빗물 자국·녹물: 검은(또는 녹빛) 판을 알파로만 얹는다
+      aoLine: shade(TX.aoLine(), '#000000', 0.62),
+      aoBlob: shade(TX.aoBlob(), '#000000', 0.55),
+      streak: shade(TX.streaks(), '#000000', 0.42),
+      stain: shade(TX.aoLine(), '#4a2510', 0.5),
+      haze: new THREE.MeshBasicMaterial({ map: TX.haze(), color: new THREE.Color('#ffcf98').multiplyScalar(0.07), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
+      iron: new THREE.MeshStandardMaterial({ map: TX.manhole(), metalness: 0.55, roughness: 0.42, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+      grate: new THREE.MeshStandardMaterial({ map: TX.grate(), metalness: 0.5, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+      rubber: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.8 }),
+      paintA: new THREE.MeshStandardMaterial({ color: '#2f6f6a', metalness: 0.4, roughness: 0.35 }),
+      paintB: new THREE.MeshStandardMaterial({ color: '#c9b48a', metalness: 0.3, roughness: 0.4 }),
       cardroom: basic(TX.imageTex(TX.drawCardRoom, 1024, 384), 0.9),
       pool: additive(TX.pool()),
       wash: additive(TX.wash()),
       down: additive(TX.downWash()),
     };
+    // 젖은 포장: 같은 물웅덩이 지도와 거울을 포장·조각 둘레 동심원 포장이 나눠 쓴다
+    const wet: WetUniforms = { tWet: { value: TX.puddles(this.high ? 512 : 256) }, tMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirror: { value: 0 } };
+    wetGround(mats.pavers as THREE.MeshStandardMaterial, wet);
+    wetGround(mats.ring as THREE.MeshStandardMaterial, wet);
+    if (this.high) {
+      this.mirror = new Mirror();
+      wet.tMirror.value = this.mirror.rt.texture;
+      wet.uMirrorM.value = this.mirror.matrix;
+      wet.uMirror.value = 1;
+    }
     // 반복 텍스처(포장·벽돌 등)는 UV가 미터 단위라 그대로 반복한다
     progress(0.6);
     await nextFrame();
@@ -213,14 +246,43 @@ export class StreetWorld {
         plaque: plaque(galV.en, `${galV.name} · ${galV.kind}`),
         neon: neonSign(cafeV.en, 4.8 / 1.0),
         ghost: ghostSign(cafeV.name, "HOLD'EM · CARDS · COFFEE", 4.4 / 1.4),
+        props: {
+          banners: [banner('실공장 예술마을', '가을 밤 프로그램', '#7a2a2a'), banner(hallV.name, '오늘의 공연', '#33395f'), banner(galV.name, '이별하는 돌', '#2f4f45')],
+          chalk: chalkboard(cafeV.en),
+          chipFace: chipFace(cafeV.en),
+          chipEdge: chipEdge(),
+          plates: ['1', '3', '5', '7'].map((n) => addressPlate('실공장길', n)),
+        },
       },
       list,
+      this.high,
     );
+    // 가로등 그림자: 움직이지 않는 것들이라 짓고 나서 한 번만 그린다(높음에서만)
+    if (this.high) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.autoUpdate = false;
+    }
     progress(0.82);
     await nextFrame();
     const ups = buildNature(batch, this.scene, this.district.plantLights, this.time, this.high ? 1 : 0.6);
-    batch.build(this.scene);
+    const built = batch.build(this.scene);
     buildHills(this.scene, this.high ? 1 : 0.55);
+    const flat = new Set(['pavers', 'ring', 'pool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
+    if (this.high) {
+      // 그림자를 받는 것과 드리우는 것: 빛 무늬·그림자 판·유리·하늘은 빼고
+      const noCast = new Set([...flat, 'wash', 'down', 'streak', 'glass', 'lamp', 'lampHot']);
+      this.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || o.name === 'terrain' || o.name === 'crowns') return;
+        const mat = m.material as THREE.Material;
+        if (mat instanceof THREE.ShaderMaterial) return;
+        m.receiveShadow = mat instanceof THREE.MeshStandardMaterial;
+        m.castShadow = !noCast.has(o.name) && !mat.transparent;
+      });
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.mirrorHide = [...built.filter((m) => flat.has(m.name)), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
     const sky = buildSky(this.scene);
     this.points.push(sky.stars);
     this.points.push(buildMotes(this.scene, this.time));
@@ -241,6 +303,7 @@ export class StreetWorld {
       new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     );
     this.scene.add(this.cursor);
+    this.mirrorHide.push(this.cursor);
 
     // 후처리: 장면 → 블룸 → 톤 매핑
     const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: this.high ? 4 : 0 });
@@ -268,6 +331,7 @@ export class StreetWorld {
     // 세로 화면은 시야를 넓혀 둘레가 보이게
     this.camera.fov = w / h < 0.8 ? 68 : w / h < 1.25 ? 58 : 50;
     this.camera.updateProjectionMatrix();
+    this.mirror?.setSize((w * this.dpr) / 2, (h * this.dpr) / 2);
     for (const p of this.points) if (p.uniforms.uPix) p.uniforms.uPix.value = this.dpr;
   }
 
@@ -404,6 +468,7 @@ export class StreetWorld {
     this.cursor.visible = this.cursorOn > 0.01;
   }
   render() {
+    if (this.mirror) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
     this.composer.render();
   }
 }

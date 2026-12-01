@@ -204,11 +204,39 @@ export const TREES = [
   { x: -5.6, z: 28.6, size: 0.48, bench: false, seed: 31 },
   { x: 5.2, z: 23.5, size: 0.42, bench: false, seed: 37 },
 ];
+// ── 거리의 물건(실제 거리에 있을 자리) ──────────────────────────
+/** 가로등: arm은 등이 뻗은 방향(x), banner는 깃발 무늬 번호, shadow는 그림자를 드리우는 등(높음에서만) */
+export const LAMPS: { x: number; z: number; arm: number; banner?: number; shadow?: boolean }[] = [
+  { x: -3.95, z: 24.2, arm: 1, banner: 0, shadow: true },
+  { x: 3.3, z: 19.6, arm: -1, banner: 1 },
+  { x: -3.95, z: 11, arm: 1, banner: 2 },
+  { x: -12.75, z: -8.5, arm: 1, shadow: true },
+  { x: 12.75, z: -17.6, arm: -1, shadow: true },
+  { x: -12.75, z: -21.5, arm: 1 },
+  { x: 12.75, z: -4.6, arm: -1 },
+];
+/** 광장 남쪽 벤치(조각과 고치홀을 바라본다)와 그 옆 휴지통 */
+export const BENCHES = [
+  { x: -7, z: -2.4, bin: -8.6 },
+  { x: 7, z: -2.4, bin: 8.6 },
+];
+/** 갤러리 쪽 길가 자전거 거치대 */
+export const BIKES = { x: -3.72, z: 15.3 };
+/** 홀덤카페 길 어귀의 입간판 */
+export const AFRAME = { x: 14.05, z: -13.35 };
 export const OBSTACLES: Circle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
   { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
   { x: TREES[1].x, z: TREES[1].z, r: 1.25 },
   { x: PYLON.x, z: PYLON.z, r: 0.95 },
+  ...LAMPS.map((l) => ({ x: l.x, z: l.z, r: 0.35 })),
+  ...BENCHES.flatMap((b) => [
+    { x: b.x - 0.55, z: b.z, r: 0.55 },
+    { x: b.x + 0.55, z: b.z, r: 0.55 },
+    { x: b.bin, z: b.z, r: 0.35 },
+  ]),
+  { x: BIKES.x, z: BIKES.z, r: 0.95 },
+  { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
 ];
 export const START = { x: 0.3, z: 29, yaw: 0, pitch: 0.02 };
 

@@ -2,7 +2,7 @@
 // 화면 위에 카드로 띄우지 않는다. 글자를 누를 자리(작품 줄, 원본 링크)는 텍스처 좌표(0..1)로 함께 돌려준다.
 import * as THREE from 'three';
 import { runtimeText, type Work } from '../catalog';
-import type { Venue } from './layout';
+import { rng, type Venue } from './layout';
 import { canvas } from './textures';
 
 const SERIF = '"Gowun Batang", serif';
@@ -329,7 +329,7 @@ export function plaque(text: string, sub: string) {
 }
 
 // ── 홀덤카페 STEAM & SPADES ─────────────────────────────────────────
-/** 붉은 네온 영문 이름과 스페이드(바탕 투명). 유리관의 하얀 심과 번지는 빛을 함께 그린다. 글자는 판 너비에 맞춘다 */
+/** 붉은 네온 영문 이름과 겹친 에이스 두 장(바탕 투명). 유리관의 하얀 심과 번지는 빛을 함께 그린다. 글자는 판 너비에 맞춘다 */
 export function neonSign(text: string, aspect: number) {
   const W = 2048,
     H = Math.round(W / aspect);
@@ -351,22 +351,45 @@ export function neonSign(text: string, aspect: number) {
     }
     g.shadowBlur = 0;
   };
-  // 스페이드
-  const sx = W * 0.14,
-    sy = H * 0.5,
-    k = H * 0.32;
-  tube(() => {
+  // 부채꼴로 겹친 에이스 두 장(A♠ 차가운 흰빛, A♥ 붉은빛): 카드 테두리·모서리 A·가운데 무늬를 관으로
+  const spade = (cx: number, cy: number, k: number) => {
     g.beginPath();
-    g.moveTo(sx, sy - k);
-    g.bezierCurveTo(sx + k * 1.3, sy - k * 0.1, sx + k * 0.9, sy + k * 0.75, sx + k * 0.08, sy + k * 0.42);
-    g.lineTo(sx + k * 0.3, sy + k);
-    g.lineTo(sx - k * 0.3, sy + k);
-    g.lineTo(sx - k * 0.08, sy + k * 0.42);
-    g.bezierCurveTo(sx - k * 0.9, sy + k * 0.75, sx - k * 1.3, sy - k * 0.1, sx, sy - k);
+    g.moveTo(cx, cy - k);
+    g.bezierCurveTo(cx + k * 1.3, cy - k * 0.1, cx + k * 0.9, cy + k * 0.75, cx + k * 0.08, cy + k * 0.42);
+    g.lineTo(cx + k * 0.3, cy + k);
+    g.lineTo(cx - k * 0.3, cy + k);
+    g.lineTo(cx - k * 0.08, cy + k * 0.42);
+    g.bezierCurveTo(cx - k * 0.9, cy + k * 0.75, cx - k * 1.3, cy - k * 0.1, cx, cy - k);
     g.stroke();
-  }, '#ff3355');
+  };
+  const heart = (cx: number, cy: number, k: number) => {
+    g.beginPath();
+    g.moveTo(cx, cy + k);
+    g.bezierCurveTo(cx - k * 1.5, cy - k * 0.1, cx - k * 0.7, cy - k * 1.1, cx, cy - k * 0.35);
+    g.bezierCurveTo(cx + k * 0.7, cy - k * 1.1, cx + k * 1.5, cy - k * 0.1, cx, cy + k);
+    g.stroke();
+  };
+  const card = (cx: number, cy: number, rot: number, color: string, suit: typeof spade) => {
+    const ch = H * 0.8,
+      cw = ch * 0.68,
+      r = cw * 0.12;
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(rot);
+    tube(() => {
+      g.beginPath();
+      g.roundRect(-cw / 2, -ch / 2, cw, ch, r);
+      g.stroke();
+    }, color);
+    g.font = `700 ${Math.round(ch * 0.2)}px ${SERIF}`;
+    tube(() => g.strokeText('A', -cw / 2 + cw * 0.1, -ch / 2 + ch * 0.15), color);
+    tube(() => suit(0, ch * 0.04, ch * 0.2), color);
+    g.restore();
+  };
+  card(W * 0.085, H * 0.5, -0.24, '#9cc8ff', spade);
+  card(W * 0.15, H * 0.52, 0.16, '#ff3355', heart);
   // 글자: 굵은 획을 관처럼 테두리만
-  const x0 = W * 0.25,
+  const x0 = W * 0.23,
     room = W * 0.96 - x0;
   let px = Math.round(H * 0.62);
   const width = () => [...text].reduce((s, ch) => s + g.measureText(ch).width + gap, -gap);
@@ -410,5 +433,195 @@ export function ghostSign(main: string, sub: string, aspect: number) {
     g.fillRect(r() * W, r() * H, 3 + r() * 26, 2 + r() * 9);
   }
   g.globalCompositeOperation = 'source-over';
+  return texOf(c);
+}
+
+/** 가로등 깃발: 마을 이름과 지금 하는 것 */
+export function banner(title: string, sub: string, color: string) {
+  const W = 256,
+    H = 640;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, W, H);
+  // 천의 결과 아래로 갈수록 조금 어두운 주름
+  for (let x = 0; x < W; x += 6) {
+    g.fillStyle = `rgba(0,0,0,${0.04 + 0.04 * Math.sin(x * 0.07)})`;
+    g.fillRect(x, 0, 3, H);
+  }
+  g.fillStyle = 'rgba(255,240,220,0.75)';
+  g.fillRect(28, 46, 44, 5);
+  g.fillStyle = '#f6efe2';
+  g.font = `600 22px ${CAPS}`;
+  spaced(g, 'SILK MILL ARTS VILLAGE', 28, 92, 3);
+  g.font = `700 64px ${SERIF}`;
+  let y = 196;
+  for (const ln of wrap(g, title, W - 56)) {
+    g.fillText(ln, 28, y);
+    y += 78;
+  }
+  g.font = `400 30px ${SANS}`;
+  g.fillStyle = 'rgba(246,239,226,0.85)';
+  for (const ln of wrap(g, sub, W - 56)) {
+    g.fillText(ln, 28, y + 10);
+    y += 42;
+  }
+  g.font = `600 24px ${CAPS}`;
+  g.fillStyle = 'rgba(246,239,226,0.7)';
+  spaced(g, 'TONIGHT', 28, H - 54, 4);
+  return texOf(c);
+}
+/** 홀덤카페 입간판의 칠판: 분필 글씨와 에이스·칩 그림 */
+export function chalkboard(name: string) {
+  const W = 512,
+    H = 768;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#1e2422');
+  bg.addColorStop(1, '#141917');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  // 지운 자국
+  const r = rng(31);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(230,230,220,${0.02 + r() * 0.03})`;
+    g.fillRect(r() * W, r() * H, 60 + r() * 160, 8 + r() * 30);
+  }
+  const chalk = 'rgba(240,236,224,0.92)';
+  g.fillStyle = chalk;
+  g.strokeStyle = chalk;
+  g.lineWidth = 4;
+  g.lineCap = g.lineJoin = 'round';
+  g.textAlign = 'center';
+  g.font = `600 40px ${CAPS}`;
+  spaced(g, name, W / 2, 86, 4, 'center');
+  g.font = `700 52px ${SERIF}`;
+  g.fillText('오늘의 테이블', W / 2, 176);
+  g.textAlign = 'left';
+  g.font = `400 36px ${SANS}`;
+  const rows: [string, string][] = [
+    ['9인 토너먼트', '20:00'],
+    ['6맥스 연습', '언제나'],
+    ['복기 노트', '무료'],
+  ];
+  rows.forEach(([a, b2], i) => {
+    const y = 262 + i * 62;
+    g.fillText(a, 52, y);
+    g.textAlign = 'right';
+    g.fillText(b2, W - 52, y);
+    g.textAlign = 'left';
+  });
+  g.fillStyle = 'rgba(255,170,170,0.9)';
+  g.fillText('커피 · 차 · 맥주', 52, 470);
+  // 에이스 카드와 칩
+  g.save();
+  g.translate(150, 610);
+  g.rotate(-0.18);
+  g.strokeStyle = chalk;
+  g.strokeRect(-48, -70, 96, 140);
+  g.fillStyle = chalk;
+  g.font = `700 34px ${SERIF}`;
+  g.fillText('A', -38, -38);
+  g.font = `400 70px ${SERIF}`;
+  g.textAlign = 'center';
+  g.fillText('\u2660', 0, 30);
+  g.restore();
+  g.strokeStyle = 'rgba(255,150,150,0.95)';
+  g.lineWidth = 5;
+  for (const [x, y] of [
+    [330, 640],
+    [372, 610],
+  ]) {
+    g.beginPath();
+    g.arc(x, y, 46, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.arc(x, y, 28, 0, Math.PI * 2);
+    g.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * 32, y + Math.sin(a) * 32);
+      g.lineTo(x + Math.cos(a) * 44, y + Math.sin(a) * 44);
+      g.stroke();
+    }
+  }
+  return texOf(c);
+}
+/** 포커 칩 앞면: 붉은 바탕, 가장자리 흰 띠 여덟, 가운데 크림색 원에 스페이드와 이름 */
+export function chipFace(name: string) {
+  const S = 512,
+    c = canvas(S),
+    g = c.getContext('2d')!;
+  const m = S / 2;
+  g.fillStyle = '#9e1b28';
+  g.beginPath();
+  g.arc(m, m, m, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#f3ece0';
+  for (let k = 0; k < 8; k++) {
+    g.save();
+    g.translate(m, m);
+    g.rotate((k / 8) * Math.PI * 2);
+    g.fillRect(-26, -m, 52, 74);
+    g.restore();
+  }
+  g.strokeStyle = '#f3ece0';
+  g.lineWidth = 6;
+  g.setLineDash([18, 12]);
+  g.beginPath();
+  g.arc(m, m, m * 0.66, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = '#f3ece0';
+  g.beginPath();
+  g.arc(m, m, m * 0.56, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#16181c';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `400 150px ${SERIF}`;
+  g.fillText('\u2660', m, m - 12);
+  g.font = `600 34px ${CAPS}`;
+  spaced(g, name, m, m + 92, 3, 'center');
+  g.fillStyle = '#9e1b28';
+  g.font = `600 26px ${CAPS}`;
+  spaced(g, "HOLD'EM", m, m - 104, 4, 'center');
+  return texOf(c);
+}
+/** 포커 칩 옆면: 붉은 띠에 흰 마디 */
+export function chipEdge() {
+  const W = 512,
+    H = 32,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#9e1b28';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#f3ece0';
+  for (let k = 0; k < 8; k++) g.fillRect((k / 8) * W + W / 32, 0, W / 16, H);
+  return texOf(c);
+}
+/** 건물 모퉁이의 주소 판(파란 법랑) */
+export function addressPlate(road: string, no: string) {
+  const W = 256,
+    H = 160,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#1d3f7a';
+  g.beginPath();
+  g.roundRect(0, 0, W, H, 18);
+  g.fill();
+  g.strokeStyle = '#e8eef8';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.roundRect(10, 10, W - 20, H - 20, 12);
+  g.stroke();
+  g.fillStyle = '#f2f5fb';
+  g.textAlign = 'center';
+  g.font = `700 40px ${SANS}`;
+  g.fillText(road, W / 2, 68);
+  g.font = `600 56px ${CAPS}`;
+  g.fillText(no, W / 2, 128);
   return texOf(c);
 }
