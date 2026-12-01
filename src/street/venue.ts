@@ -1,4 +1,5 @@
 // 건물 안: 공연장은 막이 열리는 무대에서, 극장은 카운트다운 뒤 스크린에서 작품을 본다.
+// 홀덤카페는 작품 대신 카드 테이블(게임)에 앉는다: 재생 막대 없이 나가기만 있다.
 // 작품은 공통 플레이어 계약(src/player/types.ts)대로 마운트하고, 소리는 아카이브의 공유 출력단으로 낸다.
 // 조작은 평소에 보이지 않고, 포인터를 움직이거나 초점이 들어오면 아래 한 줄로 나타난다.
 import { clock, escape as e, type Work } from '../catalog';
@@ -6,6 +7,17 @@ import type { WorkInstance } from '../player/types';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
 import type { Venue } from './layout';
+import { HOLDEM } from '../games/holdem/meta';
+import type { GameInstance } from '../games/holdem/index';
+
+const loadGame = () => import('../games/holdem/index');
+let gameMod: ReturnType<typeof loadGame> | null = null;
+/** 카페 앞에 서면 미리 받아 둔다 */
+export function preloadGame() {
+  gameMod ??= loadGame();
+  gameMod.catch(() => (gameMod = null));
+  return gameMod;
+}
 
 type Phase = 'enter' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
@@ -20,6 +32,15 @@ export class VenueRoom {
   private seeking = false;
   private statusAt = 0;
   private keyHandler = (ev: KeyboardEvent) => this.onKey(ev);
+  private game: GameInstance | null = null;
+  // 게임이 먼저 키를 받기 전에(잡는 단계) 본다: 용어집이 열려 있으면 Esc는 게임이 서랍을 닫는 데 쓴다
+  private gameKey = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Escape' || !this.game || this.game.busy() || document.fullscreenElement) return;
+    ev.preventDefault();
+    // 거리의 Esc(건물 앞에서 물러서기)까지 이어지지 않게
+    ev.stopPropagation();
+    this.hooks.onExit();
+  };
 
   constructor(
     private el: HTMLElement,
@@ -103,11 +124,51 @@ export class VenueRoom {
     el.querySelector<HTMLElement>('.v-title')?.focus({ preventScroll: true });
   }
 
+  /** 홀덤카페: 테이블에 앉는다. 제스처 안에서 부른다(공유 오디오를 깨운다) */
+  openGame(venue: Venue) {
+    const token = ++this.token;
+    this.work = null;
+    const el = this.el;
+    el.hidden = false;
+    el.dataset.venue = venue.id;
+    el.dataset.kind = 'game';
+    el.dataset.ui = 'show';
+    el.innerHTML = `
+    <div class="v-house" aria-hidden="true"></div>
+    <div class="v-lamp" aria-hidden="true"></div>
+    <div class="v-table"><div class="v-host"></div></div>
+    <div class="v-top">
+      <h2 class="v-title" tabindex="-1"><small>${e(venue.name)} · ${e(venue.kind)}</small><span class="sr">${e(HOLDEM.title)}</span></h2>
+      <a class="v-btn v-origin" href="${e(HOLDEM.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 ↗</a>
+      <button class="v-btn v-exit" data-act="exit">나가기</button>
+    </div>
+    <p class="v-over-line v-fail" hidden>테이블을 펴지 못했습니다</p>
+    <p class="sr v-live" aria-live="polite"></p>`;
+    addEventListener('keydown', this.gameKey, true);
+    const bus = wake();
+    requestAnimationFrame(() => el.classList.add('dim'));
+    preloadGame()
+      .then((m) => {
+        if (token !== this.token) return;
+        this.game = m.mountGame(el.querySelector<HTMLElement>('.v-host')!, { audio: bus.ctx, output: bus.work, reducedMotion: this.hooks.reduced() });
+        el.classList.add('lit');
+        this.say(`${venue.name}, ${HOLDEM.title}에 앉았습니다`);
+      })
+      .catch(() => {
+        if (token === this.token) el.querySelector<HTMLElement>('.v-fail')!.hidden = false;
+      });
+    el.querySelector<HTMLElement>('.v-title')?.focus({ preventScroll: true });
+  }
+
   close() {
     this.token++;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     removeEventListener('keydown', this.keyHandler);
+    removeEventListener('keydown', this.gameKey, true);
+    this.game?.dispose();
+    this.game = null;
+    delete this.el.dataset.kind;
     this.inst?.dispose();
     this.inst = null;
     this.work = null;
@@ -321,7 +382,7 @@ export class VenueRoom {
       if (this.phase === 'playing' && inst.isEnded()) {
         this.setPhase('ended');
         this.el.classList.remove('lit');
-        this.el.querySelector('.v-over-line')!.textContent = this.el.dataset.venue === 'cinema' ? '상영이 끝났습니다' : '막이 내렸습니다';
+        this.el.querySelector('.v-over-line')!.textContent = ({ cinema: '상영이 끝났습니다', gallery: '전시를 다 보았습니다' } as Record<string, string>)[this.el.dataset.venue ?? ''] ?? '막이 내렸습니다';
         this.say('끝났습니다. 다시 보거나 나갈 수 있습니다.');
         this.el.querySelector<HTMLButtonElement>('.v-over [data-act="again"]')?.focus({ preventScroll: true });
         this.showBar();

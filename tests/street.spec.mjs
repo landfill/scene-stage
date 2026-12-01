@@ -3,9 +3,11 @@ import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
 // src/street/layout.ts의 venueOf와 같다: 공연도 영화도 아닌 작품은 사무동 갤러리
-const PLACE = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery' };
+const PLACE = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery', 'parting-stone': 'gallery' };
 const venueOf = (w) => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
-const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리' };
+const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '보일러실' };
+// 보일러실(홀덤카페)은 작품 대신 게임 한 줄(src/games/holdem/meta.ts)
+const GAME = '홀덤 복기 테이블';
 /** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
 const plate = (w) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
 
@@ -38,9 +40,10 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
   await expect(street(page)).toHaveAttribute('data-render', 'on');
   const nav = page.getByRole('navigation', { name: '표지판' });
-  await expect(nav.getByRole('button')).toHaveCount(3 + works.length);
+  await expect(nav.getByRole('button')).toHaveCount(Object.keys(sign).length + works.length + 1);
   for (const name of Object.values(sign)) await expect(nav.getByRole('button', { name: new RegExp(`^${name}\\(`) })).toBeVisible();
   for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: `${GAME} — 보일러실에서 하기`, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
   // 건물 앞이 아니면 포스터·문 버튼은 없다. 화면 위 카드도 없다
   await expect(page.locator('#enter')).toBeHidden();
@@ -118,6 +121,46 @@ for (const work of works) {
     expect(errors).toEqual([]);
   });
 }
+
+test('보일러실(홀덤카페): 표지판 → 문 → 카드 테이블 → Esc로 나오면 판이 남는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${GAME} — 보일러실에서 하기`, exact: true }).click();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'cafe');
+  await expect(page).toHaveURL(/\/street\?at=cafe$/);
+  await expect(page.locator('#bill h3')).toHaveText(GAME);
+  // 포스터와 원본 링크는 없고 문만 있다
+  await expect(page.locator('.poster:not([hidden])')).toHaveCount(0);
+  await expect(page.locator('#origin')).toBeHidden();
+  await page.getByRole('button', { name: `보일러실에 들어가 ${GAME} 하기` }).click();
+  const venue = page.locator('#venue');
+  await expect(venue).toBeVisible();
+  await expect(venue).toHaveAttribute('data-kind', 'game');
+  await expect(street(page)).toHaveAttribute('data-render', 'off');
+  // 9인 테이블: 자리 아홉, 내 패 두 장, 조작은 테이블 안의 폴드·콜·레이즈(재생 막대 없음)
+  await expect(venue.locator('.whd .seat')).toHaveCount(9, { timeout: 20_000 });
+  await expect(venue.locator('.whd .seat.me .card svg')).toHaveCount(2);
+  await expect(venue.locator('.v-bar, .v-seek')).toHaveCount(0);
+  await expect(venue.locator('.whd [data-a="fold"]')).toBeVisible({ timeout: 60_000 });
+  // 용어집이 열려 있으면 Esc는 서랍만 닫는다
+  await venue.getByRole('button', { name: '용어집' }).click();
+  await expect(venue.getByRole('dialog', { name: '용어집' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(venue.getByRole('dialog', { name: '용어집' })).toBeHidden();
+  await expect(venue).toBeVisible();
+  // 한 번 더 Esc: 카페 앞(물러서지 않는다)
+  await page.keyboard.press('Escape');
+  await expect(venue).toBeHidden();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'cafe');
+  await expect(page.locator('#enter')).toBeFocused();
+  await expect(page.locator('.whd')).toHaveCount(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('scene-stage:holdem-table') ?? 'null'));
+  expect(saved?.stacks).toHaveLength(9);
+  expect(errors).toEqual([]);
+});
 
 test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

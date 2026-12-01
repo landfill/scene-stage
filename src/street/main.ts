@@ -13,7 +13,8 @@ import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { EYE, PYLON, START, VENUES, facingYaw, onFacade, ro, route, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
-import { VenueRoom } from './venue';
+import { VenueRoom, preloadGame } from './venue';
+import { HOLDEM } from '../games/holdem/meta';
 import { StreetSound } from './sound';
 import type { Quad } from './district';
 
@@ -36,15 +37,15 @@ const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.sp
 document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
-  <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·극장·갤러리</h1>
-  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 들머리 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·극장·갤러리·홀덤카페</h1>
+  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 들머리 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 보일러실(홀덤카페)을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
         <button class="spot head" data-go="${v.id}"><span class="sr">${v.name}(${v.kind})${ro(v.kind)} 가기</span></button>
         <ul>${worksAt(v.id)
           .map((w) => `<li><button class="spot line" data-go="${v.id}" data-work="${w.slug}"><span class="sr">${e(plateLabel(w))} — ${v.name}에서 보기</span></button></li>`)
-          .join('')}</ul>
+          .join('')}${v.game ? `<li><button class="spot line" data-go="${v.id}" data-work="${HOLDEM.slug}"><span class="sr">${HOLDEM.title} — ${v.name}에서 하기</span></button></li>` : ''}</ul>
       </li>`,
     ).join('')}</ul>
   </nav>
@@ -132,12 +133,12 @@ async function boot() {
   if (v) {
     const w = bySlug(q.get('work'));
     const named = !!w && workVenue(w) === v.id;
-    arrive(v, named ? w : worksAt(v.id)[0], named);
+    arrive(v, named ? w : (worksAt(v.id)[0] ?? null), named);
   } else setMode('street');
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   frame(performance.now());
   start();
-  showHint(at ? 'front' : 'street');
+  showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
   $('#loading').classList.add('done');
   setTimeout(() => $('#loading').remove(), 900);
   root.dataset.ready = '1';
@@ -451,21 +452,21 @@ function go(id: VenueId, slug?: string, push = true) {
   const v = venueById(id)!;
   if (mode === 'travel' || mode === 'venue') return;
   sound.wake();
-  const w = bySlug(slug) ?? (at === v ? chosen : null) ?? worksAt(v.id)[0];
+  const w = bySlug(slug) ?? (at === v ? chosen : null) ?? worksAt(v.id)[0] ?? null;
   if (push) history.pushState({ street: 'front' }, '', frontUrl(v, w));
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
   at = v;
   select(w, false);
-  goTo(slug ? inspect(v, w) : overview(v), () => {
+  goTo(slug && w ? inspect(v, w) : overview(v), () => {
     setMode('front');
     showFront(true);
   });
 }
 /** 주소로 바로 들어왔을 때: 그 포스터 앞에 선다 */
-function arrive(v: Venue, w: Work, fromUrl = false) {
+function arrive(v: Venue, w: Work | null, fromUrl = false) {
   at = v;
   select(w, false);
-  Object.assign(rig, fromUrl ? inspect(v, w) : overview(v));
+  Object.assign(rig, fromUrl && w ? inspect(v, w) : overview(v));
   setMode('front');
   showFront(false);
 }
@@ -475,16 +476,23 @@ function showFront(focus: boolean) {
   $('#front-title').textContent = `${at.name} 앞`;
   renderBill();
   if (chosen) void loadWork(chosen.slug).catch(() => {});
-  if (root.dataset.ready) showHint('front');
+  else if (at.game) preloadGame();
+  if (root.dataset.ready) showHint(at.game ? 'cafe' : 'front');
   // 새 자리에서 한 장 그려 버튼 자리를 맞춘 뒤 초점을 준다
   if (focus) frame(performance.now());
   if (focus) (root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
-  announce(`${at.name} 앞입니다. ${chosen ? chosen.title + ' 앞에 섰습니다.' : ''}`);
+  announce(`${at.name} 앞입니다. ${chosen ? chosen.title + ' 앞에 섰습니다.' : at.game ? `불 켜진 문으로 들어가면 ${HOLDEM.title}에 앉습니다.` : ''}`);
 }
 function select(w: Work | null, move = true) {
   chosen = w;
   world.setSelected(w?.slug ?? null);
   root.querySelectorAll<HTMLButtonElement>('.poster').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
+  // 홀덤카페: 고를 작품 없이 문만
+  if (!w && at?.game) {
+    door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${HOLDEM.title} 하기`;
+    renderBill();
+    return;
+  }
   if (!w || !at) return;
   world.setTransom(at.id, w.title);
   door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} 보기`;
@@ -510,6 +518,10 @@ function stepPoster(dir: 1 | -1) {
 }
 function renderBill() {
   const w = chosen;
+  if (!w && at?.game) {
+    bill.innerHTML = `<p>${e(at.name)} · ${e(at.kind)}</p><h3>${e(HOLDEM.title)}</h3><p>${e(HOLDEM.about)}</p>`;
+    return;
+  }
   if (!w || !at) {
     bill.innerHTML = '';
     return;
@@ -586,7 +598,7 @@ let leaving = false;
 
 // ── 입장과 감상 ──────────────────────────────────────────────
 function enter() {
-  if (!at || !chosen || (mode !== 'front' && mode !== 'travel')) return;
+  if (!at || (!chosen && !at.game) || (mode !== 'front' && mode !== 'travel')) return;
   const v = at,
     w = chosen;
   travel = null;
@@ -610,7 +622,8 @@ function enter() {
   };
   if (!reduced()) requestAnimationFrame(dolly);
   void d;
-  room.open(w, v);
+  if (v.game) room.openGame(v);
+  else if (w) room.open(w, v);
   root.classList.add('inside');
   curtain.classList.add('on');
   // 문 너머가 어두워지면 거리는 그리기를 멈춘다(그 사이 나왔으면 그대로 둔다)
@@ -626,14 +639,14 @@ function leaveVenue(fromHistory = false) {
   sound.pause(false);
   root.classList.remove('inside');
   world.setDoorOpen(null);
-  if (at && chosen) Object.assign(rig, inspect(at, chosen));
+  if (at) Object.assign(rig, chosen ? inspect(at, chosen) : overview(at));
   setMode('front');
   start();
   requestAnimationFrame(() => curtain.classList.remove('on'));
   if (!fromHistory && history.state?.street === 'venue') history.back();
   else if (!fromHistory && at) history.replaceState({ street: 'front' }, '', frontUrl(at, chosen));
   frame(performance.now());
-  root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`)?.focus({ preventScroll: true });
+  (root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
 }
 addEventListener('popstate', () => {
   if (leaving) {
@@ -758,11 +771,15 @@ root.addEventListener('focusin', (ev) => {
 
 // ── 안내 문구 ────────────────────────────────────────────────
 let hinted = new Set<string>();
-function showHint(kind: 'street' | 'front') {
+function showHint(kind: 'street' | 'front' | 'cafe') {
   if (hinted.has(kind)) return;
   hinted.add(kind);
   hint.innerHTML =
-    kind === 'street'
+    kind === 'cafe'
+      ? coarse
+        ? '불 켜진 문을 누르면 카드 테이블에 앉습니다'
+        : '불 켜진 문을 누르면 카드 테이블에 앉습니다 · <span class="k">Esc</span> 물러서기'
+      : kind === 'street'
       ? coarse
         ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 그 건물로'
         : '끌어서 둘러보기 · <span class="k">↑↓←→</span> 걷기 · 바닥을 누르면 그곳으로 · 안내판을 누르면 그 건물로'

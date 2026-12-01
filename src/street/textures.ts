@@ -625,6 +625,87 @@ export function drawLobby(g: Ctx, w: number, h: number) {
     g.fillRect(0, 0, w, h);
   }
 }
+/** 보일러실 홀덤카페 안: 짙은 나무 벽, 바 선반의 병, 초록 펠트 테이블 위로 떨어지는 갓등 빛 */
+export function drawCardRoom(g: Ctx, w: number, h: number) {
+  const r = rng(13);
+  const wall = g.createLinearGradient(0, 0, 0, h);
+  wall.addColorStop(0, '#1c120d');
+  wall.addColorStop(0.55, '#3a2418');
+  wall.addColorStop(1, '#1a100b');
+  g.fillStyle = wall;
+  g.fillRect(0, 0, w, h);
+  // 세로 널판
+  for (let x = 0; x < w; x += w / 36) {
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.fillRect(x, h * 0.18, 2, h * 0.62);
+  }
+  // 바 선반과 병(가운데)
+  const bx = w * 0.36,
+    bw = w * 0.28;
+  for (const y of [0.3, 0.42]) {
+    g.fillStyle = '#5a3a24';
+    g.fillRect(bx, h * y, bw, h * 0.012);
+    for (let x = bx + 6; x < bx + bw - 8; x += 9 + r() * 9) {
+      const bh = h * (0.05 + r() * 0.04);
+      g.fillStyle = ['#7a2a1c', '#2c4a2a', '#b8873a', '#d9c49a', '#3a2a40'][Math.floor(r() * 5)];
+      g.globalAlpha = 0.85;
+      g.fillRect(x, h * y - bh, 6, bh);
+      g.fillStyle = 'rgba(255,230,180,0.55)';
+      g.fillRect(x + 1, h * y - bh + 3, 1.5, bh * 0.6);
+      g.globalAlpha = 1;
+    }
+  }
+  // 바 뒤 띠 조명
+  const glow = g.createLinearGradient(0, h * 0.22, 0, h * 0.48);
+  glow.addColorStop(0, 'rgba(255,170,90,0)');
+  glow.addColorStop(0.5, 'rgba(255,170,90,0.22)');
+  glow.addColorStop(1, 'rgba(255,170,90,0)');
+  g.fillStyle = glow;
+  g.fillRect(bx - 20, h * 0.2, bw + 40, h * 0.3);
+  // 액자 몇 점
+  for (const fx of [0.1, 0.22, 0.72, 0.84]) {
+    g.fillStyle = '#0e0a08';
+    g.fillRect(w * fx, h * 0.24, w * 0.07, h * 0.12);
+    g.fillStyle = ['#6a4a2a', '#2a4a44', '#7a3a2a', '#4a4030'][Math.floor(r() * 4)];
+    g.fillRect(w * fx + 4, h * 0.24 + 4, w * 0.07 - 8, h * 0.12 - 8);
+  }
+  // 먼 테이블(초록 펠트 타원)과 갓등 빛
+  for (const tx of [0.16, 0.5, 0.84]) {
+    const cx = w * tx,
+      cy = h * 0.74;
+    const lamp = g.createRadialGradient(cx, h * 0.5, 0, cx, cy, h * 0.42);
+    lamp.addColorStop(0, 'rgba(255,214,150,0.5)');
+    lamp.addColorStop(1, 'rgba(255,214,150,0)');
+    g.fillStyle = lamp;
+    g.fillRect(cx - h * 0.45, h * 0.3, h * 0.9, h * 0.7);
+    g.fillStyle = '#2a1a10';
+    g.beginPath();
+    g.ellipse(cx, cy + 4, w * 0.1, h * 0.05, 0, 0, Math.PI * 2);
+    g.fill();
+    const felt = g.createRadialGradient(cx, cy - 4, 0, cx, cy, w * 0.09);
+    felt.addColorStop(0, '#2f8a72');
+    felt.addColorStop(1, '#0f3a32');
+    g.fillStyle = felt;
+    g.beginPath();
+    g.ellipse(cx, cy, w * 0.088, h * 0.04, 0, 0, Math.PI * 2);
+    g.fill();
+    // 둘러앉은 사람의 어깨
+    for (let k = 0; k < 4; k++) {
+      g.fillStyle = 'rgba(10,6,4,0.85)';
+      const sx = cx + (k - 1.5) * w * 0.045;
+      g.beginPath();
+      g.ellipse(sx, cy + h * 0.07, w * 0.017, h * 0.05, 0, Math.PI, 0);
+      g.fill();
+      g.beginPath();
+      g.arc(sx, cy + h * 0.005, w * 0.009, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#ffd79a';
+    g.fillRect(cx - 10, h * 0.48, 20, 4);
+    g.fillStyle = '#120c08';
+    g.fillRect(cx - 1, 0, 2, h * 0.48);
+  }
+}
 export function imageTex(draw: (g: Ctx, w: number, h: number) => void, w: number, h: number) {
   const c = canvas(w, h);
   draw(c.getContext('2d')!, w, h);

@@ -9,7 +9,8 @@ import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { blade, directory, haloLetters, marquee, plaque, transom, wallLabel, type Directory, type UV } from './labels';
+import { blade, directory, ghostSign, haloLetters, marquee, neonSign, plaque, transom, wallLabel, type Directory, type UV } from './labels';
+import { HOLDEM } from '../games/holdem/meta';
 import { PYLON, VENUES, onFacade, type VenueId } from './layout';
 
 export interface WorkSpec {
@@ -140,6 +141,8 @@ export class StreetWorld {
       shelves: basic(TX.imageTex((g, w, h) => TX.drawShelves(g, w, h, 3), 512, 512), 0.85),
       gallery: basic(TX.imageTex((g, w, h) => TX.drawGalleryWall(g, w, h, 7), 1024, 512), 0.62),
       plaster: new THREE.MeshStandardMaterial({ color: '#e7e0d4', roughness: 0.92 }),
+      felt: new THREE.MeshStandardMaterial({ color: '#1d6b58', roughness: 0.95 }),
+      cardroom: basic(TX.imageTex(TX.drawCardRoom, 1024, 384), 0.9),
       pool: additive(TX.pool()),
       wash: additive(TX.wash()),
       down: additive(TX.downWash()),
@@ -157,10 +160,14 @@ export class StreetWorld {
     const dist = (id: VenueId) => Math.round(Math.hypot(doorOf(id).x - PYLON.x, doorOf(id).z - PYLON.z));
     const hallV = VENUES.find((v) => v.id === 'hall')!,
       cinV = VENUES.find((v) => v.id === 'cinema')!,
-      galV = VENUES.find((v) => v.id === 'gallery')!;
-    const arrows: Record<VenueId, string> = { hall: '↑', cinema: '↗', gallery: '↖' };
+      galV = VENUES.find((v) => v.id === 'gallery')!,
+      cafeV = VENUES.find((v) => v.id === 'cafe')!;
+    const arrows: Record<VenueId, string> = { hall: '↑', cinema: '↗', gallery: '↖', cafe: '↗' };
+    // 홀덤카페는 작품 대신 게임 한 줄
+    const linesOf = (v: (typeof VENUES)[number]) =>
+      v.game ? [{ slug: HOLDEM.slug, label: `${HOLDEM.title} · ${HOLDEM.line}` }] : byVenue(v.id).map((s) => ({ slug: s.work.slug, label: s.label }));
     this.dir = directory(
-      VENUES.map((v) => ({ venue: v, arrow: arrows[v.id], dist: dist(v.id), works: byVenue(v.id).map((s) => ({ slug: s.work.slug, label: s.label })) })),
+      VENUES.map((v) => ({ venue: v, arrow: arrows[v.id], dist: dist(v.id), works: linesOf(v) })),
       PYLON.w / PYLON.h,
     );
     const loader = new THREE.TextureLoader();
@@ -188,7 +195,7 @@ export class StreetWorld {
       return { slug: s.work.slug, venue: s.venue, cover: covers[i], label: lab.texture, link: lab.link };
     });
     const transoms = new Map<VenueId, THREE.Texture>();
-    for (const v of VENUES) transoms.set(v.id, transom(v, byVenue(v.id)[0]?.work.title ?? '', this.transomAspect(v.id)));
+    for (const v of VENUES) transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (byVenue(v.id)[0]?.work.title ?? ''), this.transomAspect(v.id)));
     const films = byVenue('cinema').map((s) => s.work.title);
     await nextFrame();
 
@@ -204,6 +211,8 @@ export class StreetWorld {
         marquee: marquee(`${cinV.name} · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
         blade: blade(cinV.sign, 'No.3'),
         plaque: plaque(galV.en, `${galV.name} · ${galV.kind}`),
+        neon: neonSign(cafeV.sign, 4.0 / 1.0),
+        ghost: ghostSign(cafeV.name, 'BOILER HOUSE · 1962', 4.4 / 1.4),
       },
       list,
     );
@@ -244,7 +253,7 @@ export class StreetWorld {
   }
 
   private transomAspect(id: VenueId) {
-    return id === 'cinema' ? 4.2 / 0.38 : id === 'gallery' ? 2.2 / 0.62 : 2.8 / 0.62;
+    return id === 'cinema' ? 4.2 / 0.38 : id === 'gallery' || id === 'cafe' ? 2.2 / 0.62 : 2.8 / 0.62;
   }
 
   setMotion(on: boolean) {

@@ -1,0 +1,32 @@
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <path id="s0" d="M0-10C12-1 9 7 4.5 7 2.6 7 1.2 6 .6 4.4 .9 7 1.6 9 3.2 10H-3.2C-1.6 9-.9 7-.6 4.4-1.2 6-2.6 7-4.5 7-9 7-12-1 0-10Z"/>
+  <path id="s1" d="M0 9.5C-13 0-9.5-9-4.6-9-2.2-9-.6-7.6 0-5.6 .6-7.6 2.2-9 4.6-9 9.5-9 13 0 0 9.5Z"/>
+  <path id="s2" d="M0-10.5 7.4 0 0 10.5-7.4 0Z"/>
+  <g id="s3"><circle cx="0" cy="-5.4" r="4.3"/><circle cx="-4.9" cy="1.6" r="4.3"/><circle cx="4.9" cy="1.6" r="4.3"/><path d="M0-1C.4 5 1.4 8.6 3.2 10H-3.2C-1.4 8.6-.4 5 0-1Z"/><circle cx="0" cy="-.6" r="2.2"/></g>
+</defs></svg>
+<div class="app">
+  <header>
+    <h1>홀덤 복기 테이블</h1>
+    <div class="tools">
+      <label for="opp">테이블</label>
+      <select id="opp" class="ghost"><option value="9">9명 풀 링</option><option value="6">6명 (6맥스)</option></select>
+      <button class="ghost" id="sndBtn" type="button" aria-pressed="true">소리 켬</button>
+      <button class="ghost" id="reset" type="button">새 토너먼트</button>
+      <button class="ghost" id="glossBtn" type="button">용어집</button>
+    </div>
+  </header>
+  <main>
+    <section class="play" aria-label="테이블">
+      <div class="hud" id="hud"></div>
+      <div class="table" id="table"><div class="felt"></div><div class="center" id="center"></div><div id="ring"></div></div>
+      <div class="actions" id="actions"></div>
+    </section>
+    <aside class="coach" id="coach" aria-live="polite"></aside>
+  </main>
+</div>
+
+<div class="drawer" id="drawer" role="dialog" aria-label="용어집">
+  <h2>용어집 <button class="ghost" id="glossClose" type="button">닫기</button></h2>
+  <input id="glossQ" type="search" placeholder="용어 검색" aria-label="용어 검색">
+  <div class="scroll" id="glossBody"></div>
+</div>

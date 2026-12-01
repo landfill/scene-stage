@@ -115,7 +115,7 @@ export function directory(groups: { venue: Venue; arrow: string; dist: number; w
   g.fillText('옛 제사공장(1962–1998)의 창고와 사무동을 고쳤습니다', pad, 312);
   const heads = new Map<string, UV>(),
     lines = new Map<string, UV>();
-  let y = 420;
+  let y = 396;
   const uv = (x0: number, y0: number, x1: number, y1: number): UV => ({ u0: x0 / W, v0: y0 / H, u1: x1 / W, v1: y1 / H });
   for (const grp of groups) {
     g.fillStyle = 'rgba(255,255,255,0.14)';
@@ -127,8 +127,8 @@ export function directory(groups: { venue: Venue; arrow: string; dist: number; w
     g.font = `600 34px ${CAPS}`;
     g.fillStyle = '#d8d2c6';
     spaced(g, `${grp.venue.kind}  ${grp.arrow}  ${grp.dist} M`, W - pad, y + 58, 3, 'right');
-    heads.set(grp.venue.id, uv(pad - 16, top, W - pad + 16, y + 86));
-    y += 104;
+    heads.set(grp.venue.id, uv(pad - 16, top, W - pad + 16, y + 84));
+    y += 96;
     for (const w of grp.works) {
       g.fillStyle = '#f4efe6';
       const s = fit(g, w.label, (px) => `400 ${px}px ${SANS}`, 40, W - pad * 2 - 60);
@@ -137,10 +137,10 @@ export function directory(groups: { venue: Venue; arrow: string; dist: number; w
       g.beginPath();
       g.arc(pad + 12, y + 42 - s * 0.32, 5, 0, Math.PI * 2);
       g.fill();
-      lines.set(w.slug, uv(pad - 12, y - 6, W - pad + 12, y + 62));
-      y += 68;
+      lines.set(w.slug, uv(pad - 12, y - 4, W - pad + 12, y + 58));
+      y += 62;
     }
-    y += 40;
+    y += 26;
   }
   g.fillStyle = 'rgba(216,210,198,0.6)';
   g.font = `400 26px ${SANS}`;
@@ -325,5 +325,82 @@ export function plaque(text: string, sub: string) {
   g.font = `400 44px ${SANS}`;
   g.fillStyle = 'rgba(239,230,214,0.75)';
   g.fillText(sub, 4, H * 0.82);
+  return texOf(c);
+}
+
+// ── 보일러실 홀덤카페 ─────────────────────────────────────────
+/** 붉은 네온 글자와 스페이드(바탕 투명). 유리관의 하얀 심과 번지는 빛을 함께 그린다 */
+export function neonSign(text: string, aspect: number) {
+  const W = 2048,
+    H = Math.round(W / aspect);
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.textBaseline = 'middle';
+  g.lineJoin = g.lineCap = 'round';
+  const tube = (draw: () => void, color: string) => {
+    for (const [blur, width, style] of [
+      [H * 0.16, H * 0.05, color],
+      [H * 0.06, H * 0.03, color],
+      [0, H * 0.012, '#fff4f2'],
+    ] as const) {
+      g.shadowColor = color;
+      g.shadowBlur = blur;
+      g.lineWidth = width;
+      g.strokeStyle = style;
+      draw();
+    }
+    g.shadowBlur = 0;
+  };
+  // 스페이드
+  const sx = W * 0.14,
+    sy = H * 0.5,
+    k = H * 0.32;
+  tube(() => {
+    g.beginPath();
+    g.moveTo(sx, sy - k);
+    g.bezierCurveTo(sx + k * 1.3, sy - k * 0.1, sx + k * 0.9, sy + k * 0.75, sx + k * 0.08, sy + k * 0.42);
+    g.lineTo(sx + k * 0.3, sy + k);
+    g.lineTo(sx - k * 0.3, sy + k);
+    g.lineTo(sx - k * 0.08, sy + k * 0.42);
+    g.bezierCurveTo(sx - k * 0.9, sy + k * 0.75, sx - k * 1.3, sy - k * 0.1, sx, sy - k);
+    g.stroke();
+  }, '#ff3355');
+  // 글자: 굵은 획을 관처럼 테두리만
+  g.font = `700 ${Math.round(H * 0.6)}px ${SERIF}`;
+  tube(() => {
+    spacedStroke(g, text, W * 0.27, H * 0.52, H * 0.07);
+  }, '#ff3355');
+  return texOf(c);
+}
+function spacedStroke(g: CanvasRenderingContext2D, text: string, x: number, y: number, spacing: number) {
+  let cx = x;
+  g.textAlign = 'left';
+  for (const ch of text) {
+    g.strokeText(ch, cx, y);
+    cx += g.measureText(ch).width + spacing;
+  }
+}
+/** 벽돌에 하얗게 칠해 바랜 옛 글씨(바탕 투명) */
+export function ghostSign(main: string, sub: string, aspect: number) {
+  const W = 1536,
+    H = Math.round(W / aspect);
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(236,226,206,0.62)';
+  g.font = `700 ${Math.round(H * 0.5)}px ${SERIF}`;
+  spaced(g, main, W / 2, H * 0.38, H * 0.14, 'center');
+  g.font = `600 ${Math.round(H * 0.17)}px ${CAPS}`;
+  g.fillStyle = 'rgba(236,226,206,0.5)';
+  spaced(g, sub, W / 2, H * 0.84, H * 0.06, 'center');
+  // 칠이 벗겨진 자리: 글자를 군데군데 지운다
+  g.globalCompositeOperation = 'destination-out';
+  let a = 7;
+  const r = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.25 + r() * 0.6})`;
+    g.fillRect(r() * W, r() * H, 3 + r() * 26, 2 + r() * 9);
+  }
+  g.globalCompositeOperation = 'source-over';
   return texOf(c);
 }
