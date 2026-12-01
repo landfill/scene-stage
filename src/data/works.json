@@ -262,5 +262,137 @@
     ],
     "runtime": 85,
     "origin": "Claude Artifact 4sJpk27nzk8iKFpjLNZXsP (version 1794321700-43d4)"
+  },
+  {
+    "id": "010",
+    "slug": "window-light",
+    "title": "창가에 접어 둔 햇살",
+    "subtitle": "Window Light",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Andante cantabile",
+    "description": "오후의 살롱, 키 큰 창 셋으로 볕이 비스듬히 들어옵니다. 흰 드레스의 피아니스트가 연주하는 동안 바닥에는 창살 그림자가 길게 눕고, 빛줄기 속 먼지가 음에 맞춰 일렁입니다. 화면 전체를 인상파 그림처럼 물감 덩이와 붓질로 칠합니다.",
+    "backline": "접어 둔 햇살을 펴면 오후가 된다.",
+    "tags": [
+      "피아노 독주",
+      "인상파",
+      "창작곡"
+    ],
+    "cover": "/covers/window-light.jpg",
+    "coverAlt": "창살 그림자가 드리운 오후의 살롱에서 흰 드레스를 입은 피아니스트가 그랜드 피아노를 치는 인상파 풍 그림 표지",
+    "spine": "Window Light",
+    "ink": "#3a3a5c",
+    "paper": "#f3e7cf",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/110",
+    "credits": "피아노 독주회 · 창가에 접어 둔 햇살(52마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 9,
+    "relatedIds": [
+      "011",
+      "012"
+    ],
+    "runtime": 173,
+    "origin": "clairkeys.vercel.app 공개 악보 110 (2026-12-01)"
+  },
+  {
+    "id": "011",
+    "slug": "sunlight-in-the-fold",
+    "title": "볕이 접힌 편지",
+    "subtitle": "Sunlight in the Fold",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Andante",
+    "description": "어두운 방의 아치 창 너머로 안개 낀 언덕이 펼쳐지고, 한 줄기 햇살이 보면대 위 접힌 편지에 내려앉습니다. 주름 깃을 단 연주자의 호두나무 피아노 연주를 르네상스 유화처럼 깊은 명암과 번지는 윤곽, 갈라진 물감으로 그립니다.",
+    "backline": "접힌 자리마다 볕이 남아 있었다.",
+    "tags": [
+      "피아노 독주",
+      "르네상스 유화",
+      "창작곡"
+    ],
+    "cover": "/covers/sunlight-in-the-fold.jpg",
+    "coverAlt": "아치 액자 안 어두운 방에서 주름 깃과 베레를 쓴 연주자가 호두나무 피아노를 치고 창밖으로 푸른 언덕이 보이는 르네상스 유화 풍 표지",
+    "spine": "Sunlight in the Fold",
+    "ink": "#2a1810",
+    "paper": "#eadbb8",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/109",
+    "credits": "피아노 독주회 · 볕이 접힌 편지(48마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 10,
+    "relatedIds": [
+      "010",
+      "012"
+    ],
+    "runtime": 161,
+    "origin": "clairkeys.vercel.app 공개 악보 109 (2026-12-01)"
+  },
+  {
+    "id": "012",
+    "slug": "la-lampe",
+    "title": "창가의 등불",
+    "subtitle": "La lampe à la fenêtre",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Nocturne, Lento con gran espressione",
+    "description": "눈 내리는 밤, 창턱에 등불 하나를 켜 둔 작은 방입니다. 점토로 빚은 피아니스트가 녹턴을 치고, 플로어 램프 빛이 셈여림에 따라 숨 쉬며, 깔개 위에서는 고양이가 잡니다. 한 컷을 두 번씩 찍는 스톱모션 클레이 애니메이션처럼 움직입니다.",
+    "backline": "창가의 불은 누군가를 기다린다는 뜻.",
+    "tags": [
+      "피아노 독주",
+      "클레이 애니메이션",
+      "녹턴"
+    ],
+    "cover": "/covers/la-lampe.jpg",
+    "coverAlt": "눈 내리는 창과 등불이 있는 아늑한 방에서 점토 인형 피아니스트가 피아노를 치는 클레이 애니메이션 풍 표지",
+    "spine": "La lampe",
+    "ink": "#1e1a2e",
+    "paper": "#f1dcb0",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/108",
+    "credits": "피아노 독주회 · 창가의 등불(52마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 11,
+    "relatedIds": [
+      "010",
+      "013"
+    ],
+    "runtime": 213,
+    "origin": "clairkeys.vercel.app 공개 악보 108 (2026-12-01)"
+  },
+  {
+    "id": "013",
+    "slug": "evening-chorale",
+    "title": "저녁 종소리",
+    "subtitle": "Evening Chorale",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Andante",
+    "description": "해 질 녘 옥상 무대에서 연미복의 피아니스트가 짧은 코랄을 칩니다. 왼손 베이스가 울릴 때마다 먼 종탑의 종이 흔들리고 금빛 고리가 하늘로 퍼집니다. 32색 팔레트와 디더로 칠한 16비트 오락실 화면입니다.",
+    "backline": "종이 울리면 하루가 저문다.",
+    "tags": [
+      "피아노 독주",
+      "16비트 픽셀",
+      "코랄"
+    ],
+    "cover": "/covers/evening-chorale.jpg",
+    "coverAlt": "보랏빛 노을 띠 하늘과 종탑 실루엣 앞 옥상에서 연미복 피아니스트가 피아노를 치는 16비트 픽셀 그림 표지",
+    "spine": "Evening Chorale",
+    "ink": "#1b1433",
+    "paper": "#fcd9a0",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/107",
+    "credits": "피아노 독주회 · 저녁 종소리(16마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 12,
+    "relatedIds": [
+      "011",
+      "008"
+    ],
+    "runtime": 49,
+    "origin": "clairkeys.vercel.app 공개 악보 107 (2026-12-01)"
   }
 ]

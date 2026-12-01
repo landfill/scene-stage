@@ -10,6 +10,11 @@ const loaders: Record<string, () => Promise<{ mount: Mount }>> = {
   'ai-popup-book': () => import('./ai-popup-book/index'),
   whitney: () => import('./whitney/index'),
   'parting-stone': () => import('./parting-stone/index'),
+  // 피아노 독주회 네 곡: 한 모듈이 곡마다 화풍·무대를 바꿔 연주한다
+  'window-light': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('window-light') })),
+  'sunlight-in-the-fold': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('sunlight-in-the-fold') })),
+  'la-lampe': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('la-lampe') })),
+  'evening-chorale': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('evening-chorale') })),
 };
 const cache = new Map<string, Promise<{ mount: Mount }>>();
 const loaded = new Map<string, { mount: Mount }>();
