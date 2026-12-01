@@ -662,6 +662,24 @@ function put(el: HTMLElement, r: ScreenRect | null, pad = 0) {
   el.style.height = `${(r.h + pad * 2).toFixed(1)}px`;
 }
 const near = (q: Quad, max: number) => q.some((p) => Math.hypot(p.x - rig.x, p.z - rig.z) < max);
+/** 비스듬히 선 판 위의 띠(안내판의 줄): 버튼을 그 평행사변형에 꼭 맞춘다(이웃 줄을 덮지 않게) */
+function putQuad(el: HTMLElement, q: Quad | null) {
+  const p = q ? world.project(q, innerWidth, innerHeight) && world.projectPts(q, innerWidth, innerHeight) : null;
+  if (!p) {
+    el.hidden = true;
+    return;
+  }
+  const [bl, , tr, tl] = p;
+  const area = Math.abs((tr.x - tl.x) * (bl.y - tl.y) - (tr.y - tl.y) * (bl.x - tl.x));
+  if (area < 60 || Math.max(tl.x, tr.x, bl.x) < 0 || Math.min(tl.x, tr.x, bl.x) > innerWidth) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  el.style.width = el.style.height = '100px';
+  const f = (n: number) => (n / 100).toFixed(4);
+  el.style.transform = `matrix(${f(tr.x - tl.x)}, ${f(tr.y - tl.y)}, ${f(bl.x - tl.x)}, ${f(bl.y - tl.y)}, ${tl.x.toFixed(1)}, ${tl.y.toFixed(1)})`;
+}
 function place() {
   if (!world) return;
   const W = innerWidth,
@@ -669,8 +687,8 @@ function place() {
   const A = world.anchors;
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
   const pylonNear = live && near(A.board, 17);
-  root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => put(b, pylonNear ? world.project(A.heads.get(b.dataset.go!)!, W, H) : null, 2));
-  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => put(b, pylonNear ? world.project(A.lines.get(b.dataset.work!)!, W, H) : null, 1));
+  root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => putQuad(b, pylonNear ? A.heads.get(b.dataset.go!)! : null));
+  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => putQuad(b, pylonNear ? A.lines.get(b.dataset.work!)! : null));
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
   root.querySelectorAll<HTMLElement>('.facade').forEach((b) => {
     const id = b.dataset.go as VenueId;

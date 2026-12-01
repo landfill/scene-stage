@@ -346,6 +346,16 @@ export class StreetWorld {
     }
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
+  /** 세계의 사각형 → 화면의 네 점(왼아래부터 시계 반대). 하나라도 뒤에 있으면 null */
+  projectPts(q: Quad, W: number, H: number) {
+    const out: { x: number; y: number }[] = [];
+    for (const p of q) {
+      this.v.copy(p).project(this.camera);
+      if (this.v.z > 1 || this.v.z < -1) return null;
+      out.push({ x: ((this.v.x + 1) / 2) * W, y: ((1 - this.v.y) / 2) * H });
+    }
+    return out;
+  }
   /** 화면의 한 점 → 바닥(y=0) 위 자리 */
   private ray = new THREE.Raycaster();
   pickGround(cx: number, cy: number, W: number, H: number) {
