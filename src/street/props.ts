@@ -16,6 +16,12 @@ export interface PropTex {
   chipFace: THREE.Texture;
   chipEdge: THREE.Texture;
   plates: THREE.Texture[];
+  /** 고치홀 벽의 공연 깃발 둘 */
+  concert: THREE.Texture[];
+  /** 갤러리 기획전 현수막 */
+  exhibition: THREE.Texture;
+  /** 갤러리 유리의 흰 글자 */
+  vinyl: THREE.Texture;
 }
 export interface PropPlaces {
   hall: Place;
@@ -123,6 +129,54 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
       }
     // 세로 간판을 벽에 잡아 매는 받침
     for (const y of [8.0, 4.8]) b.put('steel', box(0.05, 0.05, 0.16), P.m(-8.55, y, 0.07));
+  }
+
+  // ── 건물마다 성격에 맞는 간판 ───────────────────────────────
+  const hang = (P: Place, u: number, yTop: number, w: number, h: number, t: THREE.Texture, k = 0.7) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k) }));
+    m.applyMatrix4(P.m(u, yTop - h / 2, 0.1));
+    scene.add(m);
+    // 위 막대와 벽 받침
+    b.put('steel', box(w + 0.16, 0.045, 0.045), P.m(u, yTop + 0.03, 0.1));
+    for (const s of [-1, 1]) b.put('steel', box(0.04, 0.04, 0.1), P.m(u + s * (w / 2 + 0.04), yTop + 0.03, 0.05));
+  };
+  // 고치홀: 유리 로비 양옆 강판 벽에 길게 드리운 공연 깃발(건반·LIVE)
+  hang(places.hall, -12.3, 10.4, 1.3, 4.2, tex.concert[0]);
+  hang(places.hall, 12.3, 10.4, 1.3, 4.2, tex.concert[1 % tex.concert.length]);
+  // 3번창고 극장: 세로 간판 두 면 둘레의 전구(옛 극장식)
+  {
+    const P = places.cinema;
+    for (const s of [-1, 1]) {
+      const u = -8.55 + s * 0.1;
+      for (let w = 0.17; w <= 1.031; w += 0.215) {
+        for (const y of [8.17, 4.63]) {
+          const p = P.p(u, y, w);
+          bulb(p.x, p.y, p.z, 0.5);
+        }
+      }
+      for (let y = 4.83; y <= 8.0; y += 0.2)
+        for (const w of [0.17, 1.03]) {
+          const p = P.p(u, y, w);
+          bulb(p.x, p.y, p.z, 0.5);
+        }
+    }
+  }
+  // 사무동 갤러리: 위층 콘크리트 벽의 기획전 현수막과 그 위 그림 조명, 문 옆 유리의 흰 글자
+  {
+    const P = places.gallery;
+    hang(P, -1.6, 9.25, 2.1, 4.2, tex.exhibition, 0.78);
+    for (const s of [-1, 1]) {
+      b.put('steel', rod(P.p(-1.6 + s * 0.6, 9.62, 0), P.p(-1.6 + s * 0.6, 9.62, 0.45), 0.015));
+      b.put('steel', box(0.36, 0.06, 0.1), P.m(-1.6 + s * 0.6, 9.6, 0.48));
+      b.put('lamp', box(0.32, 0.012, 0.06), P.m(-1.6 + s * 0.6, 9.565, 0.48));
+    }
+    b.put('down', glowQuad(2.8, 4.8, new THREE.Color('#ffd9a8'), 0.32, false), P.m(-1.6, 9.55 - 2.4, 0.036));
+    const vm = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 0.53),
+      new THREE.MeshBasicMaterial({ map: tex.vinyl, transparent: true, depthWrite: false, color: new THREE.Color(0.85, 0.85, 0.85) }),
+    );
+    vm.applyMatrix4(P.m(2.3, 1.55, -1.19));
+    scene.add(vm);
   }
 
   // ── 홀덤카페: 벽에서 내민 포커 칩 간판, 네온이 벽돌에 번진 붉은빛, 입간판 ────

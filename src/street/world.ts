@@ -10,7 +10,7 @@ import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { addressPlate, banner, blade, chalkboard, chipEdge, chipFace, directory, ghostSign, haloLetters, marquee, neonSign, plaque, transom, wallLabel, type Directory, type UV } from './labels';
+import { addressPlate, banner, blade, chalkboard, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, marquee, neonSign, plaque, transom, vinyl, wallLabel, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { PYLON, VENUES, onFacade, type VenueId } from './layout';
 
@@ -240,8 +240,8 @@ export class StreetWorld {
       {
         pylon: this.dir.texture,
         transoms,
-        hallName: haloLetters(hallV.name, `${hallV.en} · ${hallV.sign}`, 10.5 / 1.9),
-        marquee: marquee(`${cinV.name} · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
+        hallName: hallSign(hallV.name, `${hallV.en} · LIVE · ${hallV.sign}`, 12 / 2.6),
+        marquee: marquee(`NOW SHOWING · ${cinV.name} · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
         blade: blade(cinV.sign, 'No.3'),
         plaque: plaque(galV.en, `${galV.name} · ${galV.kind}`),
         neon: neonSign(cafeV.en, 4.8 / 1.0),
@@ -252,6 +252,27 @@ export class StreetWorld {
           chipFace: chipFace(cafeV.en),
           chipEdge: chipEdge(),
           plates: ['1', '3', '5', '7'].map((n) => addressPlate('실공장길', n)),
+          // 고치홀 공연 깃발: 거기 오른 작품을 두 깃발에 나눠 적는다
+          concert: [0, 1].map((k) =>
+            concertBanner(
+              hallV.name,
+              byVenue('hall')
+                .filter((_, i) => i % 2 === k)
+                .map((s) => s.label),
+              k ? '#1f2b4c' : '#5a1d22',
+            ),
+          ),
+          // 갤러리 기획전: 가장 최근에 건 작품의 그림
+          exhibition: (() => {
+            const g = byVenue('gallery').sort((a, b) => b.work.featuredOrder - a.work.featuredOrder)[0];
+            const img = g ? (covers[specs.indexOf(g)]?.image as HTMLImageElement | undefined) : undefined;
+            return exhibitionBanner(img ?? null, g?.work.title ?? galV.name, `${galV.name} 기획전 · ${byVenue('gallery').length}편`, 'NOW ON VIEW · 화–일 11:00–20:00');
+          })(),
+          vinyl: vinyl([
+            [galV.name, 64, 'serif'],
+            [galV.en, 34, 'caps'],
+            ['화–일 11:00–20:00 · 월요일 휴관', 34, 'sans'],
+          ]),
         },
       },
       list,

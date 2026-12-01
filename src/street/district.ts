@@ -722,8 +722,8 @@ export function buildDistrict(
   const ds = doors(b, scene, places, tex.transoms);
   // 이름들
   const hp = places.get('hall')!;
-  b.put('pool', glowQuad(11.5, 2.6, WARM, 0.2, false), hp.m(0, 9.0, 0.04)); // 오려 낸 글자 뒤로 번지는 빛
-  const name = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.9), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
+  b.put('pool', glowQuad(13, 3.2, WARM, 0.2, false), hp.m(0, 9.0, 0.04)); // 오려 낸 글자 뒤로 번지는 빛
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.6), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
   name.applyMatrix4(hp.m(0, 9.0, 0.08));
   scene.add(name);
   const cp = places.get('cinema')!;

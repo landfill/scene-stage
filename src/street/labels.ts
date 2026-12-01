@@ -274,40 +274,66 @@ export function marquee(top: string, titles: string[], aspect: number) {
   const g = c.getContext('2d')!;
   g.fillStyle = '#f4ead6';
   g.fillRect(0, 0, W, H);
+  // 위아래 필름 띠(검은 띠에 구멍)
+  for (const y0 of [0, H - H * 0.1]) {
+    g.fillStyle = '#16120f';
+    g.fillRect(0, y0, W, H * 0.1);
+    g.fillStyle = '#f4ead6';
+    for (let x = H * 0.04; x < W; x += H * 0.12) g.fillRect(x, y0 + H * 0.025, H * 0.06, H * 0.05);
+  }
   g.fillStyle = '#16120f';
   g.textBaseline = 'middle';
-  g.font = `600 ${Math.round(H * 0.2)}px ${CAPS}`;
-  spaced(g, top, W / 2, H * 0.24, H * 0.05, 'center');
+  g.font = `600 ${Math.round(H * 0.17)}px ${CAPS}`;
+  spaced(g, top, W / 2, H * 0.27, H * 0.05, 'center');
   const t = titles.join('  ·  ').toUpperCase();
-  fit(g, t, (px) => `600 ${px}px ${CAPS}`, Math.round(H * 0.42), W * 0.92);
-  spaced(g, t, W / 2, H * 0.66, 6, 'center');
+  fit(g, t, (px) => `600 ${px}px ${CAPS}`, Math.round(H * 0.36), W * 0.92);
+  spaced(g, t, W / 2, H * 0.64, 6, 'center');
   return texOf(c);
 }
-/** 세로 간판 */
+/** 세로 간판: 옛 극장식. 맨 위 필름 릴, 양옆 필름 구멍, 세로 글자, 아래 번호 */
 export function blade(text: string, sub: string) {
   const W = 256,
     H = 1024;
   const c = canvas(W, H);
   const g = c.getContext('2d')!;
-  g.fillStyle = '#1a1412';
+  g.fillStyle = '#17110f';
   g.fillRect(0, 0, W, H);
-  g.strokeStyle = '#c9773d';
-  g.lineWidth = 6;
-  g.strokeRect(14, 14, W - 28, H - 28);
+  // 양옆 필름 띠
+  for (const x0 of [10, W - 40]) {
+    g.fillStyle = '#2a201c';
+    g.fillRect(x0, 0, 30, H);
+    g.fillStyle = '#0a0706';
+    for (let y = 14; y < H; y += 38) g.fillRect(x0 + 8, y, 14, 20);
+  }
+  // 필름 릴
+  const cx = W / 2,
+    cy = 150,
+    R = 74;
+  g.strokeStyle = '#ffd9a0';
   g.fillStyle = '#ffd9a0';
   g.shadowColor = 'rgba(255,180,100,0.9)';
-  g.shadowBlur = 24;
+  g.shadowBlur = 18;
+  g.lineWidth = 9;
+  g.beginPath();
+  g.arc(cx, cy, R, 0, Math.PI * 2);
+  g.stroke();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 - Math.PI / 2;
+    g.beginPath();
+    g.arc(cx + Math.cos(a) * R * 0.52, cy + Math.sin(a) * R * 0.52, R * 0.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.beginPath();
+  g.arc(cx, cy, R * 0.12, 0, Math.PI * 2);
+  g.fill();
   g.font = `700 150px ${SERIF}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  [...text].forEach((ch, i) => g.fillText(ch, W / 2, 200 + i * 220));
+  [...text].forEach((ch, i) => g.fillText(ch, cx, 400 + i * 220));
   g.shadowBlur = 0;
   g.fillStyle = '#e8dccb';
-  g.font = `600 44px ${CAPS}`;
-  g.save();
-  g.translate(W / 2, H - 150);
-  g.fillText(sub, 0, 0);
-  g.restore();
+  g.font = `600 46px ${CAPS}`;
+  g.fillText(sub, cx, H - 120);
   return texOf(c);
 }
 /** 갤러리 벽의 작은 이름판(콘크리트에 새긴 글자) */
@@ -623,5 +649,181 @@ export function addressPlate(road: string, no: string) {
   g.fillText(road, W / 2, 68);
   g.font = `600 56px ${CAPS}`;
   g.fillText(no, W / 2, 128);
+  return texOf(c);
+}
+
+/** 고치홀 이름: 오려 낸 글자 아래로, 왼쪽 고치에서 풀려 나온 실이 오선이 되고 음표가 얹힌다(바탕 투명) */
+export function hallSign(main: string, sub: string, aspect: number) {
+  const W = 2048,
+    H = Math.round(W / aspect);
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(255,190,110,0.9)';
+  g.shadowBlur = 40;
+  g.fillStyle = '#ffe2b0';
+  g.font = `700 ${Math.round(H * 0.42)}px ${SERIF}`;
+  spaced(g, main, W / 2, H * 0.27, H * 0.12, 'center');
+  // 고치(타원, 감긴 실)
+  const kx = W * 0.14,
+    ky = H * 0.68;
+  g.strokeStyle = '#ffe2b0';
+  g.lineWidth = H * 0.012;
+  g.shadowBlur = 18;
+  g.beginPath();
+  g.ellipse(kx, ky, H * 0.13, H * 0.085, -0.25, 0, Math.PI * 2);
+  g.stroke();
+  for (let k = -2; k <= 2; k++) {
+    g.beginPath();
+    g.ellipse(kx, ky, H * 0.13, H * 0.085 * (0.25 + Math.abs(k) * 0.18), -0.25, 0, Math.PI * 2);
+    g.globalAlpha = 0.55;
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+  // 실 다섯 가닥이 퍼지며 오선이 된다
+  const x0 = kx + H * 0.1,
+    x1 = W * 0.9;
+  for (let i = 0; i < 5; i++) {
+    const y = H * 0.56 + i * H * 0.06;
+    g.beginPath();
+    g.moveTo(x0, ky + (i - 2) * H * 0.012);
+    g.bezierCurveTo(x0 + W * 0.08, ky + (i - 2) * H * 0.012, x0 + W * 0.1, y, x0 + W * 0.2, y);
+    g.lineTo(x1, y);
+    g.lineWidth = H * 0.008;
+    g.stroke();
+  }
+  // 음표
+  g.fillStyle = '#ffe2b0';
+  const note = (x: number, step: number, flag: boolean) => {
+    const y = H * 0.56 + step * H * 0.03;
+    g.beginPath();
+    g.ellipse(x, y, H * 0.03, H * 0.022, -0.4, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(x + H * 0.024, y - H * 0.17, H * 0.008, H * 0.17);
+    if (flag) {
+      g.beginPath();
+      g.moveTo(x + H * 0.032, y - H * 0.17);
+      g.quadraticCurveTo(x + H * 0.09, y - H * 0.11, x + H * 0.06, y - H * 0.05);
+      g.lineWidth = H * 0.01;
+      g.stroke();
+    }
+  };
+  [
+    [0.42, 6, false],
+    [0.5, 4, true],
+    [0.58, 7, false],
+    [0.66, 3, true],
+    [0.74, 5, false],
+  ].forEach(([x, st, f]) => note(W * (x as number), st as number, f as boolean));
+  g.shadowBlur = 14;
+  g.font = `600 ${Math.round(H * 0.11)}px ${CAPS}`;
+  spaced(g, sub, W / 2, H * 0.93, H * 0.05, 'center');
+  return texOf(c);
+}
+/** 공연장 벽에 길게 드리운 공연 깃발: 건반 띠, 큰 LIVE, 이름과 작품 */
+export function concertBanner(title: string, lines: string[], color: string) {
+  const W = 320,
+    H = 1024;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 7) {
+    g.fillStyle = `rgba(0,0,0,${0.03 + 0.03 * Math.sin(x * 0.09)})`;
+    g.fillRect(x, 0, 3, H);
+  }
+  // 건반 띠(아래)
+  const ky = H - 230;
+  g.fillStyle = '#f3ede2';
+  g.fillRect(0, ky, W, 190);
+  const kw = W / 7;
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let k = 1; k < 7; k++) g.fillRect(k * kw - 1, ky, 2, 190);
+  g.fillStyle = '#141216';
+  for (const k of [1, 2, 4, 5, 6]) g.fillRect(k * kw - kw * 0.3, ky, kw * 0.6, 115);
+  g.fillStyle = '#f3ede2';
+  g.font = `600 30px ${CAPS}`;
+  spaced(g, 'COCOON HALL', 30, 80, 6);
+  g.font = `700 150px ${CAPS}`;
+  g.fillText('LIVE', 26, 250);
+  g.fillRect(30, 290, 90, 6);
+  g.font = `700 64px ${SERIF}`;
+  g.fillText(title, 30, 400);
+  g.font = `400 32px ${SANS}`;
+  g.fillStyle = 'rgba(243,237,226,0.85)';
+  let y = 480;
+  for (const ln of lines) {
+    for (const part of wrap(g, ln, W - 60)) {
+      g.fillText(part, 30, y);
+      y += 44;
+    }
+    y += 12;
+  }
+  return texOf(c);
+}
+/** 극장 포스터 위의 작은 머리판 */
+export function nowShowing() {
+  const W = 512,
+    H = 72,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#121010';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ffd59a';
+  g.font = `600 40px ${CAPS}`;
+  g.textBaseline = 'middle';
+  spaced(g, 'NOW SHOWING', W / 2, H / 2 + 2, 8, 'center');
+  return texOf(c);
+}
+/** 갤러리 기획전 현수막: 흰 바탕에 작품 그림, 제목, 기간 */
+export function exhibitionBanner(img: CanvasImageSource | null, title: string, sub: string, dates: string) {
+  const W = 512,
+    H = 1024;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f2efe9';
+  g.fillRect(0, 0, W, H);
+  if (img) {
+    // 그림은 위쪽에 꽉 차게(가운데를 잘라)
+    const iw = (img as HTMLImageElement).width || 1,
+      ih = (img as HTMLImageElement).height || 1;
+    const bw = W,
+      bh = H * 0.62;
+    const k = Math.max(bw / iw, bh / ih);
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, bw, bh);
+    g.clip();
+    g.drawImage(img, (bw - iw * k) / 2, (bh - ih * k) / 2, iw * k, ih * k);
+    g.restore();
+  }
+  g.fillStyle = '#1a1a1c';
+  g.font = `600 26px ${CAPS}`;
+  spaced(g, 'MILL OFFICE GALLERY', 40, H * 0.62 + 64, 5);
+  g.font = `700 76px ${SERIF}`;
+  g.fillText(title, 40, H * 0.62 + 160);
+  g.font = `400 32px ${SANS}`;
+  g.fillStyle = '#4a4a50';
+  g.fillText(sub, 40, H * 0.62 + 224);
+  g.fillStyle = '#9a5a2e';
+  g.font = `600 30px ${CAPS}`;
+  spaced(g, dates, 40, H - 52, 3);
+  return texOf(c);
+}
+/** 유리에 붙인 흰 글자(바탕 투명) */
+export function vinyl(lines: [string, number, string][]) {
+  const W = 1024,
+    H = 320,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(250,248,244,0.9)';
+  g.textBaseline = 'alphabetic';
+  let y = 0;
+  for (const [text, px, font] of lines) {
+    y += px * 1.35;
+    g.font = `${font === 'caps' ? '600' : font === 'serif' ? '700' : '400'} ${px}px ${font === 'caps' ? CAPS : font === 'serif' ? SERIF : SANS}`;
+    if (font === 'caps') spaced(g, text, 20, y, px * 0.12);
+    else g.fillText(text, 20, y);
+  }
   return texOf(c);
 }
