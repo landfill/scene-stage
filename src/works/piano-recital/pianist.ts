@@ -270,6 +270,7 @@ export class Pianist {
     this.skeleton.calculateInverses();
 
     this.buildBody(bind, high);
+    this.flushSkinned();
     this.buildHead(high);
     this.planHands();
     for (const side of [-1, 1] as const) this.hands.push({ side, wrist: V(side * 0.16, KEY_TOP + 0.05, 0.1), smoothX: side * 0.16, smoothZ: 0.1, f: V(0, 0, -1), u: V(0, 1, 0), l: V(1, 0, 0) });
@@ -293,14 +294,31 @@ export class Pianist {
     for (const [name, t] of p.t) aim(this.rig.b(name), t.p, t.dir, t.up);
   }
 
-  private skinned(g: THREE.BufferGeometry, m: THREE.Material) {
-    const mesh = new THREE.SkinnedMesh(g, m);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    this.root.add(mesh);
-    mesh.bind(this.skeleton, new THREE.Matrix4());
-    this.disposables.push(g);
-    return mesh;
+  /** 같은 재질의 몸 조각은 모았다가 하나의 스킨드 메시로 합친다(그리기 호출을 줄인다) */
+  private pending = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private skinned(g: THREE.BufferGeometry, m: THREE.Material, doubleSide = false) {
+    if (doubleSide) m.side = THREE.DoubleSide;
+    const list = this.pending.get(m) ?? [];
+    list.push(g);
+    this.pending.set(m, list);
+  }
+  private flushSkinned() {
+    for (const [m, gs] of this.pending) {
+      const g = mergeGeometries(
+        gs.map((x) => {
+          for (const k of Object.keys(x.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) x.deleteAttribute(k);
+          return x.index ? x.toNonIndexed() : x;
+        }),
+      )!;
+      gs.forEach((x) => x.dispose());
+      const mesh = new THREE.SkinnedMesh(g, m);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.root.add(mesh);
+      mesh.bind(this.skeleton, new THREE.Matrix4());
+      this.disposables.push(g);
+    }
+    this.pending.clear();
   }
 
   // ── 몸 ─────────────────────────────────────────────────────
@@ -365,8 +383,7 @@ export class Pianist {
         [-0.06, 0.18, 0.13, 0.03],
         [-0.12, 0.19, 0.145, 0.05],
       ].map(([h, rx, rz, cz]) => ({ c: pv.clone().add(V(0, h, cz)), dir: V(0, -1, 0), up: V(0, 0, -1), rx, ry: rz, w: [pelvis, chest, h > 0.06 ? 0.4 : 0] as [number, number, number] }));
-      const hm = this.skinned(facet(loft(hem, TS, false, false), 0.003, 3), cloth);
-      (hm.material as THREE.Material).side = THREE.DoubleSide;
+      this.skinned(facet(loft(hem, TS, false, false), 0.003, 3), cloth, true);
     }
 
     for (const side of [-1, 1] as const) {
@@ -403,8 +420,7 @@ export class Pianist {
         const sl = chain({ pts, bones: [chest, upper, fore], up: armUp, prof: (sv) => armProf(sv).map((v) => v * 1.08) as [number, number], step: 0.03, blend: 0.035, s1: cut, dy: elbowBulge });
         const sk = chain({ pts, bones: [chest, upper, fore], up: armUp, prof: armProf, step: 0.025, blend: 0.035, s0: cut - 0.03, to: hand, toBlend: 0.018 });
         // 소매 끝은 열린 채(안쪽도 그린다): 뾰족한 마개 없이
-        const sm = this.skinned(facet(loft(sl, AS, false, false), 0.0018, 4), cloth);
-        (sm.material as THREE.Material).side = THREE.DoubleSide;
+        this.skinned(facet(loft(sl, AS, false, false), 0.0018, 4), cloth, true);
         this.skinned(facet(loft(sk, AS, false, false), 0.001, 5), skin);
       } else {
         const sl = chain({ pts, bones: [chest, upper, fore], up: armUp, prof: armProf, step: 0.03, blend: 0.035, dy: elbowBulge });
@@ -528,10 +544,8 @@ export class Pianist {
         const y = lerp(knee.y + 0.02, 0.012, k);
         fall.push({ c: V(knee.x, y, knee.z - 0.02 - 0.06 * k), dir: V(0, -1, 0), up: V(0, 0, -1), rx: lerp(0.2, 0.27, k), ry: lerp(0.085, 0.16, k), w: [pelvis, pelvis, 0] });
       }
-      const lap = this.skinned(facet(loft(lapRings, TS, true, false), 0.003, 50), skirtM);
-      const fl = this.skinned(facet(loft(fall, TS, false, false), 0.004, 51), skirtM);
-      (fl.material as THREE.Material).side = THREE.DoubleSide;
-      void lap;
+      this.skinned(facet(loft(lapRings, TS, true, false), 0.003, 50), skirtM);
+      this.skinned(facet(loft(fall, TS, false, false), 0.004, 51), skirtM, true);
       // 뒤·옆: 의자 위로 퍼진 엉덩이 쪽 자락
       const back: Ring[] = [
         [0.17, 0.15, 0.1],
