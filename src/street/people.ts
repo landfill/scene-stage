@@ -1,14 +1,10 @@
-// 거리의 사람들(NPC). 모델 파일 없이 회전체·구로 짓는 얼굴 없는 사람: 무광 단색 옷, 관절은 코드로 움직인다.
-// · 몸의 부위(몸통·코트 자락·머리·머리카락 둘·위팔·아래팔·손·넓적다리·종아리·신·가방·휴대폰·접지 그림자)마다
-//   InstancedMesh 하나. 사람이 몇이든 그리기 호출은 열넷이다. 젖은 포장에 비치고, 가로등 그림자를 받는다.
-// · 머무는 사람: 벤치·극장 데크·갤러리 계단·카페 카드 테이블에 앉고, 조각을 찍고, 로비와 길가에서 이야기한다.
-//   건물 앞에 섰을 때 포스터·명판·문을 가리지 않는 자리에만 둔다.
-// · 걷는 사람: 남쪽 들머리·언덕 길·건물 문 사이를 오가며 포스터나 조각 앞에 잠깐 머문다. 문으로 드나들 때는 문이 열린다.
-//   나를 비켜 가고, 내가 건물 앞에 서 있으면 그 앞을 가로지르지 않고 내 뒤로 돌아간다.
-//   보이는 곳에서 생기거나 사라지지 않는다: 들고 나는 것은 시야 밖이나 먼 곳에서만.
+// 거리의 사람들(NPC). 모델 파일 없이 코드로 짓는 사람: 깎은 머리에 흐릿한 얼굴, 머리 모양 여덟과 모자 둘, 무광 옷, 관절은 코드로 움직인다.
+// · 생김새(머리·얼굴·머리카락·옷·손)는 figure.ts. 여기서는 부위마다 InstancedMesh 하나로 그린다(사람이 몇이든 그리기 호출 수는 같다).
+//   머리 모양·모자·코트 자락·옷깃·후드·가방은 그것을 가진 사람만큼만 그린다. 작은 부위(손·밑창·옷깃·후드·가방·휴대폰)는 바닥 반사에서 뺀다.
+//   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hillY } from './district';
+import { FACES, HAIR_STYLES, clothTexture, collarGeometry, faceAtlas, faceCell, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, shoeGeometries } from './figure';
 import { BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
@@ -19,7 +15,7 @@ const THIGH = 0.43,
   ANKLE = 0.08,
   HIP_W = 0.09;
 const SHO_Y = 0.455, // 골반에서 어깨까지
-  SHO_W = 0.19,
+  SHO_W = 0.178,
   UPPER = 0.28,
   FORE = 0.25,
   NECK_Y = 0.5;
@@ -53,9 +49,14 @@ const hex = (a: string[]) => a.map((c) => new THREE.Color(c));
 const TOPS = hex(['#2a2a2f', '#7d5e3e', '#1f2738', '#3b4230', '#4f1f28', '#c8bfae', '#141416', '#7a4226', '#525b66', '#5c4a68', '#2f4a4a', '#8a8178']);
 const PANTS = hex(['#1b1d22', '#26334a', '#343434', '#7d705c', '#121212', '#3a3026']);
 const SKIN = hex(['#efcfb6', '#e0b494', '#c99872', '#a87452', '#7a5038', '#5a3a28']);
-const HAIR = hex(['#151110', '#241a14', '#3f2c1f', '#6b4c30', '#a88a62', '#7a7a78', '#1c1c22']);
-const KNIT = hex(['#8a2f2a', '#2d2d33', '#c9b27a', '#2a4a5a']);
-const SHOES = hex(['#121212', '#2e2219', '#d4d0c8', '#4a3a2c']);
+const HAIR = hex(['#151110', '#241a14', '#3f2c1f', '#6b4c30', '#a88a62', '#1c1c22', '#4a2a1e']);
+const GREY = hex(['#7a7a78', '#9a958e', '#bdb8b0', '#5e5a56']);
+const KNIT = hex(['#8a2f2a', '#2d2d33', '#c9b27a', '#2a4a5a', '#3d4a32']);
+const CAPS = hex(['#1d2436', '#141416', '#7a2622', '#b9ab8c', '#2e4a3a']);
+const SNEAKERS = hex(['#d4d0c8', '#2b2b30', '#5a6470', '#8a3a2e']);
+const LEATHER = hex(['#121212', '#2e2219', '#4a3a2c']);
+const SOLE_LIGHT = new THREE.Color('#e6e2da'),
+  SOLE_DARK = new THREE.Color('#15110e');
 const BAGS = hex(['#4f3322', '#161616', '#bdae94', '#2b3a4a']);
 
 interface Look {
@@ -66,54 +67,68 @@ interface Look {
   skin: THREE.Color;
   hair: THREE.Color;
   shoe: THREE.Color;
+  sole: THREE.Color;
   bag: THREE.Color;
   bagKind: 0 | 1 | 2; // 없음·옆으로 멘 가방·배낭
   bagSide: 1 | -1;
   coat: boolean; // 무릎까지 오는 코트
-  hairKind: 0 | 1 | 2; // 짧은 머리·긴 머리·털모자
+  /** 옷깃: 없음·목폴라·코트 깃 */
+  collar: 0 | 1 | 2;
+  hood: boolean;
+  /** 머리 모양(figure.ts 순서): 짧게 깎은·옆 가르마·단발·긴 생머리·포니테일·올림머리·곱슬·벗어진 */
+  style: number;
+  /** 모자: 없음·야구모자·털모자 */
+  hat: 0 | 1 | 2;
+  hatColor: THREE.Color;
+  /** 얼굴 그림 칸 */
+  face: number;
 }
+// 머리 모양이 나오는 비율. 모자 아래에는 짧은 머리·단발·긴 생머리·포니테일만
+const STYLE_W = [0.2, 0.14, 0.12, 0.16, 0.1, 0.08, 0.1, 0.1];
+const UNDER_HAT = [0, 2, 3, 4];
 function newLook(r: () => number): Look {
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
-  const hairKind = r() < 0.36 ? 1 : r() < 0.15 ? 2 : 0;
+  const hat: 0 | 1 | 2 = r() < 0.1 ? 1 : r() < 0.1 ? 2 : 0;
+  let style = 0;
+  for (let x = r(), k = 0; k < HAIR_STYLES; k++) if ((x -= STYLE_W[k]) <= 0 || k === HAIR_STYLES - 1) {
+    style = k;
+    break;
+  }
+  const old = r() < 0.2;
+  if (old && !hat && r() < 0.45) style = 7;
+  if (hat && !UNDER_HAT.includes(style)) style = UNDER_HAT[Math.floor(r() * UNDER_HAT.length)];
+  const coat = r() < 0.4;
+  const collar: 0 | 1 | 2 = coat ? 2 : r() < 0.15 ? 1 : 0;
+  const hood = !coat && !collar && r() < 0.3;
   const b = r();
+  const sneaker = r() < 0.55;
   return {
     s: 0.91 + r() * 0.15,
     bx: 0.92 + r() * 0.18,
     top: pick(TOPS),
     pants: pick(PANTS),
     skin: pick(SKIN),
-    hair: hairKind === 2 ? pick(KNIT) : pick(HAIR),
-    shoe: pick(SHOES),
+    hair: old || style === 7 ? pick(GREY) : pick(HAIR),
+    shoe: sneaker ? pick(SNEAKERS) : pick(LEATHER),
+    sole: sneaker ? SOLE_LIGHT : SOLE_DARK,
     bag: pick(BAGS),
-    bagKind: b < 0.28 ? 1 : b < 0.42 ? 2 : 0,
+    bagKind: b < 0.28 ? 1 : b < 0.42 && !hood ? 2 : 0,
     bagSide: r() < 0.5 ? 1 : -1,
-    coat: r() < 0.42,
-    hairKind,
+    coat,
+    collar,
+    hood,
+    style,
+    hat,
+    hatColor: hat === 1 ? pick(CAPS) : pick(KNIT),
+    face: Math.floor(r() * FACES),
   };
 }
 
-// ── 모양 ─────────────────────────────────────────────────────
-/** 관절(원점)에서 아래로 len만큼 늘어진, 위 반지름 r0·아래 r1인 둥근 관 */
-function limb(r0: number, r1: number, len: number, seg: number, k: number) {
-  const pts: THREE.Vector2[] = [];
-  for (let i = 0; i <= k; i++) {
-    const a = -Math.PI / 2 + (i / k) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(Math.max(1e-4, r1 * Math.cos(a)), -len + r1 * Math.sin(a)));
-  }
-  for (let i = 0; i <= k; i++) {
-    const a = (i / k) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(Math.max(1e-4, r0 * Math.cos(a)), r0 * Math.sin(a)));
-  }
-  return new THREE.LatheGeometry(pts, seg);
-}
-const lathe = (prof: [number, number][], seg: number) => new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(1e-4, r), y)), seg);
-
+// ── 모양(figure.ts) ───────────────────────────────────────────
 function shapes(high: boolean) {
-  // 멀리서 작게 보이니 둥글기는 이 정도면 된다(높음: 한 사람 2천 삼각형 아래)
-  const seg = high ? 10 : 7,
-    ls = high ? 7 : 5,
-    lk = high ? 2 : 1;
   // 몸통: 골반에서 목까지(엉덩이·허리·가슴·어깨 기울기), 가로로 넓고 앞뒤로 얇게
+  const lathe = (prof: [number, number][], seg: number) => new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(1e-4, r), y)), seg);
+  const seg = high ? 12 : 8;
   const torso = lathe(
     [
       [0, -0.07],
@@ -143,34 +158,26 @@ function shapes(high: boolean) {
     ],
     seg,
   ).scale(1.12, 1, 0.7);
-  // 머리와 목
-  const head = mergeGeometries([
-    new THREE.SphereGeometry(0.1, high ? 12 : 8, high ? 8 : 6).scale(0.9, 1.12, 1).translate(0, 0.17, 0),
-    new THREE.CylinderGeometry(0.046, 0.054, 0.12, 6, 1, true).translate(0, 0.05, 0),
-  ])!;
-  // 머리카락: 정수리 덮개와 뒤통수(얼굴 쪽 -z는 비운다), 긴 머리는 어깨까지 내려온다
-  const cap = (thetaEnd: number) => [
-    new THREE.SphereGeometry(0.106, high ? 12 : 8, high ? 4 : 3, 0, Math.PI * 2, 0, 0.36 * Math.PI),
-    new THREE.SphereGeometry(0.106, high ? 8 : 6, high ? 3 : 2, 0, Math.PI, 0.36 * Math.PI, (thetaEnd - 0.36) * Math.PI),
-  ];
-  const hairS = mergeGeometries(cap(0.6))!.scale(0.94, 1.13, 1.04).translate(0, 0.17, 0);
-  const hairL = mergeGeometries([
-    mergeGeometries(cap(0.7))!.scale(0.94, 1.13, 1.04).translate(0, 0.17, 0),
-    new THREE.CylinderGeometry(0.088, 0.12, 0.2, high ? 8 : 6, 1, true, -Math.PI / 2, Math.PI).scale(0.95, 1, 1).translate(0, 0.005, 0.005),
-  ])!;
-  const upper = limb(0.052, 0.045, UPPER, ls, lk);
-  const fore = limb(0.045, 0.036, FORE, ls, lk);
-  const hand = new THREE.SphereGeometry(0.044, 6, 4).scale(0.72, 1.3, 0.48).translate(0, -0.05, 0);
-  const thigh = limb(0.074, 0.058, THIGH, ls, lk);
-  const shin = limb(0.056, 0.043, SHIN, ls, lk);
-  const shoe = new THREE.CapsuleGeometry(0.048, 0.16, 1, 6)
-    .rotateX(Math.PI / 2)
-    .scale(1, 0.78, 1)
-    .translate(0, -ANKLE + 0.036, -0.05);
-  const bag = new THREE.BoxGeometry(1, 1, 1);
-  const phone = new THREE.BoxGeometry(0.07, 0.14, 0.012);
-  const blob = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  return { torso, skirt, head, hairS, hairL, upper, fore, hand, thigh, shin, shoe, bag, phone, blob };
+  const limbs = limbGeometries(high, UPPER, FORE, THIGH, SHIN);
+  const shoe = shoeGeometries(ANKLE);
+  const hats = hatGeometries(high);
+  return {
+    torso,
+    skirt,
+    collar: collarGeometry(high),
+    hood: hoodGeometry(high),
+    head: headGeometry(high),
+    hair: hairGeometries(high),
+    cap: hats.cap,
+    beanie: hats.beanie,
+    ...limbs,
+    hand: handGeometry(high),
+    shoe: shoe.upper,
+    sole: shoe.sole,
+    bag: new THREE.BoxGeometry(1, 1, 1),
+    phone: new THREE.BoxGeometry(0.07, 0.14, 0.012),
+    blob: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  };
 }
 
 // ── 자세 ─────────────────────────────────────────────────────
@@ -485,6 +492,8 @@ interface Person {
   q: Float32Array;
   on: boolean;
   walker: Walker | null;
+  /** 가진 사람만 그리는 부위에서 이 사람의 자리(-1: 없음) */
+  slot: Record<string, number>;
 }
 interface Leg extends Pt {
   /** 문·거리 밖으로 곧장(길 찾기·벽 밀기 없이) */
@@ -514,7 +523,22 @@ interface Walker {
   retry: boolean;
 }
 
-type Part = 'torso' | 'skirt' | 'head' | 'hairS' | 'hairL' | 'upper' | 'fore' | 'hand' | 'thigh' | 'shin' | 'shoe' | 'bag' | 'phone' | 'blob';
+type Part = string;
+/** 왼·오 둘씩 있는 부위(사람 번호 × 2 + 쪽) */
+const PAIRS = ['upper', 'fore', 'hand', 'thigh', 'shin', 'shoe', 'sole'];
+/** 가진 사람만큼만 그리는 부위: 누가 가졌는지, 무슨 색인지 */
+const OPTIONAL: Record<string, { uses: (L: Look) => boolean; color: (L: Look) => THREE.Color }> = {
+  skirt: { uses: (L) => L.coat, color: (L) => L.top },
+  collar: { uses: (L) => L.collar > 0, color: (L) => L.top },
+  hood: { uses: (L) => L.hood, color: (L) => L.top },
+  cap: { uses: (L) => L.hat === 1, color: (L) => L.hatColor },
+  beanie: { uses: (L) => L.hat === 2, color: (L) => L.hatColor },
+  bag: { uses: (L) => L.bagKind > 0, color: (L) => L.bag },
+  ...Object.fromEntries(Array.from({ length: HAIR_STYLES }, (_, k) => [`hair${k}`, { uses: (L: Look) => L.style === k, color: (L: Look) => L.hair }])),
+};
+/** 바닥 반사에 그리지 않는 작은 부위(레이어 1: 거리 카메라만 본다) */
+const SMALL = new Set(['collar', 'hood', 'hand', 'sole', 'bag', 'phone']);
+const WHITE = new THREE.Color('#ffffff');
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _E = new THREE.Euler(0, 0, 0, 'YZX');
 const _L = new THREE.Matrix4();
@@ -542,6 +566,9 @@ export class Crowd {
   /** 거울(젖은 포장)에 그리지 않을 것: 접지 그림자 */
   readonly blob: THREE.InstancedMesh;
   private parts = {} as Record<Part, THREE.InstancedMesh>;
+  private faceAttr: THREE.InstancedBufferAttribute;
+  /** 생김새가 바뀌었다: 가진 사람만 그리는 부위의 자리를 다시 나눈다 */
+  private dirty = true;
   private people: Person[] = [];
   private walkers: Walker[] = [];
   private portals = portals();
@@ -566,34 +593,54 @@ export class Crowd {
     const nWalk = opts.high ? 8 : 4;
     const n = list.length + nWalk;
     const cloth = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88, envMapIntensity: 0.6 });
+    const torsoMat = new THREE.MeshStandardMaterial({ map: clothTexture(), roughness: 0.88, envMapIntensity: 0.6 });
     const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, envMapIntensity: 0.6 });
     const sheen = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, envMapIntensity: 0.8, side: THREE.DoubleSide });
+    const hairMat = new THREE.MeshStandardMaterial({ map: hairTexture(), roughness: 0.5, envMapIntensity: 0.8, side: THREE.DoubleSide });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, envMapIntensity: 0.5, side: THREE.DoubleSide });
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d2e4ff').multiplyScalar(1.05), toneMapped: false });
+    // 얼굴: 한 장에 모은 16가지 중 사람마다 한 칸(인스턴스 속성 aFace = 칸의 왼쪽 아래 UV)
+    const faceMat = new THREE.MeshStandardMaterial({ map: faceAtlas(opts.high), roughness: 0.62, envMapIntensity: 0.6 });
+    faceMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 aFace;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = aFace + clamp(vMapUv, 0.004, 0.996) * 0.25;');
+    };
+    faceMat.customProgramCacheKey = () => 'npc-face';
+    this.faceAttr = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+    g.head.setAttribute('aFace', this.faceAttr);
     const mk = (name: Part, geo: THREE.BufferGeometry, mat: THREE.Material, count: number) => {
       const m = new THREE.InstancedMesh(geo, mat, count);
       m.name = name === 'blob' ? 'aoBlob' : 'people';
       m.frustumCulled = false;
       m.receiveShadow = opts.high && name !== 'blob' && name !== 'phone';
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (SMALL.has(name)) m.layers.set(1);
       this.group.add(m);
       this.parts[name] = m;
       return m;
     };
-    mk('torso', g.torso, cloth, n);
-    mk('skirt', g.skirt, cloth, n);
-    mk('head', g.head, skin, n);
-    mk('hairS', g.hairS, sheen, n);
-    mk('hairL', g.hairL, sheen, n);
+    mk('torso', g.torso, torsoMat, n);
+    mk('skirt', g.skirt, torsoMat, n);
+    mk('collar', g.collar, cloth, n);
+    mk('hood', g.hood, cloth, n);
+    mk('head', g.head, faceMat, n);
+    g.hair.forEach((h, k) => mk(`hair${k}`, h, hairMat, n));
+    mk('cap', g.cap, capMat, n);
+    mk('beanie', g.beanie, hairMat, n);
     mk('upper', g.upper, cloth, n * 2);
     mk('fore', g.fore, cloth, n * 2);
     mk('hand', g.hand, skin, n * 2);
     mk('thigh', g.thigh, cloth, n * 2);
     mk('shin', g.shin, cloth, n * 2);
     mk('shoe', g.shoe, sheen, n * 2);
+    mk('sole', g.sole, sheen, n * 2);
     mk('bag', g.bag, sheen, n);
     mk('phone', g.phone, glow, n);
     this.blob = mk('blob', g.blob, opts.blob, n);
     this.blob.renderOrder = 1;
+    // 인스턴스 색 버퍼는 처음부터(나중에 생기면 재질을 다시 컴파일한다)
+    for (const [k, m] of Object.entries(this.parts)) if (k !== 'phone' && k !== 'blob') m.setColorAt(0, WHITE);
 
     const r = this.r;
     for (const s of list) {
@@ -616,14 +663,12 @@ export class Crowd {
       this.walkers.push(w);
       this.place(w);
     }
-    for (const m of Object.values(this.parts)) {
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
     this.pose();
   }
 
   private person(look: Look): Person {
-    const p: Person = { i: this.people.length, look, x: 0, y: 0, z: 0, yaw: 0, seat: null, act: 'stand', k: this.r(), lookAt: 0, q: new Float32Array(NQ), on: true, walker: null };
+    const p: Person = { i: this.people.length, look, x: 0, y: 0, z: 0, yaw: 0, seat: null, act: 'stand', k: this.r(), lookAt: 0, q: new Float32Array(NQ), on: true, walker: null, slot: {} };
+    for (const k in OPTIONAL) p.slot[k] = -1;
     this.people.push(p);
     return p;
   }
@@ -632,11 +677,7 @@ export class Crowd {
       i = p.i,
       P = this.parts;
     P.torso.setColorAt(i, L.top);
-    P.skirt.setColorAt(i, L.top);
     P.head.setColorAt(i, L.skin);
-    P.hairS.setColorAt(i, L.hair);
-    P.hairL.setColorAt(i, L.hair);
-    P.bag.setColorAt(i, L.bag);
     for (let k = 0; k < 2; k++) {
       P.upper.setColorAt(i * 2 + k, L.top);
       P.fore.setColorAt(i * 2 + k, L.top);
@@ -644,8 +685,30 @@ export class Crowd {
       P.thigh.setColorAt(i * 2 + k, L.pants);
       P.shin.setColorAt(i * 2 + k, L.pants);
       P.shoe.setColorAt(i * 2 + k, L.shoe);
+      P.sole.setColorAt(i * 2 + k, L.sole);
     }
+    const [u, v] = faceCell(L.face);
+    this.faceAttr.setXY(i, u, v);
+    this.faceAttr.needsUpdate = true;
     for (const m of Object.values(P)) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    this.dirty = true;
+  }
+  /** 가진 사람만 그리는 부위: 가진 사람을 앞에서부터 채우고 그만큼만 그린다 */
+  private relayout() {
+    this.dirty = false;
+    for (const [name, d] of Object.entries(OPTIONAL)) {
+      const m = this.parts[name];
+      let j = 0;
+      for (const p of this.people) {
+        if (d.uses(p.look)) {
+          p.slot[name] = j;
+          m.setColorAt(j, d.color(p.look));
+          j++;
+        } else p.slot[name] = -1;
+      }
+      m.count = j;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 
   // ── 바깥에서 ──────────────────────────────────────────────
@@ -1108,6 +1171,7 @@ export class Crowd {
 
   // ── 자세를 그린다 ───────────────────────────────────────────
   private pose() {
+    if (this.dirty) this.relayout();
     const t = this.t;
     for (const p of this.people) {
       if (!p.on) {
@@ -1134,13 +1198,15 @@ export class Crowd {
   private hide(p: Person) {
     const P = this.parts,
       i = p.i;
-    for (const k of ['torso', 'skirt', 'head', 'hairS', 'hairL', 'bag', 'phone', 'blob'] as Part[]) P[k].setMatrixAt(i, ZERO);
-    for (const k of ['upper', 'fore', 'hand', 'thigh', 'shin', 'shoe'] as Part[]) {
+    for (const k of ['torso', 'head', 'phone', 'blob']) P[k].setMatrixAt(i, ZERO);
+    for (const k of PAIRS) {
       P[k].setMatrixAt(i * 2, ZERO);
       P[k].setMatrixAt(i * 2 + 1, ZERO);
     }
+    for (const k in OPTIONAL) if (p.slot[k] >= 0) P[k].setMatrixAt(p.slot[k], ZERO);
   }
   private put(part: Part, i: number, m: THREE.Matrix4 | null, sx = 1, sy = 1, sz = 1) {
+    if (i < 0) return;
     if (!m) return this.parts[part].setMatrixAt(i, ZERO);
     _X.copy(m);
     if (sx !== 1 || sy !== 1 || sz !== 1) _X.scale(_S.set(sx, sy, sz));
@@ -1158,13 +1224,17 @@ export class Crowd {
     link(_P, _R, 0, hipH, 0, 0, q[HYAW], q[ROLL]);
     link(_C, _P, 0, 0, 0, q[LEAN], q[TWIST] - q[HYAW], -q[ROLL] * 0.6);
     this.put('torso', i, _C, bx, 1, bx);
+    const sl = p.slot;
     // 코트 자락은 두 넓적다리의 평균을 따라(앉으면 무릎 위로 덮는다)
-    if (L.coat) this.put('skirt', i, link(_K, _P, 0, 0, 0, (q[TH] + q[TH + 1]) * 0.42, 0, 0), bx, seated ? 0.82 : 1, bx);
-    else this.put('skirt', i, null);
+    if (L.coat) this.put('skirt', sl.skirt, link(_K, _P, 0, 0, 0, (q[TH] + q[TH + 1]) * 0.42, 0, 0), bx, seated ? 0.82 : 1, bx);
+    // 옷깃: 목폴라는 목에 붙고, 코트 깃은 크게 벌어진다. 후드는 등에 내려앉았다
+    if (L.collar) this.put('collar', sl.collar, _C, L.collar === 2 ? bx * 1.18 : bx, L.collar === 2 ? 0.92 : 1, L.collar === 2 ? bx * 1.12 : bx);
+    if (L.hood) this.put('hood', sl.hood, _C, bx, 1, bx);
     link(_H, _C, 0, NECK_Y, 0, q[HP] - q[LEAN] * 0.6, q[HY], 0);
     this.put('head', i, _H);
-    this.put('hairS', i, L.hairKind !== 1 ? _H : null, L.hairKind === 2 ? 1.06 : 1, 1, L.hairKind === 2 ? 1.06 : 1);
-    this.put('hairL', i, L.hairKind === 1 ? _H : null);
+    this.put(`hair${L.style}`, sl[`hair${L.style}`], _H);
+    if (L.hat === 1) this.put('cap', sl.cap, _H);
+    else if (L.hat === 2) this.put('beanie', sl.beanie, _H);
     const pocket = p.act === 'pocket';
     for (let k = 0; k < 2; k++) {
       const side = k ? 1 : -1;
@@ -1179,11 +1249,11 @@ export class Crowd {
       link(_B, _A, 0, -THIGH, 0, q[KN + k], 0, 0);
       this.put('shin', j, _B, bx, 1, bx);
       this.put('shoe', j, link(_D, _B, 0, -SHIN, 0, q[FT + k], 0, 0));
+      this.put('sole', j, _D);
     }
     // 가방: 옆으로 멘 가방(골반 옆), 배낭(등)
-    if (L.bagKind === 1) this.put('bag', i, link(_K, _P, L.bagSide * 0.235 * bx, -0.03, 0.03, 0, 0, L.bagSide * 0.06), 0.075, 0.24, 0.3);
-    else if (L.bagKind === 2) this.put('bag', i, link(_K, _C, 0, 0.3, 0.075 * bx + 0.065, 0, 0, 0), 0.3 * bx, 0.36, 0.13);
-    else this.put('bag', i, null);
+    if (L.bagKind === 1) this.put('bag', sl.bag, link(_K, _P, L.bagSide * 0.235 * bx, -0.03, 0.03, 0, 0, L.bagSide * 0.06), 0.075, 0.24, 0.3);
+    else if (L.bagKind === 2) this.put('bag', sl.bag, link(_K, _C, 0, 0.3, 0.075 * bx + 0.065, 0, 0, 0), 0.3 * bx, 0.36, 0.13);
     const ph = PHONE[p.act] ?? 0;
     if (ph === 1) this.put('phone', i, link(_K, _C, 0, 0.185, -0.36, -0.8, 0, 0));
     else if (ph === 2) this.put('phone', i, link(_K, _C, 0, 0.6, -0.5, 0.15, 0, 0));

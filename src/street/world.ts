@@ -81,6 +81,8 @@ export class StreetWorld {
     this.renderer.toneMappingExposure = 1.32;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.fog = new THREE.FogExp2('#0a1130', 0.0034);
+    // 레이어 1: 거리 카메라만 보는 작은 것(사람의 손·밑창·옷깃 등). 바닥 반사(거울 카메라)는 레이어 0만 그린다
+    this.camera.layers.enable(1);
   }
 
   /** 재질을 그리고, 거리를 짓는다. progress(0..1) */
