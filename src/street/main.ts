@@ -38,7 +38,7 @@ document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
   <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·극장·갤러리·홀덤카페</h1>
-  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 들머리 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 보일러실(홀덤카페)을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 들머리 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -519,7 +519,7 @@ function stepPoster(dir: 1 | -1) {
 function renderBill() {
   const w = chosen;
   if (!w && at?.game) {
-    bill.innerHTML = `<p>${e(at.name)} · ${e(at.kind)}</p><h3>${e(HOLDEM.title)}</h3><p>${e(HOLDEM.about)}</p>`;
+    bill.innerHTML = `<p>${e(at.name)} · <span lang="en">${e(at.en)}</span></p><h3>${e(HOLDEM.title)}</h3><p>${e(HOLDEM.about)}</p>`;
     return;
   }
   if (!w || !at) {

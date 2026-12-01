@@ -138,7 +138,7 @@ export class VenueRoom {
     <div class="v-lamp" aria-hidden="true"></div>
     <div class="v-table"><div class="v-host"></div></div>
     <div class="v-top">
-      <h2 class="v-title" tabindex="-1"><small>${e(venue.name)} · ${e(venue.kind)}</small><span class="sr">${e(HOLDEM.title)}</span></h2>
+      <h2 class="v-title" tabindex="-1"><small>${e(venue.en)} · ${e(venue.name)}</small><span class="sr">${e(HOLDEM.title)}</span></h2>
       <a class="v-btn v-origin" href="${e(HOLDEM.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 ↗</a>
       <button class="v-btn v-exit" data-act="exit">나가기</button>
     </div>
@@ -152,7 +152,7 @@ export class VenueRoom {
         if (token !== this.token) return;
         this.game = m.mountGame(el.querySelector<HTMLElement>('.v-host')!, { audio: bus.ctx, output: bus.work, reducedMotion: this.hooks.reduced() });
         el.classList.add('lit');
-        this.say(`${venue.name}, ${HOLDEM.title}에 앉았습니다`);
+        this.say(`${venue.name} ${venue.en}, ${HOLDEM.title}에 앉았습니다`);
       })
       .catch(() => {
         if (token === this.token) el.querySelector<HTMLElement>('.v-fail')!.hidden = false;

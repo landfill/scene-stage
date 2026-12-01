@@ -625,7 +625,7 @@ export function drawLobby(g: Ctx, w: number, h: number) {
     g.fillRect(0, 0, w, h);
   }
 }
-/** 보일러실 홀덤카페 안: 짙은 나무 벽, 바 선반의 병, 초록 펠트 테이블 위로 떨어지는 갓등 빛 */
+/** 홀덤카페 안: 짙은 나무 벽, 바 선반의 병, 초록 펠트 테이블 위로 떨어지는 갓등 빛 */
 export function drawCardRoom(g: Ctx, w: number, h: number) {
   const r = rng(13);
   const wall = g.createLinearGradient(0, 0, 0, h);

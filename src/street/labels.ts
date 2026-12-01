@@ -328,8 +328,8 @@ export function plaque(text: string, sub: string) {
   return texOf(c);
 }
 
-// ── 보일러실 홀덤카페 ─────────────────────────────────────────
-/** 붉은 네온 글자와 스페이드(바탕 투명). 유리관의 하얀 심과 번지는 빛을 함께 그린다 */
+// ── 홀덤카페 STEAM & SPADES ─────────────────────────────────────────
+/** 붉은 네온 영문 이름과 스페이드(바탕 투명). 유리관의 하얀 심과 번지는 빛을 함께 그린다. 글자는 판 너비에 맞춘다 */
 export function neonSign(text: string, aspect: number) {
   const W = 2048,
     H = Math.round(W / aspect);
@@ -366,9 +366,17 @@ export function neonSign(text: string, aspect: number) {
     g.stroke();
   }, '#ff3355');
   // 글자: 굵은 획을 관처럼 테두리만
-  g.font = `700 ${Math.round(H * 0.6)}px ${SERIF}`;
+  const x0 = W * 0.25,
+    room = W * 0.96 - x0;
+  let px = Math.round(H * 0.62);
+  const width = () => [...text].reduce((s, ch) => s + g.measureText(ch).width + gap, -gap);
+  let gap = 0;
+  do {
+    g.font = `600 ${px}px ${CAPS}`;
+    gap = px * 0.1;
+  } while (width() > room && (px -= 4) > 20);
   tube(() => {
-    spacedStroke(g, text, W * 0.27, H * 0.52, H * 0.07);
+    spacedStroke(g, text, x0, H * 0.54, gap);
   }, '#ff3355');
   return texOf(c);
 }
@@ -380,7 +388,7 @@ function spacedStroke(g: CanvasRenderingContext2D, text: string, x: number, y: n
     cx += g.measureText(ch).width + spacing;
   }
 }
-/** 벽돌에 하얗게 칠해 바랜 옛 글씨(바탕 투명) */
+/** 벽돌에 하얗게 칠해 조금 바랜 글씨(바탕 투명) */
 export function ghostSign(main: string, sub: string, aspect: number) {
   const W = 1536,
     H = Math.round(W / aspect);
