@@ -63,7 +63,7 @@ export function headGeometry(high: boolean) {
     z *= 1 - 0.03 * front * (1 - Math.abs(dx));
     const ax = Math.abs(x);
     // 이마뼈는 볼록, 그 아래 눈두덩은 오목, 광대는 볼록, 입 둘레는 조금 앞으로
-    z -= 0.004 * front * gauss(y - 0.03, 0.01) * ss(0.06 - ax, 0, 0.02);
+    z -= 0.006 * front * gauss(y - 0.03, 0.01) * ss(0.06 - ax, 0, 0.02);
     z += 0.006 * front * gauss(y - 0.007, 0.011) * ss(ax, 0.008, 0.024) * ss(0.06 - ax, 0, 0.015);
     z -= 0.004 * gauss(y + 0.016, 0.016) * gauss(ax - 0.048, 0.014) * ss(-dz, 0, 0.6);
     z -= 0.005 * front * gauss(y + 0.055, 0.02) * gauss(x, 0.03);
@@ -73,28 +73,29 @@ export function headGeometry(high: boolean) {
   // 뒤쪽 꼭짓점이 어느 옆인지: 구의 u가 0.5보다 작으면 +x 쪽
   faceUV(sph, (i) => (su.getX(i) < 0.5 ? 1 : -1));
   const parts: THREE.BufferGeometry[] = [sph.toNonIndexed()];
-  // 코: 콧등에서 코끝·콧방울로 내려오는 작은 쐐기
+  // 코: 하나의 매끈한 덩어리. 위(콧등)는 좁고 얼굴 쪽으로 기울고, 아래(코끝·콧방울)는 둥글고 넓다. 2cm 남짓 앞으로
   {
-    const R = [0, HEAD.cy + 0.02, -0.088],
-      T = [0, HEAD.cy - 0.021, -0.109],
-      L = [-0.0135, HEAD.cy - 0.03, -0.091],
-      Rr = [0.0135, HEAD.cy - 0.03, -0.091],
-      B = [0, HEAD.cy - 0.033, -0.097];
-    const tri = [R, L, T, R, T, Rr, L, B, T, T, B, Rr];
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(tri.length * 2).fill(0), 2));
-    g.computeVertexNormals();
-    faceUV(g);
-    parts.push(g);
-  }
-  if (high) {
-    // 귀: 머리 옆, 눈높이
-    for (const s of [-1, 1]) {
-      const e = new THREE.SphereGeometry(1, 6, 5).scale(0.009, 0.027, 0.017).rotateY(s * 0.35).translate(s * 0.077, HEAD.cy + 0.002, 0.012).toNonIndexed();
-      faceUV(e);
-      parts.push(e);
+    const g = new THREE.SphereGeometry(1, high ? 10 : 7, high ? 9 : 6);
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i);
+      const t = (y + 1) / 2; // 0 코끝 아래, 1 콧등 위
+      const w = lerp(1.18, 0.5, ss(t, 0.15, 0.9)) * (z > 0 ? 1.15 : 1);
+      const d = lerp(1, 0.55, ss(t, 0.2, 1));
+      p.setXYZ(i, x * 0.0125 * w, y * 0.027, z * 0.0125 * d);
     }
+    g.computeVertexNormals();
+    const n = g.rotateX(0.34).translate(0, HEAD.cy - 0.012, -0.098).toNonIndexed();
+    faceUV(n);
+    parts.push(n);
+  }
+  // 귀: 머리 옆, 눈높이(멀리서도 머리 옆 윤곽이 보이게)
+  for (const s of [-1, 1]) {
+    const e = new THREE.SphereGeometry(1, high ? 7 : 5, high ? 6 : 4).scale(0.011, 0.031, 0.019).rotateY(s * 0.4).translate(s * 0.08, HEAD.cy + 0.0, 0.012).toNonIndexed();
+    faceUV(e);
+    parts.push(e);
   }
   // 목
   const neck = new THREE.CylinderGeometry(0.051, 0.058, 0.1, 8, 1, true).translate(0, 0.02, 0.004).toNonIndexed();
@@ -109,71 +110,195 @@ export function headGeometry(high: boolean) {
 export const FACES = 16;
 /** 16가지 얼굴을 한 장(4×4)에. 칸 k의 UV 왼쪽 아래 */
 export const faceCell = (k: number) => [(k % 4) * 0.25, 1 - (Math.floor(k / 4) + 1) * 0.25] as const;
+/** 얼굴 그림의 바탕 회색(sRGB 222 → 선형 0.73). 피부색에 1/0.73을 곱해 넣으면 바탕이 피부색이 되고,
+ *  그보다 밝은 붓자국(볼·콧등의 빛)도 그릴 수 있다 */
+const FACE_BASE = 222;
+export const FACE_GAIN = 1 / Math.pow((FACE_BASE / 255 + 0.055) / 1.055, 2.4);
 function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
   const U = (x: number) => (0.5 + x / FACE_W) * C;
   const V = (y: number) => (0.5 - y / FACE_H) * C;
   const px = (m: number) => (m / FACE_W) * C;
   const py = (m: number) => (m / FACE_H) * C;
-  const ink = (a: number, rgb = '52,32,26') => `rgba(${rgb},${a})`;
-  const ell = (x: number, y: number, rx: number, ry: number, fill: string) => {
+  const lw = (k: number) => Math.max(1, (C / 128) * k);
+  const ell = (x: number, y: number, rx: number, ry: number, fill: string, rot = 0) => {
     g.beginPath();
-    g.ellipse(U(x), V(y), px(rx), py(ry), 0, 0, Math.PI * 2);
+    g.ellipse(U(x), V(y), px(rx), py(ry), rot, 0, Math.PI * 2);
     g.fillStyle = fill;
     g.fill();
   };
-  // 그림책 얼굴: 볼 홍조, 작은 눈, 옅은 눈썹, 코 밑 그늘, 짧은 입 선. 입술·안경·수염 같은 사실적인 것은 그리지 않는다
-  const gap = 0.028 + r() * 0.006,
-    eyeR = 0.0048 + r() * 0.0016,
-    brow = 0.16 + r() * 0.22,
-    blush = 0.08 + r() * 0.12,
-    smile = 0.001 + r() * 0.003,
-    mouthW = 0.009 + r() * 0.006;
-  for (const s of [-1, 1]) {
-    ell(s * 0.044, -0.026, 0.018, 0.012, `rgba(205,92,80,${blush})`);
-    ell(s * gap, 0.006, eyeR, eyeR * 1.35, ink(0.72, '30,20,18'));
+  const stroke = (pts: [number, number][], color: string, width: number) => {
     g.beginPath();
-    g.moveTo(U(s * (gap - 0.011)), V(0.022));
-    g.quadraticCurveTo(U(s * gap), V(0.026), U(s * (gap + 0.011)), V(0.021));
-    g.strokeStyle = ink(brow);
-    g.lineWidth = Math.max(1, C / 64);
+    g.moveTo(U(pts[0][0]), V(pts[0][1]));
+    if (pts.length === 3) g.quadraticCurveTo(U(pts[1][0]), V(pts[1][1]), U(pts[2][0]), V(pts[2][1]));
+    else for (const p of pts.slice(1)) g.lineTo(U(p[0]), V(p[1]));
+    g.strokeStyle = color;
+    g.lineWidth = width;
     g.lineCap = 'round';
     g.stroke();
+  };
+  const warm = 0.07 + r() * 0.1,
+    gap = 0.029 + r() * 0.004,
+    eyeW = 0.0105 + r() * 0.0025,
+    lid = 0.0028 + r() * 0.0016,
+    brow = 0.5 + r() * 0.35,
+    browUp = r() * 0.004,
+    mouthW = 0.014 + r() * 0.006,
+    lips = 0.18 + r() * 0.2,
+    smile = r() * 0.0028,
+    age = r();
+  // 1) 그늘: 눈두덩, 콧방울 옆, 코 밑, 아랫입술 밑, 턱 옆, 관자놀이
+  for (const s of [-1, 1]) {
+    ell(s * 0.031, 0.007, 0.022, 0.013, 'rgba(96,52,46,0.2)');
+    ell(s * 0.014, -0.012, 0.006, 0.02, 'rgba(110,60,52,0.12)');
+    ell(s * 0.062, -0.06, 0.02, 0.042, 'rgba(92,62,66,0.12)');
+    ell(s * 0.066, 0.03, 0.014, 0.03, 'rgba(92,62,70,0.08)');
   }
-  ell(0, -0.031, 0.009, 0.0035, ink(0.1));
-  g.beginPath();
-  g.moveTo(U(-mouthW), V(-0.053));
-  g.quadraticCurveTo(U(0), V(-0.053 - smile * 2), U(mouthW), V(-0.053));
-  g.strokeStyle = ink(0.32, '110,46,40');
-  g.lineWidth = Math.max(1, C / 80);
-  g.stroke();
+  ell(0, -0.036, 0.014, 0.005, 'rgba(92,46,40,0.26)');
+  ell(0, -0.07, 0.014, 0.005, 'rgba(100,54,48,0.12)');
+  // 2) 따뜻한 볼과 코끝
+  for (const s of [-1, 1]) for (const k of [1, 0.7, 0.45]) ell(s * 0.046, -0.026, 0.026 * k, 0.02 * k, `rgba(214,88,66,${warm * 0.55})`);
+  ell(0, -0.023, 0.011, 0.009, `rgba(214,96,78,${warm * 0.6})`);
+  // 3) 붓자국: 이마는 옆으로, 볼은 비스듬히 아래로, 콧등은 세로로. 밝은 결과 따뜻한 결이 섞인다
+  for (let i = 0; i < 70; i++) {
+    const x = (r() - 0.5) * 0.15,
+      y = -0.1 + r() * 0.19;
+    if (Math.abs(y - 0.006) < 0.012 && Math.abs(Math.abs(x) - gap) < 0.016) continue; // 눈은 비운다
+    const a = y > 0.03 ? (r() - 0.5) * 0.6 : Math.abs(x) > 0.025 ? Math.sign(x) * (0.6 + r() * 0.5) : Math.PI / 2 + (r() - 0.5) * 0.4;
+    const l = 0.007 + r() * 0.012;
+    const c = r();
+    const col = c < 0.45 ? `rgba(255,244,228,${0.14 + r() * 0.16})` : c < 0.85 ? `rgba(214,112,84,${0.08 + r() * 0.1})` : `rgba(110,92,128,${0.06 + r() * 0.06})`;
+    stroke(
+      [
+        [x, y],
+        [x + Math.cos(a) * l, y - Math.sin(a) * l],
+      ],
+      col,
+      lw(1.4 + r() * 1.6),
+    );
+  }
+  // 4) 눈썹: 짧은 털 결 여러 줄
+  for (const s of [-1, 1])
+    for (let k = 0; k < 7; k++) {
+      const t = k / 6;
+      const x0 = s * (0.012 + t * 0.03),
+        y0 = 0.024 + Math.sin(t * Math.PI) * (0.004 + browUp) - t * 0.002;
+      stroke(
+        [
+          [x0, y0 - 0.002],
+          [x0 + s * 0.006, y0 + 0.002],
+        ],
+        `rgba(46,30,22,${brow * (0.6 + 0.4 * Math.sin(t * Math.PI))})`,
+        lw(1.6),
+      );
+    }
+  // 5) 눈: 짙은 윗눈꺼풀 선, 눈동자, 옅은 아랫눈꺼풀, 작은 빛
+  for (const s of [-1, 1]) {
+    const ex = s * gap,
+      ey = 0.006;
+    stroke(
+      [
+        [ex - eyeW, ey - 0.0005],
+        [ex, ey + lid * 1.6],
+        [ex + eyeW, ey + 0.0008],
+      ],
+      'rgba(28,16,14,0.9)',
+      lw(2.2),
+    );
+    ell(ex, ey - 0.0002, 0.0042, 0.0045, 'rgba(34,22,18,0.82)');
+    stroke(
+      [
+        [ex - eyeW * 0.8, ey - lid],
+        [ex, ey - lid * 1.8],
+        [ex + eyeW * 0.8, ey - lid * 0.9],
+      ],
+      'rgba(90,50,44,0.3)',
+      lw(1),
+    );
+    ell(ex + 0.0018, ey + 0.0014, 0.0012, 0.0012, 'rgba(255,255,255,0.45)');
+    if (age > 0.6) stroke([[ex - eyeW * 0.6, ey - 0.011], [ex, ey - 0.013], [ex + eyeW * 0.7, ey - 0.01]], `rgba(96,56,50,${0.18 * age})`, lw(1));
+  }
+  // 6) 입: 윗입술 선, 아랫입술(조금 밝게), 입꼬리
+  ell(0, -0.059, mouthW * 0.66, 0.0036, `rgba(184,84,78,${lips * 0.7})`);
+  stroke(
+    [
+      [-mouthW, -0.054 + smile],
+      [0, -0.0545 - smile * 0.5],
+      [mouthW, -0.054 + smile],
+    ],
+    'rgba(96,36,34,0.55)',
+    lw(1.6),
+  );
+  ell(0, -0.05, mouthW * 0.7, 0.003, 'rgba(150,66,60,0.16)');
+  if (age > 0.5)
+    for (const s of [-1, 1])
+      stroke(
+        [
+          [s * 0.016, -0.033],
+          [s * 0.027, -0.045],
+          [s * 0.025, -0.06],
+        ],
+        `rgba(100,56,50,${0.16 * age})`,
+        lw(1.2),
+      );
 }
 export function faceAtlas(high: boolean) {
-  const C = high ? 128 : 64,
+  const C = high ? 256 : 128,
     N = 4;
   const cv = document.createElement('canvas');
   cv.width = cv.height = C * N;
   const g = cv.getContext('2d')!;
-  g.fillStyle = '#fff';
+  const base = `rgb(${FACE_BASE},${FACE_BASE},${FACE_BASE})`;
+  g.fillStyle = base;
   g.fillRect(0, 0, C * N, C * N);
   for (let k = 0; k < FACES; k++) {
     g.save();
     g.translate((k % N) * C, Math.floor(k / N) * C);
-    // 낮음은 반 크기로 그려도 같은 얼굴이 되게 축척만 바꾼다
+    // 칸 크기만 다르고 같은 얼굴(낮음은 반 크기)
     paintFace(g, C, rng(77 + k * 131));
     g.restore();
   }
-  // 흐리게: 그림처럼 부드럽게(캔버스 필터가 없으면 그대로)
+  // 살짝 흐리게(캔버스 필터가 없으면 그대로)
   const out = document.createElement('canvas');
   out.width = out.height = C * N;
   const o = out.getContext('2d')!;
-  o.fillStyle = '#fff';
+  o.fillStyle = base;
   o.fillRect(0, 0, C * N, C * N);
-  o.filter = high ? 'blur(0.8px)' : 'blur(0.4px)';
+  o.filter = high ? 'blur(0.9px)' : 'blur(0.5px)';
   o.drawImage(cv, 0, 0);
   const t = new THREE.CanvasTexture(out);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
+}
+/** 수염: 턱과 아래 볼을 덮는 덩어리(턱끝이 조금 더 두툼), 코 밑 콧수염. 머리 좌표, 머리카락 색 */
+export function beardGeometry(high: boolean) {
+  const g = new THREE.SphereGeometry(1, high ? 18 : 11, high ? 9 : 6, (3 * Math.PI) / 2 - 1.75, 3.5, 0.5 * Math.PI, 0.46 * Math.PI);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const dx = pos.getX(i),
+      dz = pos.getZ(i);
+    let dy = pos.getY(i);
+    const hl = Math.hypot(dx, dz) || 1e-6;
+    const d = Math.acos(clamp(-dz / hl, -1, 1)); // 0 얼굴 앞, π/2 옆
+    // 위 경계: 앞은 아랫입술 밑, 옆으로 갈수록 귀 높이(구레나룻)까지 올라간다
+    const top = lerp(-0.068, -0.004, ss(d, 0.35, 1.25)) / HEAD.ry;
+    if (dy > top) dy = top;
+    const front = ss(-dz, 0.25, 0.85),
+      low = ss(-dy, 0.0, 0.95);
+    const k = 1.07 + 0.06 * ss(-dy, 0.7, 0.97) * front;
+    const e = Math.sqrt(Math.max(0, 1 - dy * dy)) / (hl || 1);
+    pos.setXYZ(i, dx * e * HEAD.rx * (1 - 0.16 * low) * k, dy * HEAD.ry * (1 + 0.07 * front * ss(-dy, 0.7, 0.97)) + HEAD.cy, dz * e * HEAD.rz * (1 - (0.05 + 0.07 * front) * low) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+export function mustacheGeometry(high: boolean) {
+  // 윗입술을 덮는 납작한 활 모양(가운데가 조금 높고 양 끝이 입꼬리로 살짝 내려온다)
+  return new THREE.TorusGeometry(0.034, 0.0058, high ? 6 : 4, high ? 12 : 8, Math.PI * 0.5)
+    .rotateZ(Math.PI * 0.25)
+    .scale(1, 0.42, 0.62)
+    .rotateX(-0.25)
+    .translate(0, HEAD.cy - 0.061, -0.093);
 }
 
 // ── 머리 모양 ─────────────────────────────────────────────────

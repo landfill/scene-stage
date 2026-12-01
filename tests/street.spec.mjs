@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
 // src/street/layout.ts의 venueOf와 같다: 공연도 영화도 아닌 작품은 사무동 갤러리
-const PLACE = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery', 'parting-stone': 'gallery' };
+const PLACE = { 'parting-stone': 'gallery' };
 const venueOf = (w) => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
 const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '홀덤카페' };
 // 홀덤카페는 작품 대신 게임 한 줄(src/games/holdem/meta.ts)

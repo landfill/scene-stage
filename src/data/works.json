@@ -132,39 +132,6 @@
     "origin": "landfill/1917 @ 58e3214"
   },
   {
-    "id": "005",
-    "slug": "dying-young-intro",
-    "title": "Dying Young",
-    "subtitle": "Intro Motion",
-    "category": "music",
-    "artist": null,
-    "sourceTitle": "오늘의 무대 소개 모션",
-    "description": "‘브라우저에서 만나는 작은 공연장’을 소개하는 20초 모션입니다. 공연 입장을 누르면 픽셀 무대의 사중주가 연주를 시작하고, 잠시 멈췄다가 원하는 순간으로 건너뛴 뒤 엔드 카드로 닫힙니다.",
-    "backline": "클릭 한 번으로, 공연 속으로.",
-    "tags": [
-      "소개 모션",
-      "픽셀 무대",
-      "캔버스 애니메이션"
-    ],
-    "cover": "/covers/dying-young-intro.jpg",
-    "coverAlt": "금빛 원형 무대 위에서 색소폰 주자와 드러머가 연주하는 픽셀 표지",
-    "spine": "Dying Young Intro",
-    "ink": "#2b2216",
-    "paper": "#f3ebdd",
-    "experienceType": "embedded",
-    "originalUrl": "https://claude.ai/artifact/QRGxJgzwZGjiUTJtToZzPm",
-    "credits": "오늘의 무대 · Dying Young 소개 모션",
-    "rights": "Claude Artifact로 만든 소개 모션입니다. 그림과 움직임은 모두 캔버스 코드로 그리며 소리는 없습니다.",
-    "publishedAt": null,
-    "featuredOrder": 5,
-    "relatedIds": [
-      "001",
-      "003"
-    ],
-    "runtime": 20,
-    "origin": "Claude Artifact QRGxJgzwZGjiUTJtToZzPm (version 1793368952-084f)"
-  },
-  {
     "id": "006",
     "slug": "small-hours",
     "title": "Who Gets the Last Word?",
@@ -189,7 +156,7 @@
     "credits": "Small Hours Jazz Club · 208마디 스윙 트리오",
     "rights": "오리지널 곡의 녹음과 포스터 애니메이션입니다. 연주자의 움직임은 원곡 MIDI의 음 시작·길이·세기를 그대로 따릅니다.",
     "publishedAt": null,
-    "featuredOrder": 6,
+    "featuredOrder": 5,
     "relatedIds": [
       "003",
       "001"
@@ -222,7 +189,7 @@
     "credits": "A.I. 팝업북 · 열네 장면",
     "rights": "2001년 영화에 바치는 비공식 팬 헌정입니다. 영화의 이미지·음악·대사를 쓰지 않았고, 그림·음악·나레이션 문장은 모두 코드와 새 글로 만들었습니다.",
     "publishedAt": null,
-    "featuredOrder": 7,
+    "featuredOrder": 6,
     "relatedIds": [
       "004",
       "002"
@@ -255,7 +222,7 @@
     "credits": "오늘의 무대 · I Will Always Love You",
     "rights": "원곡의 녹음·MIDI·가사는 쓰지 않았습니다. 이 작품을 위해 새로 쓴 워드리스 선율과 반주를 브라우저가 그 자리에서 합성하고, 자막은 곡의 분위기에 맞춘 자작 문구입니다.",
     "publishedAt": null,
-    "featuredOrder": 8,
+    "featuredOrder": 7,
     "relatedIds": [
       "001",
       "003"
@@ -288,7 +255,7 @@
     "credits": "Claude Artifact · 이별하는 돌",
     "rights": "원본 Artifact에 담긴 시, 행마다 녹음한 낭송 17개, 피아노 녹음을 그대로 옮겼습니다. 풍경은 캔버스 코드로 그립니다. 시의 지은이와 두 녹음의 출처는 원본에 적혀 있지 않습니다.",
     "publishedAt": null,
-    "featuredOrder": 9,
+    "featuredOrder": 8,
     "relatedIds": [
       "007",
       "002"

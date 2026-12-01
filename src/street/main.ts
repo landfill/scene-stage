@@ -63,7 +63,8 @@ document.querySelector('#app')!.innerHTML = `
         .join('')}
     </div>
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
-    <button class="spot door" id="enter" hidden><span class="sr">입장</span><span class="edge-label" aria-hidden="true">입장</span></button>
+    <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
+    <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
@@ -90,6 +91,8 @@ const curtain = $('#curtain');
 const hint = $('#hint');
 const bill = $('#bill');
 const door = $<HTMLButtonElement>('#enter');
+/** 장면 속 문 위에 겹친 투명한 버튼(문을 눌러도 들어간다). 입장 버튼(#enter)은 화면 아래 가운데에 늘 보인다 */
+const doorSpot = $<HTMLButtonElement>('#door-spot');
 const origin = $<HTMLAnchorElement>('#origin');
 const announceEl = $('#announce');
 const announce = (t: string) => {
@@ -552,12 +555,16 @@ function select(w: Work | null, move = true) {
   // 홀덤카페: 고를 작품 없이 문만
   if (!w && at?.game) {
     door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${HOLDEM.title} 하기`;
+    door.querySelector('.go-label')!.textContent = '테이블에 앉기';
+    door.querySelector('.go-title')!.textContent = HOLDEM.title;
     renderBill();
     return;
   }
   if (!w || !at) return;
   world.setTransom(at.id, w.title);
   door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} 보기`;
+  door.querySelector('.go-label')!.textContent = '입장';
+  door.querySelector('.go-title')!.textContent = w.title;
   origin.href = w.originalUrl;
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
@@ -617,6 +624,7 @@ root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
 for (const [sel, on, off] of [
   ['.poster', (b: HTMLElement) => world.setHover(b.dataset.work!), () => world.setHover(null)],
   ['#enter', () => world.setDoorHover(at?.id ?? null), () => world.setDoorHover(null)],
+  ['#door-spot', () => world.setDoorHover(at?.id ?? null), () => world.setDoorHover(null)],
 ] as const) {
   root.querySelectorAll<HTMLElement>(sel).forEach((b) => {
     b.addEventListener('pointerenter', () => on(b));
@@ -634,6 +642,7 @@ root.querySelectorAll<HTMLElement>('#sign button').forEach((b) => {
   b.addEventListener('blur', () => world.setPylonHover(null));
 });
 door.onclick = () => enter();
+doorSpot.onclick = () => enter();
 $('#back').onclick = () => leaveFront(true);
 /** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다 */
 function leaveFront(back: boolean) {
@@ -821,7 +830,7 @@ function place() {
     // 건물 앞에 섰는데 화면 밖에 걸린 포스터는 가장자리에 작은 이름표로(눌러서 그쪽으로). 여럿이면 아래로 쌓는다
     if (r && at === v && mode === 'front' && W < 700 && (r.x + r.w < 12 || r.x > W - 12)) {
       const side = r.x > W / 2 ? 'right' : 'left';
-      const y = Math.round(H - 150 - docked[side]++ * 46);
+      const y = Math.round(H - 168 - docked[side]++ * 46);
       b.hidden = false;
       b.classList.add('edge');
       b.dataset.edge = side;
@@ -835,18 +844,9 @@ function place() {
   const v = at;
   const doorQ = v ? A.doors.get(v.id) : null;
   const dr = v && doorQ && (mode === 'front' || mode === 'travel') ? world.project(doorQ, W, H) : null;
-  // 포스터 앞에 바짝 서서 문이 화면 밖이면, 그쪽 가장자리에 작은 '입장' 이름표(키보드·화면 낭독기도 닿게)
-  if (v && mode === 'front' && (!dr || dr.x + dr.w < 12 || dr.x > W - 12)) {
-    const side = dr ? (dr.x > W / 2 ? 'right' : 'left') : 'right';
-    door.hidden = false;
-    door.classList.add('edge');
-    door.dataset.edge = side;
-    door.style.width = door.style.height = '';
-    door.style.transform = `translate(${side === 'right' ? 'calc(' + W + 'px - 100% - 10px)' : '10px'}, ${Math.round(H - 150 - docked[side]++ * 46)}px)`;
-  } else {
-    door.classList.remove('edge');
-    put(door, dr, 4);
-  }
+  // 입장 버튼은 건물 앞에 서 있으면 늘 화면 아래 가운데에. 장면 속 문은 투명한 버튼으로 겹쳐 눌러도 들어간다
+  door.hidden = !(v && mode === 'front' && (chosen || v.game));
+  put(doorSpot, dr, 4);
   const linkQ = chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
   put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
 }
@@ -880,15 +880,15 @@ function showHint(kind: 'street' | 'front' | 'cafe') {
   hint.innerHTML =
     kind === 'cafe'
       ? coarse
-        ? '불 켜진 문을 누르면 카드 테이블에 앉습니다'
-        : '불 켜진 문을 누르면 카드 테이블에 앉습니다 · <span class="k">Esc</span> 물러서기'
+        ? '아래 ‘테이블에 앉기’나 불 켜진 문을 누르면 카드 테이블에 앉습니다'
+        : '아래 ‘테이블에 앉기’나 불 켜진 문을 누르면 카드 테이블에 앉습니다 · <span class="k">Esc</span> 물러서기'
       : kind === 'street'
       ? coarse
         ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 그 건물로'
         : '끌어서 둘러보기 · <span class="k">↑↓←→</span> 걷기 · 바닥을 누르면 그곳으로 · 안내판을 누르면 그 건물로'
       : coarse
-        ? '작품을 누르면 다가가 읽습니다 · 불 켜진 문을 누르면 들어갑니다'
-        : '작품을 누르면 다가가 읽습니다 · <span class="k">←→</span> 다른 작품 · 불 켜진 문을 누르면 입장 · <span class="k">Esc</span> 물러서기';
+        ? '작품을 누르면 다가가 읽습니다 · 아래 ‘입장’을 누르면 들어갑니다'
+        : '작품을 누르면 다가가 읽습니다 · <span class="k">←→</span> 다른 작품 · 아래 ‘입장’을 누르면 들어갑니다 · <span class="k">Esc</span> 물러서기';
   hint.classList.remove('gone');
   clearTimeout(hintTimer);
   hintTimer = window.setTimeout(() => hint.classList.add('gone'), 9000);
