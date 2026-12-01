@@ -262,5 +262,137 @@
     ],
     "runtime": 85,
     "origin": "Claude Artifact 4sJpk27nzk8iKFpjLNZXsP (version 1794321700-43d4)"
+  },
+  {
+    "id": "010",
+    "slug": "window-light",
+    "title": "창가에 접어 둔 햇살",
+    "subtitle": "Window Light",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Andante cantabile",
+    "description": "나무 살 벽 밑동마다 업라이트가 켜진 공연장, 스포트라이트 아래 상아빛 드레스의 피아니스트가 검은 그랜드 피아노를 연주합니다. 음마다 건반이 눌리고 손가락이 그 건반을 짚습니다. 모든 것을 각진 면으로 깎은 로우폴리 장면에 따뜻한 금빛 조명을 비춥니다.",
+    "backline": "접어 둔 햇살을 펴면 오후가 된다.",
+    "tags": [
+      "피아노 독주",
+      "로우폴리",
+      "창작곡"
+    ],
+    "cover": "/covers/window-light.jpg",
+    "coverAlt": "나무 살 벽과 업라이트가 있는 공연장에서 상아빛 드레스의 피아니스트가 검은 그랜드 피아노를 치는 로우폴리 그림 표지",
+    "spine": "Window Light",
+    "ink": "#3a3a5c",
+    "paper": "#f3e7cf",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/110",
+    "credits": "피아노 독주회 · 창가에 접어 둔 햇살(52마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 9,
+    "relatedIds": [
+      "011",
+      "012"
+    ],
+    "runtime": 173,
+    "origin": "clairkeys.vercel.app 공개 악보 110 (2026-12-01)"
+  },
+  {
+    "id": "011",
+    "slug": "sunlight-in-the-fold",
+    "title": "볕이 접힌 편지",
+    "subtitle": "Sunlight in the Fold",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Andante",
+    "description": "나무 살 벽과 비치는 마루의 공연장, 턱시도를 입은 피아니스트가 뚜껑을 연 검은 그랜드 피아노 앞에 앉아 있습니다. 열린 뚜껑 안으로 금빛 철골과 붉은 펠트가 보이고, 음마다 건반이 눌리고 손가락이 그 건반을 짚습니다. 각진 면으로 깎은 로우폴리 장면에 호박빛 스포트라이트를 비춥니다.",
+    "backline": "접힌 자리마다 볕이 남아 있었다.",
+    "tags": [
+      "피아노 독주",
+      "로우폴리",
+      "창작곡"
+    ],
+    "cover": "/covers/sunlight-in-the-fold.jpg",
+    "coverAlt": "나무 살 벽과 업라이트가 있는 공연장에서 턱시도를 입은 피아니스트가 뚜껑을 연 검은 그랜드 피아노를 치는 로우폴리 그림 표지",
+    "spine": "Sunlight in the Fold",
+    "ink": "#2a1810",
+    "paper": "#eadbb8",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/109",
+    "credits": "피아노 독주회 · 볕이 접힌 편지(48마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 10,
+    "relatedIds": [
+      "010",
+      "012"
+    ],
+    "runtime": 161,
+    "origin": "clairkeys.vercel.app 공개 악보 109 (2026-12-01)"
+  },
+  {
+    "id": "012",
+    "slug": "la-lampe",
+    "title": "창가의 등불",
+    "subtitle": "La lampe à la fenêtre",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Nocturne, Lento con gran espressione",
+    "description": "낮게 깔린 등불빛과 푸른 채움빛이 섞인 공연장, 짙은 초록 벨벳 드레스의 피아니스트가 녹턴을 칩니다. 셈여림에 따라 스포트라이트와 업라이트가 조용히 숨 쉬고, 음마다 건반이 눌리고 손가락이 그 건반을 짚습니다. 각진 면으로 깎은 로우폴리 장면입니다.",
+    "backline": "창가의 불은 누군가를 기다린다는 뜻.",
+    "tags": [
+      "피아노 독주",
+      "로우폴리",
+      "녹턴"
+    ],
+    "cover": "/covers/la-lampe.jpg",
+    "coverAlt": "푸르스름한 채움빛과 따뜻한 업라이트가 섞인 공연장에서 초록 드레스의 피아니스트가 그랜드 피아노를 치는 로우폴리 그림 표지",
+    "spine": "La lampe",
+    "ink": "#1e1a2e",
+    "paper": "#f1dcb0",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/108",
+    "credits": "피아노 독주회 · 창가의 등불(52마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 11,
+    "relatedIds": [
+      "010",
+      "013"
+    ],
+    "runtime": 213,
+    "origin": "clairkeys.vercel.app 공개 악보 108 (2026-12-01)"
+  },
+  {
+    "id": "013",
+    "slug": "evening-chorale",
+    "title": "저녁 종소리",
+    "subtitle": "Evening Chorale",
+    "category": "music",
+    "artist": "Codex & ByoungKwangKim",
+    "sourceTitle": "Clairkeys 공개 악보 · Andante",
+    "description": "노을빛 주황 스포트라이트와 보랏빛 테두리빛이 비치는 공연장, 은발의 피아니스트가 턱시도 차림으로 짧은 코랄을 칩니다. 음마다 건반이 눌리고 손가락이 그 건반을 짚습니다. 각진 면으로 깎은 로우폴리 장면입니다.",
+    "backline": "종이 울리면 하루가 저문다.",
+    "tags": [
+      "피아노 독주",
+      "로우폴리",
+      "코랄"
+    ],
+    "cover": "/covers/evening-chorale.jpg",
+    "coverAlt": "주황 스포트라이트와 보랏빛 테두리빛 속에서 은발에 턱시도를 입은 피아니스트가 그랜드 피아노를 치는 로우폴리 그림 표지",
+    "spine": "Evening Chorale",
+    "ink": "#1b1433",
+    "paper": "#fcd9a0",
+    "experienceType": "embedded",
+    "originalUrl": "https://clairkeys.vercel.app/sheet/107",
+    "credits": "피아노 독주회 · 저녁 종소리(16마디)",
+    "rights": "Clairkeys에 공개된 창작곡(Codex와 김병광 작곡)의 악보 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 12,
+    "relatedIds": [
+      "011",
+      "008"
+    ],
+    "runtime": 49,
+    "origin": "clairkeys.vercel.app 공개 악보 107 (2026-12-01)"
   }
 ]

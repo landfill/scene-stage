@@ -22,6 +22,12 @@ const items = [
     member: 'parting-stone/audio',
     out: 'public/media/parting-stone',
   },
+  // 피아노 독주회 네 곡은 녹음이 없다. Clairkeys가 쓰는 Salamander 그랜드 피아노 표본(단삼도 간격 30개)으로 음표를 그 자리에서 연주한다.
+  {
+    archive: 'integration/sources/clairkeys-piano.tar.gz',
+    member: 'clairkeys-piano/samples',
+    out: 'public/media/piano',
+  },
 ];
 await mkdir('public/media', { recursive: true });
 for (const { archive, member, out, dataUri } of items) {

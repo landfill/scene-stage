@@ -1,0 +1,237 @@
+// 피아노 소리: Clairkeys와 같은 Salamander 그랜드 피아노 표본(단삼도마다 하나, 30개)을 음높이만큼 빠르게·느리게 재생한다.
+// · 세기는 소리 크기와 밝기(저역 통과 필터)를 함께 바꾼다. 표본에는 타건과 감쇠가 이미 들어 있어 엔벨로프는 댐퍼(끝)만 둔다.
+// · 페달: 음이 끝나도 페달이 밟혀 있으면 다음 페달 갈이까지 울리되 반쯤 줄인다(악보의 "con mezzo pedale").
+// · 공연장 잔향은 만든 임펄스(2.6초, 앞쪽 반사 몇 개 + 지수 감쇠 잡음)로 컨볼루션한다.
+// · 스케줄러는 지금부터 0.35초 앞까지를 미리 예약한다. 멈춤·탐색은 울리는 소리를 모두 짧게 거둔다.
+import type { Note, Piece } from './piece';
+
+const SAMPLES = [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108];
+const BASE = '/media/piano/';
+const AHEAD = 0.35;
+/** 표본 하나의 기준 크기(Clairkeys의 측정값으로 맞춘 재생 이득과 비슷하게) */
+const GAIN = 0.95;
+
+const nearest = (m: number) => {
+  const c = Math.min(108, Math.max(21, m));
+  let best = SAMPLES[0];
+  for (const s of SAMPLES) if (Math.abs(s - c) < Math.abs(best - c)) best = s;
+  return best;
+};
+/** 댐퍼가 줄에 내려앉아 소리가 그치는 시간: 낮은 줄일수록 길다 */
+const damper = (m: number) => 0.35 - 0.23 * Math.min(1, Math.max(0, (m - 21) / 87));
+
+function hallImpulse(ac: BaseAudioContext, secs = 2.6) {
+  const rate = ac.sampleRate,
+    len = Math.floor(rate * secs);
+  const buf = ac.createBuffer(2, len, rate);
+  let s = 12345;
+  const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2147483648 - 1);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    // 앞쪽 반사(무대 벽·천장)
+    for (const [ms, g] of [
+      [11, 0.5],
+      [19, 0.38],
+      [27, 0.3],
+      [41, 0.22],
+      [57, 0.16],
+    ] as const) {
+      const i = Math.floor(((ms + ch * 3.7) / 1000) * rate);
+      if (i < len) d[i] += g * (ch ? -1 : 1);
+    }
+    // 잔향 꼬리: 높은 소리가 먼저 사라지도록 한 번 다듬은 잡음
+    let lp = 0;
+    for (let i = Math.floor(0.03 * rate); i < len; i++) {
+      const t = i / rate;
+      const k = 0.35 + 0.6 * Math.min(1, t / 1.2);
+      lp += (rnd() - lp) * (1 - k * 0.85);
+      d[i] += lp * Math.exp(-t * (6.9 / secs)) * 0.55;
+    }
+  }
+  return buf;
+}
+
+interface Voice {
+  src: AudioBufferSourceNode;
+  amp: GainNode;
+  end: number;
+}
+
+export class Piano {
+  readonly ready: Promise<void>;
+  private buffers = new Map<number, AudioBuffer>();
+  private bus: GainNode;
+  private dry: GainNode;
+  private wet: GainNode;
+  private verb: ConvolverNode;
+  private comp: DynamicsCompressorNode;
+  private voices = new Set<Voice>();
+  private next = 0; // 다음에 예약할 음의 번호
+  private abort = new AbortController();
+  private disposed = false;
+
+  /** 재생 중이면 (오디오 시계 − 곡 시각)의 차 */
+  private zero = 0;
+  private at = 0;
+  playing = false;
+
+  constructor(
+    private ac: AudioContext,
+    out: AudioNode,
+    private piece: Piece,
+    /** 첫 음 앞의 여유(초): 작품 시각 = 곡 시각 + lead */
+    private lead: number,
+    onProgress: (p: number) => void,
+  ) {
+    this.bus = ac.createGain();
+    this.dry = ac.createGain();
+    this.wet = ac.createGain();
+    this.verb = ac.createConvolver();
+    this.verb.buffer = hallImpulse(ac);
+    this.dry.gain.value = 0.82;
+    this.wet.gain.value = 0.34;
+    // 큰 화음이 깨지지 않게 끝에 부드러운 압축
+    this.comp = ac.createDynamicsCompressor();
+    this.comp.threshold.value = -10;
+    this.comp.knee.value = 8;
+    this.comp.ratio.value = 4;
+    this.comp.attack.value = 0.004;
+    this.comp.release.value = 0.2;
+    this.comp.connect(out);
+    this.bus.connect(this.dry).connect(this.comp);
+    this.bus.connect(this.verb).connect(this.wet).connect(this.comp);
+    let done = 0;
+    // 이 곡이 쓰는 표본만 받는다
+    const need = [...new Set(piece.notes.map((n) => nearest(n.midi)))];
+    this.ready = Promise.all(
+      need.map(async (m) => {
+        const res = await fetch(BASE + m + '.mp3', { signal: this.abort.signal });
+        if (!res.ok) throw Error(`piano sample ${m}: HTTP ${res.status}`);
+        const buf = await ac.decodeAudioData(await res.arrayBuffer());
+        if (!this.disposed) this.buffers.set(m, buf);
+        onProgress(++done / need.length);
+      }),
+    ).then(() => undefined);
+  }
+
+  /** 작품 시각(초) */
+  now() {
+    return this.playing ? this.ac.currentTime - this.zero : this.at;
+  }
+
+  start(t: number) {
+    this.silence(0.03);
+    this.at = t;
+    this.zero = this.ac.currentTime + 0.05 - t;
+    this.playing = true;
+    // 이미 눌린 채 울리는 음(1.5초 안에 시작한 것)은 그 지점부터 이어서
+    this.next = this.piece.notes.findIndex((n) => n.t + this.lead >= t - 1.5);
+    if (this.next < 0) this.next = this.piece.notes.length;
+    this.pump();
+  }
+  /** 멈춘 채 자리만 옮긴다 */
+  park(t: number) {
+    if (this.playing) this.start(t);
+    else this.at = t;
+  }
+  pause() {
+    if (!this.playing) return;
+    this.at = this.now();
+    this.playing = false;
+    this.silence(0.12);
+  }
+
+  /** 앞으로 AHEAD초 안의 음을 예약한다(매 프레임 부른다) */
+  pump() {
+    if (!this.playing || this.disposed) return;
+    const t = this.now();
+    const ns = this.piece.notes;
+    while (this.next < ns.length && ns[this.next].t + this.lead < t + AHEAD) {
+      const n = ns[this.next++];
+      if (n.ring + this.lead <= t) continue;
+      this.voice(n, t);
+    }
+    // 끝난 목소리 정리
+    for (const v of this.voices) if (v.end < this.ac.currentTime - 0.1) this.voices.delete(v);
+  }
+
+  private voice(n: Note, t: number) {
+    const sm = nearest(n.midi);
+    const buf = this.buffers.get(sm);
+    if (!buf) return;
+    const ac = this.ac;
+    const z = this.zero + this.lead;
+    const when = z + n.t; // 오디오 시계
+    const offset = Math.max(0, t - this.lead - n.t); // 이미 지나간 만큼
+    const startAt = Math.max(ac.currentTime + 0.005, when);
+    const rate = Math.pow(2, (n.midi - sm) / 12);
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    // 세기: 크기는 대략 제곱으로, 밝기는 세기에 따라 필터를 연다
+    const v = n.v;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900 + 9000 * Math.min(1, v * v) + n.midi * 20;
+    lp.Q.value = 0.4;
+    const amp = ac.createGain();
+    const g = GAIN * Math.pow(Math.min(1.3, v), 1.6) * (n.midi < 40 ? 0.85 : 1);
+    const keyUp = z + n.t + n.d;
+    const ringEnd = z + n.ring;
+    const dmp = damper(n.midi);
+    amp.gain.setValueAtTime(g, startAt);
+    if (ringEnd > keyUp + 0.05) {
+      // 페달이 잡은 동안은 조금씩 줄다가, 페달 갈이에서 댐퍼
+      amp.gain.setValueAtTime(g, Math.max(startAt, keyUp));
+      amp.gain.linearRampToValueAtTime(g * 0.5, Math.max(startAt + 0.01, ringEnd));
+    } else amp.gain.setValueAtTime(g, Math.max(startAt, keyUp));
+    const off = Math.max(startAt + 0.02, ringEnd);
+    amp.gain.setTargetAtTime(0, off, dmp / 3);
+    src.connect(lp).connect(amp).connect(this.bus);
+    const bufLeft = (buf.duration - offset * rate) / rate;
+    if (bufLeft <= 0.05) return;
+    src.start(startAt, offset * rate);
+    const end = Math.min(off + dmp * 2, startAt + bufLeft);
+    src.stop(end + 0.05);
+    const vo: Voice = { src, amp, end };
+    src.onended = () => {
+      src.disconnect();
+      lp.disconnect();
+      amp.disconnect();
+      this.voices.delete(vo);
+    };
+    this.voices.add(vo);
+  }
+
+  /** 울리는 소리를 모두 짧게 거둔다 */
+  private silence(fade: number) {
+    const now = this.ac.currentTime;
+    for (const v of this.voices) {
+      try {
+        v.amp.gain.cancelScheduledValues(now);
+        v.amp.gain.setValueAtTime(v.amp.gain.value, now);
+        v.amp.gain.linearRampToValueAtTime(0, now + fade);
+        v.src.stop(now + fade + 0.02);
+      } catch {
+        /* 이미 멈춘 소리 */
+      }
+    }
+    this.voices.clear();
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.abort.abort();
+    this.playing = false;
+    this.silence(0.05);
+    setTimeout(() => {
+      this.bus.disconnect();
+      this.dry.disconnect();
+      this.wet.disconnect();
+      this.verb.disconnect();
+      this.comp.disconnect();
+    }, 120);
+    this.buffers.clear();
+  }
+}
