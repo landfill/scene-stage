@@ -79,6 +79,12 @@ document.querySelector('#app')!.innerHTML = `
 <section class="venue" id="venue" hidden></section>`;
 
 const root = $('#street');
+// 거리와 감상실 층은 스크롤되지 않는다: 화면 밖에 걸친 버튼에 초점이 가거나 눌릴 때 브라우저가 층을 밀면
+// 캔버스와 그 위에 겹친 버튼·작품 화면이 어긋난다(overflow: clip이 없는 브라우저를 위한 되돌림)
+for (const el of [root, $('#venue')])
+  el.addEventListener('scroll', () => {
+    if (el.scrollLeft || el.scrollTop) el.scrollTo(0, 0);
+  });
 const view = $<HTMLCanvasElement>('#view');
 const curtain = $('#curtain');
 const hint = $('#hint');
@@ -98,7 +104,7 @@ const setMode = (m: Mode) => {
 };
 let world!: StreetWorld;
 const sound = new StreetSound();
-const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue() });
+const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue(), onPhase: (p) => world?.room?.setPhase(p) });
 
 // ── 카메라 받침 ──────────────────────────────────────────────
 // yaw 0 = 북쪽(-z)을 본다, + = 왼쪽으로 돈다
@@ -184,11 +190,17 @@ function stop() {
   raf = 0;
   root.dataset.render = 'off';
 }
-document.addEventListener('visibilitychange', () => (document.hidden ? stop() : mode !== 'venue' && mode !== 'loading' && start()));
+document.addEventListener('visibilitychange', () => (document.hidden ? stop() : ((mode !== 'venue' || world?.inRoom) && mode !== 'loading' && start())));
 
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  const raw = (now - last) / 1000 || 0;
+  const dt = Math.min(0.05, raw);
   last = now;
+  if (mode === 'venue') {
+    // 방의 움직임(걸어 들어감, 조명, 막)은 실제 시간을 따른다: 느린 기기에서도 같은 길이로 끝난다
+    if (world.inRoom) roomFrame(now, Math.min(0.25, raw));
+    return;
+  }
   if (mode === 'street' || mode === 'front') walk(dt);
   if (mode === 'travel') travelStep(dt);
   const cam = world.camera;
@@ -203,6 +215,25 @@ function frame(now: number) {
   root.dataset.x = rig.x.toFixed(2);
   root.dataset.z = rig.z.toFixed(2);
   root.dataset.yaw = rig.yaw.toFixed(3);
+}
+
+// ── 감상실(3D 방) ────────────────────────────────────────────
+// 방은 움직일 때(걸어 들어감, 조명·막)만 매 프레임 그리고, 작품이 도는 동안은 초당 20번(낮음 10번)으로 줄인다.
+// 작품 화면의 색과 소리 크기를 0.2초마다 읽어 스크린 빛으로 넘기고, 작품 화면을 방 스크린 자리에 맞춘다.
+let roomDrawAt = 0;
+let roomSampleAt = 0;
+function roomFrame(now: number, dt: number) {
+  const r = world.room!;
+  if (now - roomSampleAt > 200) {
+    roomSampleAt = now;
+    r.setScreen(room.sample(), room.level());
+  }
+  const busy = r.update(dt);
+  if (busy || now - roomDrawAt >= (world.high ? 50 : 100)) {
+    roomDrawAt = now;
+    world.render();
+  }
+  room.placeFrame(world.roomRect(innerWidth, innerHeight));
 }
 
 // ── 걷기 ─────────────────────────────────────────────────────
@@ -644,20 +675,61 @@ function enter() {
   };
   if (!reduced()) requestAnimationFrame(dolly);
   void d;
+  // 작품은 3D 방에서 본다: 문 너머가 어두워지면 방으로 바꿔 자리까지 걸어가고, 작품이 준비되면 객석 조명이 낮아지며
+  // (공연장은 막이 열리고) 그때 작품 화면이 스크린 위에 나타난다. 홀덤카페(게임)는 지금처럼 화면 위에.
+  const three = !v.game && !!w;
+  let staged: () => void = () => {};
+  const stage = new Promise<void>((ok) => (staged = ok));
   if (v.game) room.openGame(v);
-  else if (w) room.open(w, v);
+  else if (w) room.open(w, v, three ? { stage } : undefined);
   root.classList.add('inside');
   curtain.classList.add('on');
-  // 문 너머가 어두워지면 거리는 그리기를 멈춘다(그 사이 나왔으면 그대로 둔다)
-  setTimeout(() => {
-    if (mode !== 'venue') return;
-    stop();
+  const token = ++enterToken;
+  setTimeout(async () => {
+    if (mode !== 'venue' || token !== enterToken) return;
     sound.pause(true);
+    if (!three || !w) {
+      // 문 너머가 어두워지면 거리는 그리기를 멈춘다(그 사이 나왔으면 그대로 둔다)
+      stop();
+      return;
+    }
+    const r = world.enterRoom(v.id, w.slug);
+    if (!r) return staged();
+    root.dataset.render = 'room';
+    r.resize(innerWidth / innerHeight);
+    roomFrame(performance.now(), 0);
+    requestAnimationFrame(() => curtain.classList.remove('on'));
+    // 공연장은 작품이 준비될 때까지 오케스트라가 조율한다
+    if (v.id === 'hall') roomHush = sound.roomWait('hall');
+    await Promise.all([r.arrive(reduced()), room.whenReady()]);
+    if (mode !== 'venue' || token !== enterToken) return;
+    roomHush?.();
+    // 극장은 조명이 낮아지며 영사기가 돌고, 카운트다운이 끝나면 잦아든다
+    if (v.id === 'cinema') {
+      roomHush = sound.roomWait('cinema');
+      const hush = roomHush;
+      setTimeout(() => hush(), reduced() ? 0 : 4800);
+    }
+    await r.stage(reduced());
+    if (mode !== 'venue' || token !== enterToken) return;
+    staged();
   }, reduced() ? 0 : 900);
 }
+let enterToken = 0;
+let roomHush: (() => void) | null = null;
 function leaveVenue(fromHistory = false) {
   if (mode !== 'venue') return;
+  enterToken++;
+  roomHush?.();
+  roomHush = null;
+  // 방에서 나올 때 잠깐 어두워졌다가 거리가 밝아진다
+  if (world.inRoom) {
+    curtain.classList.add('on');
+    void curtain.offsetWidth;
+  }
   room.close();
+  world.leaveRoom();
+  root.dataset.render = raf ? 'on' : 'off';
   sound.pause(false);
   root.classList.remove('inside');
   world.setDoorOpen(null);
@@ -836,6 +908,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 reducedQuery.addEventListener('change', () => world?.setMotion(!reduced()));
+
+// 개발 중 확인용(빌드에는 들어가지 않는다)
+if (import.meta.env.DEV) (window as unknown as { __street: unknown }).__street = { get world() { return world; } };
 
 boot().catch((err) => {
   console.error(err);

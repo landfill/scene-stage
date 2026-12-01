@@ -827,3 +827,38 @@ export function vinyl(lines: [string, number, string][]) {
   }
   return texOf(c);
 }
+
+/** 비상구 표시등(초록 바탕, 흰 글자와 달리는 사람) */
+export function exitSign() {
+  const W = 256,
+    H = 104,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#0f8a4a';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#f2fff6';
+  g.font = `700 46px ${SANS}`;
+  g.textBaseline = 'middle';
+  g.fillText('비상구', 104, H / 2 + 2);
+  // 달리는 사람(아주 단순하게)
+  g.strokeStyle = '#f2fff6';
+  g.lineWidth = 7;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(58, 24, 8, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(52, 38);
+  g.lineTo(44, 62);
+  g.moveTo(52, 38);
+  g.lineTo(70, 50);
+  g.moveTo(44, 62);
+  g.lineTo(30, 84);
+  g.moveTo(44, 62);
+  g.lineTo(64, 76);
+  g.lineTo(70, 92);
+  g.moveTo(52, 40);
+  g.lineTo(34, 46);
+  g.stroke();
+  return texOf(c);
+}

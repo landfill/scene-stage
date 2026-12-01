@@ -9,8 +9,9 @@ import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { Mirror, wetGround, type WetUniforms } from './wet';
+import { buildRoom, type Room } from './rooms';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { addressPlate, banner, blade, chalkboard, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, marquee, neonSign, plaque, transom, vinyl, wallLabel, type Directory, type UV } from './labels';
+import { addressPlate, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, marquee, neonSign, plaque, transom, vinyl, wallLabel, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { PYLON, VENUES, onFacade, type VenueId } from './layout';
 
@@ -49,6 +50,14 @@ export class StreetWorld {
   private mirror: Mirror | null = null;
   /** 거울에는 그리지 않는 것: 바닥 자신, 바닥에 붙은 빛 무늬·그림자 판, 먼 땅과 숲 */
   private mirrorHide: THREE.Object3D[] = [];
+  // 감상실: 처음 들어갈 때 짓고 다시 쓴다(갤러리는 걸린 작품마다 다시)
+  private mats!: Record<string, THREE.Material>;
+  private renderPass!: RenderPass;
+  private rooms = new Map<string, Room>();
+  private exitTex: THREE.Texture | null = null;
+  private coverOf = new Map<string, THREE.Texture>();
+  /** 지금 들어가 있는 감상실 */
+  room: Room | null = null;
   /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
   readonly high: boolean;
   private dpr: number;
@@ -131,7 +140,7 @@ export class StreetWorld {
         g.fillRect(x + 4, 0, 2, h);
       }
     }, 256, 256);
-    const mats: Record<string, THREE.Material> = {
+    const mats: Record<string, THREE.Material> = (this.mats = {
       pavers: std(pbr.pavers, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
       ring: std(pbr.ring, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
       brick: std(pbr.brick, { normalScale: new THREE.Vector2(1.2, 1.2) }),
@@ -169,7 +178,7 @@ export class StreetWorld {
       pool: additive(TX.pool()),
       wash: additive(TX.wash()),
       down: additive(TX.downWash()),
-    };
+    });
     // 젖은 포장: 같은 물웅덩이 지도와 거울을 포장·조각 둘레 동심원 포장이 나눠 쓴다
     const wet: WetUniforms = { tWet: { value: TX.puddles(this.high ? 512 : 256) }, tMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirror: { value: 0 } };
     wetGround(mats.pavers as THREE.MeshStandardMaterial, wet);
@@ -227,6 +236,7 @@ export class StreetWorld {
       const lab = wallLabel(s.work, v, v.label.w / v.label.h);
       return { slug: s.work.slug, venue: s.venue, cover: covers[i], label: lab.texture, link: lab.link };
     });
+    specs.forEach((s, i) => this.coverOf.set(s.work.slug, covers[i]));
     const transoms = new Map<VenueId, THREE.Texture>();
     for (const v of VENUES) transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (byVenue(v.id)[0]?.work.title ?? ''), this.transomAspect(v.id)));
     const films = byVenue('cinema').map((s) => s.work.title);
@@ -329,7 +339,8 @@ export class StreetWorld {
     // 후처리: 장면 → 블룸 → 톤 매핑
     const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: this.high ? 4 : 0 });
     this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.5, 0.86);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -353,6 +364,7 @@ export class StreetWorld {
     this.camera.fov = w / h < 0.8 ? 68 : w / h < 1.25 ? 58 : 50;
     this.camera.updateProjectionMatrix();
     this.mirror?.setSize((w * this.dpr) / 2, (h * this.dpr) / 2);
+    for (const r of this.rooms.values()) r.resize(w / h);
     for (const p of this.points) if (p.uniforms.uPix) p.uniforms.uPix.value = this.dpr;
   }
 
@@ -423,13 +435,58 @@ export class StreetWorld {
 
   private v = new THREE.Vector3();
   /** 세계의 사각형 → 화면 사각형(뒤에 있거나 너무 비스듬하면 null) */
-  project(q: Quad, W: number, H: number): ScreenRect | null {
+  // ── 감상실 ───────────────────────────────────────────────
+  get inRoom() {
+    return !!this.room;
+  }
+  /** 그 건물 안으로: 방을 짓거나 꺼내고, 그리기를 방 장면·카메라로 바꾼다 */
+  enterRoom(id: VenueId, slug: string) {
+    const key = id === 'gallery' ? `gallery:${slug}` : id;
+    let room = this.rooms.get(key);
+    if (!room) {
+      if (id === 'gallery') {
+        for (const [k, r] of this.rooms)
+          if (k.startsWith('gallery:')) {
+            r.dispose();
+            this.rooms.delete(k);
+          }
+      }
+      this.exitTex ??= exitSign();
+      const others = this.specs.filter((s) => s.venue === id && s.work.slug !== slug).map((s) => this.coverOf.get(s.work.slug)!).filter(Boolean);
+      const built = buildRoom(id, {
+        mats: this.mats,
+        env: this.scene.environment,
+        exit: this.exitTex,
+        label: this.district.posters.get(slug)?.label.material.map ?? null,
+        prints: others,
+      });
+      if (!built) return null;
+      room = built;
+      this.rooms.set(key, room);
+    }
+    this.room = room;
+    room.resize(this.camera.aspect);
+    this.renderPass.scene = room.scene;
+    this.renderPass.camera = room.camera;
+    return room;
+  }
+  leaveRoom() {
+    this.room = null;
+    this.renderPass.scene = this.scene;
+    this.renderPass.camera = this.camera;
+  }
+  /** 방 스크린이 화면에서 차지하는 사각형(카메라가 스크린을 정면으로 볼 때 반듯한 직사각형) */
+  roomRect(W: number, H: number) {
+    return this.room ? this.project(this.room.screen, W, H, this.room.camera) : null;
+  }
+
+  project(q: Quad, W: number, H: number, cam: THREE.Camera = this.camera): ScreenRect | null {
     let x0 = Infinity,
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity;
     for (const p of q) {
-      this.v.copy(p).project(this.camera);
+      this.v.copy(p).project(cam);
       if (this.v.z > 1 || this.v.z < -1) return null;
       const x = ((this.v.x + 1) / 2) * W,
         y = ((1 - this.v.y) / 2) * H;
@@ -489,7 +546,7 @@ export class StreetWorld {
     this.cursor.visible = this.cursorOn > 0.01;
   }
   render() {
-    if (this.mirror) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
+    if (this.mirror && !this.room) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
     this.composer.render();
   }
 }
