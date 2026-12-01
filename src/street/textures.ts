@@ -714,3 +714,115 @@ export function imageTex(draw: (g: Ctx, w: number, h: number) => void, w: number
   t.anisotropy = 4;
   return t;
 }
+
+// ── 젖음·접지 그림자·때 ───────────────────────────────────────
+/** 물웅덩이 지도(반복, 빨강 채널): 낮은 곳일수록 값이 크다. 마른 곳·축축한 곳·고인 곳으로 나뉜다 */
+export function puddles(size = 512) {
+  const f = fbm(515, 3, 5),
+    ridge = fbm(616, 8, 3);
+  const c = canvas(size);
+  const g = ctx2d(c);
+  const img = g.createImageData(size, size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = x / size,
+        v = y / size;
+      // 큰 굴곡에 작은 결을 조금: 웅덩이 가장자리가 매끈한 원이 되지 않게
+      const k = sat(f(u, v) * 1.25 - 0.12 + (ridge(u, v) - 0.5) * 0.07);
+      const i = (y * size + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = k * 255;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+/** 알파만 있는 흰 판(검은 재질과 곱해 그림자로 쓴다) */
+function alphaTex(w: number, h: number, a: (u: number, v: number) => number) {
+  const c = canvas(w, h);
+  const g = ctx2d(c);
+  const img = g.createImageData(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = sat(a((x + 0.5) / w, (y + 0.5) / h)) * 255;
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** 벽 밑동·턱의 접지 그림자: 텍스처 좌표 v=0 쪽 끝(벽에 붙은 쪽)에서 가장 짙고 v=1로 갈수록 옅어진다. 양 끝은 부드럽게 */
+export const aoLine = () => alphaTex(64, 64, (u, v) => Math.pow(v, 2.2) * Math.min(1, u * 6, (1 - u) * 6));
+/** 물건 아래의 둥근 접지 그림자 */
+export const aoBlob = () => alphaTex(64, 64, (u, v) => Math.pow(sat(1 - Math.hypot(u - 0.5, v - 0.5) * 2), 1.8));
+/** 창턱 아래로 흘러내린 빗물 자국(위가 짙고 아래로 갈라지며 옅어진다) */
+export function streaks(seed = 21) {
+  const r = rng(seed);
+  const cols = Array.from({ length: 24 }, () => ({ x: r(), w: 0.01 + r() * 0.03, len: 0.35 + r() * 0.65, a: 0.3 + r() * 0.7 }));
+  return alphaTex(128, 256, (u, v) => {
+    let s = 0;
+    for (const c of cols) {
+      const d = Math.abs(u - c.x) / c.w;
+      if (d > 1) continue;
+      const along = v; // 0 위(창턱) → 1 아래
+      if (along > c.len) continue;
+      s = Math.max(s, (1 - d * d) * c.a * Math.pow(1 - along / c.len, 1.3));
+    }
+    return s * 0.85 * Math.min(1, u * 8, (1 - u) * 8);
+  });
+}
+/** 가로등 아래 공기 속 빛(원뿔 옆면): 위(텍스처 v=1)에서 짙고 아래로 옅어진다 */
+export const haze = () => alphaTex(32, 128, (_u, v) => Math.pow(1 - v, 1.6) * 0.9);
+
+/** 맨홀 뚜껑(무쇠): 동심원·바큇살 무늬와 글자 */
+export function manhole(size = 256) {
+  const c = canvas(size);
+  const g = ctx2d(c);
+  const m = size / 2;
+  g.fillStyle = '#2a2a2c';
+  g.beginPath();
+  g.arc(m, m, m, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#4a4a4e';
+  g.lineWidth = size * 0.02;
+  for (const r of [0.94, 0.72, 0.5]) {
+    g.beginPath();
+    g.arc(m, m, m * r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(m + Math.cos(a) * m * 0.52, m + Math.sin(a) * m * 0.52);
+    g.lineTo(m + Math.cos(a) * m * 0.7, m + Math.sin(a) * m * 0.7);
+    g.stroke();
+  }
+  g.fillStyle = '#56565a';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `700 ${size * 0.12}px sans-serif`;
+  g.fillText('오수', m, m);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** 배수로 쇠살(길이 방향으로 반복) */
+export function grate() {
+  const c = canvas(64, 64);
+  const g = ctx2d(c);
+  g.fillStyle = '#0c0c0e';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#3c3c40';
+  for (let y = 0; y < 64; y += 16) g.fillRect(4, y + 3, 56, 9);
+  g.fillStyle = '#2a2a2e';
+  g.fillRect(0, 0, 4, 64);
+  g.fillRect(60, 0, 4, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

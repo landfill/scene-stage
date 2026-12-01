@@ -175,3 +175,43 @@ export function sway(mat: THREE.Material, uniforms: { uTime: { value: number } }
   mat.customProgramCacheKey = () => 'sway' + amp;
   return mat;
 }
+
+/** 네 점(순서대로 둘레)으로 된 판. 앞면이 face 쪽을 보게 감기를 맞춘다. uv는 p0(0,0) p1(1,0) p2(1,1) p3(0,1) */
+export function quadGeo(p: THREE.Vector3[], face: THREE.Vector3) {
+  const n = new THREE.Vector3().subVectors(p[1], p[0]).cross(new THREE.Vector3().subVectors(p[2], p[0]));
+  const uv = [0, 0, 1, 0, 1, 1, 0, 1];
+  const order = n.dot(face) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+  const pos: number[] = [],
+    tex: number[] = [];
+  for (const i of order) {
+    pos.push(p[i].x, p[i].y, p[i].z);
+    tex.push(uv[i * 2], uv[i * 2 + 1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2));
+  g.computeVertexNormals();
+  return g;
+}
+const UP = new THREE.Vector3(0, 1, 0);
+/** 바닥 위 띠: 선분 a→b에서 n 방향으로 width만큼. 텍스처 v=0이 선분 쪽(접지 그림자가 짙은 쪽) */
+export function groundStrip(ax: number, az: number, bx: number, bz: number, nx: number, nz: number, width: number, y = 0.007) {
+  return quadGeo(
+    [new THREE.Vector3(ax, y, az), new THREE.Vector3(bx, y, bz), new THREE.Vector3(bx + nx * width, y, bz + nz * width), new THREE.Vector3(ax + nx * width, y, az + nz * width)],
+    UP,
+  );
+}
+/** 바닥 위 둥근(또는 늘인) 판: 가운데 (x,z), 크기 w×d, y축 회전 ry */
+export function groundBlob(x: number, z: number, w: number, d = w, ry = 0, y = 0.006) {
+  const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  g.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
+  return g;
+}
+/** a에서 b로 가는 둥근 막대 */
+export function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 8) {
+  const d = new THREE.Vector3().subVectors(b, a);
+  const g = new THREE.CylinderGeometry(r, r, d.length(), seg, 1);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()));
+  g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  return g;
+}

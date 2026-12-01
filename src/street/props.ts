@@ -1,0 +1,362 @@
+// 거리의 물건과 때: 현실감과 공간감은 '있을 자리에 있는 것'에서 나온다(MengTo의 방법: 실제 등기구 자리의 빛,
+// 반복 부재의 마모, 물 흐름). 가로등(깃발·공기 속 빛·그림자), 길 위 줄전구, 극장 차양 전구, 홀덤카페의 포커 칩 간판과
+// 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
+import * as THREE from 'three';
+import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
+import { AFRAME, BENCHES, BIKES, LAMPS, PYLON, SCULPTURE, TREES } from './layout';
+import type { Place } from './district';
+
+const WARM = new THREE.Color('#ffc078');
+const NEON_RED = new THREE.Color('#ff3355');
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+export interface PropTex {
+  banners: THREE.Texture[];
+  chalk: THREE.Texture;
+  chipFace: THREE.Texture;
+  chipEdge: THREE.Texture;
+  plates: THREE.Texture[];
+  /** 고치홀 벽의 공연 깃발 둘 */
+  concert: THREE.Texture[];
+  /** 갤러리 기획전 현수막 */
+  exhibition: THREE.Texture;
+  /** 갤러리 유리의 흰 글자 */
+  vinyl: THREE.Texture;
+}
+export interface PropPlaces {
+  hall: Place;
+  cinema: Place;
+  gallery: Place;
+  cafe: Place;
+}
+
+/** 정면 바닥의 띠(벽에 붙은 w0에서 바깥으로) */
+function facadeStrip(P: Place, u0: number, u1: number, w0: number, width: number) {
+  return quadGeo([P.p(u0, 0.007, w0), P.p(u1, 0.007, w0), P.p(u1, 0.007, w0 + width), P.p(u0, 0.007, w0 + width)], V(0, 1, 0));
+}
+/** 정면 벽의 세운 띠(아래 y0에서 위로 h, 벽에서 w만큼 앞) */
+function wallStrip(P: Place, u0: number, u1: number, y0: number, h: number, w = 0.012) {
+  const out = P.p(0, 0, 1).sub(P.p(0, 0, 0));
+  return quadGeo([P.p(u0, y0, w), P.p(u1, y0, w), P.p(u1, y0 + h, w), P.p(u0, y0 + h, w)], out);
+}
+
+export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bollards: [number, number][], tex: PropTex, high: boolean) {
+  const lights: THREE.SpotLight[] = [];
+  const plantLights: { x: number; y: number; z: number; k: number }[] = [];
+  const bulbs: THREE.Matrix4[] = [];
+  const bulb = (x: number, y: number, z: number, s = 1) => bulbs.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z));
+
+  // ── 가로등 ──────────────────────────────────────────────
+  for (const L of LAMPS) {
+    const { x, z, arm } = L;
+    const hx = x + arm * 0.95;
+    b.put('steel', new THREE.CylinderGeometry(0.17, 0.21, 0.5, 16), new THREE.Matrix4().setPosition(x, 0.25, z));
+    b.put('steel', new THREE.CylinderGeometry(0.055, 0.075, 4.6, 12), new THREE.Matrix4().setPosition(x, 2.8, z));
+    b.put('steel', new THREE.CylinderGeometry(0.07, 0.055, 0.12, 12), new THREE.Matrix4().setPosition(x, 5.16, z));
+    b.put('steel', rod(V(x, 5.0, z), V(hx, 4.98, z), 0.035));
+    b.put('steel', rod(V(x, 4.7, z), V(x + arm * 0.5, 4.99, z), 0.018));
+    b.put('steel', box(0.62, 0.11, 0.26), new THREE.Matrix4().setPosition(hx, 4.93, z));
+    b.put('lampHot', box(0.52, 0.012, 0.18), new THREE.Matrix4().setPosition(hx, 4.868, z));
+    // 실제 빛을 쓰는 등(그림자 등, 높음)은 빛 무늬 없이 그 빛이 바닥을 밝힌다(둘이 겹치면 바닥이 하얗게 뜨고 그림자가 묻힌다)
+    if (!(L.shadow && high)) b.put('pool', glowQuad(5.4, 5.4, WARM, 0.5, true), new THREE.Matrix4().setPosition(hx, 0.011, z));
+    b.put('haze', new THREE.CylinderGeometry(0.12, 1.9, 4.75, 24, 1, true), new THREE.Matrix4().setPosition(hx, 4.86 - 2.375, z));
+    b.put('aoBlob', groundBlob(x, z, 1.0));
+    plantLights.push({ x: hx, y: 1.5, z, k: 2.2 });
+    if (L.banner !== undefined) {
+      // 길 쪽으로 깃발 하나(앞뒤 두 면), 위아래 받침대
+      for (const y of [3.06, 4.36]) b.put('steel', rod(V(x, y, z), V(x + arm * 0.64, y, z), 0.016));
+      const t = tex.banners[L.banner % tex.banners.length];
+      for (const s of [1, -1]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 1.18), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.62, 0.62, 0.62) }));
+        m.position.set(x + arm * 0.36, 3.71, z + s * 0.004);
+        m.rotation.y = s > 0 ? 0 : Math.PI;
+        scene.add(m);
+      }
+    }
+    if (L.shadow && high) {
+      const s = new THREE.SpotLight('#ffd9a6', 120, 18, 1.05, 0.6, 1.8);
+      s.position.set(hx, 4.84, z);
+      s.target.position.set(hx, 0, z);
+      s.castShadow = true;
+      s.shadow.mapSize.set(1024, 1024);
+      s.shadow.camera.near = 0.3;
+      s.shadow.camera.far = 17;
+      s.shadow.bias = -0.0004;
+      s.shadow.normalBias = 0.03;
+      scene.add(s, s.target);
+      lights.push(s);
+    }
+  }
+
+  // ── 길 위 줄전구(갤러리 위층 벽 ↔ 극장 벽돌 벽) ─────────────
+  for (const [za, zb, ya, yb] of [
+    [4.0, 5.6, 4.45, 4.3],
+    [9.6, 10.6, 4.5, 4.32],
+    [15.0, 15.6, 4.45, 4.3],
+  ]) {
+    const a = V(-5.27, ya, za),
+      c = V(5.36, yb, zb);
+    const pts: THREE.Vector3[] = [];
+    const sag = 0.85;
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      pts.push(a.clone().lerp(c, t).add(V(0, -sag * 4 * t * (1 - t), 0)));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    b.put('steel', new THREE.TubeGeometry(curve, 48, 0.008, 4, false));
+    const n = Math.round(curve.getLength() / 0.55);
+    for (let i = 1; i < n; i++) {
+      const p = curve.getPointAt(i / n);
+      b.put('steel', box(0.006, 0.07, 0.006), new THREE.Matrix4().setPosition(p.x, p.y - 0.035, p.z));
+      bulb(p.x, p.y - 0.1, p.z);
+    }
+    for (const e of [a, c]) b.put('steel', box(0.1, 0.1, 0.04), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(e.x, e.y, e.z));
+  }
+
+  // ── 극장 차양 둘레의 전구 ─────────────────────────────────
+  {
+    const P = places.cinema;
+    for (let u = -2.1; u <= 2.101; u += 0.21) {
+      const t = P.p(u, 3.875, 1.43),
+        btm = P.p(u, 2.835, 1.43);
+      bulb(t.x, t.y, t.z, 0.55);
+      bulb(btm.x, btm.y, btm.z, 0.55);
+    }
+    for (const u of [-2.18, 2.18])
+      for (let y = 3.0; y <= 3.75; y += 0.19) {
+        const p = P.p(u, y, 1.43);
+        bulb(p.x, p.y, p.z, 0.55);
+      }
+    // 세로 간판을 벽에 잡아 매는 받침
+    for (const y of [8.0, 4.8]) b.put('steel', box(0.05, 0.05, 0.16), P.m(-8.55, y, 0.07));
+  }
+
+  // ── 건물마다 성격에 맞는 간판 ───────────────────────────────
+  const hang = (P: Place, u: number, yTop: number, w: number, h: number, t: THREE.Texture, k = 0.7) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k) }));
+    m.applyMatrix4(P.m(u, yTop - h / 2, 0.1));
+    scene.add(m);
+    // 위 막대와 벽 받침
+    b.put('steel', box(w + 0.16, 0.045, 0.045), P.m(u, yTop + 0.03, 0.1));
+    for (const s of [-1, 1]) b.put('steel', box(0.04, 0.04, 0.1), P.m(u + s * (w / 2 + 0.04), yTop + 0.03, 0.05));
+  };
+  // 고치홀: 유리 로비 양옆 강판 벽에 길게 드리운 공연 깃발(건반·LIVE)
+  hang(places.hall, -12.3, 10.4, 1.3, 4.2, tex.concert[0]);
+  hang(places.hall, 12.3, 10.4, 1.3, 4.2, tex.concert[1 % tex.concert.length]);
+  // 3번창고 극장: 세로 간판 두 면 둘레의 전구(옛 극장식)
+  {
+    const P = places.cinema;
+    for (const s of [-1, 1]) {
+      // 간판 상자(두께 0.16)의 면보다 바깥에 걸어 반쯤 묻히지 않게
+      const u = -8.55 + s * 0.13;
+      for (let w = 0.17; w <= 1.031; w += 0.215) {
+        for (const y of [8.17, 4.63]) {
+          const p = P.p(u, y, w);
+          bulb(p.x, p.y, p.z, 0.8);
+        }
+      }
+      for (let y = 4.83; y <= 8.0; y += 0.2)
+        for (const w of [0.17, 1.03]) {
+          const p = P.p(u, y, w);
+          bulb(p.x, p.y, p.z, 0.8);
+        }
+    }
+  }
+  // 사무동 갤러리: 위층 콘크리트 벽의 기획전 현수막과 그 위 그림 조명, 문 옆 유리의 흰 글자
+  {
+    const P = places.gallery;
+    hang(P, -1.6, 9.25, 2.1, 4.2, tex.exhibition, 0.78);
+    for (const s of [-1, 1]) {
+      b.put('steel', rod(P.p(-1.6 + s * 0.6, 9.62, 0), P.p(-1.6 + s * 0.6, 9.62, 0.45), 0.015));
+      b.put('steel', box(0.36, 0.06, 0.1), P.m(-1.6 + s * 0.6, 9.6, 0.48));
+      b.put('lamp', box(0.32, 0.012, 0.06), P.m(-1.6 + s * 0.6, 9.565, 0.48));
+    }
+    b.put('down', glowQuad(2.8, 4.8, new THREE.Color('#ffd9a8'), 0.32, false), P.m(-1.6, 9.55 - 2.4, 0.036));
+    const vm = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 0.53),
+      new THREE.MeshBasicMaterial({ map: tex.vinyl, transparent: true, depthWrite: false, color: new THREE.Color(0.85, 0.85, 0.85) }),
+    );
+    vm.applyMatrix4(P.m(2.3, 1.55, -1.19));
+    scene.add(vm);
+  }
+
+  // ── 홀덤카페: 벽에서 내민 포커 칩 간판, 네온이 벽돌에 번진 붉은빛, 입간판 ────
+  {
+    const P = places.cafe;
+    const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 64, 1), [
+      new THREE.MeshBasicMaterial({ map: tex.chipEdge, color: new THREE.Color(0.85, 0.85, 0.85) }),
+      new THREE.MeshBasicMaterial({ map: tex.chipFace, color: new THREE.Color(0.9, 0.9, 0.9) }),
+      new THREE.MeshBasicMaterial({ map: tex.chipFace, color: new THREE.Color(0.9, 0.9, 0.9) }),
+    ]);
+    // 칩 앞면이 광장을 보게 벽에서 조금 띄워 단다(두꺼운 옆면은 비스듬히 볼 때 보인다)
+    chip.applyMatrix4(P.m(-5.7, 4.25, 0.2).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)));
+    chip.name = 'chip-sign';
+    scene.add(chip);
+    for (const [du, dy] of [
+      [-0.32, 0.32],
+      [0.32, -0.32],
+    ])
+      b.put('steel', rod(P.p(-5.7 + du, 4.25 + dy, 0), P.p(-5.7 + du, 4.25 + dy, 0.15), 0.018));
+    b.put('pool', glowQuad(2.6, 2.6, new THREE.Color('#ff6a5a'), 0.22, false), P.m(-5.7, 4.25, 0.03));
+    b.put('pool', glowQuad(6.2, 2.4, NEON_RED, 0.2, false), P.m(0, 4.42, 0.03));
+    // 입간판: 경첩에서 앞뒤로 기댄 두 판, 앞면에 칠판
+    const { x, z } = AFRAME;
+    const face = Math.atan2(-1, 0.25); // 광장 쪽(-x)으로 조금 비스듬히
+    const base = new THREE.Matrix4().makeRotationY(face + Math.PI / 2).setPosition(x, 0, z);
+    for (const s of [-1, 1]) {
+      const m = base.clone().multiply(new THREE.Matrix4().setPosition(0, 0.95, 0)).multiply(new THREE.Matrix4().makeRotationX(s * 0.2)).multiply(new THREE.Matrix4().setPosition(0, -0.49, 0));
+      b.put('wood', box(0.64, 0.98, 0.03, [1, 1]), m);
+      if (s < 0) {
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.82), new THREE.MeshBasicMaterial({ map: tex.chalk, color: new THREE.Color(0.7, 0.7, 0.7) }));
+        board.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.017)));
+        scene.add(board);
+      }
+    }
+    b.put('aoBlob', groundBlob(x, z, 1.0, 0.8, face));
+  }
+
+  // ── 광장 벤치와 휴지통 ───────────────────────────────────
+  for (const B of BENCHES) {
+    const m = (x: number, y: number, z: number) => new THREE.Matrix4().setPosition(B.x + x, y, B.z + z);
+    b.put('concrete', box(1.7, 0.4, 0.42, [2.4, 1.2]), m(0, 0.2, 0));
+    for (let k = -2; k <= 2; k++) b.put('wood', box(2.0, 0.045, 0.085, [1, 1]), m(0, 0.425, k * 0.1));
+    for (const y of [0.64, 0.78]) b.put('wood', box(2.0, 0.08, 0.035, [1, 1]), m(0, y, 0.27));
+    for (const x of [-0.8, 0.8]) b.put('steel', box(0.04, 0.42, 0.04), m(x, 0.62, 0.27));
+    b.put('aoBlob', groundBlob(B.x, B.z + 0.05, 2.7, 1.2));
+    b.put('steel', new THREE.CylinderGeometry(0.24, 0.22, 0.82, 20), new THREE.Matrix4().setPosition(B.bin, 0.41, B.z));
+    b.put('steel', new THREE.CylinderGeometry(0.26, 0.26, 0.05, 20), new THREE.Matrix4().setPosition(B.bin, 0.845, B.z));
+    b.put('aoBlob', groundBlob(B.bin, B.z, 0.8));
+  }
+
+  // ── 자전거 거치대와 자전거 두 대 ───────────────────────────
+  {
+    const { x, z } = BIKES;
+    const rx = x - 0.3; // 거치대는 길가 쪽
+    for (const zc of [-0.45, 0.45]) {
+      b.put('steel', rod(V(rx, 0, zc + z - 0.35), V(rx, 0.75, zc + z - 0.35), 0.022));
+      b.put('steel', rod(V(rx, 0.75, zc + z - 0.35), V(rx, 0.75, zc + z + 0.35), 0.022));
+      b.put('steel', rod(V(rx, 0.75, zc + z + 0.35), V(rx, 0, zc + z + 0.35), 0.022));
+    }
+    bicycle(b, x - 0.05, z - 0.15, 0, 'paintA', 0.07);
+    bicycle(b, x + 0.55, z + 0.2, Math.PI, 'paintB', -0.06);
+    b.put('aoBlob', groundBlob(x + 0.2, z, 1.6, 2.4));
+  }
+
+  // ── 바닥: 맨홀, 길 가운데 배수로 ───────────────────────────
+  for (const [mx, mz, ry] of [
+    [-1.6, 19.5, 0.3],
+    [1.9, 4.5, 1.1],
+    [-4.6, -17.6, 2.0],
+    [5.4, -6.8, 0.7],
+  ])
+    b.put('iron', new THREE.CircleGeometry(0.36, 32).rotateX(-Math.PI / 2).applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(mx, 0.004, mz)));
+  {
+    const g = new THREE.PlaneGeometry(0.2, 28.5).rotateX(-Math.PI / 2);
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * (28.5 / 0.25));
+    b.put('grate', g.applyMatrix4(new THREE.Matrix4().setPosition(-0.35, 0.004, 15.6)));
+  }
+
+  // ── 주소 판(파란 법랑) ────────────────────────────────────
+  const plate = (P: Place, u: number, i: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshBasicMaterial({ map: tex.plates[i], color: new THREE.Color(0.55, 0.55, 0.55) }));
+    m.applyMatrix4(P.m(u, 2.7, 0.02));
+    scene.add(m);
+  };
+  plate(places.hall, -13.4, 0);
+  plate(places.cinema, 8.55, 1);
+  plate(places.gallery, -8.5, 2);
+  plate(places.cafe, 6.0, 3);
+
+  // ── 접지 그림자: 벽·단·화단 밑동, 물건 아래 ─────────────────
+  {
+    const { hall, cinema, gallery, cafe } = places;
+    b.put('aoLine', facadeStrip(hall, -9, 9, 1.2, 0.6));
+    for (const s of [-1, 1]) {
+      b.put('aoLine', facadeStrip(hall, s * 9, s * 14, 0, 0.75));
+      b.put('stain', facadeStrip(hall, s * 4.6, s * 14, 0, 0.55)); // 내후성 강판의 녹물
+    }
+    b.put('aoLine', facadeStrip(cinema, -4.95, 4.95, 0, 0.6));
+    for (const s of [-1, 1]) b.put('aoLine', facadeStrip(cinema, s * 4.95, s * 9, 1.9, 0.5));
+    b.put('aoLine', facadeStrip(gallery, -9, 9, 1.0, 0.55));
+    b.put('aoLine', facadeStrip(cafe, -6.5, 6.5, 0, 0.6));
+    // 벽돌 밑동의 때(문 앞은 비운다)
+    for (const [P, ranges] of [
+      [cinema, [[-4.95, -1.25], [1.25, 4.95]]],
+      [cafe, [[-6.5, -1.15], [1.15, 6.5]]],
+    ] as const)
+      for (const [u0, u1] of ranges) b.put('aoLine', wallStrip(P, u0, u1, 0, 0.7));
+    // 화단 둘레
+    const beds: [number, number, number, number][] = [
+      [-9.4, -4.45, 20.6, 32],
+      [3.6, 8.6, 17.2, 32],
+      [-18, -13.55, -20.6, -1.4],
+      [13.55, 18, -24.6, -14.2],
+      [13.55, 18, -9.8, -1.4],
+    ];
+    for (const [x0, x1, z0, z1] of beds) {
+      b.put('aoLine', groundStrip(x0, z0, x1, z0, 0, -1, 0.5));
+      b.put('aoLine', groundStrip(x0, z1, x1, z1, 0, 1, 0.5));
+      b.put('aoLine', groundStrip(x0, z0, x0, z1, -1, 0, 0.5));
+      b.put('aoLine', groundStrip(x1, z0, x1, z1, 1, 0, 0.5));
+    }
+    for (const [x, z] of bollards) b.put('aoBlob', groundBlob(x, z, 0.6));
+    b.put('aoBlob', groundBlob(SCULPTURE.x, SCULPTURE.z, 5.9));
+    b.put('aoBlob', groundBlob(TREES[0].x, TREES[0].z, 5.6));
+    b.put('aoBlob', groundBlob(TREES[1].x, TREES[1].z, 2.7));
+    b.put('aoBlob', groundBlob(PYLON.x, PYLON.z, 2.2, 0.9, Math.atan2(0.3 - PYLON.x, 29 - PYLON.z)));
+  }
+
+  // ── 창 아래·지붕 테두리 아래로 흘러내린 빗물 자국 ───────────
+  {
+    const { hall, cinema, gallery, cafe } = places;
+    for (const u of [-6.9, -2.3, 2.3, 6.9]) b.put('streak', wallStrip(cinema, u - 1.45, u + 1.45, 2.9, 1.6));
+    for (const [u0, u1] of [
+      [-4.9, -3.2],
+      [3.2, 4.9],
+    ])
+      b.put('streak', wallStrip(cafe, u0 - 0.1, u1 + 0.1, 3.5, 1.5));
+    for (const u of [-13, -11, -8.6, -6.2, 6.2, 8.6, 11, 13]) b.put('streak', wallStrip(hall, u - 1.0, u + 1.0, 7.6, 3.4, 0.006));
+    b.put('streak', wallStrip(gallery, -5.7, -4.4, 3.8, 1.2));
+    b.put('streak', wallStrip(gallery, 1.1, 3.9, 4.4, 1.2));
+  }
+
+  // 전구들: 하나의 인스턴스(블룸으로 번진다)
+  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.036, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc884').multiplyScalar(2.4) }), bulbs.length);
+  bulbs.forEach((m, i) => bm.setMatrixAt(i, m));
+  bm.instanceMatrix.needsUpdate = true;
+  bm.computeBoundingSphere();
+  bm.name = 'bulbs';
+  scene.add(bm);
+  return { lights, plantLights };
+}
+
+/** 자전거: 바퀴 둘, 다이아몬드 뼈대, 핸들, 안장. (x,z)가 가운데, ry로 방향, lean만큼 거치대 쪽으로 기운다 */
+function bicycle(b: Batch, x: number, z: number, ry: number, paint: string, lean: number) {
+  const M = new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeRotationZ(lean)).setPosition(x, 0, z);
+  const put = (key: string, g: THREE.BufferGeometry) => b.put(key, g.applyMatrix4(M));
+  for (const wz of [-0.52, 0.52]) {
+    put('rubber', new THREE.TorusGeometry(0.33, 0.022, 8, 32).rotateY(Math.PI / 2).translate(0, 0.35, wz));
+    put('steel', new THREE.TorusGeometry(0.3, 0.008, 4, 32).rotateY(Math.PI / 2).translate(0, 0.35, wz));
+    put('steel', new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8).rotateZ(Math.PI / 2).translate(0, 0.35, wz));
+  }
+  const R = V(0, 0.35, -0.52),
+    F = V(0, 0.35, 0.52),
+    B = V(0, 0.3, -0.05),
+    S = V(0, 0.84, -0.22),
+    H = V(0, 0.86, 0.36),
+    Hb = V(0, 0.7, 0.41);
+  for (const [a, c, r] of [
+    [B, S, 0.016],
+    [S, H, 0.015],
+    [B, Hb, 0.018],
+    [B, R, 0.011],
+    [S, R, 0.01],
+    [H, Hb, 0.017],
+  ] as const)
+    put(paint, rod(a, c, r));
+  put('steel', rod(Hb, F, 0.012));
+  put('steel', rod(H, V(0, 0.98, 0.32), 0.012));
+  put('steel', box(0.5, 0.022, 0.022).translate(0, 0.98, 0.32));
+  put('rubber', box(0.09, 0.04, 0.24).translate(0, 0.9, -0.25));
+}

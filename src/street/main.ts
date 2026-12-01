@@ -114,7 +114,9 @@ const startPose = () => {
 // ── 시작 ─────────────────────────────────────────────────────
 async function boot() {
   await fontsReady();
-  world = new StreetWorld(view, { dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6), high: !small() });
+  const q0 = new URLSearchParams(location.search).get('q');
+  world = new StreetWorld(view, { dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6), quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto', small: small() });
+  root.dataset.quality = world.high ? 'high' : 'low';
   const bar = $('#loading b');
   await world.build(
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
@@ -130,7 +132,14 @@ async function boot() {
     history.replaceState({}, '', '/street' + (q.size ? '?' + q : ''));
   }
   const v = venueById(q.get('at'));
-  if (v) {
+  const shot = SHOTS[q.get('shot') ?? ''];
+  if (shot) {
+    // 기준 화면: 고정 시점, 조작·안내 숨김, 흔들림 멈춤(scripts/shots.mjs)
+    Object.assign(rig, shot);
+    root.classList.add('shot');
+    world.setMotion(false);
+    setMode('street');
+  } else if (v) {
     const w = bySlug(q.get('work'));
     const named = !!w && workVenue(w) === v.id;
     arrive(v, named ? w : (worksAt(v.id)[0] ?? null), named);
@@ -138,11 +147,24 @@ async function boot() {
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   frame(performance.now());
   start();
-  showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
+  if (shot) requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready')));
+  else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
   $('#loading').classList.add('done');
   setTimeout(() => $('#loading').remove(), 900);
   root.dataset.ready = '1';
 }
+
+/** 기준 화면(?shot=이름): 고친 전후를 같은 크롭으로 비교한다 */
+const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }> = {
+  entry: { x: START.x, z: START.z, yaw: 0, pitch: 0.02 },
+  road: { x: 0.2, z: 15, yaw: 0, pitch: 0.03 },
+  plaza: { x: 0, z: -2, yaw: 0, pitch: 0.07 },
+  cafe: { x: 7, z: -7.5, yaw: yawToward(11.2, -4.5), pitch: 0.06 },
+  cinema: { x: -2.5, z: 14, yaw: yawToward(7.9, -7), pitch: 0.05 },
+  gallery: { x: 2.6, z: 5, yaw: yawToward(-9.5, 6), pitch: 0.05 },
+  back: { x: 0, z: -20, yaw: Math.PI, pitch: 0.02 },
+  east: { x: 3, z: -6, yaw: yawToward(8, -11), pitch: -0.12 },
+};
 
 // ── 그리기 ───────────────────────────────────────────────────
 let raf = 0;

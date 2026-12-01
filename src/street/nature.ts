@@ -226,6 +226,7 @@ export function buildHills(scene: THREE.Scene, dense: number) {
   g.computeVertexNormals();
   const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#141c14', roughness: 1 }));
   ground.position.y = -0.005;
+  ground.name = 'terrain';
   scene.add(ground);
   // 숲: 낮은 다면체 우듬지
   const r = rng(303);
@@ -250,6 +251,7 @@ export function buildHills(scene: THREE.Scene, dense: number) {
     cm.setColorAt(i, tones[i]);
   });
   cm.instanceMatrix.needsUpdate = true;
+  cm.name = 'crowns';
   scene.add(cm);
   // 먼 능선 세 겹
   const rings: [number, number, number, number][] = [

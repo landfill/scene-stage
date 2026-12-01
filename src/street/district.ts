@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Batch, box, panel, wall, glowQuad, type Tile } from './kit';
 import { VENUES, SCULPTURE, PYLON, TREES, rng, type Venue, type VenueId } from './layout';
+import { buildProps, type PropTex } from './props';
 
 export const TILE: Record<string, Tile> = {
   brick: [0.9, 0.9],
@@ -69,6 +70,8 @@ export interface DistrictOut {
   pylon: { board: THREE.Mesh; place: Place; w: number; h: number; bottom: number; highlight: THREE.Mesh };
   plantLights: { x: number; y: number; z: number; k: number }[];
   lamps: THREE.Light[];
+  /** 그림자를 드리우는 가로등(높음에서만) */
+  shadowLights: THREE.SpotLight[];
 }
 
 /** 빛나는 글자판: 붙은 면과 앞뒤를 다투지 않도록 깊이를 조금 당긴다 */
@@ -648,8 +651,11 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
     const cin = v.id === 'cinema';
     const ty = cin ? 3.07 : d.y + d.h / 2 + (v.id === 'gallery' ? 0.36 : 0.42);
     const transom = new THREE.Mesh(new THREE.PlaneGeometry(cin ? 4.2 : tw, cin ? 0.38 : th), signMat(transoms.get(v.id)!));
-    transom.applyMatrix4(P.m(d.u, ty, cin ? 1.43 : v.id === 'gallery' ? inset + 0.04 : v.id === 'cafe' ? 0.05 : 0.12));
+    const tw0 = cin ? 1.43 : v.id === 'gallery' ? inset + 0.04 : v.id === 'cafe' ? 0.05 : 0.12;
+    transom.applyMatrix4(P.m(d.u, ty, tw0));
     scene.add(transom);
+    // 판 뒤의 얇은 쇠 틀: 안내판에 두께가 생긴다
+    if (!cin) b.put('steel', box(tw + 0.06, th + 0.06, 0.04), P.m(d.u, ty, tw0 - 0.022));
     const slide = P.p(1, 0, 0).sub(P.p(0, 0, 0));
     const inward = P.p(0, 0, -1).sub(P.p(0, 0, 0));
     out.set(v.id, {
@@ -677,8 +683,10 @@ export function buildDistrict(
     plaque: THREE.Texture;
     neon: THREE.Texture;
     ghost: THREE.Texture;
+    props: PropTex;
   },
   list: PosterIn[],
+  high: boolean,
 ): DistrictOut {
   const lamps: THREE.Light[] = [];
   ground(b);
@@ -714,7 +722,8 @@ export function buildDistrict(
   const ds = doors(b, scene, places, tex.transoms);
   // 이름들
   const hp = places.get('hall')!;
-  const name = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.9), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
+  b.put('pool', glowQuad(13, 3.2, WARM, 0.2, false), hp.m(0, 9.0, 0.04)); // 오려 낸 글자 뒤로 번지는 빛
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.6), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
   name.applyMatrix4(hp.m(0, 9.0, 0.08));
   scene.add(name);
   const cp = places.get('cinema')!;
@@ -755,5 +764,7 @@ export function buildDistrict(
     { x: SCULPTURE.x, y: 0.5, z: SCULPTURE.z, k: 1.4 },
     { x: 16.6, y: 1.6, z: -12, k: 2.2 },
   ];
-  return { posters: ps, doors: ds, pylon: pyl, plantLights, lamps };
+  const props = buildProps(b, scene, { hall: hp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
+  plantLights.push(...props.plantLights);
+  return { posters: ps, doors: ds, pylon: pyl, plantLights, lamps, shadowLights: props.lights };
 }
