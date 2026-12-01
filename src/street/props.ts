@@ -147,17 +147,18 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   {
     const P = places.cinema;
     for (const s of [-1, 1]) {
-      const u = -8.55 + s * 0.1;
+      // 간판 상자(두께 0.16)의 면보다 바깥에 걸어 반쯤 묻히지 않게
+      const u = -8.55 + s * 0.13;
       for (let w = 0.17; w <= 1.031; w += 0.215) {
         for (const y of [8.17, 4.63]) {
           const p = P.p(u, y, w);
-          bulb(p.x, p.y, p.z, 0.5);
+          bulb(p.x, p.y, p.z, 0.8);
         }
       }
       for (let y = 4.83; y <= 8.0; y += 0.2)
         for (const w of [0.17, 1.03]) {
           const p = P.p(u, y, w);
-          bulb(p.x, p.y, p.z, 0.5);
+          bulb(p.x, p.y, p.z, 0.8);
         }
     }
   }
