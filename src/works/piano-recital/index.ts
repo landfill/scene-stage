@@ -2,15 +2,13 @@
 // 원본: clairkeys.vercel.app 공개 악보(107~110)의 음표 데이터와 MusicXML 악보(landfill/ClairKeys @ 6acfe76의 서비스).
 // 원본에는 음악만 있다(건반 따라 치기 화면). 이 작품은 공연장에 맞게 피아니스트가 무대에서 연주하는 화면을 새로 지었다.
 // · 같은 연주 엔진: 음표마다 건반이 눌리고, 정해 둔 손가락이 그 건반을 누르며, 손목·팔·몸통·고개가 따라가고, 오른발이 페달을 간다.
-// · 곡마다 화풍이 다르다: 인상파(창가에 접어 둔 햇살), 르네상스(볕이 접힌 편지), 클레이 애니메이션(창가의 등불), 16비트 아케이드(저녁 종소리).
+// · 네 곡 모두 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
+//   곡마다 빛의 색과 연주자의 차림만 다르고, 카메라는 대부분 객석에서 본 넓은 장면에 머문다.
 // · 소리는 Salamander 그랜드 피아노 표본으로 그 자리에서 연주한다(셈여림·페달·잔향). 녹음 파일은 없다.
 import '@fontsource/cormorant-garamond/500-italic.css';
 import '@fontsource/gowun-batang/400.css';
-import '@fontsource/gowun-dodum/400.css';
-import '@fontsource/vt323/400.css';
 import './style.css';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
@@ -18,7 +16,7 @@ import { buildBench, buildPiano, keyX } from './piano';
 import { Pianist } from './pianist';
 import { dynName, readPiece, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
-import { buildSet } from './sets';
+import { buildHall, hallEnvironment } from './sets';
 import { Materials, makePost } from './styles';
 
 const DATA = import.meta.glob<RawPiece>('./data/*.json', { import: 'default' });
@@ -34,15 +32,13 @@ export function recital(slug: string): Mount {
   return (host, ctx) => {
     const high = !matchMedia('(pointer: coarse)').matches && (navigator.hardwareConcurrency ?? 4) > 4;
     const root = document.createElement('div');
-    root.className = `pr pr-${S.style}`;
+    root.className = 'pr';
     root.innerHTML = `
       <canvas class="pr-canvas" aria-label="${S.title}: 무대 위 피아니스트의 연주 장면"></canvas>
-      <div class="pr-title" style="font-family:${S.font}"><p class="ko">${S.title}</p><p class="en" lang="${slug === 'la-lampe' ? 'fr' : 'en'}">${S.en}</p><p class="by">Codex &amp; ByoungKwangKim</p></div>
-      <div class="pr-hud" aria-hidden="true"></div>`;
+      <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${slug === 'la-lampe' ? 'fr' : 'en'}">${S.en}</p><p class="by">Codex &amp; ByoungKwangKim</p></div>`;
     host.append(root);
     const canvas = root.querySelector<HTMLCanvasElement>('.pr-canvas')!;
     const titleEl = root.querySelector<HTMLElement>('.pr-title')!;
-    const hud = root.querySelector<HTMLElement>('.pr-hud')!;
 
     let disposed = false;
     let raf = 0;
@@ -56,19 +52,18 @@ export function recital(slug: string): Mount {
     let scale = 1,
       slow = 0;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: S.style !== 'arcade', powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = S.exposure;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 80);
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const envRT = hallEnvironment(renderer, S.mood);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = S.env;
-    const mats = new Materials(S.style);
-    const post = makePost(S.style, renderer, scene, camera, high, S.palette);
+    scene.environmentIntensity = 0.9;
+    const mats = new Materials();
+    const post = makePost(renderer, scene, camera, S.tint);
 
     const size = () => {
       const w = Math.max(2, root.clientWidth),
@@ -89,9 +84,9 @@ export function recital(slug: string): Mount {
     function build(raw: RawPiece) {
       const P = readPiece(raw);
       duration = LEAD + P.length + TAIL;
-      const pn = buildPiano(high, mats, S.finish);
+      const pn = buildPiano(high, mats);
       scene.add(pn.group);
-      const bench = buildBench(mats, S.finish);
+      const bench = buildBench(mats);
       bench.position.set(PIANIST_AT.x, 0, PIANIST_AT.z + 0.02);
       scene.add(bench);
       const man = new Pianist(S.look, mats, P, high);
@@ -100,41 +95,40 @@ export function recital(slug: string): Mount {
       man.root.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
       });
-      const set = buildSet(S.set, scene, mats, high, V(0, 0.91, -0.29));
+      const set = buildHall(scene, mats, high, S.mood, renderer);
       const press = new Float32Array(88),
         glow = new Float32Array(88);
-      const total = P.notes.length;
-      const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
-      return { P, pn, man, set, press, glow, total, lastNote, hit: 0, prevM: -1, handX: 0 };
+            const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
+      return { P, pn, man, set, press, glow, lastNote, hit: 0, prevM: -1, handX: 0 };
     }
 
     // ── 카메라 ───────────────────────────────────
     const shotAt = (id: ShotId, u: number, hx: number) => {
-      const drift = ctx.reducedMotion ? 0.5 : u;
+      const d = ctx.reducedMotion ? 0.5 : u;
       switch (id) {
-        case 'set':
-          return { p: V(4.4 - drift * 0.5, 2.1, 3.6 - drift * 0.4), t: V(-2.0, 1.3, -0.9), fov: 46 };
-        case 'wide':
-          return { p: V(3.5 - drift * 0.35, 1.55, 1.9 + drift * 0.25), t: V(-0.3, 0.95, -0.5), fov: 40 };
-        case 'profile':
-          return { p: V(1.45, 1.12, 0.62 - drift * 0.18), t: V(0.0, 0.98, 0.35), fov: 34 };
+        case 'hero':
+          // 객석 앞 오른쪽 위에서: 연주자의 옆모습, 건반, 열린 뚜껑 안의 금빛 철골
+        {
+          // 화면이 세로로 좁을수록(휴대폰 세로, 표지) 뒤로 물러나 연주자와 피아노를 함께 담는다
+          const k = THREE.MathUtils.clamp((1.6 - camera.aspect) / 0.95, 0, 1);
+          return {
+            p: V(3.05 - d * 0.1, 1.85, 1.15 - d * 0.05).lerp(V(3.3, 2.5, 2.6), k),
+            t: V(-0.3, 0.74, -0.78).lerp(V(-0.12, 0.66, -0.42), k),
+            fov: 42 + 10 * k,
+          };
+        }
         case 'hands':
-          return { p: V(hx + 0.62 + drift * 0.08, 1.24, 0.34), t: V(hx - 0.02, 0.76, -0.05), fov: 34 };
+          return { p: V(hx + 0.62, 1.24, 0.36), t: V(hx - 0.02, 0.76, -0.05), fov: 34 };
+        case 'profile':
+          return { p: V(1.5, 1.15, 0.66 - d * 0.06), t: V(0.0, 0.98, 0.35), fov: 33 };
         case 'lid':
-          return { p: V(0.5, 1.62, -2.0 + drift * 0.2), t: V(-0.05, 1.08, 0.4), fov: 36 };
-        case 'face':
-          return { p: V(0.6, 1.24, -0.2 + drift * 0.05), t: V(-0.03, 1.13, 0.46), fov: 27 };
-        case 'over':
-          return { p: V(-0.78, 1.52, 1.28 - drift * 0.1), t: V(0.15, 0.78, -0.25), fov: 40 };
-        case 'side':
-          return { p: V(10.5, 2.0, 0.1), t: V(0, 1.55, -0.2), fov: 18 };
+          return { p: V(0.5, 1.62, -2.0 + d * 0.06), t: V(-0.05, 1.08, 0.4), fov: 36 };
       }
     };
     function shotFor(m: number, P: { bars: number[]; barAt(t: number): number; length: number }): { id: ShotId; u: number } {
-      if (camMode === 'wide') return { id: S.style === 'arcade' ? 'side' : 'wide', u: 0.5 };
+      if (camMode === 'wide') return { id: 'hero', u: 0.5 };
       if (camMode === 'hands') return { id: 'hands', u: 0.5 };
-      if (m < 0) return { id: S.shots[0], u: 0 };
-      if (m > P.length - 2) return { id: S.style === 'arcade' ? 'side' : 'wide', u: ss(m, P.length - 2, P.length + TAIL) };
+      if (m < 0 || m > P.length - 2) return { id: 'hero', u: 0.5 };
       const bar = P.barAt(m);
       const k = Math.floor(bar / S.cutBars);
       const a = P.bars[k * S.cutBars] ?? 0,
@@ -150,22 +144,16 @@ export function recital(slug: string): Mount {
       // 건반·줄빛
       W.press.fill(0);
       W.glow.fill(0);
-      let hit = 0,
-        bass = 0;
-      let played = 0;
+      let hit = 0;
       for (const n of W.P.notes) {
         if (n.t > m + 0.05) break;
-        played++;
         const k = n.midi - 21;
         if (k < 0 || k > 87) continue;
         if (m >= n.t - 0.03 && m < n.t + n.d + 0.04) W.press[k] = Math.max(W.press[k], ss(m, n.t - 0.03, n.t + 0.004) * (1 - ss(m, n.t + n.d - 0.01, n.t + n.d + 0.04)));
         if (m >= n.t && m < n.ring) W.glow[k] = Math.max(W.glow[k], n.v * Math.exp(-(m - n.t) / 0.6));
-        if (n.t > W.prevM && n.t <= m) {
-          hit += n.v;
-          if (n.hand === 0 && !W.P.notes.some((o) => o.hand === 0 && Math.abs(o.t - n.t) < 0.03 && o.midi < n.midi)) bass = Math.max(bass, n.v);
-        }
+        if (n.t > W.prevM && n.t <= m) hit += n.v;
       }
-      if (m < W.prevM || m - W.prevM > 1) (hit = 0), (bass = 0); // 탐색
+      if (m < W.prevM || m - W.prevM > 1) hit = 0; // 탐색
       W.prevM = m;
       W.hit = Math.max(hit * 0.35, W.hit * Math.exp(-dt * 4));
       // 페달: 갈이 직후 잠깐 뗀다
@@ -180,7 +168,7 @@ export function recital(slug: string): Mount {
       W.man.update(m, dt, rest, pedal);
       W.pn.update(W.press, W.glow, pedal);
       const stage = ss(t, 0.2, LEAD - 0.6) * (1 - 0.4 * ss(m, W.lastNote + 1.5, W.P.length + TAIL));
-      W.set.update({ t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, bass, stage });
+      W.set.update({ t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, stage });
       // 카메라: 손 가운데를 부드럽게 따라간다
       const hx = (keyX(lowHandMidi(W.P, m, 0)) + keyX(lowHandMidi(W.P, m, 1))) / 2;
       W.handX += (hx - W.handX) * Math.min(1, dt * 2);
@@ -192,17 +180,9 @@ export function recital(slug: string): Mount {
         camera.fov = c.fov;
         camera.updateProjectionMatrix();
       }
-      mats.boil(Math.floor(t * 6));
-      post.update(t, 0.5);
       // 제목: 처음 몇 초, 끝에 다시
       const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m, W.lastNote + 2.2, W.lastNote + 3.4));
       titleEl.style.opacity = String(titleK);
-      if (S.style === 'arcade') {
-        const bar = W.P.barAt(Math.max(0, m)) + 1;
-        const pad = (x: number, n: number) => String(x).padStart(n, '0');
-        const clear = m > W.lastNote + 1.6;
-        hud.innerHTML = `<span>1P ♪${pad(Math.min(played, W.total), 4)}/${pad(W.total, 4)}</span><span>BAR ${pad(Math.min(bar, W.P.bars.length), 2)}/${pad(W.P.bars.length, 2)}</span><span>${dynName(W.P.level(Math.max(0, m))).toUpperCase()}</span>${clear ? '<b>STAGE CLEAR</b>' : t < LEAD ? '<b>READY</b>' : ''}`;
-      }
       post.composer.render(dt);
     }
 
@@ -215,7 +195,7 @@ export function recital(slug: string): Mount {
       frameT = now;
       // 재생 중 한 장이 50ms를 넘는 일이 이어지면 해상도를 한 단계 낮춘다
       if (piano?.playing && gap < 1) {
-        slow = gap > (S.style === 'clay' ? 0.1 : 0.05) ? slow + 1 : Math.max(0, slow - 1);
+        slow = gap > 0.05 ? slow + 1 : Math.max(0, slow - 1);
         if (slow > 20 && scale > 0.4) {
           scale = Math.max(0.4, scale * 0.8);
           slow = 0;
@@ -233,7 +213,6 @@ export function recital(slug: string): Mount {
         }
       }
       if (!playing && !dirty) return;
-      if (playing && !post.shouldRender(now / 1000)) return;
       renderAt(Math.min(duration, piano.now()), playing ? dt : 1 / 60);
       dirty = false;
     };
@@ -325,7 +304,6 @@ export function recital(slug: string): Mount {
         mats.dispose();
         post.dispose();
         envRT.dispose();
-        pmrem.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
         root.remove();

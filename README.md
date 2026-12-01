@@ -1,6 +1,6 @@
 # 오늘의 장면과 오늘의 무대
 
-Kenny G의 〈Dying Young〉, 영화 〈Love Affair〉의 복셀 피아노 장면, Claude Artifact 〈After the Last Word〉, 영화 〈1917〉의 열다섯 장면을 픽셀로 다시 짠 〈1917〉, 재즈 트리오 포스터 애니메이션 〈Who Gets the Last Word?〉, 영화 〈A.I.〉의 이야기를 열네 장면의 입체 그림책으로 엮은 〈A.I. 팝업북〉, 복셀 무대 위 한 곡의 공연 〈I Will Always Love You〉, 낭송과 피아노가 흐르는 저녁 풍경 위로 시행이 번지는 Claude Artifact 시 〈이별하는 돌〉, 그리고 Clairkeys의 창작 피아노곡 네 곡을 무대 위 피아니스트가 인상파·르네상스·클레이 애니메이션·16비트 아케이드 화풍으로 연주하는 〈피아노 독주회〉(〈창가에 접어 둔 햇살〉, 〈볕이 접힌 편지〉, 〈창가의 등불〉, 〈저녁 종소리〉)를 모은 비디오 아카이브입니다. 밤 11시, 불이 꺼지기 전의 비디오 가게를 무대로 삼았습니다. 선반에서 테이프를 꺼내 뒷면을 읽고, 데크에 넣으면 방 안의 브라운관에서 작품이 바로 재생됩니다. 모든 작품이 외부 사이트로 나가지 않고 이 서비스 안에서 돌아갑니다. TypeScript, Vite, Three.js로 만들었습니다.
+Kenny G의 〈Dying Young〉, 영화 〈Love Affair〉의 복셀 피아노 장면, Claude Artifact 〈After the Last Word〉, 영화 〈1917〉의 열다섯 장면을 픽셀로 다시 짠 〈1917〉, 재즈 트리오 포스터 애니메이션 〈Who Gets the Last Word?〉, 영화 〈A.I.〉의 이야기를 열네 장면의 입체 그림책으로 엮은 〈A.I. 팝업북〉, 복셀 무대 위 한 곡의 공연 〈I Will Always Love You〉, 낭송과 피아노가 흐르는 저녁 풍경 위로 시행이 번지는 Claude Artifact 시 〈이별하는 돌〉, 그리고 Clairkeys의 창작 피아노곡 네 곡을 로우폴리 공연장의 피아니스트가 연주하는 〈피아노 독주회〉(〈창가에 접어 둔 햇살〉, 〈볕이 접힌 편지〉, 〈창가의 등불〉, 〈저녁 종소리〉)를 모은 비디오 아카이브입니다. 밤 11시, 불이 꺼지기 전의 비디오 가게를 무대로 삼았습니다. 선반에서 테이프를 꺼내 뒷면을 읽고, 데크에 넣으면 방 안의 브라운관에서 작품이 바로 재생됩니다. 모든 작품이 외부 사이트로 나가지 않고 이 서비스 안에서 돌아갑니다. TypeScript, Vite, Three.js로 만들었습니다.
 
 ## 로컬 미리보기
 
@@ -39,8 +39,8 @@ src/
     kenny-g/           landfill/kennyG @ 7c94701 에서 이식
     love-affair/       landfill/LoveAffair @ 3a380a1 에서 이식
     after-the-last-word/  Claude Artifact 제작본 렌더러(engine.js)와 녹음 재생기
-    piano-recital/     피아노 독주회 네 곡: 음표 데이터(data/), 그랜드 피아노(piano.ts), 피아니스트(pianist.ts), 무대(sets.ts),
-                       화풍별 재질·후처리(styles.ts), 연출표(pieces.ts), 표본 피아노·페달·잔향(audio.ts)
+    piano-recital/     피아노 독주회 네 곡: 음표 데이터(data/), 그랜드 피아노(piano.ts), 피아니스트(pianist.ts), 공연장(sets.ts),
+                       로우폴리 재질·후처리(styles.ts), 곡별 빛과 연주자(pieces.ts), 표본 피아노·페달·잔향(audio.ts)
 ```
 
 작품은 `mount(host, ctx)`로 TV 화면 영역 하나에만 그리고, 소리는 아카이브가 공유하는 AudioContext의 공통 출력단으로만 냅니다. 음소거와 TV 빛의 레벨 측정은 이 출력단 뒤에서 합니다. `dispose()`는 rAF·타이머·워커·오디오 노드·AudioWorklet·WebGL 자원·DOM을 모두 놓습니다. 원본 서비스와 원본 저장소는 그대로 두고, 이식한 코드는 이 저장소에서 따로 관리합니다. 바뀐 부분은 [원본 코드·자산 인수 문서](integration/README.md)에 정리했습니다.

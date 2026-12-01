@@ -9,24 +9,20 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { keyX, keyY, keyZ } from './piano';
 import type { Note, Piece } from './piece';
-import { lumpify, type Materials } from './styles';
+import { facet, type Materials } from './styles';
 
 export interface Look {
   skin: string;
   lip: string;
   hair: string;
-  hairStyle: 'bun' | 'bob' | 'short' | 'long-cap';
+  hairStyle: 'bun' | 'bob' | 'short' | 'wavy';
   top: string;
-  topKind: 'dress' | 'sweater' | 'tailcoat' | 'doublet';
+  topKind: 'dress' | 'tuxedo';
   accent: string; // 띠·옷깃·나비넥타이·주름 깃
   shirt: string;
   bottom: string;
   skirt: boolean;
   shoe: string;
-  /** 머리에 쓴 것(르네상스 베레) */
-  cap?: string;
-  /** 점토 인형처럼: 머리가 크고 손가락이 굵다 */
-  clay?: boolean;
 }
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -112,12 +108,13 @@ export class Pianist {
     const L = look;
     const skin = mats.get(L.skin, 'skin');
     const top = mats.get(L.top, L.topKind === 'dress' ? 'velvet' : 'cloth');
+    void top;
     const bottom = mats.get(L.bottom, 'cloth');
-    const shoe = mats.get(L.shoe, 'lacquer');
-    const seg = high ? 20 : 12;
-    const clayK = L.clay ? 1 : 0;
+    const shoe = mats.get(L.shoe, 'shoe');
+    // 로우폴리: 둘레를 적게 나눠 면이 보이게
+    const seg = high ? 10 : 8;
     const shadow = (m: THREE.Mesh) => ((m.castShadow = true), (m.receiveShadow = true), m);
-    const geo = (g: THREE.BufferGeometry, amp = 0.0025) => (L.clay ? lumpify(g, amp, g.attributes.position.count) : g);
+    const geo = (g: THREE.BufferGeometry, amp = 0.0035) => facet(g, amp, g.attributes.position.count);
 
     // ── 몸통 ───────────────────────────────
     this.spine.position.y = HIP_Y;
@@ -141,90 +138,57 @@ export class Pianist {
       seg,
     ).scale(1.1, 1, 0.66);
     this.spine.add(shadow(new THREE.Mesh(geo(torso, 0.004), top)));
-    // 옷의 앞판: 셔츠·깃·띠
-    if (L.topKind === 'tailcoat' || L.topKind === 'sweater') {
-      // V로 드러난 셔츠 가슴판
-      const shirt = new THREE.Shape([V(-0.055, 0.48), V(0.055, 0.48), V(0, 0.27)].map((p) => new THREE.Vector2(p.x, p.y)));
+    // 옷의 앞판
+    if (L.topKind === 'tuxedo') {
+      // V로 드러난 흰 셔츠 가슴판, 검은 나비넥타이, 공단 옷깃, 단추 하나
+      const shirt = new THREE.Shape([V(-0.058, 0.49), V(0.058, 0.49), V(0, 0.25)].map((p) => new THREE.Vector2(p.x, p.y)));
       const sm = new THREE.Mesh(new THREE.ShapeGeometry(shirt), mats.get(L.shirt, 'cloth'));
-      sm.position.z = -0.1;
+      sm.position.z = -0.101;
       sm.rotation.x = -0.12;
       this.spine.add(sm);
-      if (L.topKind === 'tailcoat') {
-        // 나비넥타이
-        const bow = mergeGeometries([
-          new THREE.ConeGeometry(0.018, 0.04, 4).rotateZ(Math.PI / 2).translate(-0.02, 0, 0),
-          new THREE.ConeGeometry(0.018, 0.04, 4).rotateZ(-Math.PI / 2).translate(0.02, 0, 0),
-          new THREE.SphereGeometry(0.007, 6, 4),
-        ])!;
-        const b = new THREE.Mesh(bow, mats.get(L.accent, 'cloth'));
-        b.position.set(0, 0.478, -0.096);
-        this.spine.add(b);
-        // 연미복 꼬리: 의자 뒤로 늘어진다
-        for (const sx of [-1, 1]) {
-          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.012).translate(0, -0.21, 0), top);
-          tail.position.set(sx * 0.07, 0.04, 0.1);
-          tail.rotation.set(0.95, 0, sx * 0.08);
-          this.spine.add(shadow(tail));
-        }
-        // 옷깃(라펠)
-        for (const sx of [-1, 1]) {
-          const lap = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.01), mats.get(L.top, 'velvet'));
-          lap.position.set(sx * 0.045, 0.39, -0.103);
-          lap.rotation.set(-0.1, 0, sx * -0.35);
-          this.spine.add(lap);
-        }
-      } else {
-        // 스웨터: 굵은 단추와 골지 밑단
-        for (let i = 0; i < 4; i++) {
-          const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6).scale(1, 1, 0.5), mats.get(L.accent, 'plain'));
-          btn.position.set(0, 0.24 - i * 0.075, -0.103 + i * 0.002);
-          this.spine.add(btn);
-        }
-        const hem = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 6, seg).rotateX(Math.PI / 2).scale(1.1, 1, 0.68), top);
-        hem.position.y = -0.04;
-        this.spine.add(hem);
+      const bow = mergeGeometries([
+        new THREE.ConeGeometry(0.019, 0.042, 4).rotateZ(Math.PI / 2).translate(-0.021, 0, 0),
+        new THREE.ConeGeometry(0.019, 0.042, 4).rotateZ(-Math.PI / 2).translate(0.021, 0, 0),
+        new THREE.BoxGeometry(0.012, 0.014, 0.01),
+      ])!;
+      const bw = new THREE.Mesh(bow, mats.get(L.accent, 'cloth'));
+      bw.position.set(0, 0.482, -0.1);
+      this.spine.add(bw);
+      for (const sx of [-1, 1]) {
+        // 숄처럼 넓은 공단 옷깃: 어깨에서 단추 자리까지
+        const lap = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.05, 0.02), new THREE.Vector2(0.03, 0.25), new THREE.Vector2(0, 0.25)]);
+        const lg = new THREE.ExtrudeGeometry(lap, { depth: 0.008, bevelEnabled: false });
+        const lm = new THREE.Mesh(lg, mats.get(L.top, 'lacquer'));
+        lm.scale.x = sx;
+        lm.position.set(sx * 0.0, 0.245, -0.104);
+        lm.rotation.set(-0.12, 0, sx * -0.12);
+        this.spine.add(lm);
       }
-    }
-    if (L.topKind === 'dress') {
-      // 허리띠(리본)
-      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.018, 6, seg).rotateX(Math.PI / 2).scale(1.1, 1, 0.68), mats.get(L.accent, 'cloth'));
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), mats.get('#111111', 'lacquer'));
+      btn.position.set(0, 0.235, -0.104);
+      this.spine.add(btn);
+      // 웃옷 자락: 허리 아래로 퍼져 의자를 덮는다
+      const hem = lathe(
+        [
+          [0.15, 0.1],
+          [0.162, 0.0],
+          [0.18, -0.08],
+          [0.19, -0.13],
+          [0.0, -0.13],
+        ],
+        seg,
+      ).scale(1.12, 1, 0.72);
+      const hm = new THREE.Mesh(geo(hem, 0.004), top);
+      (hm.material as THREE.Material).side = THREE.DoubleSide;
+      this.spine.add(shadow(hm));
+    } else {
+      // 드레스: 허리띠와 깃
+      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.016, 4, seg).rotateX(Math.PI / 2).scale(1.1, 1, 0.68), mats.get(L.accent, 'velvet'));
       sash.position.y = 0.17;
       this.spine.add(sash);
-      const bow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6).scale(1.4, 0.8, 0.5), mats.get(L.accent, 'cloth'));
-      bow.position.set(0, 0.17, 0.1);
-      this.spine.add(bow);
-      // 둥근 깃
-      const col = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, seg).rotateX(Math.PI / 2 - 0.25), mats.get(L.shirt, 'cloth'));
+      const col = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.01, 4, seg).rotateX(Math.PI / 2 - 0.25), mats.get(L.shirt, 'metal'));
       col.position.set(0, 0.5, -0.012);
       this.spine.add(col);
-    }
-    if (L.topKind === 'doublet') {
-      // 주름 깃(러프)
-      const ruffG = new THREE.TorusGeometry(0.068, 0.022, 10, high ? 40 : 24).rotateX(Math.PI / 2);
-      const rp = ruffG.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < rp.count; i++) {
-        const x = rp.getX(i),
-          z = rp.getZ(i);
-        const a = Math.atan2(z, x);
-        const k = 1 + 0.12 * Math.sin(a * 22);
-        rp.setXYZ(i, x * k, rp.getY(i) * (1 + 0.4 * Math.cos(a * 22)), z * k);
-      }
-      ruffG.computeVertexNormals();
-      const ruff = new THREE.Mesh(ruffG, mats.get(L.shirt, 'cloth'));
-      ruff.position.set(0, 0.515, 0);
-      this.spine.add(ruff);
-      // 앞섶 금단추와 가슴의 트임
-      for (let i = 0; i < 7; i++) {
-        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 8, 6), mats.get(L.accent, 'metal'));
-        btn.position.set(0, 0.45 - i * 0.055, -0.104 + Math.abs(i - 3) * 0.002);
-        this.spine.add(btn);
-      }
-      // 부푼 어깨
-      for (const sx of [-1, 1]) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10).scale(1, 0.9, 0.9), mats.get(L.top, 'velvet'));
-        puff.position.set(sx * SH_X, SH_Y - 0.01, 0);
-        this.spine.add(shadow(puff));
-      }
     }
 
     // ── 머리 ───────────────────────────────
@@ -233,7 +197,7 @@ export class Pianist {
     this.spine.add(neck);
     this.headG.position.set(0, 0.54, -0.012);
     this.spine.add(this.headG);
-    const headScale = L.clay ? 1.22 : 1;
+    const headScale = 1;
     const head = new THREE.Group();
     head.scale.setScalar(headScale);
     head.position.y = 0.11 * headScale;
@@ -324,7 +288,7 @@ export class Pianist {
     }
 
     // ── 팔과 손 ───────────────────────────────
-    const sleeve = mats.get(L.top, L.topKind === 'dress' || L.topKind === 'doublet' ? 'velvet' : 'cloth');
+    const sleeve = mats.get(L.top, L.topKind === 'dress' ? 'velvet' : 'cloth');
     const upperG = geo(
       lathe(
         [
@@ -358,17 +322,16 @@ export class Pianist {
       this.root.add(upper, fore);
       let cuff: THREE.Mesh | null = null;
       if (L.topKind !== 'dress') {
-        // 셔츠 소맷부리(르네상스는 주름 소맷부리)
+        // 셔츠 소맷부리
         cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.03, 12, 1, true), mats.get(L.shirt, 'cloth'));
         (cuff.material as THREE.Material).side = THREE.DoubleSide;
         this.root.add(cuff);
       }
-      const hand = this.buildHand(side, skin, high, L.clay ? 1.12 : 1);
+      const hand = this.buildHand(side, skin, high, 1);
       this.root.add(hand.group);
       this.hands.push({ ...hand, upper, fore, cuff, wrist: V(side * 0.15, 0.78, 0.1), smoothX: side * 0.15 });
     }
     this.hands.sort((a, b) => a.side - b.side); // [왼손, 오른손]
-    void clayK;
 
     // ── 음을 손별 묶음으로 ───────────────────────
     for (const hand of [0, 1] as const) {
@@ -392,7 +355,7 @@ export class Pianist {
   private buildFace(head: THREE.Group, skin: THREE.Material, high: boolean) {
     const L = this.look;
     const m = this.mats;
-    const seg = high ? 40 : 24;
+    const seg = high ? 18 : 14;
     const sk = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.8));
     const p = sk.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
@@ -417,7 +380,7 @@ export class Pianist {
       p.setXYZ(i, x, y, z);
     }
     sk.computeVertexNormals();
-    head.add(new THREE.Mesh(L.clay ? lumpify(sk, 0.0015, 7) : sk, skin));
+    head.add(new THREE.Mesh(facet(sk, 0.0012, 7), skin));
     // 코: 콧대·코끝·콧방울
     const nose = mergeGeometries([
       // 콧대: 이마에서 코끝으로 좁고 길게, 코끝은 콧대와 이어진 한 덩이
@@ -428,7 +391,7 @@ export class Pianist {
     ])!;
     head.add(new THREE.Mesh(nose, skin));
     // 귀(긴 머리에 가려지면 짓지 않는다)
-    for (const sx of L.hairStyle === 'bob' || L.hairStyle === 'long-cap' ? [] : [-1, 1]) {
+    for (const sx of L.hairStyle === 'bob' ? [] : [-1, 1]) {
       const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 10).scale(0.009, 0.028, 0.017), skin);
       ear.position.set(sx * 0.08, -0.005, 0.004);
       ear.rotation.y = sx * 0.3;
@@ -436,15 +399,15 @@ export class Pianist {
     }
     // 눈
     const white = m.get('#f3eee6', 'eye'),
-      iris = m.get(L.clay ? '#1c120c' : '#4a3020', 'eye'),
+      iris = m.get('#3a2618', 'eye'),
       pupil = m.get('#050404', 'eye');
     const lidMat = skin;
-    const lash = m.get(L.clay ? '#140d0a' : '#1b120e', 'plain');
+    const lash = m.get('#1b120e', 'plain');
     for (const sx of [-1, 1]) {
       const eye = new THREE.Group();
       eye.position.set(sx * 0.03, 0.012, -0.0685);
       head.add(eye);
-      const r = L.clay ? 0.0128 : 0.0112;
+      const r = 0.0112;
       eye.add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), white));
       const ir = new THREE.Mesh(new THREE.CircleGeometry(r * 0.55, 20), iris);
       ir.position.z = -r * 0.985;
@@ -472,7 +435,7 @@ export class Pianist {
       eye.add(low);
       // 눈썹
       const brow = new THREE.CatmullRomCurve3([V(sx * 0.012, 0.033, -0.083), V(sx * 0.03, 0.039, -0.081), V(sx * 0.049, 0.034, -0.07)]);
-      head.add(new THREE.Mesh(new THREE.TubeGeometry(brow, 10, L.clay ? 0.0035 : 0.0024, 5), m.get(L.hair, 'hair')));
+      head.add(new THREE.Mesh(new THREE.TubeGeometry(brow, 5, 0.0026, 4), m.get(L.hair, 'hair')));
     }
     // 입술
     const lip = m.get(L.lip, 'skin');
@@ -483,7 +446,7 @@ export class Pianist {
     lowerLip.position.set(0, -0.0615, -0.0785);
     head.add(lowerLip);
     // 뺨 홍조(얇은 판, 곱하기 대신 옅은 붉은 판)
-    if (!L.clay) {
+    {
       const blushMat = new THREE.MeshBasicMaterial({ color: '#e07a70', transparent: true, opacity: 0.12, depthWrite: false });
       for (const sx of [-1, 1]) {
         const b = new THREE.Mesh(new THREE.CircleGeometry(0.016, 14), blushMat);
@@ -498,7 +461,7 @@ export class Pianist {
   private buildHair(head: THREE.Group, high: boolean) {
     const L = this.look;
     const mat = this.mats.get(L.hair, 'hair');
-    const seg = high ? 36 : 22;
+    const seg = high ? 14 : 11;
     /** 머리카락 덮개: 가로(둘레)마다 머리선 높이에서 정수리까지 줄을 놓아, 가장자리가 머리선을 그대로 따른다.
      *  가장자리는 두피에 붙고(뿌리) 안쪽으로 갈수록 부푼다. fall이면 귀 아래로 곧게 늘어진다 */
     const shell = (o: { grow: number; hairline: number; back: number; side: number; puff?: number; part?: number; fall?: boolean }) => {
@@ -560,24 +523,30 @@ export class Pianist {
     } else if (L.hairStyle === 'short') {
       parts.push(shell({ grow: 0.09, hairline: 0.55, back: -0.45, side: 0.15, puff: 0.08, part: 0.06 }));
     } else {
-      // 르네상스: 어깨까지 오는 곧은 머리 위에 베레
-      parts.push(shell({ grow: 0.08, hairline: 0.55, back: -1.0, side: -0.8, puff: 0.02, fall: true }));
+      // 물결 머리: 덮개 위에 각진 머리 덩이를 얹는다(앞머리는 위로 쓸어 올림)
+      parts.push(shell({ grow: 0.11, hairline: 0.55, back: -0.5, side: 0.12, puff: 0.1, part: 0.05 }));
+      let sd = 9;
+      const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 26; i++) {
+        const a = (rr() - 0.5) * Math.PI * 1.7; // 0이 앞
+        const e = 0.35 + rr() * 1.05;
+        const dir = new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
+        const front = Math.max(0, Math.cos(a)) * (1 - Math.abs(e - 0.9));
+        const sz = 0.026 + rr() * 0.016 + front * 0.012;
+        const c = new THREE.IcosahedronGeometry(sz, 0).scale(1.35, 0.6, 1);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        c.applyQuaternion(q);
+        c.rotateY(rr() * 0.6);
+        c.translate(dir.x * 0.09, dir.y * 0.122 + 0.008 + front * 0.012, dir.z * 0.105);
+        parts.push(c);
+      }
     }
     const g = mergeVertices(mergeGeometries(parts.map((x) => { x.deleteAttribute('uv'); x.deleteAttribute('normal'); return x.index ? x.toNonIndexed() : x; }))!, 1e-5);
     g.computeVertexNormals();
-    const hair = new THREE.Mesh(L.clay ? lumpify(g, 0.002, 3) : g, mat);
+    const hair = new THREE.Mesh(facet(g, 0.003, 3), mat);
     (mat as THREE.Material).side = THREE.DoubleSide;
     hair.castShadow = true;
     head.add(hair);
-    if (L.cap) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.088, 0.03, seg).translate(0, 0.012, 0), this.mats.get(L.cap, 'velvet'));
-      cap.position.set(0, 0.095, 0.0);
-      cap.rotation.set(0.12, 0, -0.18);
-      const brimTop = new THREE.Mesh(new THREE.SphereGeometry(0.106, seg, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.3, 1), this.mats.get(L.cap, 'velvet'));
-      brimTop.position.y = 0.025;
-      cap.add(brimTop);
-      head.add(cap);
-    }
   }
 
   // ── 손 ───────────────────────────────────────
@@ -587,7 +556,7 @@ export class Pianist {
     inner.scale.set(side * k, k, k);
     group.add(inner);
     const sh = (m: THREE.Mesh) => ((m.castShadow = true), m);
-    const w = high ? 12 : 8;
+    const w = 6;
     // 손바닥: 손등이 위, 앞(-z)으로 넓어진다
     const palm = new THREE.SphereGeometry(1, w + 4, w).scale(0.043, 0.016, 0.05);
     const pp = palm.attributes.position as THREE.BufferAttribute;
@@ -709,14 +678,14 @@ export class Pianist {
     // 몸통: 손이 간 쪽으로, 세게 칠수록 앞으로, 프레이즈마다 숨
     const cx = (wr[0].x + wr[1].x) / 2;
     const breathe = Math.sin(((bar % 2) + inBar) * Math.PI) * 0.025;
-    const lean = 0.17 + 0.07 * clamp(lvl - 0.5, 0, 0.8) + breathe * (1 - rest) - rest * 0.08;
+    const lean = 0.08 + 0.05 * clamp(lvl - 0.5, 0, 0.8) + breathe * (1 - rest) - rest * 0.05;
     this.spine.rotation.set(-lean, cx * 0.35, -cx * 0.22, 'YXZ');
     this.spine.position.x = cx * 0.12;
 
     // 머리: 건반을 내려다보고, 마디 첫 박에 끄덕
     const nod = Math.exp(-inBar * bl * 3.5) * 0.06 * lvl * (1 - rest);
     const look = (wr[0].x * 0.4 + wr[1].x * 0.6) * 0.9;
-    this.headG.rotation.set(-(0.32 - rest * 0.15 + nod) + lean * 0.4, look - cx * 0.35, Math.sin(t * 0.37) * 0.05 - cx * 0.1, 'YXZ');
+    this.headG.rotation.set(-(0.26 - rest * 0.12 + nod) + lean * 0.4, look - cx * 0.35, Math.sin(t * 0.37) * 0.05 - cx * 0.1, 'YXZ');
 
     // 눈: 여린 곳에서 감고, 아니면 가끔 깜빡
     this.blinkAt -= dt;

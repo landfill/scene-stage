@@ -38,7 +38,7 @@ export const keyZ = (m: number) => (isBlack(m) ? -0.075 : -0.035);
 export const keyY = (m: number) => (isBlack(m) ? KEY_TOP + 0.012 : KEY_TOP);
 
 /** 위에서 본 케이스 윤곽 [x, 깊이 s(>0이 -z)] */
-function outline(n = 80): [number, number][] {
+function outline(n = 26): [number, number][] {
   const pts: [number, number][] = [];
   const L = -CW / 2,
     R = CW / 2;
@@ -46,8 +46,8 @@ function outline(n = 80): [number, number][] {
   pts.push([L, 0]);
   pts.push([L, CL - 0.32]);
   // 꼬리: 왼쪽 뒤에서 둥글게
-  for (let i = 1; i <= 12; i++) {
-    const a = Math.PI - (i / 12) * (Math.PI / 2);
+  for (let i = 1; i <= 5; i++) {
+    const a = Math.PI - (i / 5) * (Math.PI / 2);
     pts.push([L + 0.36 + Math.cos(a) * 0.36, CL - 0.32 + Math.sin(a) * 0.32]);
   }
   // 오른쪽 굽은 옆면(벤트사이드): 꼬리에서 앞으로 S자
@@ -87,7 +87,7 @@ function slab(shape: THREE.Shape, y0: number, h: number, bevel = 0) {
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelSegments: 3,
-    curveSegments: 24,
+    curveSegments: 6,
   });
   g.rotateX(Math.PI / 2); // (x, s, h) → (x, -h, s)
   g.scale(1, -1, -1); // → (x, h, -s)
@@ -149,16 +149,16 @@ function scoreTexture() {
   return t;
 }
 
-export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'walnut' = 'black'): PianoParts {
+export function buildPiano(high: boolean, mats: Materials): PianoParts {
   const group = new THREE.Group();
-  const lacquer = finish === 'walnut' ? mats.get('#4a2c18', 'wood') : mats.get(mats.style === 'arcade' ? '#4a3a6a' : '#08080a', 'lacquer');
-  const plateMat = mats.get('#b48a3e', 'metal');
-  const woodIn = mats.get('#6b4a2c', 'wood');
-  const felt = mats.get('#5c1018', 'cloth');
+  const lacquer = mats.get('#070708', 'lacquer');
+  const plateMat = mats.get('#f2c25a', 'metal');
+  const woodIn = mats.get('#3a200e', 'wood');
+  const felt = mats.get('#b01828', 'velvet');
   const ivory = mats.get('#f4efe4', 'plain');
   const ebony = mats.get('#0d0d0f', 'lacquer');
   const brass = mats.get('#c9a050', 'metal');
-  const stringMat = new THREE.LineBasicMaterial({ color: '#cfc6b0', transparent: true, opacity: 0.55 });
+  const stringMat = new THREE.LineBasicMaterial({ color: '#8a7a5a', transparent: true, opacity: 0.35 });
   const pts = outline();
   const outer = shapeOf(pts);
 
@@ -178,23 +178,48 @@ export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'wa
   sound.position.z = -FRONT;
   group.add(sound);
   const plateShape = shapeOf(inset(pts, 0.08));
-  const holes = [
-    [-0.35, 0.75, 0.07],
-    [-0.1, 0.8, 0.06],
-    [0.18, 0.85, 0.055],
-    [-0.3, 1.35, 0.065],
-    [-0.05, 1.3, 0.05],
-    [-0.4, 1.75, 0.05],
+  // 철골의 큰 창(울림판이 어둡게 비친다)과 작은 둥근 구멍들
+  const holes: [number, number, number, number][] = [
+    [-0.32, 1.12, 0.26, 0.34],
+    [0.16, 0.78, 0.2, 0.22],
+    [-0.42, 1.72, 0.15, 0.2],
+    [0.38, 0.52, 0.1, 0.12],
+    [-0.08, 1.42, 0.1, 0.16],
+    [-0.12, 0.62, 0.07, 0.07],
+    [0.45, 0.85, 0.05, 0.05],
   ];
-  for (const [x, s, r] of holes) {
+  for (const [x, s, rx, ry] of holes) {
     const h = new THREE.Path();
-    h.absarc(x, s, r, 0, Math.PI * 2, true);
+    h.absellipse(x, s, rx, ry, 0, Math.PI * 2, true, 0);
     plateShape.holes.push(h);
   }
   const plate = new THREE.Mesh(slab(plateShape, RIM_LO + 0.15, 0.025, 0.004), plateMat);
   plate.position.z = -FRONT;
   plate.receiveShadow = true;
   group.add(plate);
+  // 철골의 버팀대: 앞 가로대에서 꼬리 쪽으로 부채꼴
+  const plateTop = RIM_LO + 0.15 + 0.025;
+  const brace = (x0: number, s0: number, x1: number, s1: number, w = 0.035) => {
+    const a = new THREE.Vector3(x0, plateTop + 0.012, -FRONT - s0),
+      b = new THREE.Vector3(x1, plateTop + 0.012, -FRONT - s1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, a.distanceTo(b)), plateMat);
+    m.position.copy(a).lerp(b, 0.5);
+    m.lookAt(b);
+    m.castShadow = true;
+    group.add(m);
+  };
+  brace(-0.62, 0.22, 0.62, 0.22, 0.05); // 앞 가로대
+  brace(-0.55, 0.24, -0.5, 1.85);
+  brace(-0.25, 0.24, -0.36, 1.6);
+  brace(0.05, 0.24, -0.12, 1.25);
+  brace(0.35, 0.24, 0.1, 0.95);
+  brace(0.55, 0.24, 0.42, 0.62);
+  // 꼬리 쪽 둘레의 붉은 펠트
+  const feltShape = shapeOf(inset(pts, 0.05));
+  feltShape.holes.push(new THREE.Path(inset(pts, 0.1).map(([x, s]) => new THREE.Vector2(x, s)).reverse()));
+  const feltRing = new THREE.Mesh(slab(feltShape, plateTop - 0.004, 0.012), felt);
+  feltRing.position.z = -FRONT;
+  group.add(feltRing);
   // 줄: 건반마다 하나, 케이스 안쪽 끝까지(베이스가 길다)
   const inner = inset(pts, 0.1);
   const depthAt = (x: number) => {
@@ -293,10 +318,24 @@ export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'wa
   const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.012, 0.04), lacquer);
   ledge.position.set(0, 0.006, 0.02);
   desk.add(ledge);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.24), new THREE.MeshStandardMaterial({ map: scoreTexture(), roughness: 0.9, side: THREE.DoubleSide }));
-  sheet.position.set(0, 0.135, 0.008);
-  sheet.rotation.y = 0;
-  desk.add(sheet);
+  // 펼친 악보책: 두 쪽이 가운데 접힌 곳에서 살짝 앞으로 꺾인다
+  const pageMat = new THREE.MeshStandardMaterial({ map: scoreTexture(), roughness: 0.9, side: THREE.DoubleSide, flatShading: true });
+  for (const sx of [-1, 1]) {
+    const pg = new THREE.PlaneGeometry(0.24, 0.31, 3, 1);
+    const uv = pg.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, sx < 0 ? uv.getX(i) * 0.5 : 0.5 + uv.getX(i) * 0.5);
+    const pp = pg.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pp.count; i++) {
+      const x = pp.getX(i) + 0.12; // 접힌 곳에서 바깥으로 0…0.24
+      pp.setXYZ(i, sx * x, pp.getY(i), 0.035 * Math.sin((x / 0.24) * Math.PI * 0.9));
+    }
+    pg.computeVertexNormals();
+    const page = new THREE.Mesh(pg, pageMat);
+    page.position.set(0, 0.17, 0.01);
+    page.rotation.y = sx * -0.12;
+    page.castShadow = true;
+    desk.add(page);
+  }
   group.add(desk);
 
   // ── 건반(인스턴스): 뒤쪽 축을 중심으로 앞이 내려간다 ─────────
@@ -331,7 +370,8 @@ export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'wa
   blacks.forEach((m, i) => placeKey(bKeys, i, m, 0));
 
   // ── 다리 셋(바퀴), 리라와 페달 셋 ─────────
-  const legGeo = new THREE.CylinderGeometry(0.07, 0.045, RIM_LO - 0.06, 12).translate(0, (RIM_LO - 0.06) / 2 + 0.06, 0);
+  // 네모지고 아래로 가늘어지는 다리, 놋쇠 바퀴
+  const legGeo = new THREE.CylinderGeometry(0.085, 0.055, RIM_LO - 0.09, 4, 1).rotateY(Math.PI / 4).translate(0, (RIM_LO - 0.09) / 2 + 0.09, 0);
   const legAt = [
     [-CW / 2 + 0.1, -FRONT - 0.18],
     [CW / 2 - 0.1, -FRONT - 0.18],
@@ -342,17 +382,23 @@ export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'wa
     leg.position.set(x, 0, z);
     leg.castShadow = true;
     group.add(leg);
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.025, 12).rotateZ(Math.PI / 2), brass);
-    wheel.position.set(x, 0.03, z);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 4).rotateY(Math.PI / 4), brass);
+    cuff.position.set(x, 0.1, z);
+    group.add(cuff);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateZ(Math.PI / 2), brass);
+    wheel.position.set(x, 0.04, z);
     group.add(wheel);
   }
   const lyre = new THREE.Group();
   lyre.position.set(0, 0, -FRONT - 0.32);
   for (const sx of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, RIM_LO - 0.08, 0.035), lacquer);
-    post.position.set(sx * 0.08, (RIM_LO - 0.08) / 2 + 0.08, 0);
-    post.castShadow = true;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.035, RIM_LO - 0.08, 0.04), lacquer);
+    post.position.set(sx * 0.1, (RIM_LO - 0.08) / 2 + 0.08, 0);
     lyre.add(post);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, RIM_LO - 0.12, 6), brass);
+    rod.position.set(sx * 0.03, (RIM_LO - 0.12) / 2 + 0.1, 0.01);
+    post.castShadow = true;
+    lyre.add(rod);
   }
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.14), lacquer);
   box.position.set(0, 0.07, 0.02);
@@ -376,7 +422,7 @@ export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'wa
       wKeys.instanceMatrix.needsUpdate = bKeys.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < 88; i++) {
         const g = gl[i];
-        gcol.setRGB(1.0 * g, 0.72 * g, 0.42 * g);
+        gcol.setRGB(0.35 * g, 0.24 * g, 0.12 * g);
         glow.setColorAt(i, gcol);
       }
       glow.instanceColor!.needsUpdate = true;
@@ -390,32 +436,39 @@ export function buildPiano(high: boolean, mats: Materials, finish: 'black' | 'wa
 }
 
 /** 피아노 의자: 가죽 쿠션과 검은 다리 */
-export function buildBench(mats: Materials, finish: 'black' | 'walnut' = 'black') {
+export function buildBench(mats: Materials) {
   const g = new THREE.Group();
-  const lac = finish === 'walnut' ? mats.get('#4a2c18', 'wood') : mats.get('#0a0a0c', 'lacquer');
-  const leather = mats.get(finish === 'walnut' ? '#5a1a1e' : '#16110f', 'velvet');
-  const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.34, 6, 1, 4), leather);
-  // 쿠션 가장자리를 둥글게
-  const p = cushion.geometry.attributes.position as THREE.BufferAttribute;
+  const lac = mats.get('#0a0a0c', 'lacquer');
+  const leather = mats.get('#121012', 'leather');
+  // 단추로 누른 쿠션: 격자 꼭짓점 중 다이아몬드 자리를 오목하게
+  const cg = new THREE.BoxGeometry(0.6, 0.09, 0.36, 8, 1, 5);
+  const p = cg.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       y = p.getY(i),
       z = p.getZ(i);
-    const ex = Math.abs(x) / 0.29,
-      ez = Math.abs(z) / 0.17;
-    if (y > 0) p.setY(i, y + 0.012 * (1 - Math.max(ex, ez) ** 4));
+    if (y <= 0) continue;
+    const ix = Math.round((x + 0.3) / 0.075),
+      iz = Math.round((z + 0.18) / 0.072);
+    const edge = Math.max(Math.abs(x) / 0.3, Math.abs(z) / 0.18);
+    const tuft = (ix + iz) % 2 === 0 && edge < 0.9 ? -0.018 : 0.006;
+    p.setY(i, y + tuft * (1 - edge ** 6));
+    // 가장자리는 둥글게 내려앉는다
+    if (edge > 0.95) p.setY(i, y - 0.012);
   }
-  cushion.geometry.computeVertexNormals();
-  cushion.position.y = 0.49;
+  cg.computeVertexNormals();
+  const cushion = new THREE.Mesh(cg, leather);
+  cushion.position.y = 0.5;
   cushion.castShadow = cushion.receiveShadow = true;
   g.add(cushion);
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.32), lac);
-  frame.position.y = 0.44;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.38), lac);
+  frame.position.y = 0.425;
+  frame.castShadow = true;
   g.add(frame);
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.42, 8), lac);
-      leg.position.set(sx * 0.25, 0.21, sz * 0.13);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.39, 4).rotateY(Math.PI / 4), lac);
+      leg.position.set(sx * 0.27, 0.195, sz * 0.15);
       leg.castShadow = true;
       g.add(leg);
     }

@@ -1,21 +1,8 @@
 /* 피아노 독주회: 작품 화면(뿌리 .pr 안에만) */
-.pr { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.pr { position: absolute; inset: 0; overflow: hidden; background: #0c0705; }
 .pr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.pr-arcade .pr-canvas { image-rendering: pixelated; }
-.pr-title { position: absolute; left: 6%; bottom: 9%; color: #fbf3e2; opacity: 0; pointer-events: none; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55); }
+.pr-title { position: absolute; left: 6%; bottom: 9%; color: #fbecd2; opacity: 0; pointer-events: none; font-family: 'Cormorant Garamond', 'Gowun Batang', serif; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6); }
 .pr-title p { margin: 0; }
-.pr-title .ko { font-size: clamp(18px, 3.4vmin, 34px); letter-spacing: 0.04em; }
+.pr-title .ko { font-family: 'Gowun Batang', serif; font-size: clamp(18px, 3.4vmin, 34px); letter-spacing: 0.04em; }
 .pr-title .en { font-size: clamp(13px, 2.2vmin, 22px); font-style: italic; opacity: 0.86; margin-top: 0.2em; }
-.pr-title .by { font-size: clamp(10px, 1.5vmin, 14px); letter-spacing: 0.12em; opacity: 0.7; margin-top: 0.8em; font-style: normal; }
-.pr-renaissance .pr-title { left: 50%; bottom: 3.5%; transform: translateX(-50%); text-align: center; color: #e8cf96; }
-.pr-renaissance .pr-title .ko, .pr-renaissance .pr-title .en { display: inline; }
-.pr-renaissance .pr-title .en::before { content: ' · '; }
-.pr-clay .pr-title { color: #fff2d6; }
-.pr-arcade .pr-title { left: 50%; top: 30%; bottom: auto; transform: translateX(-50%); text-align: center; color: #fde38a; text-shadow: 3px 3px 0 #2d1f4f; }
-.pr-arcade .pr-title .ko { font-size: clamp(22px, 5vmin, 48px); }
-.pr-arcade .pr-title .en { font-style: normal; text-transform: uppercase; letter-spacing: 0.2em; }
-.pr-hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; padding: 2.2% 3%; font-family: 'VT323', monospace; font-size: clamp(14px, 3.2vmin, 30px); color: #fff6c8; text-shadow: 2px 2px 0 #1b1433; pointer-events: none; }
-.pr-hud:empty { display: none; }
-.pr-hud b { position: absolute; left: 0; right: 0; top: 42vh; top: 42cqh; text-align: center; font-weight: normal; font-size: 1.8em; color: #fde38a; animation: pr-blink 0.9s steps(2) infinite; }
-@keyframes pr-blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .pr-hud b { animation: none; } }
+.pr-title .by { font-size: clamp(10px, 1.5vmin, 14px); letter-spacing: 0.12em; opacity: 0.7; margin-top: 0.8em; }
