@@ -3,9 +3,10 @@
 // 붉은 벽돌 3번 창고는 극장(3번창고 극장), 고치를 쪄 실을 뽑던 자리의 강판 상자는 공연장(고치홀),
 // 노출 콘크리트 사무동은 갤러리(사무동 갤러리). 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다.
 // 길 왼쪽이 사무동 갤러리, 오른쪽이 3번창고 극장, 길이 끝나면 광장과 청동 조각, 광장 끝에 고치홀. 그 너머는 언덕.
-// 길 들머리의 안내판(표지판)이 세 건물과 거기 걸린 작품을 알려 준다.
+// 광장 동쪽 화단 너머, 공장에 증기를 대던 붉은 벽돌 보일러실은 홀덤카페(보일러실)가 됐다. 작품 대신 카드 테이블이 있다.
+// 길 들머리의 안내판(표지판)이 네 건물과 거기 걸린 작품을 알려 준다.
 
-export type VenueId = 'hall' | 'cinema' | 'gallery';
+export type VenueId = 'hall' | 'cinema' | 'gallery' | 'cafe';
 
 /** 정면 위의 한 자리. u는 정면을 바라볼 때 오른쪽으로 잰 거리, y는 높이(가운데) */
 export interface Slot {
@@ -39,6 +40,8 @@ export interface Venue {
   stand: number;
   /** 문(과 문 위 안내)이 정면에서 바깥쪽으로 떨어진 거리 */
   doorInset: number;
+  /** 작품 대신 들어가서 하는 게임(홀덤카페) */
+  game?: 'holdem';
 }
 
 export const EYE = 1.62;
@@ -120,6 +123,26 @@ export const VENUES: Venue[] = [
     stand: 6.6,
     doorInset: 0.42,
   },
+  {
+    // 광장 동쪽 화단 뒤. 화단을 끊은 길로 문까지 간다. 포스터 대신 진열창 너머로 카드 테이블이 보인다
+    id: 'cafe',
+    name: '보일러실',
+    en: 'BOILER ROOM',
+    kind: '홀덤카페',
+    sign: '홀덤카페',
+    x: 18.2,
+    z: -12,
+    nx: -1,
+    nz: 0,
+    width: 13,
+    height: 8.5,
+    door: { u: 0, y: 1.4, w: 2.2, h: 2.8 },
+    posters: [],
+    label: { y: 1.2, w: 1, h: 0.7 },
+    stand: 7.4,
+    doorInset: -0.12,
+    game: 'holdem',
+  },
 ];
 
 export const venueById = (id: string | null | undefined) => VENUES.find((v) => v.id === id);
@@ -162,6 +185,8 @@ export const WALK: Rect[] = [
   { x0: -13.4, x1: 13.4, z0: -24.9, z1: -1.2 },
   // 광장 북서쪽 모퉁이(언덕 길 들머리)
   { x0: -17.6, x1: -13.4, z0: -24.9, z1: -21.2 },
+  // 광장 동쪽: 화단 사이 길로 보일러실(홀덤카페) 문 앞까지
+  { x0: 13.4, x1: 17.7, z0: -13.8, z1: -10.2 },
 ];
 export interface Circle {
   x: number;
@@ -238,6 +263,7 @@ const WAYPOINTS = [
   { x: 0, z: -4.5 },
   { x: 0, z: -18.5 },
   { x: 2.4, z: 7 },
+  { x: 11.5, z: -12 },
 ];
 /** a에서 b까지 걸어갈 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 한두 개 고른다 */
 export function route(ax: number, az: number, bx: number, bz: number) {

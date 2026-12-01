@@ -14,6 +14,16 @@
 | I Will Always Love You | 보관 묶음 없음 · [공개 페이지](https://whitney-nu.vercel.app/) · 비공개 저장소 `landfill/whitney` 커밋 `1b1627a` | Vite 6, TypeScript, Three.js 0.170(복셀 무대·후처리), Canvas 2D 픽셀 장면, Web Audio 합성. 원곡 노래방 MIDI(`song.mid`), 채보(`melody.json`), 원곡 가사 자막(`lyrics.local.ts`)이 함께 들어 있음 | `src/works/whitney/`. `stage.ts`·`pixel.ts`·`timeline.ts`·`lyrics.ts`(자작 캡션)는 그대로, `score.ts`는 내장 자작 악보만 남겼고, `audio.ts`는 플레이어만 바꿨습니다. 진입점(`main.ts`)은 `index.ts`로 다시 썼습니다. 원곡 MIDI·채보·가사와 이를 쓰는 `midi.ts`·`midiscore.ts`·`singing.ts`는 옮기지 않았습니다. |
 | 이별하는 돌 | [원본 HTML·녹음 묶음](sources/parting-stone.tar.gz) · [공개 Artifact](https://claude.ai/artifact/4sJpk27nzk8iKFpjLNZXsP) · 버전 `1794321700-43d4` | HTML 한 장, Canvas 2D 저녁 풍경, 구글 글꼴(Gowun Batang, Hahmlet). 행마다 녹음한 낭송 MP3 17개(제목 포함, 앞 행과 한 호흡인 두 행은 녹음 없음)와 피아노 MP3 한 곡(2분 34초) | `src/works/parting-stone/`. `landscape.js`는 원본 '풍경' 블록을 그대로 함수로 감쌌고, 시행·시각 상수는 `poem.ts`로, 재생기는 `index.ts`에 새로 썼습니다. 녹음은 빌드 때 묶음에서 꺼내 `/media/parting-stone/`으로 서빙합니다. |
 
+## 거리의 게임: 홀덤 복기 테이블
+
+보일러실 홀덤카페(거리 `/street?at=cafe`)에 놓은 게임입니다. 비디오 가게의 테이프가 아니어서 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
+
+| 게임 | 보관 파일과 출처 | 실행 환경과 자산 | 이식 |
+| --- | --- | --- | --- |
+| 홀덤 복기 테이블 | [원본 HTML](sources/holdem-table.html.gz) · [공개 Artifact](https://claude.ai/artifact/11cd5MiBS7hYTxDSrqCyhw) | HTML 한 장(65KB): 텍사스 홀덤 6·9인 토너먼트(봇 5·8명, 8판마다 블라인드 인상), 승률(몬테카를로)·팟 오즈 채점, 169칸 프리플랍 승률 표, 용어집, Web Audio 합성 효과음, 구글 글꼴(Do Hyeon, IBM Plex Sans KR, IBM Plex Mono). 이미지·오디오 파일 없음 | `src/games/holdem/`. `table.js`는 원본 `<script>`를 함수 하나로 감싸고 표시한 줄만 바꿨습니다(문서 대신 뿌리 안에서 찾고 듣기, 자체 AudioContext 대신 공유 컨텍스트와 공통 출력단, Artifact hot 저장 대신 `snapshot`/`saved`, 나갈 때 모두 놓는 `dispose`). `table.css`는 원본 스타일의 모든 선택자를 `.whd` 안으로 가뒀고, `markup.html`은 원본 `<body>` 그대로입니다. 글꼴은 `@fontsource`로 담았습니다. |
+
+후보였던 다른 홀덤 페이지(`riverroom-holdem.surroundyou.chatgpt.site`)는 이 작업 환경에서 이름 해석이 되지 않아 내용을 확인하지 못했습니다. 코드를 직접 읽고 검증할 수 있는 위 Artifact를 골랐습니다.
+
 ## 원본 확인과 재현
 
 - **Kenny G**는 이 프로젝트 옆의 `../kennyG`에서 해당 커밋의 소스·도구·잠금 파일을 추출했습니다. 묶음을 풀고 `kenny-g/`에서 `npm ci`, `npm run song`, `npm run build`를 실행했습니다. 생성된 메인 JS가 [배포본](https://kenny-g.vercel.app/)과 일치했습니다.
