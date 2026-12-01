@@ -4,7 +4,7 @@
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
 import { hillY } from './district';
-import { FACES, HAIR_STYLES, beretGeometry, brushTexture, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
+import { FACES, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
@@ -691,12 +691,10 @@ export class Crowd {
     const list = stays().filter((s) => opts.high || s.lo);
     const nWalk = opts.high ? 8 : 4;
     const n = list.length + nWalk;
-    // 옷·머리카락은 붓질 결, 가장자리는 어둡게 눌러 테두리처럼(stylize)
-    const brush = brushTexture(311);
-    brush.repeat.set(2, 1);
+    // 옷은 무광 단색, 머리카락은 결. 가장자리는 어둡게 눌러 테두리처럼(stylize)
     const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ color: '#ffffff', envMapIntensity: 0.5, ...o });
-    const cloth = stylize(std({ map: brush, roughness: 0.9 }), 'cloth', 0.07);
-    const clothDS = stylize(std({ map: brush, roughness: 0.9, side: THREE.DoubleSide }), 'cloth-ds', 0.07);
+    const cloth = stylize(std({ roughness: 0.9 }), 'cloth', 0.07);
+    const clothDS = stylize(std({ roughness: 0.9, side: THREE.DoubleSide }), 'cloth-ds', 0.07);
     const skin = stylize(std({ roughness: 0.65 }), 'skin', 0.08);
     const sheen = stylize(std({ roughness: 0.55, envMapIntensity: 0.8, side: THREE.DoubleSide }), 'sheen', 0.04);
     const hairMat = stylize(std({ map: hairTexture(), roughness: 0.6, envMapIntensity: 0.6, side: THREE.DoubleSide }), 'hair', 0.06);
