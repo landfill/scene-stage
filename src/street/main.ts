@@ -121,7 +121,12 @@ const startPose = () => {
 async function boot() {
   await fontsReady();
   const q0 = new URLSearchParams(location.search).get('q');
-  world = new StreetWorld(view, { dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6), quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto', small: small() });
+  world = new StreetWorld(view, {
+    dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6),
+    quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto',
+    small: small(),
+    people: new URLSearchParams(location.search).get('npc') !== '0',
+  });
   root.dataset.quality = world.high ? 'high' : 'low';
   const bar = $('#loading b');
   await world.build(
@@ -143,7 +148,7 @@ async function boot() {
     // 기준 화면: 고정 시점, 조작·안내 숨김, 흔들림 멈춤(scripts/shots.mjs)
     Object.assign(rig, shot);
     root.classList.add('shot');
-    world.setMotion(false);
+    world.setMotion(false, true);
     setMode('street');
   } else if (v) {
     const w = bySlug(q.get('work'));
@@ -208,6 +213,7 @@ function frame(now: number) {
   cam.position.set(rig.x, EYE + bob, rig.z);
   cam.rotation.set(rig.pitch, rig.yaw, 0, 'YXZ');
   cam.updateMatrixWorld();
+  world.setFocus(mode === 'front' ? (at?.id ?? null) : null);
   world.update(now / 1000, dt);
   world.render();
   place();
@@ -267,8 +273,11 @@ function walk(dt: number) {
   const v = Math.hypot(rig.vx, rig.vz);
   if (v > 0.02) {
     const p = slide(rig.x, rig.z, rig.x + rig.vx * dt, rig.z + rig.vz * dt);
-    rig.x = p.x;
-    rig.z = p.z;
+    // 서 있는 사람을 지나쳐 걷지 않는다
+    const q = world.repel(p.x, p.z);
+    const ok = walkable(q.x, q.z);
+    rig.x = ok ? q.x : p.x;
+    rig.z = ok ? q.z : p.z;
     if (mode === 'front' && v > 0.6) leaveFront(false);
     stepSound(v, dt);
     if (v > 0.3) hint.classList.add('gone');
