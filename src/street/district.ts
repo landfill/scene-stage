@@ -1,4 +1,4 @@
-// 거리를 짓는다: 바닥, 공연장(내후성 강판), 극장(붉은 벽돌 창고), 갤러리(노출 콘크리트), 홀덤카페(벽돌 보일러실), 광장의 조각·벤치·화단·볼라드,
+// 거리를 짓는다: 바닥, 공연장(내후성 강판), 극장(붉은 벽돌 창고), 갤러리(노출 콘크리트), 홀덤카페(옛 벽돌 보일러 건물), 광장의 조각·벤치·화단·볼라드,
 // 안내판, 뒤편 건물과 언덕 길, 언덕. 고정된 것은 재질별로 묶어 한 번에 그리고, 움직이거나 빛이 바뀌는 것
 // (포스터, 명판, 문, 문 위 안내, 안내판 강조)만 따로 둔다.
 import * as THREE from 'three';
@@ -282,7 +282,7 @@ function gallery(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   return P;
 }
 
-// ── 홀덤카페: 붉은 벽돌 보일러실, 쇠 창틀 너머 카드 테이블, 굴뚝 ───────
+// ── 홀덤카페 STEAM & SPADES: 옛 붉은 벽돌 보일러 건물, 쇠 창틀 너머 카드 테이블, 굴뚝 ───────
 // 1층 진열창 뒤로 깊이 3.3m의 방을 둔다(바닥·천장·옆벽·안쪽 벽 그림). 그 안에 초록 펠트 테이블과 갓등
 function cafe(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   const P = new Place(v);
@@ -462,7 +462,7 @@ export const BEDS: Bed[] = [
   { x0: -9.4, x1: -4.45, z0: 20.6, z1: 32 },
   { x0: 3.6, x1: 8.6, z0: 17.2, z1: 32 },
   { x0: -18, x1: -13.55, z0: -20.6, z1: -1.4 },
-  // 동쪽 화단은 보일러실(홀덤카페) 문으로 가는 길에서 끊긴다
+  // 동쪽 화단은 홀덤카페 문으로 가는 길에서 끊긴다
   { x0: 13.55, x1: 18, z0: -24.6, z1: -14.2 },
   { x0: 13.55, x1: 18, z0: -9.8, z1: -1.4 },
 ];
@@ -731,15 +731,15 @@ export function buildDistrict(
   const pq = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: tex.plaque, transparent: true, toneMapped: true }));
   pq.applyMatrix4(G.m(5.2, 9.3, 0.02));
   scene.add(pq);
-  // 홀덤카페: 차양 위 붉은 네온, 위층 벽돌의 바랜 옛 이름
+  // 홀덤카페: 차양 위 붉은 네온(영문 이름), 위층 벽돌에 칠한 '홀덤카페'
   const fp = places.get('cafe')!;
   const neon = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.0, 1.0),
+    new THREE.PlaneGeometry(4.8, 1.0),
     new THREE.MeshBasicMaterial({ map: tex.neon, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.1, 1.1, 1.1), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
   );
   neon.applyMatrix4(fp.m(0, 4.42, 0.07));
   scene.add(neon);
-  b.put('steel', box(4.1, 0.05, 0.05), fp.m(0, 3.86, 0.05));
+  b.put('steel', box(4.6, 0.05, 0.05), fp.m(0, 3.86, 0.05));
   const ghost = new THREE.Mesh(
     new THREE.PlaneGeometry(4.4, 1.4),
     new THREE.MeshStandardMaterial({ map: tex.ghost, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),

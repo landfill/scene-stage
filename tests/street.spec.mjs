@@ -5,8 +5,8 @@ import works from '../src/data/works.json' with { type: 'json' };
 // src/street/layout.ts의 venueOf와 같다: 공연도 영화도 아닌 작품은 사무동 갤러리
 const PLACE = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery', 'parting-stone': 'gallery' };
 const venueOf = (w) => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
-const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '보일러실' };
-// 보일러실(홀덤카페)은 작품 대신 게임 한 줄(src/games/holdem/meta.ts)
+const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '홀덤카페' };
+// 홀덤카페는 작품 대신 게임 한 줄(src/games/holdem/meta.ts)
 const GAME = '홀덤 복기 테이블';
 /** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
 const plate = (w) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
@@ -43,7 +43,7 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(nav.getByRole('button')).toHaveCount(Object.keys(sign).length + works.length + 1);
   for (const name of Object.values(sign)) await expect(nav.getByRole('button', { name: new RegExp(`^${name}\\(`) })).toBeVisible();
   for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: `${GAME} — 보일러실에서 하기`, exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: `${GAME} — 홀덤카페에서 하기`, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
   // 건물 앞이 아니면 포스터·문 버튼은 없다. 화면 위 카드도 없다
   await expect(page.locator('#enter')).toBeHidden();
@@ -122,11 +122,11 @@ for (const work of works) {
   });
 }
 
-test('보일러실(홀덤카페): 표지판 → 문 → 카드 테이블 → Esc로 나오면 판이 남는다', async ({ page }) => {
+test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Esc로 나오면 판이 남는다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
-  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${GAME} — 보일러실에서 하기`, exact: true }).click();
+  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${GAME} — 홀덤카페에서 하기`, exact: true }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'cafe');
   await expect(page).toHaveURL(/\/street\?at=cafe$/);
@@ -134,7 +134,7 @@ test('보일러실(홀덤카페): 표지판 → 문 → 카드 테이블 → Esc
   // 포스터와 원본 링크는 없고 문만 있다
   await expect(page.locator('.poster:not([hidden])')).toHaveCount(0);
   await expect(page.locator('#origin')).toBeHidden();
-  await page.getByRole('button', { name: `보일러실에 들어가 ${GAME} 하기` }).click();
+  await page.getByRole('button', { name: `홀덤카페에 들어가 ${GAME} 하기` }).click();
   const venue = page.locator('#venue');
   await expect(venue).toBeVisible();
   await expect(venue).toHaveAttribute('data-kind', 'game');

@@ -211,8 +211,8 @@ export class StreetWorld {
         marquee: marquee(`${cinV.name} · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
         blade: blade(cinV.sign, 'No.3'),
         plaque: plaque(galV.en, `${galV.name} · ${galV.kind}`),
-        neon: neonSign(cafeV.sign, 4.0 / 1.0),
-        ghost: ghostSign(cafeV.name, 'BOILER HOUSE · 1962', 4.4 / 1.4),
+        neon: neonSign(cafeV.en, 4.8 / 1.0),
+        ghost: ghostSign(cafeV.name, "HOLD'EM · CARDS · COFFEE", 4.4 / 1.4),
       },
       list,
     );
