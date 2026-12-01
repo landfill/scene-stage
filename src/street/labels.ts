@@ -1,7 +1,7 @@
 // 거리의 글자: 안내판, 작품 명판, 문 위 입장 안내, 건물 이름. 캔버스에 써서 공간 속 물건에 붙인다.
 // 화면 위에 카드로 띄우지 않는다. 글자를 누를 자리(작품 줄, 원본 링크)는 텍스처 좌표(0..1)로 함께 돌려준다.
 import * as THREE from 'three';
-import { categoryName, runtimeText, type Work } from '../catalog';
+import { runtimeText, type Work } from '../catalog';
 import type { Venue } from './layout';
 import { canvas } from './textures';
 
@@ -106,11 +106,13 @@ export function directory(groups: { venue: Venue; arrow: string; dist: number; w
   g.fillRect(pad, 88, 64, 5);
   g.fillStyle = '#d8d2c6';
   g.font = `600 30px ${CAPS}`;
-  spaced(g, 'ARTS STREET · 문화예술 거리', pad, 150, 5);
+  spaced(g, 'SILK MILL ARTS VILLAGE', pad, 150, 6);
   g.fillStyle = '#fbf3e4';
-  g.font = `700 64px ${SERIF}`;
-  g.fillText('오늘의 장면', pad, 240);
-  g.fillText('& 오늘의 무대', pad, 318);
+  g.font = `700 76px ${SERIF}`;
+  g.fillText('실공장 예술마을', pad, 252);
+  g.fillStyle = 'rgba(216,210,198,0.72)';
+  g.font = `400 28px ${SANS}`;
+  g.fillText('옛 제사공장(1962–1998)의 창고와 사무동을 고쳤습니다', pad, 312);
   const heads = new Map<string, UV>(),
     lines = new Map<string, UV>();
   let y = 420;
@@ -121,7 +123,7 @@ export function directory(groups: { venue: Venue; arrow: string; dist: number; w
     const top = y;
     g.fillStyle = '#ffd9a0';
     g.font = `700 52px ${SERIF}`;
-    g.fillText(`${grp.venue.name} · ${grp.venue.sign}`, pad, y + 62);
+    g.fillText(grp.venue.name, pad, y + 62);
     g.font = `600 34px ${CAPS}`;
     g.fillStyle = '#d8d2c6';
     spaced(g, `${grp.venue.kind}  ${grp.arrow}  ${grp.dist} M`, W - pad, y + 58, 3, 'right');
@@ -163,7 +165,7 @@ export function wallLabel(w: Work, v: Venue, aspect: number): WallLabel {
   let y = 84;
   g.fillStyle = '#9a5a2e';
   g.font = `600 30px ${CAPS}`;
-  spaced(g, `${v.name} · ${categoryName(w)}`, pad, y, 3);
+  spaced(g, `${v.name} · ${v.kind}`, pad, y, 3);
   y += 78;
   g.fillStyle = '#1d1a20';
   const ts = fit(g, w.title, (px) => `700 ${px}px ${SERIF}`, 76, W - pad * 2);

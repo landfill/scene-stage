@@ -192,6 +192,7 @@ export class StreetSound {
     if (!b || this.inside || !this.hallGain || !this.cinemaGain) return;
     const t = b.ctx.currentTime;
     for (const v of VENUES) {
+      if (v.id === 'gallery') continue; // 갤러리는 조용하다
       const door = onFacade(v, v.door.u, 1);
       const d = Math.hypot(cam.x - door.x, cam.z - door.z);
       const k = Math.max(0, 1 - d / 42) ** 2;

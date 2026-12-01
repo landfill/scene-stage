@@ -1,9 +1,11 @@
-// 문화예술 거리의 평면도. 단위는 미터, y는 위.
-// 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다. 길 왼쪽은 노출 콘크리트 갤러리, 오른쪽은 붉은 벽돌 창고를 고친 극장,
-// 길이 끝나면 광장이 열리고 가운데에 청동 조각, 광장 끝에 내후성 강판을 두른 공연장이 있다. 그 너머는 언덕.
-// 길 들머리의 안내판(표지판)이 두 건물과 거기 걸린 작품을 알려 준다.
+// 실공장 예술마을의 평면도. 단위는 미터, y는 위.
+// 옛 제사공장(실공장) 터를 고친 예술마을이라는 설정이다. 이름은 옛 건물의 내력에서 왔다:
+// 붉은 벽돌 3번 창고는 극장(3번창고 극장), 고치를 쪄 실을 뽑던 자리의 강판 상자는 공연장(고치홀),
+// 노출 콘크리트 사무동은 갤러리(사무동 갤러리). 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다.
+// 길 왼쪽이 사무동 갤러리, 오른쪽이 3번창고 극장, 길이 끝나면 광장과 청동 조각, 광장 끝에 고치홀. 그 너머는 언덕.
+// 길 들머리의 안내판(표지판)이 세 건물과 거기 걸린 작품을 알려 준다.
 
-export type VenueId = 'hall' | 'cinema';
+export type VenueId = 'hall' | 'cinema' | 'gallery';
 
 /** 정면 위의 한 자리. u는 정면을 바라볼 때 오른쪽으로 잰 거리, y는 높이(가운데) */
 export interface Slot {
@@ -16,6 +18,8 @@ export interface Slot {
 export interface Venue {
   id: VenueId;
   name: string;
+  /** 간판의 영문 이름 */
+  en: string;
   kind: string;
   sign: string;
   /** 정면 가운데의 바닥 */
@@ -33,6 +37,8 @@ export interface Venue {
   label: { y: number; w: number; h: number };
   /** 건물 앞에 설 때 정면에서 떨어지는 거리 */
   stand: number;
+  /** 문(과 문 위 안내)이 정면에서 바깥쪽으로 떨어진 거리 */
+  doorInset: number;
 }
 
 export const EYE = 1.62;
@@ -40,7 +46,8 @@ export const EYE = 1.62;
 export const VENUES: Venue[] = [
   {
     id: 'hall',
-    name: '오늘의 무대',
+    name: '고치홀',
+    en: 'COCOON HALL',
     kind: '공연',
     sign: '공연장',
     x: 0,
@@ -61,10 +68,12 @@ export const VENUES: Venue[] = [
     ],
     label: { y: 1.24, w: 1.3, h: 0.86 },
     stand: 12.6,
+    doorInset: 0.03,
   },
   {
     id: 'cinema',
-    name: '오늘의 장면',
+    name: '3번창고 극장',
+    en: 'WAREHOUSE No.3 CINEMA',
     kind: '영화',
     sign: '극장',
     x: 5.4,
@@ -83,12 +92,48 @@ export const VENUES: Venue[] = [
     ],
     label: { y: 1.2, w: 1.1, h: 0.73 },
     stand: 6.4,
+    doorInset: -0.3,
+  },
+  {
+    // 사무동 1층 유리 진열창 안쪽(유리에서 0.4m 안)에 전시벽을 세우고 작품을 건다. 바닥은 테라스 높이(0.45m)
+    id: 'gallery',
+    name: '사무동 갤러리',
+    en: 'MILL OFFICE GALLERY',
+    kind: '전시',
+    sign: '갤러리',
+    x: -6.92,
+    z: 11,
+    nx: 1,
+    nz: 0,
+    width: 18,
+    height: 10,
+    door: { u: 0, y: 1.95, w: 2.2, h: 3.0 },
+    posters: [
+      { u: -2.35, y: 2.5, w: 1.1, h: 1.5 },
+      { u: 2.35, y: 2.5, w: 1.1, h: 1.5 },
+      { u: -4.7, y: 2.5, w: 1.1, h: 1.5 },
+      { u: 4.7, y: 2.5, w: 1.1, h: 1.5 },
+      { u: -7.0, y: 2.5, w: 1.1, h: 1.5 },
+      { u: 7.0, y: 2.5, w: 1.1, h: 1.5 },
+    ],
+    label: { y: 1.3, w: 1.1, h: 0.7 },
+    stand: 6.6,
+    doorInset: 0.42,
   },
 ];
 
 export const venueById = (id: string | null | undefined) => VENUES.find((v) => v.id === id);
-/** 작품 분류 → 건물(scene = 영화) */
-export const venueOf = (category: string): VenueId => (category === 'scene' ? 'cinema' : 'hall');
+/** 공연도 영화도 아닌 작품: 사무동 갤러리에 건다(책인 팝업북, 공연 소개 모션) */
+const PLACE: Record<string, VenueId> = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery' };
+/** 작품 → 건물: 따로 정한 것이 아니면 분류(scene = 영화)를 따른다 */
+export const venueOf = (w: { slug: string; category: string }): VenueId => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
+/** 이름 뒤 조사 '(으)로' */
+export function ro(word: string) {
+  const c = word.charCodeAt(word.length - 1);
+  if (c < 0xac00 || c > 0xd7a3) return '(으)로';
+  const jong = (c - 0xac00) % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';
+}
 
 /** 정면을 바라볼 때의 오른쪽 */
 export const rightOf = (v: Venue) => ({ x: v.nz, z: -v.nx });

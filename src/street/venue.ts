@@ -63,7 +63,7 @@ export class VenueRoom {
     // 들어서는 시간: 공연장은 객석 조명이 꺼지고 막이 열린다, 극장은 카운트다운
     const intro = new Promise<void>((ok) => {
       if (reduced) return ok();
-      setTimeout(ok, venue.id === 'cinema' ? 3200 : 2000);
+      setTimeout(ok, venue.id === 'cinema' ? 3200 : venue.id === 'gallery' ? 1400 : 2000);
     });
     requestAnimationFrame(() => el.classList.add('dim'));
     const go = async () => {
@@ -120,18 +120,19 @@ export class VenueRoom {
   }
 
   private template(w: Work, v: Venue) {
-    const cinema = v.id === 'cinema';
+    const cinema = v.id === 'cinema',
+      gallery = v.id === 'gallery';
     return `
     <div class="v-house" aria-hidden="true"></div>
     <div class="v-stage">
       <div class="v-frame">
         <div class="v-host"></div>
-        ${cinema ? '<div class="v-leader" aria-hidden="true"><i></i><span class="n3">3</span><span class="n2">2</span><span class="n1">1</span></div>' : '<div class="v-drape l" aria-hidden="true"></div><div class="v-drape r" aria-hidden="true"></div>'}
+        ${cinema ? '<div class="v-leader" aria-hidden="true"><i></i><span class="n3">3</span><span class="n2">2</span><span class="n1">1</span></div>' : gallery ? '' : '<div class="v-drape l" aria-hidden="true"></div><div class="v-drape r" aria-hidden="true"></div>'}
         <button class="v-start" hidden>▶ 시작</button>
       </div>
     </div>
-    ${cinema ? '<div class="v-seats" aria-hidden="true"></div><div class="v-beam" aria-hidden="true"></div>' : '<div class="v-footlights" aria-hidden="true"></div>'}
-    <h2 class="v-title" tabindex="-1"><small>${e(v.name)} · ${e(v.sign)}</small>${e(w.title)}</h2>
+    ${cinema ? '<div class="v-seats" aria-hidden="true"></div><div class="v-beam" aria-hidden="true"></div>' : gallery ? '<div class="v-spot" aria-hidden="true"></div>' : '<div class="v-footlights" aria-hidden="true"></div>'}
+    <h2 class="v-title" tabindex="-1"><small>${e(v.name)}</small>${e(w.title)}</h2>
     <div class="v-bar" role="group" aria-label="감상 조작">
       <button class="v-btn v-play" data-act="play" aria-label="재생" disabled>재생</button>
       <span class="v-time"><span class="v-now">0:00</span><span aria-hidden="true"> / </span><span class="v-end-time">${clock(w.runtime, false)}</span></span>

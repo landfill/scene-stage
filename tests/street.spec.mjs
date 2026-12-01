@@ -2,8 +2,10 @@
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
-const venueOf = (w) => (w.category === 'scene' ? 'cinema' : 'hall');
-const sign = { hall: '공연장', cinema: '극장' };
+// src/street/layout.ts의 venueOf와 같다: 공연도 영화도 아닌 작품은 사무동 갤러리
+const PLACE = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery' };
+const venueOf = (w) => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
+const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리' };
 /** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
 const plate = (w) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
 
@@ -36,9 +38,8 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
   await expect(street(page)).toHaveAttribute('data-render', 'on');
   const nav = page.getByRole('navigation', { name: '표지판' });
-  await expect(nav.getByRole('button')).toHaveCount(2 + works.length);
-  await expect(nav.getByRole('button', { name: /오늘의 무대 · 공연장/ })).toBeVisible();
-  await expect(nav.getByRole('button', { name: /오늘의 장면 · 극장/ })).toBeVisible();
+  await expect(nav.getByRole('button')).toHaveCount(3 + works.length);
+  for (const name of Object.values(sign)) await expect(nav.getByRole('button', { name: new RegExp(`^${name}\\(`) })).toBeVisible();
   for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
   // 건물 앞이 아니면 포스터·문 버튼은 없다. 화면 위 카드도 없다
@@ -136,7 +137,7 @@ test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }
 test('주소로 바로 들어오면 그 건물 앞에서 시작하고, 뒤로가기로 감상 → 건물 앞 → 거리', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
-  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: /오늘의 장면 · 극장/ }).click();
+  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: /^3번창고 극장\(/ }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await page.locator('#enter').click();
   await expect(page.locator('#venue')).toBeVisible();
