@@ -98,8 +98,14 @@ for (const work of works) {
     const venue = page.locator('#venue');
     await expect(venue).toBeVisible();
     await expect(venue).toHaveAttribute('data-venue', venueOf(work));
-    await expect(street(page)).toHaveAttribute('data-render', 'off');
+    // 건물 안은 3D 방: 거리 렌더러가 방을 그리고, 작품 화면은 방 스크린 자리에 겹친다
+    await expect(street(page)).toHaveAttribute('data-render', 'room');
     await expectPlaying(page);
+    await expect(venue).toHaveClass(/staged/);
+    const vp = page.viewportSize();
+    const fr = await venue.locator('.v-frame').boundingBox();
+    expect(fr && fr.width > vp.width * 0.3 && fr.x >= 0 && fr.y >= 0 && fr.x + fr.width <= vp.width && fr.y + fr.height <= vp.height, '작품 화면이 스크린 자리에').toBeTruthy();
+    expect(Math.abs(fr.width / fr.height - 16 / 9)).toBeLessThan(0.02);
     // 일시정지하면 시계가 멈춘다
     await page.keyboard.press('Space');
     await expect(venue).toHaveAttribute('data-phase', 'paused');

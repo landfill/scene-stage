@@ -186,6 +186,122 @@ export class StreetSound {
     } else if (this.hallAudio?.paused) void this.hallAudio.play().catch(() => {});
   }
 
+  /** 감상실의 기다림. 공연장은 오케스트라 조율(오보에 A에 현이 하나둘 맞춰 들어온다), 극장은 영사기.
+   *  돌려준 함수를 부르면 잦아들며 멈춘다. 소리 스위치(효과음 줄)를 따른다. */
+  roomWait(kind: 'hall' | 'cinema') {
+    const b = wake();
+    const ctx = b.ctx;
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(b.sfx);
+    const t0 = ctx.currentTime;
+    out.gain.setTargetAtTime(1, t0, 0.6);
+    const nodes: AudioScheduledSourceNode[] = [];
+    let timer = 0;
+    let live = true;
+    if (kind === 'hall') {
+      // 방 울림: 짧은 되먹임 지연
+      const dly = ctx.createDelay(1);
+      dly.delayTime.value = 0.13;
+      const fb = ctx.createGain();
+      fb.gain.value = 0.38;
+      const damp = ctx.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.value = 1800;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.35;
+      dly.connect(damp).connect(fb).connect(dly);
+      damp.connect(wet).connect(out);
+      const voice = (f: number, at: number, dur: number, vol: number, reed = false) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        // 음을 찾아 들어간다(조금 낮게 시작해 미끄러져 맞는다)
+        o.frequency.setValueAtTime(f * (0.982 + Math.random() * 0.01), at);
+        o.frequency.exponentialRampToValueAtTime(f, at + 0.35 + Math.random() * 0.3);
+        const vib = ctx.createOscillator();
+        vib.frequency.value = 4.8 + Math.random();
+        const vg = ctx.createGain();
+        vg.gain.value = f * 0.004;
+        vib.connect(vg).connect(o.frequency);
+        const bp = ctx.createBiquadFilter();
+        bp.type = reed ? 'bandpass' : 'lowpass';
+        bp.frequency.value = reed ? 1100 : 1900;
+        bp.Q.value = reed ? 1.4 : 0.7;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(vol, at + 0.25);
+        g.gain.setValueAtTime(vol, at + dur - 0.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        o.connect(bp).connect(g);
+        g.connect(out);
+        g.connect(dly);
+        o.start(at);
+        vib.start(at);
+        o.stop(at + dur + 0.05);
+        vib.stop(at + dur + 0.05);
+        nodes.push(o, vib);
+      };
+      // 오보에가 A를 길게 낸다(되풀이)
+      const oboe = () => {
+        if (!live) return;
+        voice(440, ctx.currentTime + 0.05, 3.2, 0.028, true);
+        timer = window.setTimeout(oboe, 3400);
+        // 현과 관이 하나둘 A·E·D·G에 맞춘다
+        for (let k = 0; k < 3; k++) {
+          const f = [220, 440, 659.25, 293.66, 196, 110, 329.63][Math.floor(Math.random() * 7)];
+          voice(f, ctx.currentTime + 0.4 + Math.random() * 2.4, 1.2 + Math.random() * 1.4, 0.012 + Math.random() * 0.01);
+        }
+      };
+      oboe();
+    } else {
+      // 영사기: 걸러 낸 잡음이 24번씩 떨고, 그 밑에 모터가 웅웅
+      if (this.noise) {
+        const n = ctx.createBufferSource();
+        n.buffer = this.noise;
+        n.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1500;
+        bp.Q.value = 0.8;
+        const am = ctx.createGain();
+        am.gain.value = 0.05;
+        const flut = ctx.createOscillator();
+        flut.type = 'square';
+        flut.frequency.value = 24;
+        const fg = ctx.createGain();
+        fg.gain.value = 0.025;
+        flut.connect(fg).connect(am.gain);
+        n.connect(bp).connect(am).connect(out);
+        n.start();
+        flut.start();
+        nodes.push(n, flut);
+      }
+      const hum = ctx.createOscillator();
+      hum.frequency.value = 118;
+      const hg = ctx.createGain();
+      hg.gain.value = 0.012;
+      hum.connect(hg).connect(out);
+      hum.start();
+      nodes.push(hum);
+    }
+    return () => {
+      if (!live) return;
+      live = false;
+      clearTimeout(timer);
+      const t = ctx.currentTime;
+      out.gain.setTargetAtTime(0, t, 0.35);
+      setTimeout(() => {
+        for (const n of nodes)
+          try {
+            n.stop();
+          } catch {
+            /* 이미 멈춤 */
+          }
+        out.disconnect();
+      }, 1600);
+    };
+  }
+
   /** 매 프레임: 건물과의 거리로 새어 나오는 소리의 크기를 정한다 */
   update(cam: V3, _yaw: number, _speed: number) {
     const b = current();
