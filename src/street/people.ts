@@ -4,7 +4,7 @@
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
 import { hillY } from './district';
-import { FACES, FACE_GAIN, HAIR_STYLES, beardGeometry, beretGeometry, bucketGeometry, mustacheGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
+import { FACES, FACE_GAIN, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
@@ -18,7 +18,7 @@ const SHO_Y = 0.44, // 골반에서 어깨까지
   SHO_W = 0.178,
   UPPER = 0.28,
   FORE = 0.25,
-  NECK_Y = 0.488;
+  NECK_Y = 0.5;
 
 // ── 관절 값: 한 줄 배열(왼쪽 +0, 오른쪽 +1) ───────────────────────
 // 앞으로 굽히기·흔들기는 +(X축), 몸 돌리기는 왼쪽으로 +(Y축), 팔다리 벌리기와 팔 안쪽으로 모으기는 바깥·안쪽 크기
@@ -101,8 +101,6 @@ interface Look {
   flower: THREE.Color | null;
   /** 얼굴 그림 칸 */
   face: number;
-  /** 수염: 없음·콧수염·턱수염과 콧수염·턱수염 */
-  facial: 0 | 1 | 2 | 3;
   /** 서 있을 때 팔: 굽혀 내림·주머니·앞에서 모음 */
   arms: 0 | 1 | 2;
 }
@@ -181,8 +179,6 @@ function newLook(r: () => number): Look {
     hatColor: pick(HATS),
     flower: (style === 4 || style === 5 || style === 2) && !hat && r() < 0.45 ? pick(FLOWERS) : null,
     face: Math.floor(r() * FACES),
-    // 수염은 짧은 머리·옆 가르마·곱슬·벗어진 머리에, 치마·원피스가 아닐 때만
-    facial: ([0, 1, 6, 7].includes(style) && bottomKind !== 'skirt' ? ((x: number) => (x < 0.14 ? 1 : x < 0.36 ? 2 : x < 0.44 ? 3 : 0))(r()) : 0) as 0 | 1 | 2 | 3,
     arms: r() < 0.5 ? 0 : r() < 0.55 ? 1 : 2,
   };
 }
@@ -230,8 +226,6 @@ function shapes(high: boolean) {
     beret: beretGeometry(high),
     bucket: bucketGeometry(high),
     flower: flowerGeometry(),
-    beard: beardGeometry(high),
-    mustache: mustacheGeometry(high),
     scarf: scarfGeometry(high),
     tote: toteGeometry(),
     ...limbs,
@@ -615,8 +609,6 @@ const OPTIONAL: Record<string, { uses: (L: Look) => boolean; color: (L: Look) =>
   beret: { uses: (L) => L.hat === 3, color: (L) => L.hatColor },
   bucket: { uses: (L) => L.hat === 4, color: (L) => L.hatColor },
   flower: { uses: (L) => !!L.flower, color: (L) => L.flower! },
-  beard: { uses: (L) => L.facial >= 2, color: (L) => L.hair },
-  mustache: { uses: (L) => L.facial === 1 || L.facial === 2, color: (L) => L.hair },
   bag: { uses: (L) => L.bagKind === 1 || L.bagKind === 2, color: (L) => L.bag },
   tote: { uses: (L) => L.bagKind === 3, color: (L) => L.bag },
   ...Object.fromEntries(Array.from({ length: HAIR_STYLES }, (_, k) => [`hair${k}`, { uses: (L: Look) => L.style === k, color: (L: Look) => L.hair }])),
@@ -626,7 +618,7 @@ const HAT_PART = ['', 'cap', 'beanie', 'beret', 'bucket'];
 /** 그림책 비율: 머리와 손을 조금 크게 */
 const HEAD_K = 1.12,
   HAND_K = 1.08;
-const SMALL = new Set(['collar', 'hood', 'hand', 'sole', 'bag', 'tote', 'phone', 'flower', 'scarf', 'beard', 'mustache']);
+const SMALL = new Set(['collar', 'hood', 'hand', 'sole', 'bag', 'tote', 'phone', 'flower', 'scarf']);
 const _skin = new THREE.Color();
 const WHITE = new THREE.Color('#ffffff');
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -740,8 +732,6 @@ export class Crowd {
     mk('beret', g.beret, clothDS, n);
     mk('bucket', g.bucket, clothDS, n);
     mk('flower', g.flower, sheen, n);
-    mk('beard', g.beard, hairMat, n);
-    mk('mustache', g.mustache, hairMat, n);
     mk('upper', g.upper, cloth, n * 2);
     mk('fore', g.fore, cloth, n * 2);
     mk('hand', g.hand, skin, n * 2);
@@ -1359,8 +1349,6 @@ export class Crowd {
     this.put(`hair${L.style}`, sl[`hair${L.style}`], _H);
     if (L.hat) this.put(HAT_PART[L.hat], sl[HAT_PART[L.hat]], _H);
     if (L.flower) this.put('flower', sl.flower, _H);
-    if (L.facial >= 2) this.put('beard', sl.beard, _H);
-    if (L.facial === 1 || L.facial === 2) this.put('mustache', sl.mustache, _H);
     const pocket = p.act === 'pocket';
     for (let k = 0; k < 2; k++) {
       const side = k ? 1 : -1;
