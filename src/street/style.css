@@ -119,6 +119,10 @@ button { cursor: pointer; }
 .v-frame { position: relative; width: min(100%, 1040px, calc((100vh - 152px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
 .venue[data-venue='hall'] .v-frame { box-shadow: 0 0 0 10px #241a22, 0 0 0 12px #8a6a3c, 0 30px 120px rgba(255, 170, 90, 0.18); }
 .venue[data-venue='cinema'] .v-frame { box-shadow: 0 0 80px rgba(170, 190, 255, 0.12); }
+.venue[data-venue='gallery'] .v-house { background: radial-gradient(60% 55% at 50% 42%, #5e554a 0%, #2c2722 55%, #11100e 100%); }
+.venue[data-venue='gallery'] .v-frame { box-shadow: 0 0 0 14px #ece6db, 0 0 0 18px #2a2420, 0 34px 90px rgba(0, 0, 0, 0.55); }
+.v-spot { position: absolute; left: 50%; top: 0; width: min(80vw, 900px); height: 70vh; transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(50% 60% at 50% 0%, rgba(255, 226, 180, 0.16), transparent 70%); mix-blend-mode: screen; }
 .v-host { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
 .venue.lit .v-host, .venue[data-phase='playing'] .v-host, .venue[data-phase='paused'] .v-host { opacity: 1; }
 .venue[data-phase='ended'] .v-host { opacity: 0.35; }

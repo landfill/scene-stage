@@ -255,8 +255,12 @@ function gallery(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('bronze', new THREE.IcosahedronGeometry(0.28, 2), P.m(-2.5, 1.72, -4.2));
   b.put('wood', box(2.2, 0.08, 0.5, TILE.wood), P.m(3.2, 0.92, -3.4));
   b.put('steel', box(2.0, 0.42, 0.42), P.m(3.2, 0.67, -3.4));
-  for (let u = -7; u <= 7; u += 2.33) b.put('steel', box(0.07, 3.85, 0.1), P.m(u, 0.45 + 1.92, -1.2));
-  b.put('glass', panel(gw, 3.85), P.m(0, 0.45 + 1.92, -1.22));
+  // 유리벽: 멀리언, 가운데는 문(문짝은 따로)과 그 위 채광창
+  for (const u of [-8, -5.9, -3.5, -1.1, 1.1, 3.5, 5.9, 8]) b.put('steel', box(0.07, 3.85, 0.1), P.m(u, 0.45 + 1.92, -1.2));
+  b.put('steel', box(2.2, 0.08, 0.1), P.m(0, 0.45 + 3.02, -1.2));
+  b.put('glass', panel(6.9, 3.85), P.m(-4.55, 0.45 + 1.92, -1.22));
+  b.put('glass', panel(6.9, 3.85), P.m(4.55, 0.45 + 1.92, -1.22));
+  b.put('glass', panel(2.2, 0.8), P.m(0, 0.45 + 3.45, -1.22));
   for (let u = -7.5; u <= 7.6; u += 2.5) {
     b.put('lamp', new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), P.m(u, 3.99, -0.5));
     b.put('pool', glowQuad(1.8, 1.8, SOFT, 0.55, true), P.m(u, 0.47, -0.4));
@@ -480,6 +484,13 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
       .forEach((p, i) => {
         const s = v.posters[i];
         if (!s) return;
+        if (v.id === 'gallery') {
+          // 진열창 안 전시벽(흰 벽), 그 위 그림 조명
+          b.put('plaster', box(1.75, 3.05, 0.12), P.m(s.u, 0.45 + 1.525, -0.08));
+          b.put('steel', box(0.5, 0.05, 0.2), P.m(s.u, s.y + s.h / 2 + 0.32, 0.12));
+          b.put('lamp', box(0.44, 0.012, 0.03), P.m(s.u, s.y + s.h / 2 + 0.295, 0.2));
+          b.put('down', glowQuad(1.5, 2.6, SOFT, 0.35, false), P.m(s.u, s.y + 0.15, 0.0));
+        }
         b.put('steel', box(s.w + 0.14, s.h + 0.14, 0.12), P.m(s.u, s.y, 0.06));
         const lb = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: p.cover, toneMapped: true }));
         lb.applyMatrix4(P.m(s.u, s.y, 0.135));
@@ -514,7 +525,7 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
   for (const v of VENUES) {
     const P = places.get(v.id)!;
     const d = v.door;
-    const inset = v.id === 'cinema' ? -0.3 : 0.03;
+    const inset = v.doorInset;
     const leaves: THREE.Mesh[] = [],
       shut: THREE.Vector3[] = [];
     for (const s of [-1, 1]) {
@@ -550,9 +561,9 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
       th = 0.62;
     // 극장은 차양 앞면 아래 띠, 공연장은 유리문 위(멀리언 앞)
     const cin = v.id === 'cinema';
-    const ty = cin ? 3.07 : d.y + d.h / 2 + 0.42;
+    const ty = cin ? 3.07 : d.y + d.h / 2 + (v.id === 'gallery' ? 0.36 : 0.42);
     const transom = new THREE.Mesh(new THREE.PlaneGeometry(cin ? 4.2 : tw, cin ? 0.38 : th), signMat(transoms.get(v.id)!));
-    transom.applyMatrix4(P.m(d.u, ty, cin ? 1.43 : 0.12));
+    transom.applyMatrix4(P.m(d.u, ty, cin ? 1.43 : v.id === 'gallery' ? inset + 0.04 : 0.12));
     scene.add(transom);
     const slide = P.p(1, 0, 0).sub(P.p(0, 0, 0));
     const inward = P.p(0, 0, -1).sub(P.p(0, 0, 0));
@@ -562,7 +573,7 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
       slide,
       inward,
       transom: transom as DoorOut['transom'],
-      quad: P.quad(d.u - d.w / 2, d.u + d.w / 2, 0, d.h, 0.05),
+      quad: P.quad(d.u - d.w / 2, d.u + d.w / 2, d.y - d.h / 2, d.y + d.h / 2, inset + 0.05),
       facade: P.quad(-v.width / 2, v.width / 2, 0, v.height, 0.06),
     });
   }
@@ -583,6 +594,7 @@ export function buildDistrict(
   places.set('hall', hall(b, hv, scene, lamps));
   places.set('cinema', cinema(b, cv, scene, lamps));
   const G = gallery(b, scene, lamps);
+  places.set('gallery', new Place(VENUES.find((v) => v.id === 'gallery')!));
   backdrop(b);
   hillPath(b);
   beds(b);

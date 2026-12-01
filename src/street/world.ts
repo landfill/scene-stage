@@ -139,6 +139,7 @@ export class StreetWorld {
       ceiling: new THREE.MeshBasicMaterial({ color: '#2a1d14' }),
       shelves: basic(TX.imageTex((g, w, h) => TX.drawShelves(g, w, h, 3), 512, 512), 0.85),
       gallery: basic(TX.imageTex((g, w, h) => TX.drawGalleryWall(g, w, h, 7), 1024, 512), 0.62),
+      plaster: new THREE.MeshStandardMaterial({ color: '#e7e0d4', roughness: 0.92 }),
       pool: additive(TX.pool()),
       wash: additive(TX.wash()),
       down: additive(TX.downWash()),
@@ -155,12 +156,11 @@ export class StreetWorld {
     };
     const dist = (id: VenueId) => Math.round(Math.hypot(doorOf(id).x - PYLON.x, doorOf(id).z - PYLON.z));
     const hallV = VENUES.find((v) => v.id === 'hall')!,
-      cinV = VENUES.find((v) => v.id === 'cinema')!;
+      cinV = VENUES.find((v) => v.id === 'cinema')!,
+      galV = VENUES.find((v) => v.id === 'gallery')!;
+    const arrows: Record<VenueId, string> = { hall: '↑', cinema: '↗', gallery: '↖' };
     this.dir = directory(
-      [
-        { venue: hallV, arrow: '↑', dist: dist('hall'), works: byVenue('hall').map((s) => ({ slug: s.work.slug, label: s.label })) },
-        { venue: cinV, arrow: '↗', dist: dist('cinema'), works: byVenue('cinema').map((s) => ({ slug: s.work.slug, label: s.label })) },
-      ],
+      VENUES.map((v) => ({ venue: v, arrow: arrows[v.id], dist: dist(v.id), works: byVenue(v.id).map((s) => ({ slug: s.work.slug, label: s.label })) })),
       PYLON.w / PYLON.h,
     );
     const loader = new THREE.TextureLoader();
@@ -200,10 +200,10 @@ export class StreetWorld {
       {
         pylon: this.dir.texture,
         transoms,
-        hallName: haloLetters(hallV.name, 'CONCERT HALL · 공연장', 10.5 / 1.9),
-        marquee: marquee(`${cinV.name} · CINEMA · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
-        blade: blade(cinV.sign, 'CINEMA'),
-        plaque: plaque('ARCHIVE GALLERY', '아카이브 갤러리'),
+        hallName: haloLetters(hallV.name, `${hallV.en} · ${hallV.sign}`, 10.5 / 1.9),
+        marquee: marquee(`${cinV.name} · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
+        blade: blade(cinV.sign, 'No.3'),
+        plaque: plaque(galV.en, `${galV.name} · ${galV.kind}`),
       },
       list,
     );
@@ -244,7 +244,7 @@ export class StreetWorld {
   }
 
   private transomAspect(id: VenueId) {
-    return id === 'cinema' ? 4.2 / 0.38 : 2.8 / 0.62;
+    return id === 'cinema' ? 4.2 / 0.38 : id === 'gallery' ? 2.2 / 0.62 : 2.8 / 0.62;
   }
 
   setMotion(on: boolean) {

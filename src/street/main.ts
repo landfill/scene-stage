@@ -1,4 +1,4 @@
-// 문화예술 거리: 들머리 안내판 → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
+// 실공장 예술마을: 들머리 안내판 → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
 // 거리는 three.js 장면이다. 끌면 둘러보고, 짧게 누른 바닥으로 걸어가고, 방향키로 바라보는 쪽을 걷는다.
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 화면 위에 띄우는 카드나 버튼은 두지 않는다.
@@ -8,10 +8,10 @@ import '@fontsource/gowun-dodum/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import './style.css';
-import { categoryName, escape as e, runtimeText, works, type Work } from '../catalog';
+import { escape as e, runtimeText, works, type Work } from '../catalog';
 import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { EYE, PYLON, START, VENUES, facingYaw, onFacade, route, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { EYE, PYLON, START, VENUES, facingYaw, onFacade, ro, route, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom } from './venue';
 import { StreetSound } from './sound';
@@ -26,7 +26,7 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-const workVenue = (w: Work): VenueId => venueOf(w.category);
+const workVenue = (w: Work): VenueId => venueOf(w);
 const worksAt = (id: VenueId) => works.filter((w) => workVenue(w) === id);
 const bySlug = (slug: string | null | undefined) => works.find((w) => w.slug === slug);
 /** 안내판 작품 줄의 이름: 아티스트가 있으면 '아티스트 · 곡', 없으면 옆면 제목 */
@@ -36,20 +36,20 @@ const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.sp
 document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
-  <h1 class="sr" id="street-title">오늘의 장면과 오늘의 무대 — 문화예술 거리</h1>
-  <p class="sr" id="street-desc">밤의 문화예술 거리입니다. 들머리 안내판에서 공연장과 극장, 거기 걸린 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·극장·갤러리</h1>
+  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 들머리 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
-        <button class="spot head" data-go="${v.id}"><span class="sr">${v.name} · ${v.sign} (${v.kind})로 가기</span></button>
+        <button class="spot head" data-go="${v.id}"><span class="sr">${v.name}(${v.kind})${ro(v.kind)} 가기</span></button>
         <ul>${worksAt(v.id)
-          .map((w) => `<li><button class="spot line" data-go="${v.id}" data-work="${w.slug}"><span class="sr">${e(plateLabel(w))} — ${v.sign}에서 보기</span></button></li>`)
+          .map((w) => `<li><button class="spot line" data-go="${v.id}" data-work="${w.slug}"><span class="sr">${e(plateLabel(w))} — ${v.name}에서 보기</span></button></li>`)
           .join('')}</ul>
       </li>`,
     ).join('')}</ul>
   </nav>
   <div class="spots" id="venues">
-    ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} · ${v.sign} 앞으로 가기</span></button>`).join('')}
+    ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
   <section class="front" id="front" aria-labelledby="front-title">
     <h2 class="sr" id="front-title"></h2>
@@ -57,7 +57,7 @@ document.querySelector('#app')!.innerHTML = `
       ${works
         .map(
           (w) =>
-            `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">포스터: ${e(w.title)}, ${e(categoryName(w))}, ${runtimeText(w.runtime)}</span><span class="edge-label" aria-hidden="true">${e(w.title)}</span></button>`,
+            `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-label" aria-hidden="true">${e(w.title)}</span></button>`,
         )
         .join('')}
     </div>
@@ -67,7 +67,7 @@ document.querySelector('#app')!.innerHTML = `
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
   <div class="hud">
-    <span class="mark">오늘의 장면 <i>&amp;</i> 오늘의 무대</span>
+    <span class="mark">실공장 <i>·</i> 예술마을</span>
     <button class="sound" id="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span class="sr">소리</span></button>
   </div>
   <p class="hint" id="hint" aria-hidden="true"></p>
@@ -438,8 +438,9 @@ function inspect(v: Venue, w: Work): Pose {
   const top = s.y + s.h / 2 + 0.2,
     bottom = v.label.y - v.label.h / 2 - 0.15;
   const need = Math.max((top - bottom) / 2 / tv, (Math.max(s.w, v.label.w) / 2 + 0.35) / th);
-  const d = clamp(need * 1.3 + 0.3, 2.6, v.stand - 1);
-  const p = onFacade(v, s.u, d);
+  let d = clamp(need * 1.3 + 0.3, 2.6, v.stand - 1);
+  let p = onFacade(v, s.u, d);
+  while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
   const mid = (top + bottom) / 2;
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
 }
@@ -452,7 +453,7 @@ function go(id: VenueId, slug?: string, push = true) {
   sound.wake();
   const w = bySlug(slug) ?? (at === v ? chosen : null) ?? worksAt(v.id)[0];
   if (push) history.pushState({ street: 'front' }, '', frontUrl(v, w));
-  announce(`${v.name} ${v.sign}으로 걸어갑니다`);
+  announce(`${v.name}${ro(v.name)} 걸어갑니다`);
   at = v;
   select(w, false);
   goTo(slug ? inspect(v, w) : overview(v), () => {
@@ -471,14 +472,14 @@ function arrive(v: Venue, w: Work, fromUrl = false) {
 function showFront(focus: boolean) {
   if (!at) return;
   root.dataset.at = at.id;
-  $('#front-title').textContent = `${at.name} · ${at.sign} 앞`;
+  $('#front-title').textContent = `${at.name} 앞`;
   renderBill();
   if (chosen) void loadWork(chosen.slug).catch(() => {});
   if (root.dataset.ready) showHint('front');
   // 새 자리에서 한 장 그려 버튼 자리를 맞춘 뒤 초점을 준다
   if (focus) frame(performance.now());
   if (focus) (root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
-  announce(`${at.name} ${at.sign} 앞입니다. ${chosen ? chosen.title + ' 포스터 앞에 섰습니다.' : ''}`);
+  announce(`${at.name} 앞입니다. ${chosen ? chosen.title + ' 앞에 섰습니다.' : ''}`);
 }
 function select(w: Work | null, move = true) {
   chosen = w;
@@ -486,7 +487,7 @@ function select(w: Work | null, move = true) {
   root.querySelectorAll<HTMLButtonElement>('.poster').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
   if (!w || !at) return;
   world.setTransom(at.id, w.title);
-  door.querySelector('.sr')!.textContent = `${at.sign}에 입장해 ${w.title} 보기`;
+  door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} 보기`;
   origin.href = w.originalUrl;
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
@@ -514,7 +515,7 @@ function renderBill() {
     return;
   }
   bill.innerHTML = `
-    <p>${e(at.name)} · ${e(categoryName(w))}</p>
+    <p>${e(at.name)} · ${e(at.kind)}</p>
     <h3>${e(w.title)}</h3>
     <p lang="en">${e(w.subtitle)}</p>
     <p>“${e(w.backline)}”</p>
@@ -748,8 +749,8 @@ function showHint(kind: 'street' | 'front') {
         ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 그 건물로'
         : '끌어서 둘러보기 · <span class="k">↑↓←→</span> 걷기 · 바닥을 누르면 그곳으로 · 안내판을 누르면 그 건물로'
       : coarse
-        ? '포스터를 누르면 다가가 읽습니다 · 불 켜진 문을 누르면 들어갑니다'
-        : '포스터를 누르면 다가가 읽습니다 · <span class="k">←→</span> 다른 포스터 · 불 켜진 문을 누르면 입장 · <span class="k">Esc</span> 물러서기';
+        ? '작품을 누르면 다가가 읽습니다 · 불 켜진 문을 누르면 들어갑니다'
+        : '작품을 누르면 다가가 읽습니다 · <span class="k">←→</span> 다른 작품 · 불 켜진 문을 누르면 입장 · <span class="k">Esc</span> 물러서기';
   hint.classList.remove('gone');
   clearTimeout(hintTimer);
   hintTimer = window.setTimeout(() => hint.classList.add('gone'), 9000);
