@@ -458,17 +458,17 @@ export function buildBench(mats: Materials) {
   }
   cg.computeVertexNormals();
   const cushion = new THREE.Mesh(cg, leather);
-  cushion.position.y = 0.5;
+  cushion.position.y = 0.44;
   cushion.castShadow = cushion.receiveShadow = true;
   g.add(cushion);
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.38), lac);
-  frame.position.y = 0.425;
+  frame.position.y = 0.365;
   frame.castShadow = true;
   g.add(frame);
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.39, 4).rotateY(Math.PI / 4), lac);
-      leg.position.set(sx * 0.27, 0.195, sz * 0.15);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.33, 4).rotateY(Math.PI / 4), lac);
+      leg.position.set(sx * 0.27, 0.165, sz * 0.15);
       leg.castShadow = true;
       g.add(leg);
     }

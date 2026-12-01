@@ -87,6 +87,38 @@ export function facet<T extends THREE.BufferGeometry>(g: T, amp: number, seed = 
     p.setXYZ(i, x + h(qx, qy, qz, 1) * amp, y + h(qx, qy, qz, 2) * amp, z + h(qx, qy, qz, 3) * amp);
   }
   g.computeVertexNormals();
+  return dropDegenerate(g);
+}
+/** 넓이가 0인 삼각형을 뺀다(평면 셰이딩에서 법선이 NaN이 되어 블룸으로 화면 전체가 검게 번진다) */
+export function dropDegenerate<T extends THREE.BufferGeometry>(g: T, eps = 1e-10): T {
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    c = new THREE.Vector3();
+  const area = (i: number, j: number, k: number) => {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, j).sub(a);
+    c.fromBufferAttribute(p, k).sub(a);
+    return b.cross(c).lengthSq();
+  };
+  if (g.index) {
+    const src = g.index.array;
+    const out: number[] = [];
+    for (let t = 0; t < src.length; t += 3) if (area(src[t], src[t + 1], src[t + 2]) > eps) out.push(src[t], src[t + 1], src[t + 2]);
+    g.setIndex(out);
+  } else {
+    const keep: number[] = [];
+    for (let t = 0; t < p.count; t += 3) if (area(t, t + 1, t + 2) > eps) keep.push(t, t + 1, t + 2);
+    for (const name of Object.keys(g.attributes)) {
+      const at = g.attributes[name] as THREE.BufferAttribute;
+      const n = at.itemSize;
+      const arr = new (at.array.constructor as new (len: number) => Float32Array)(keep.length * n);
+      keep.forEach((v, i) => {
+        for (let k = 0; k < n; k++) arr[i * n + k] = at.array[v * n + k];
+      });
+      g.setAttribute(name, new THREE.BufferAttribute(arr, n, at.normalized));
+    }
+  }
   return g;
 }
 /** 여러 조각을 하나로 이을 때 겹치는 꼭짓점을 합친다 */
@@ -121,6 +153,13 @@ export interface Post {
 export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, tint: string): Post {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  // 혹시 남은 NaN 화소가 블룸으로 번지지 않게 지운다
+  const clean = new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b)) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = c; }`,
+  });
+  composer.addPass(clean);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.5, 0.88);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -141,6 +180,7 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     },
     dispose() {
       grade.material.dispose();
+      clean.material.dispose();
       bloom.dispose();
       composer.dispose();
     },

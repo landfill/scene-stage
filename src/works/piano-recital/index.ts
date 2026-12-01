@@ -25,7 +25,7 @@ const LEAD = 3.2,
   TAIL = 5.5;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ss = THREE.MathUtils.smoothstep;
-const PIANIST_AT = V(-0.03, 0, 0.58);
+const PIANIST_AT = V(-0.03, 0, 0.44);
 
 export function recital(slug: string): Mount {
   const S = STAGING[slug];
@@ -87,7 +87,7 @@ export function recital(slug: string): Mount {
       const pn = buildPiano(high, mats);
       scene.add(pn.group);
       const bench = buildBench(mats);
-      bench.position.set(PIANIST_AT.x, 0, PIANIST_AT.z + 0.02);
+      bench.position.set(PIANIST_AT.x, 0, PIANIST_AT.z + 0.04);
       scene.add(bench);
       const man = new Pianist(S.look, mats, P, high);
       man.root.position.copy(PIANIST_AT);
@@ -300,6 +300,7 @@ export function recital(slug: string): Mount {
         piano?.dispose();
         world?.set.dispose();
         world?.pn.dispose();
+        world?.man.dispose();
         disposeScene(scene);
         mats.dispose();
         post.dispose();
