@@ -16,12 +16,19 @@ const items = [
     out: 'public/media/small-hours.mp3',
     dataUri: 'audio/mpeg',
   },
+  // 이별하는 돌은 피아노 한 곡과 행마다 녹음한 낭송(audio/m/NN.mp3)을 폴더째 꺼낸다.
+  {
+    archive: 'integration/sources/parting-stone.tar.gz',
+    member: 'parting-stone/audio',
+    out: 'public/media/parting-stone',
+  },
 ];
 await mkdir('public/media', { recursive: true });
 for (const { archive, member, out, dataUri } of items) {
   const a = await stat(archive);
   const o = await stat(out).catch(() => null);
   if (o && o.mtimeMs >= a.mtimeMs && o.size > 0) continue;
+  await rm(out, { recursive: true, force: true });
   const tmp = 'public/media/.extract';
   await rm(tmp, { recursive: true, force: true });
   await mkdir(tmp, { recursive: true });

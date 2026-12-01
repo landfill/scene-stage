@@ -1,0 +1,103 @@
+/* 이별하는 돌 — 원본 스타일을 작품 뿌리(.wps) 안으로 가두고, 창 단위(vw·vh)를 화면 영역 단위(cqw·cqh)로 바꿨다.
+   화면 영역이 TV만큼 작아도 행이 넘치지 않도록 글자 크기는 너비·높이 중 작은 쪽을 따른다. */
+.wps {
+  --dusk: #262d35; /* 바탕 저녁빛 */
+  --ink: #f3eee6; /* 글자 */
+  --cold: #a9bccb; /* 돌의 찬 기운 */
+  --warm: #f0907a; /* 건너간 체온 */
+  --faint: #9fc0d2; /* 물 냄새 */
+  --font-poem: 'Gowun Batang', 'Nanum Myeongjo', 'Apple SD Gothic Neo', 'Batang', serif;
+  --font-title: 'Hahmlet', 'Gowun Batang', 'Batang', serif;
+  --gutter: clamp(14px, 8cqw, 7rem);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  background: var(--dusk);
+  color: var(--ink);
+  font-family: var(--font-poem);
+  word-break: keep-all;
+  color-scheme: dark;
+}
+.wps *,
+.wps *::before,
+.wps *::after { box-sizing: border-box; margin: 0; padding: 0; }
+.wps-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.wps .block { position: absolute; left: 0; right: 0; top: 15%; padding: 0 var(--gutter); max-width: 60rem; margin: 0 auto; }
+.wps h1 {
+  font-family: var(--font-title);
+  font-weight: 200;
+  font-size: clamp(24px, min(1.4rem + 6cqw, 13cqh), 5rem);
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.4);
+  transition: opacity 1.8s ease, filter 1.8s ease, transform 2.4s ease;
+}
+.wps h1 b { font-weight: 500; }
+.wps h1.out { opacity: 0; filter: blur(10px); transform: translateY(-0.3em); }
+
+.wps .scene {
+  font-size: clamp(11px, min(0.85rem + 1.5cqw, 4.6cqh), 1.85rem);
+  line-height: 2.25;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.5);
+  transition: opacity 1.7s ease, filter 1.7s ease, transform 2.6s ease;
+  pointer-events: none;
+}
+.wps .scene.out { opacity: 0; filter: blur(9px); transform: translateY(-0.5em); }
+.wps .line { display: block; }
+.wps .w { display: inline-block; white-space: nowrap; }
+.wps .ch {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(8px);
+  transform: translateY(0.32em);
+  transition: opacity 1.5s ease, filter 1.5s ease, transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: calc(var(--i) * var(--d, 55ms));
+}
+.wps .line.on .ch { opacity: var(--o, 1); filter: blur(0); transform: none; }
+
+.wps .cold { color: var(--cold); }
+.wps .warm { color: var(--warm); }
+.wps .indent { padding-left: clamp(1.4rem, 20cqw, 11rem); }
+.wps .sat { display: inline-block; transition: transform 2.2s ease 1.9s; }
+.wps .line.on .sat { transform: translateY(0.5em); }
+.wps .islands { display: flex; justify-content: space-between; gap: 1rem; max-width: 34rem; }
+.wps .islands .seg:last-child { transform: translateY(-0.55em); opacity: 0.7; }
+.wps .islands .seg:last-child .ch { transition-delay: calc(1.5s + var(--i) * 55ms); }
+.wps .slow { letter-spacing: 0.16em; --d: 105ms; }
+.wps .faint { color: var(--faint); letter-spacing: 0.12em; --d: 95ms; }
+.wps .return { animation: wps-goback 7s ease-in-out infinite; }
+@keyframes wps-goback { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(clamp(1.2rem, 10cqw, 6rem)); } }
+.wps .wind { color: #e3d49a; letter-spacing: 0.06em; transform: skewX(-10deg); transform-origin: 0 100%; animation: wps-lean 4.4s ease-in-out infinite; }
+@keyframes wps-lean { 0%, 100% { transform: skewX(-5deg); } 50% { transform: skewX(-17deg); } }
+.wps .right { text-align: right; }
+.wps .far { font-size: 0.88em; }
+.wps .corner { display: flex; justify-content: flex-end; align-items: flex-start; font-size: 0.8em; margin-top: 0.6em; }
+.wps .corner .turn { writing-mode: vertical-rl; line-height: 1; padding-top: 1.95em; margin-left: -0.95em; letter-spacing: 0.2em; }
+.wps .muff { margin-top: 1.1em; font-size: 0.94em; }
+.wps .blend { color: var(--warm); }
+.wps .blend .ch:nth-child(odd) { color: var(--cold); }
+
+/* 전문(리모컨 '전문 보기') */
+.wps-full {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: rgba(30, 35, 42, 0.93);
+  padding: clamp(1.2rem, 9cqh, 5rem) var(--gutter) 3rem;
+  font-size: clamp(12px, min(0.9rem + 0.5cqw, 3.4cqh), 1.2rem);
+  line-height: 2.15;
+}
+.wps-full[hidden] { display: none; }
+.wps-full h2 { font-family: var(--font-title); font-weight: 200; font-size: 2em; letter-spacing: 0.05em; margin-bottom: 1.2em; }
+.wps-full p { max-width: 34rem; }
+
+/* 움직임을 줄인 환경: 글자는 번지거나 미끄러지지 않고 옅게만 나타난다 */
+.wps.rm .ch,
+.wps.rm .scene,
+.wps.rm h1 { filter: none !important; transform: none !important; transition: opacity 0.8s ease; transition-delay: 0s; }
+.wps.rm .return,
+.wps.rm .wind { animation: none; }
+.wps.rm .sat,
+.wps.rm .line.on .sat { transition: none; transform: none; }

@@ -321,7 +321,7 @@ export class VenueRoom {
       if (this.phase === 'playing' && inst.isEnded()) {
         this.setPhase('ended');
         this.el.classList.remove('lit');
-        this.el.querySelector('.v-over-line')!.textContent = this.el.dataset.venue === 'cinema' ? '상영이 끝났습니다' : '막이 내렸습니다';
+        this.el.querySelector('.v-over-line')!.textContent = ({ cinema: '상영이 끝났습니다', gallery: '전시를 다 보았습니다' } as Record<string, string>)[this.el.dataset.venue ?? ''] ?? '막이 내렸습니다';
         this.say('끝났습니다. 다시 보거나 나갈 수 있습니다.');
         this.el.querySelector<HTMLButtonElement>('.v-over [data-act="again"]')?.focus({ preventScroll: true });
         this.showBar();

@@ -12,6 +12,7 @@
 | Dying Young 소개 모션 | [원본 HTML 묶음](sources/dying-young-intro.tar.gz) · [공개 Artifact](https://claude.ai/artifact/QRGxJgzwZGjiUTJtToZzPm) · 버전 `1793368952-084f` | HTML 한 장, Canvas 2D 20초 모션(1920×1080 기준), 구글 글꼴(Cormorant Garamond, Noto Sans KR, Noto Serif KR). 소리 없음 | `src/works/dying-young-intro/`. `motion.js`는 원본 `<script>`의 그리기 코드를 한 줄도 바꾸지 않고 함수로 감쌌고, 재생기는 `index.ts`에 새로 썼습니다. |
 | A.I. 팝업북 | [소스 묶음](sources/ai-popup-book.tar.gz) · [저장소](https://github.com/landfill/A.I.) · 커밋 `c619416` | 빌드 없는 정적 페이지. 전역 스크립트 7개(모듈 없음), Three.js r128(cdnjs), Canvas 2D 종이 조각, Web Audio 합성 음악·효과음, Web Speech API 여성 낭독, 구글 글꼴(Gowun Batang, Cormorant Garamond). 이미지·오디오 파일 없음 | `src/works/ai-popup-book/`. `paper.js`·`scenes.js`·`i18n.js`는 내보내기만 붙였고, `book.js`·`audio.js`·`narration.js`와 `main.js`의 넘기기 부분은 `core/book.js`의 `createBook()` 하나로 감쌌습니다. 재생기(시간표)는 `index.ts`에 새로 썼습니다. |
 | I Will Always Love You | 보관 묶음 없음 · [공개 페이지](https://whitney-nu.vercel.app/) · 비공개 저장소 `landfill/whitney` 커밋 `1b1627a` | Vite 6, TypeScript, Three.js 0.170(복셀 무대·후처리), Canvas 2D 픽셀 장면, Web Audio 합성. 원곡 노래방 MIDI(`song.mid`), 채보(`melody.json`), 원곡 가사 자막(`lyrics.local.ts`)이 함께 들어 있음 | `src/works/whitney/`. `stage.ts`·`pixel.ts`·`timeline.ts`·`lyrics.ts`(자작 캡션)는 그대로, `score.ts`는 내장 자작 악보만 남겼고, `audio.ts`는 플레이어만 바꿨습니다. 진입점(`main.ts`)은 `index.ts`로 다시 썼습니다. 원곡 MIDI·채보·가사와 이를 쓰는 `midi.ts`·`midiscore.ts`·`singing.ts`는 옮기지 않았습니다. |
+| 이별하는 돌 | [원본 HTML·녹음 묶음](sources/parting-stone.tar.gz) · [공개 Artifact](https://claude.ai/artifact/4sJpk27nzk8iKFpjLNZXsP) · 버전 `1794321700-43d4` | HTML 한 장, Canvas 2D 저녁 풍경, 구글 글꼴(Gowun Batang, Hahmlet). 행마다 녹음한 낭송 MP3 17개(제목 포함, 앞 행과 한 호흡인 두 행은 녹음 없음)와 피아노 MP3 한 곡(2분 34초) | `src/works/parting-stone/`. `landscape.js`는 원본 '풍경' 블록을 그대로 함수로 감쌌고, 시행·시각 상수는 `poem.ts`로, 재생기는 `index.ts`에 새로 썼습니다. 녹음은 빌드 때 묶음에서 꺼내 `/media/parting-stone/`으로 서빙합니다. |
 
 ## 원본 확인과 재현
 
@@ -36,14 +37,15 @@
 | Dying Young 소개 모션 | 캔버스를 인자로 받고, 배율은 기기 배율 대신 화면 영역 크기로(1920×1080 기준, 최대 2배). 구글 글꼴 대신 `@fontsource` 글꼴을 함께 담음. 엔드 카드의 '공연 입장 →'은 외부 서비스 대신 이 아카이브의 Kenny G로(거리에서는 공연장 앞). '다시 보기' 버튼 제거 | 아카이브 밖으로 나가지 않게 하고, 데크·공연장의 다시 보기를 쓰기 위해서입니다. |
 | A.I. 팝업북 | Three.js는 원본과 같은 r128을 별칭 패키지(`three-r128`)로 따로 담음. 화면 크기·마우스는 화면 영역 기준. 시간표: 덮인 표지(3초) → 장마다 넘김 → 0.9초 → 낭독 줄들(줄마다 원본이 자막만 보여 줄 때의 길이, 한국어·영어 중 긴 쪽) → 2.6초, 마지막 장에서 5초(약 10분 15초). 목소리가 줄 길이보다 길면 다 읽을 때까지 시계가 기다림. 위쪽 버튼과 넘기기 막대·책 펼치기 버튼은 리모컨의 장·언어·음악·낭독으로. 처음 언어는 한국어(원본은 영어) | 원본은 낭독이 끝나면 넘기는 구조라 탐색이 없고, Three.js 0.178은 색 관리·빛 단위가 달라 원본과 다르게 보이기 때문입니다. 낭독은 브라우저가 직접 소리 내므로 공통 출력단을 거치지 않습니다. |
 | I Will Always Love You | 음악은 원본의 `?midi=off`와 같은 내장 자작 악보(새로 작곡한 워드리스 선율, 75마디 · 약 4분 38초)로 연주. 자막은 원본 기본값인 자작 캡션(`lyrics.ts`). `audio.ts` 플레이어: 공유 컨텍스트·출력단, 일시정지는 `suspend` 대신 버스를 끊고 위치를 기억했다가 그 위치에서 다시 짬. Three.js는 0.178로. 시작·엔딩 화면, 재생 막대, 음량, 전체화면, 단축키 제거. 재생 전에는 3초 지점의 무대를 어둡게 보여 줌 | 이 아카이브는 공개 저장소·공개 사이트입니다. 원본 README도 원곡 MIDI·가사·채보는 비공개·비상업 용도로만 쓰라고 적고 있어, 원곡을 담은 파일은 옮기지 않고 보관 묶음도 만들지 않았습니다. 영상과 캡션 시각은 두 모드가 같습니다. |
+| 이별하는 돌 | 시간표: 원본은 낭송이 한 행을 다 읽고 쉼(GAPS)을 둘 때까지 시계를 붙잡고, 앞 행과 한 호흡인 행(TIED)은 녹음이 정한 지점에서 띄운다. 이 `frame()` 진행을 녹음 길이로 미리 한 번 돌려(1/120초 간격) 벽시계 → 이야기 시계 표를 만들고, 마지막 장면 뒤 4초 동안 피아노가 잦아들게 함(약 1분 25초). 소리는 `<audio>` 대신 디코딩한 버퍼를 그 시각에 예약해 공통 출력단으로. 소리 켜기·멈춤·처음부터·전문 보기 막대와 화살표·스페이스 키는 데크·감상실이 맡고, 장면 이동과 전문 보기는 리모컨으로. 글자 크기는 창 단위 대신 화면 영역 단위(`cqw`·`cqh`)로 | 원본은 낭송 길이에 따라 흐름이 정해져 탐색이 없기 때문입니다. 낭송을 켠 채의 흐름을 그대로 굳혔으므로 행이 떠오르는 순간과 목소리가 원본과 같이 맞습니다. |
 
 원본 저장소에 생긴 수정은 자동으로 들어오지 않습니다. 반영할 때는 위 기준 커밋과의 차이를 보고 해당 파일을 옮깁니다.
 
-작품별 MIDI·녹음의 재배포 허용 범위는 아직 확인되지 않았습니다. 지금은 After the Last Word의 녹음(11.6MB), Who Gets the Last Word?의 녹음(10.1MB), Love Affair의 MIDI가 배포 폴더(`dist/`)에 포함됩니다. Kenny G는 MIDI에서 만든 악곡 데이터(`song.js`)만 포함됩니다.
+작품별 MIDI·녹음의 재배포 허용 범위는 아직 확인되지 않았습니다. 지금은 After the Last Word의 녹음(11.6MB), Who Gets the Last Word?의 녹음(10.1MB), Love Affair의 MIDI, 이별하는 돌의 낭송·피아노 녹음(2.2MB)이 배포 폴더(`dist/`)에 포함됩니다. 이별하는 돌의 시 지은이와 두 녹음의 출처는 원본에 적혀 있지 않습니다. Kenny G는 MIDI에서 만든 악곡 데이터(`song.js`)만 포함됩니다.
 
 ## 아카이브 표지
 
-[Kenny G, Love Affair, After the Last Word 표지](../public/covers/)는 내장 imagegen 도구로 새로 만들었습니다. 각 원본을 로컬 JPEG로 변환했습니다. 1917 표지는 작품의 IX 장면(불타는 도시) 프레임을 세로로 잘라 픽셀 그대로 키웠습니다. Dying Young 소개 모션 표지는 작품의 픽셀 무대(288×162)를 세로로 잘라 키우고, 원본 무대 합성처럼 따뜻한 조명을 얹었습니다. Who Gets the Last Word? 표지는 트레이딩 포스 구간(212초)의 포스터 오른쪽(드럼)을 세로로 잘랐습니다. VHS 라벨, 옆면 제목과 바코드는 아카이브가 렌더링합니다.
+[Kenny G, Love Affair, After the Last Word 표지](../public/covers/)는 내장 imagegen 도구로 새로 만들었습니다. 각 원본을 로컬 JPEG로 변환했습니다. 1917 표지는 작품의 IX 장면(불타는 도시) 프레임을 세로로 잘라 픽셀 그대로 키웠습니다. Dying Young 소개 모션 표지는 작품의 픽셀 무대(288×162)를 세로로 잘라 키우고, 원본 무대 합성처럼 따뜻한 조명을 얹었습니다. Who Gets the Last Word? 표지는 트레이딩 포스 구간(212초)의 포스터 오른쪽(드럼)을 세로로 잘랐습니다. 이별하는 돌 표지는 첫 장면(돌)이 낙조로 넘어가는 순간의 풍경을 720×1080으로 그려 시행 없이 담았습니다. VHS 라벨, 옆면 제목과 바코드는 아카이브가 렌더링합니다.
 
 <details>
 <summary>kenny-g.jpg 생성 프롬프트</summary>

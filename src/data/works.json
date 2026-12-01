@@ -262,5 +262,38 @@
     ],
     "runtime": 278,
     "origin": "landfill/whitney @ 1b1627a"
+  },
+  {
+    "id": "009",
+    "slug": "parting-stone",
+    "title": "이별하는 돌",
+    "subtitle": "A Poem at Dusk",
+    "category": "scene",
+    "artist": null,
+    "sourceTitle": "Claude Artifact · 낭송 시",
+    "description": "돌을 쥔 손에 남은 온기에서 시작해 낙조, 밀물, 비, 보리밭, 멀어지는 사람을 지나 다시 돌로 돌아오는 저녁 풍경입니다. 시행은 낭송과 피아노에 맞춰 한 줄씩 번지듯 떠올랐다가 장면과 함께 스러집니다.",
+    "backline": "누구의 체온인지 영 구분할 수 없게.",
+    "tags": [
+      "시 낭송",
+      "저녁 풍경",
+      "캔버스 애니메이션"
+    ],
+    "cover": "/covers/parting-stone.jpg",
+    "coverAlt": "지는 해의 빛 아래, 온기가 붉게 번진 둥근 돌 하나를 그린 저녁 풍경 표지",
+    "spine": "이별하는 돌",
+    "ink": "#262d35",
+    "paper": "#f3eee6",
+    "experienceType": "embedded",
+    "originalUrl": "https://claude.ai/artifact/4sJpk27nzk8iKFpjLNZXsP",
+    "credits": "Claude Artifact · 이별하는 돌",
+    "rights": "원본 Artifact에 담긴 시, 행마다 녹음한 낭송 17개, 피아노 녹음을 그대로 옮겼습니다. 풍경은 캔버스 코드로 그립니다. 시의 지은이와 두 녹음의 출처는 원본에 적혀 있지 않습니다.",
+    "publishedAt": null,
+    "featuredOrder": 9,
+    "relatedIds": [
+      "007",
+      "002"
+    ],
+    "runtime": 85,
+    "origin": "Claude Artifact 4sJpk27nzk8iKFpjLNZXsP (version 1794321700-43d4)"
   }
 ]
