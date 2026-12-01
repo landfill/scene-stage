@@ -1,0 +1,1198 @@
+// 거리의 사람들(NPC). 모델 파일 없이 회전체·구로 짓는 얼굴 없는 사람: 무광 단색 옷, 관절은 코드로 움직인다.
+// · 몸의 부위(몸통·코트 자락·머리·머리카락 둘·위팔·아래팔·손·넓적다리·종아리·신·가방·휴대폰·접지 그림자)마다
+//   InstancedMesh 하나. 사람이 몇이든 그리기 호출은 열넷이다. 젖은 포장에 비치고, 가로등 그림자를 받는다.
+// · 머무는 사람: 벤치·극장 데크·갤러리 계단·카페 카드 테이블에 앉고, 조각을 찍고, 로비와 길가에서 이야기한다.
+//   건물 앞에 섰을 때 포스터·명판·문을 가리지 않는 자리에만 둔다.
+// · 걷는 사람: 남쪽 들머리·언덕 길·건물 문 사이를 오가며 포스터나 조각 앞에 잠깐 머문다. 문으로 드나들 때는 문이 열린다.
+//   나를 비켜 가고, 내가 건물 앞에 서 있으면 그 앞을 가로지르지 않고 내 뒤로 돌아간다.
+//   보이는 곳에서 생기거나 사라지지 않는다: 들고 나는 것은 시야 밖이나 먼 곳에서만.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hillY } from './district';
+import { BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+
+// ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
+const HIP = 0.93; // 엉덩관절 높이(바로 섰을 때)
+const SWING = 0.34; // 걸을 때 넓적다리가 앞뒤로 흔들리는 크기(라디안)
+const THIGH = 0.43,
+  SHIN = 0.42,
+  ANKLE = 0.08,
+  HIP_W = 0.09;
+const SHO_Y = 0.455, // 골반에서 어깨까지
+  SHO_W = 0.19,
+  UPPER = 0.28,
+  FORE = 0.25,
+  NECK_Y = 0.5;
+
+// ── 관절 값: 한 줄 배열(왼쪽 +0, 오른쪽 +1) ───────────────────────
+// 앞으로 굽히기·흔들기는 +(X축), 몸 돌리기는 왼쪽으로 +(Y축), 팔다리 벌리기와 팔 안쪽으로 모으기는 바깥·안쪽 크기
+const LEAN = 0,
+  TWIST = 1,
+  HYAW = 2,
+  ROLL = 3,
+  HP = 4,
+  HY = 5,
+  TH = 6,
+  TO = 8,
+  KN = 10,
+  FT = 12,
+  UP = 14,
+  UO = 16,
+  UY = 18,
+  EL = 20,
+  NQ = 22;
+
+type Act = 'stand' | 'pocket' | 'phone' | 'photo' | 'talk' | 'listen' | 'sit' | 'sitPhone' | 'sitTalk' | 'cards' | 'table';
+const SEATED = new Set<Act>(['sit', 'sitPhone', 'sitTalk', 'cards', 'table']);
+/** 휴대폰: 1 가슴 앞(읽기), 2 눈앞(사진) */
+const PHONE: Partial<Record<Act, number>> = { phone: 1, sitPhone: 1, photo: 2 };
+
+// ── 생김새 ───────────────────────────────────────────────────
+// 밤거리의 가라앉은 옷 색. 가로등 아래서도 튀지 않게
+const hex = (a: string[]) => a.map((c) => new THREE.Color(c));
+const TOPS = hex(['#2a2a2f', '#7d5e3e', '#1f2738', '#3b4230', '#4f1f28', '#c8bfae', '#141416', '#7a4226', '#525b66', '#5c4a68', '#2f4a4a', '#8a8178']);
+const PANTS = hex(['#1b1d22', '#26334a', '#343434', '#7d705c', '#121212', '#3a3026']);
+const SKIN = hex(['#efcfb6', '#e0b494', '#c99872', '#a87452', '#7a5038', '#5a3a28']);
+const HAIR = hex(['#151110', '#241a14', '#3f2c1f', '#6b4c30', '#a88a62', '#7a7a78', '#1c1c22']);
+const KNIT = hex(['#8a2f2a', '#2d2d33', '#c9b27a', '#2a4a5a']);
+const SHOES = hex(['#121212', '#2e2219', '#d4d0c8', '#4a3a2c']);
+const BAGS = hex(['#4f3322', '#161616', '#bdae94', '#2b3a4a']);
+
+interface Look {
+  s: number; // 키 배율
+  bx: number; // 체격(가로·두께)
+  top: THREE.Color;
+  pants: THREE.Color;
+  skin: THREE.Color;
+  hair: THREE.Color;
+  shoe: THREE.Color;
+  bag: THREE.Color;
+  bagKind: 0 | 1 | 2; // 없음·옆으로 멘 가방·배낭
+  bagSide: 1 | -1;
+  coat: boolean; // 무릎까지 오는 코트
+  hairKind: 0 | 1 | 2; // 짧은 머리·긴 머리·털모자
+}
+function newLook(r: () => number): Look {
+  const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
+  const hairKind = r() < 0.36 ? 1 : r() < 0.15 ? 2 : 0;
+  const b = r();
+  return {
+    s: 0.91 + r() * 0.15,
+    bx: 0.92 + r() * 0.18,
+    top: pick(TOPS),
+    pants: pick(PANTS),
+    skin: pick(SKIN),
+    hair: hairKind === 2 ? pick(KNIT) : pick(HAIR),
+    shoe: pick(SHOES),
+    bag: pick(BAGS),
+    bagKind: b < 0.28 ? 1 : b < 0.42 ? 2 : 0,
+    bagSide: r() < 0.5 ? 1 : -1,
+    coat: r() < 0.42,
+    hairKind,
+  };
+}
+
+// ── 모양 ─────────────────────────────────────────────────────
+/** 관절(원점)에서 아래로 len만큼 늘어진, 위 반지름 r0·아래 r1인 둥근 관 */
+function limb(r0: number, r1: number, len: number, seg: number, k: number) {
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= k; i++) {
+    const a = -Math.PI / 2 + (i / k) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(Math.max(1e-4, r1 * Math.cos(a)), -len + r1 * Math.sin(a)));
+  }
+  for (let i = 0; i <= k; i++) {
+    const a = (i / k) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(Math.max(1e-4, r0 * Math.cos(a)), r0 * Math.sin(a)));
+  }
+  return new THREE.LatheGeometry(pts, seg);
+}
+const lathe = (prof: [number, number][], seg: number) => new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(1e-4, r), y)), seg);
+
+function shapes(high: boolean) {
+  // 멀리서 작게 보이니 둥글기는 이 정도면 된다(높음: 한 사람 2천 삼각형 아래)
+  const seg = high ? 10 : 7,
+    ls = high ? 7 : 5,
+    lk = high ? 2 : 1;
+  // 몸통: 골반에서 목까지(엉덩이·허리·가슴·어깨 기울기), 가로로 넓고 앞뒤로 얇게
+  const torso = lathe(
+    [
+      [0, -0.07],
+      [0.12, -0.065],
+      [0.15, -0.02],
+      [0.152, 0.06],
+      [0.138, 0.17],
+      [0.142, 0.26],
+      [0.158, 0.35],
+      [0.168, 0.42],
+      [0.158, 0.47],
+      [0.115, 0.505],
+      [0.055, 0.525],
+      [0, 0.53],
+    ],
+    seg,
+  ).scale(1.12, 1, 0.64);
+  // 코트 자락: 허리에서 무릎 아래까지 퍼진다
+  const skirt = lathe(
+    [
+      [0, -0.6],
+      [0.205, -0.6],
+      [0.2, -0.42],
+      [0.18, -0.2],
+      [0.162, 0],
+      [0.155, 0.06],
+    ],
+    seg,
+  ).scale(1.12, 1, 0.7);
+  // 머리와 목
+  const head = mergeGeometries([
+    new THREE.SphereGeometry(0.1, high ? 12 : 8, high ? 8 : 6).scale(0.9, 1.12, 1).translate(0, 0.17, 0),
+    new THREE.CylinderGeometry(0.046, 0.054, 0.12, 6, 1, true).translate(0, 0.05, 0),
+  ])!;
+  // 머리카락: 정수리 덮개와 뒤통수(얼굴 쪽 -z는 비운다), 긴 머리는 어깨까지 내려온다
+  const cap = (thetaEnd: number) => [
+    new THREE.SphereGeometry(0.106, high ? 12 : 8, high ? 4 : 3, 0, Math.PI * 2, 0, 0.36 * Math.PI),
+    new THREE.SphereGeometry(0.106, high ? 8 : 6, high ? 3 : 2, 0, Math.PI, 0.36 * Math.PI, (thetaEnd - 0.36) * Math.PI),
+  ];
+  const hairS = mergeGeometries(cap(0.6))!.scale(0.94, 1.13, 1.04).translate(0, 0.17, 0);
+  const hairL = mergeGeometries([
+    mergeGeometries(cap(0.7))!.scale(0.94, 1.13, 1.04).translate(0, 0.17, 0),
+    new THREE.CylinderGeometry(0.088, 0.12, 0.2, high ? 8 : 6, 1, true, -Math.PI / 2, Math.PI).scale(0.95, 1, 1).translate(0, 0.005, 0.005),
+  ])!;
+  const upper = limb(0.052, 0.045, UPPER, ls, lk);
+  const fore = limb(0.045, 0.036, FORE, ls, lk);
+  const hand = new THREE.SphereGeometry(0.044, 6, 4).scale(0.72, 1.3, 0.48).translate(0, -0.05, 0);
+  const thigh = limb(0.074, 0.058, THIGH, ls, lk);
+  const shin = limb(0.056, 0.043, SHIN, ls, lk);
+  const shoe = new THREE.CapsuleGeometry(0.048, 0.16, 1, 6)
+    .rotateX(Math.PI / 2)
+    .scale(1, 0.78, 1)
+    .translate(0, -ANKLE + 0.036, -0.05);
+  const bag = new THREE.BoxGeometry(1, 1, 1);
+  const phone = new THREE.BoxGeometry(0.07, 0.14, 0.012);
+  const blob = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  return { torso, skirt, head, hairS, hairL, upper, fore, hand, thigh, shin, shoe, bag, phone, blob };
+}
+
+// ── 자세 ─────────────────────────────────────────────────────
+/** 바로 서거나 걸을 때의 엉덩관절 높이: 더 길게 뻗은 다리의 발이 땅에 닿게 */
+function legHeight(q: Float32Array) {
+  let h = 0;
+  for (let k = 0; k < 2; k++) {
+    const t = q[TH + k],
+      kn = t + q[KN + k];
+    h = Math.max(h, (THIGH * Math.cos(t) + SHIN * Math.cos(kn) + ANKLE * Math.cos(kn + q[FT + k])) * Math.cos(q[TO + k]));
+  }
+  return h;
+}
+/** 걷기: 다리는 엇갈려 흔들고(앞으로 나가는 다리의 무릎이 굽는다), 팔은 반대로, 어깨와 골반은 서로 비튼다 */
+function walkPose(q: Float32Array, A: number, ph: number) {
+  q.fill(0);
+  const s = Math.sin(ph),
+    c = Math.cos(ph - 0.2);
+  const sw = SWING * A;
+  q[TH] = sw * s;
+  q[TH + 1] = -sw * s;
+  // 무릎은 다리가 앞으로 나가는 동안(넓적다리가 수직을 지날 무렵) 가장 굽는다
+  q[KN] = -(0.05 + 0.8 * A * Math.max(0, c) ** 1.5);
+  q[KN + 1] = -(0.05 + 0.8 * A * Math.max(0, -c) ** 1.5);
+  q[FT] = -(q[TH] + q[KN]) * 0.8;
+  q[FT + 1] = -(q[TH + 1] + q[KN + 1]) * 0.8;
+  q[TO] = q[TO + 1] = 0.02;
+  q[UP] = -0.34 * A * s;
+  q[UP + 1] = 0.34 * A * s;
+  q[EL] = 0.18 + 0.3 * A * Math.max(0, -s);
+  q[EL + 1] = 0.18 + 0.3 * A * Math.max(0, s);
+  q[UO] = q[UO + 1] = 0.07;
+  q[TWIST] = 0.1 * A * s;
+  q[HYAW] = -0.08 * A * s;
+  q[ROLL] = 0.035 * A * Math.cos(ph);
+  q[LEAN] = 0.05 * A;
+  q[HY] = -q[TWIST] * 0.9;
+}
+const stepLen = (A: number) => 2 * (THIGH + SHIN) * Math.sin(SWING * A);
+
+/** 서 있기: 무게를 한쪽 다리에 싣고 천천히 옮긴다, 가끔 둘레를 본다 */
+function idle(q: Float32Array, t: number, k: number, look: number) {
+  q.fill(0);
+  const s = Math.sin(t * 0.37 + k * 6.3);
+  q[ROLL] = 0.03 * s;
+  q[TH] = 0.025;
+  q[TH + 1] = -0.02;
+  q[KN] = -0.04 - 0.1 * Math.max(0, s);
+  q[KN + 1] = -0.04 - 0.1 * Math.max(0, -s);
+  q[FT] = -(q[TH] + q[KN]);
+  q[FT + 1] = -(q[TH + 1] + q[KN + 1]);
+  q[TO] = q[TO + 1] = 0.035;
+  q[UP] = q[UP + 1] = 0.03;
+  q[UO] = q[UO + 1] = 0.08;
+  q[EL] = 0.12;
+  q[EL + 1] = 0.16;
+  q[LEAN] = 0.01 * Math.sin(t * 1.3 + k * 3); // 숨
+  q[HY] = look * (Math.sin(t * 0.21 + k * 11) * 0.7 + Math.sin(t * 0.13 + k * 5) * 0.3);
+  q[HP] = 0.04;
+}
+/** 앉기: 앉은 높이에서 발이 바닥에 닿도록 넓적다리 각도를 정한다(낮은 계단이면 무릎이 올라온다) */
+function sitLegs(q: Float32Array, hipH: number) {
+  const reach = (SHIN + ANKLE) * Math.cos(0.12);
+  const a = Math.acos(THREE.MathUtils.clamp((hipH - reach) / THIGH, -0.75, 0.3));
+  for (let k = 0; k < 2; k++) {
+    q[TH + k] = a;
+    q[KN + k] = 0.12 - a + (k ? 0.06 : -0.04);
+    q[FT + k] = -0.12;
+    q[TO + k] = 0.07;
+  }
+  q[LEAN] = -0.04;
+  // 손은 무릎 위(무릎이 높으면 무릎에 팔을 걸친다)
+  const high = a > 1.9;
+  q[UP] = q[UP + 1] = high ? 0.85 : 0.45;
+  q[UO] = q[UO + 1] = 0.12;
+  q[UY] = q[UY + 1] = high ? 0.22 : 0.14;
+  q[EL] = q[EL + 1] = high ? 0.55 : 0.6;
+  return a;
+}
+const gest = (t: number, k: number) => Math.max(0, Math.sin(t * 0.9 + k * 17)) ** 2;
+function actPose(q: Float32Array, act: Act, t: number, k: number, hipH: number, look: number) {
+  if (SEATED.has(act)) {
+    q.fill(0);
+    sitLegs(q, hipH);
+    q[HY] = 0.15 * Math.sin(t * 0.17 + k * 9);
+  } else idle(q, t, k, act === 'stand' || act === 'pocket' ? 0.45 : 0.12);
+  switch (act) {
+    case 'pocket':
+      q[UP] = q[UP + 1] = -0.12;
+      q[UO] = q[UO + 1] = 0.2;
+      q[EL] = q[EL + 1] = 0.5;
+      break;
+    case 'phone':
+    case 'sitPhone':
+      q[UP] = q[UP + 1] = 0.3;
+      q[UY] = q[UY + 1] = 0.28;
+      q[UO] = q[UO + 1] = 0;
+      q[EL] = q[EL + 1] = 1.2;
+      q[HP] = 0.55;
+      q[HY] = 0.04 * Math.sin(t * 0.3 + k);
+      if (act === 'sitPhone') q[LEAN] = 0.14;
+      break;
+    case 'photo':
+      q[UP] = q[UP + 1] = 1.5 + 0.03 * Math.sin(t * 0.8 + k);
+      q[UY] = q[UY + 1] = 0.34;
+      q[UO] = q[UO + 1] = 0;
+      q[EL] = q[EL + 1] = 0.5;
+      q[HP] = 0.06;
+      q[HY] = 0;
+      break;
+    case 'talk':
+    case 'sitTalk': {
+      // 말하며 한 손을 든다(가끔), 고개를 끄덕인다
+      const g = gest(t, k);
+      q[UP + 1] = (act === 'talk' ? 0.2 : 0.45) + 0.25 * g;
+      q[EL + 1] = (act === 'talk' ? 0.4 : 0.6) + 0.8 * g + 0.15 * g * Math.sin(t * 4.2);
+      q[UY + 1] = 0.25 * g;
+      q[HP] = 0.05 * Math.sin(t * 2.3 + k);
+      q[HY] = look + 0.08 * Math.sin(t * 0.7 + k);
+      if (act === 'talk') {
+        q[UP] = -0.1;
+        q[UO] = 0.2;
+        q[EL] = 0.5;
+      }
+      break;
+    }
+    case 'listen':
+      // 팔짱
+      q[UP] = q[UP + 1] = 0.38;
+      q[UY] = q[UY + 1] = 0.55;
+      q[UO] = q[UO + 1] = 0.05;
+      q[EL] = q[EL + 1] = 1.7;
+      q[HP] = 0.06 + 0.05 * Math.max(0, Math.sin(t * 1.6 + k * 4));
+      q[HY] = 0.06 * Math.sin(t * 0.5 + k);
+      break;
+    case 'cards':
+    case 'table': {
+      // 탁자에 팔을 올린다. 카드는 손끝만 조금씩, 탁자에서는 마주 보고 이야기한다
+      const g = act === 'table' ? gest(t, k) : 0;
+      q[LEAN] = act === 'cards' ? 0.2 : 0.1;
+      q[UP] = q[UP + 1] = 0.62;
+      q[UY] = q[UY + 1] = 0.32;
+      q[UO] = q[UO + 1] = 0.08;
+      q[EL] = 0.95 + 0.05 * Math.sin(t * 2.7 + k * 5);
+      q[EL + 1] = 0.95 + 0.04 * Math.sin(t * 3.1 + k * 3) + 0.5 * g;
+      q[UP + 1] += 0.2 * g;
+      q[HP] = act === 'cards' ? 0.32 : 0.04 + 0.04 * Math.sin(t * 2.1 + k);
+      q[HY] = act === 'cards' ? 0.2 * Math.sin(t * 0.23 + k * 7) : 0;
+      break;
+    }
+  }
+}
+
+// ── 머무는 사람의 자리 ────────────────────────────────────────
+interface Stay {
+  x: number;
+  z: number;
+  yaw: number;
+  act: Act;
+  /** 앉은 높이(앉는 사람) */
+  seat?: number;
+  /** 발이 닿는 높이 */
+  floor?: number;
+  /** 고개를 돌린 쪽(이야기 상대) */
+  look?: number;
+  /** 낮음에서도 둔다 */
+  lo?: boolean;
+}
+const CAFE = VENUES.find((v) => v.id === 'cafe')!;
+function stays(): Stay[] {
+  const [B0, B1] = BENCHES;
+  const T0 = TREES[0];
+  const tree = (a: number, act: Act, lo?: boolean): Stay => ({
+    x: T0.x + Math.cos(a) * 1.98,
+    z: T0.z + Math.sin(a) * 1.98,
+    yaw: yawToward(Math.cos(a), Math.sin(a)),
+    act,
+    seat: 0.49,
+    lo,
+  });
+  // 카페 카드 테이블(정면에서 2.05m 안, 좌우 ±3.7m) 둘레 의자에서 테이블 가운데를 본다
+  const card = (tu: number, du: number, dw: number, lo?: boolean): Stay => {
+    const c = onFacade(CAFE, tu, -2.05),
+      p = onFacade(CAFE, tu + du, -2.05 + dw);
+    return { x: p.x, z: p.z, yaw: yawToward(c.x - p.x, c.z - p.z), act: 'cards', seat: 0.49, floor: 0.01, lo };
+  };
+  const toward = (a: { x: number; z: number }, b: { x: number; z: number }) => yawToward(b.x - a.x, b.z - a.z);
+  const pairA = { x: 2.6, z: 10.0 },
+    pairB = { x: 1.95, z: 10.42 };
+  const lobA = { x: -1.7, z: -28.6 },
+    lobB = { x: -0.95, z: -29.1 };
+  const westA = { x: -8.9, z: -6.9 },
+    westB = { x: -8.3, z: -7.42 };
+  return [
+    // 광장 남쪽 벤치(북쪽을 본다): 둘이 앉아 이야기, 맞은편에는 휴대폰을 보는 사람
+    { x: B0.x - 0.47, z: B0.z + 0.08, yaw: 0, act: 'sitTalk', seat: 0.45, look: -0.55, lo: true },
+    { x: B0.x + 0.45, z: B0.z + 0.08, yaw: 0, act: 'sitTalk', seat: 0.45, look: 0.6 },
+    { x: B1.x + 0.35, z: B1.z + 0.08, yaw: 0, act: 'sitPhone', seat: 0.45, lo: true },
+    // 조각을 찍는 사람
+    { x: -3.1, z: -6.7, yaw: yawToward(SCULPTURE.x + 3.1, SCULPTURE.z + 6.7), act: 'photo', lo: true },
+    // 큰 나무 둘레 벤치: 광장 쪽을 보고 앉는다
+    tree(0.86 * Math.PI, 'sitPhone', true),
+    tree(0.58 * Math.PI, 'sit'),
+    // 극장 데크 탁자: 북쪽 데크에 마주 앉은 둘, 남쪽 데크에 혼자
+    { x: 4.4, z: 0.67, yaw: Math.PI, act: 'table', seat: 0.775, floor: 0.3, lo: true },
+    { x: 4.4, z: 1.63, yaw: 0, act: 'table', seat: 0.775, floor: 0.3, lo: true },
+    { x: 4.4, z: 13.33, yaw: 0, act: 'sitPhone', seat: 0.775, floor: 0.3 },
+    // 극장 앞 길가에서 이야기하는 둘(포스터 옆이 아니라 데크 쪽)
+    { ...pairA, yaw: toward(pairA, pairB), act: 'talk' },
+    { ...pairB, yaw: toward(pairB, pairA), act: 'listen' },
+    // 갤러리 테라스에서 진열창 너머를 보는 사람(포스터 사이), 계단 끝에 앉은 사람
+    { x: -6.0, z: 14.3, yaw: yawToward(-1, 0.5), act: 'pocket', floor: 0.45, lo: true },
+    { x: -5.0, z: 19.4, yaw: yawToward(1, 0), act: 'sitPhone', seat: 0.3, floor: 0.15 },
+    // 고치홀 로비 안(유리 너머)과 앞에서 누군가를 기다리는 사람
+    { ...lobA, yaw: toward(lobA, lobB), act: 'talk' },
+    { ...lobB, yaw: toward(lobB, lobA), act: 'listen' },
+    { x: 2.4, z: -29.8, yaw: 0.3, act: 'pocket' },
+    { x: 2.7, z: -23.9, yaw: Math.PI, act: 'phone', lo: true },
+    // 광장 서쪽 화분 옆
+    { ...westA, yaw: toward(westA, westB), act: 'talk' },
+    { ...westB, yaw: toward(westB, westA), act: 'listen' },
+    // 홀덤카페 카드 테이블(진열창 너머)
+    card(-3.7, -1.25, 0),
+    card(-3.7, 1.25, 0, true),
+    card(-3.7, -0.6, -0.72),
+    card(-3.7, 0.6, 0.72),
+    card(3.7, 1.25, 0, true),
+    card(3.7, -0.6, -0.72),
+    card(3.7, 0.6, -0.72),
+  ];
+}
+
+// ── 걷는 사람이 드나드는 곳과 머무는 곳 ─────────────────────────
+interface Pt {
+  x: number;
+  z: number;
+}
+interface Portal {
+  id: string;
+  /** 문으로 드나들면 그 건물 */
+  venue?: VenueId;
+  /** 거리 쪽(걸을 수 있는 곳) */
+  out: Pt;
+  /** 안쪽·거리 밖(여기서 생기고 사라진다) */
+  in: Pt;
+  door?: Pt;
+}
+function portals(): Portal[] {
+  const via = (v: Venue, outW: number, inW: number): Portal => ({
+    id: v.id,
+    venue: v.id,
+    out: onFacade(v, v.door.u, outW),
+    in: onFacade(v, v.door.u, inW),
+    door: onFacade(v, v.door.u, v.doorInset),
+  });
+  const V = (id: VenueId) => VENUES.find((v) => v.id === id)!;
+  return [
+    // 남쪽 들머리: 뒤편 건물 사이 길로 나간다
+    { id: 'south', out: { x: -0.4, z: 30.4 }, in: { x: -0.8, z: 47 } },
+    // 광장 북서쪽 언덕 길
+    { id: 'hill', out: { x: -15.3, z: -23.0 }, in: { x: -17.4, z: -41 } },
+    via(V('hall'), 2.2, -2.4),
+    via(V('cinema'), 1.1, -0.75),
+    // 갤러리 문 앞 계단 아래에는 가로등이 있어 조금 비켜 내려온다
+    { ...via(V('gallery'), 2.85, -0.6), out: { x: -3.85, z: 12.1 } },
+    via(V('cafe'), 0.9, -1.1),
+  ];
+}
+interface Spot extends Pt {
+  yaw: number;
+  acts: Act[];
+  venue?: VenueId;
+}
+function spots(): Spot[] {
+  const at = (x: number, z: number, to: Pt, acts: Act[], venue?: VenueId): Spot => ({ x, z, yaw: yawToward(to.x - x, to.z - z), acts, venue });
+  const sc = { x: SCULPTURE.x, z: SCULPTURE.z };
+  return [
+    at(-1.2, -7.2, sc, ['stand', 'photo', 'pocket']),
+    at(-3.6, -10.4, sc, ['stand', 'pocket']),
+    at(2.6, -14.4, sc, ['phone', 'stand']),
+    { x: -5.7, z: -23.3, yaw: 0, acts: ['stand', 'pocket'], venue: 'hall' },
+    { x: 7.9, z: -23.3, yaw: 0, acts: ['stand', 'phone'], venue: 'hall' },
+    { x: 3.05, z: 3.15, yaw: yawToward(1, 0), acts: ['stand', 'pocket'], venue: 'cinema' },
+    { x: -3.75, z: 6.3, yaw: yawToward(-1, 0), acts: ['stand', 'pocket'], venue: 'gallery' },
+    { x: -3.75, z: 15.7, yaw: yawToward(-1, 0), acts: ['stand', 'phone'], venue: 'gallery' },
+    at(13.2, -12.8, { x: 14.05, z: -13.35 }, ['stand', 'pocket'], 'cafe'),
+  ];
+}
+
+/** 발이 닿는 높이: 갤러리 테라스·계단, 고치홀 앞 단, 언덕 길 */
+function groundAt(x: number, z: number) {
+  if (z > 2 && z < 20 && x < -4.3 && x > -7.6) return x < -5.2 ? 0.45 : x < -4.75 ? 0.3 : 0.15;
+  if (z < -24.8 && z > -26 && Math.abs(x) < 9) return 0.16;
+  if (x < -14 && z < -25) return hillY(z);
+  return 0;
+}
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ── 한 사람 ──────────────────────────────────────────────────
+interface Person {
+  i: number;
+  look: Look;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** 앉은 높이 */
+  seat: number | null;
+  act: Act;
+  k: number;
+  lookAt: number;
+  q: Float32Array;
+  on: boolean;
+  walker: Walker | null;
+}
+interface Leg extends Pt {
+  /** 문·거리 밖으로 곧장(길 찾기·벽 밀기 없이) */
+  free?: boolean;
+  door?: VenueId;
+}
+type Goal = { kind: 'spot'; spot: Spot } | { kind: 'exit'; portal: Portal };
+interface Walker {
+  p: Person;
+  state: 'walk' | 'linger' | 'exit' | 'gone';
+  goal: Goal | null;
+  plan: Goal[];
+  legs: Leg[];
+  li: number;
+  from: Portal | null;
+  speed: number;
+  v: number;
+  phase: number;
+  blend: number;
+  timer: number;
+  best: number;
+  stuck: number;
+  tries: number;
+  act: Act;
+  face: number;
+  /** 갈 길이 없어 잠깐 서 있다(다시 정한다) */
+  retry: boolean;
+}
+
+type Part = 'torso' | 'skirt' | 'head' | 'hairS' | 'hairL' | 'upper' | 'fore' | 'hand' | 'thigh' | 'shin' | 'shoe' | 'bag' | 'phone' | 'blob';
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _E = new THREE.Euler(0, 0, 0, 'YZX');
+const _L = new THREE.Matrix4();
+const _X = new THREE.Matrix4();
+const _S = new THREE.Vector3();
+const _R = new THREE.Matrix4(),
+  _P = new THREE.Matrix4(),
+  _C = new THREE.Matrix4(),
+  _H = new THREE.Matrix4(),
+  _A = new THREE.Matrix4(),
+  _B = new THREE.Matrix4(),
+  _D = new THREE.Matrix4(),
+  _K = new THREE.Matrix4();
+/** out = parent · T(x,y,z) · Ry·Rz·Rx */
+function link(out: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, rx: number, ry: number, rz: number) {
+  _L.makeRotationFromEuler(_E.set(rx, ry, rz, 'YZX'));
+  _L.setPosition(x, y, z);
+  return out.multiplyMatrices(parent, _L);
+}
+
+export type CrowdMode = 'live' | 'still' | 'photo';
+
+export class Crowd {
+  readonly group = new THREE.Group();
+  /** 거울(젖은 포장)에 그리지 않을 것: 접지 그림자 */
+  readonly blob: THREE.InstancedMesh;
+  private parts = {} as Record<Part, THREE.InstancedMesh>;
+  private people: Person[] = [];
+  private walkers: Walker[] = [];
+  private portals = portals();
+  private spots = spots();
+  private r = rng(4242);
+  private mode: CrowdMode = 'live';
+  private t = 0;
+  private qa = new Float32Array(NQ);
+  private qb = new Float32Array(NQ);
+  private cam = new THREE.Vector3();
+  private frustum = new THREE.Frustum();
+  private pv = new THREE.Matrix4();
+  private sphere = new THREE.Sphere();
+  private focus: Venue | null = null;
+  private wedge: { cu: number; cw: number; S: number } | null = null;
+  private doorOpen: (id: VenueId) => number = () => 1;
+  private started = false;
+
+  constructor(opts: { high: boolean; blob: THREE.Material }) {
+    const g = shapes(opts.high);
+    const list = stays().filter((s) => opts.high || s.lo);
+    const nWalk = opts.high ? 8 : 4;
+    const n = list.length + nWalk;
+    const cloth = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88, envMapIntensity: 0.6 });
+    const skin = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, envMapIntensity: 0.6 });
+    const sheen = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, envMapIntensity: 0.8, side: THREE.DoubleSide });
+    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d2e4ff').multiplyScalar(1.05), toneMapped: false });
+    const mk = (name: Part, geo: THREE.BufferGeometry, mat: THREE.Material, count: number) => {
+      const m = new THREE.InstancedMesh(geo, mat, count);
+      m.name = name === 'blob' ? 'aoBlob' : 'people';
+      m.frustumCulled = false;
+      m.receiveShadow = opts.high && name !== 'blob' && name !== 'phone';
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.group.add(m);
+      this.parts[name] = m;
+      return m;
+    };
+    mk('torso', g.torso, cloth, n);
+    mk('skirt', g.skirt, cloth, n);
+    mk('head', g.head, skin, n);
+    mk('hairS', g.hairS, sheen, n);
+    mk('hairL', g.hairL, sheen, n);
+    mk('upper', g.upper, cloth, n * 2);
+    mk('fore', g.fore, cloth, n * 2);
+    mk('hand', g.hand, skin, n * 2);
+    mk('thigh', g.thigh, cloth, n * 2);
+    mk('shin', g.shin, cloth, n * 2);
+    mk('shoe', g.shoe, sheen, n * 2);
+    mk('bag', g.bag, sheen, n);
+    mk('phone', g.phone, glow, n);
+    this.blob = mk('blob', g.blob, opts.blob, n);
+    this.blob.renderOrder = 1;
+
+    const r = this.r;
+    for (const s of list) {
+      const p = this.person(newLook(r));
+      p.x = s.x;
+      p.z = s.z;
+      p.yaw = s.yaw;
+      p.act = s.act;
+      p.seat = s.seat ?? null;
+      p.y = s.floor ?? groundAt(s.x, s.z);
+      p.lookAt = s.look ?? 0;
+      // 앉은 사람의 가방은 내려놓았다
+      if (p.seat !== null) p.look.bagKind = 0;
+      this.paint(p);
+    }
+    for (let i = 0; i < nWalk; i++) {
+      const p = this.person(newLook(r));
+      const w: Walker = { p, state: 'gone', goal: null, plan: [], legs: [], li: 0, from: null, speed: 1.15 + r() * 0.3, v: 0, phase: r() * 6, blend: 0, timer: 0, best: Infinity, stuck: 0, tries: 0, act: 'stand', face: 0, retry: false };
+      p.walker = w;
+      this.walkers.push(w);
+      this.place(w);
+    }
+    for (const m of Object.values(this.parts)) {
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    this.pose();
+  }
+
+  private person(look: Look): Person {
+    const p: Person = { i: this.people.length, look, x: 0, y: 0, z: 0, yaw: 0, seat: null, act: 'stand', k: this.r(), lookAt: 0, q: new Float32Array(NQ), on: true, walker: null };
+    this.people.push(p);
+    return p;
+  }
+  private paint(p: Person) {
+    const L = p.look,
+      i = p.i,
+      P = this.parts;
+    P.torso.setColorAt(i, L.top);
+    P.skirt.setColorAt(i, L.top);
+    P.head.setColorAt(i, L.skin);
+    P.hairS.setColorAt(i, L.hair);
+    P.hairL.setColorAt(i, L.hair);
+    P.bag.setColorAt(i, L.bag);
+    for (let k = 0; k < 2; k++) {
+      P.upper.setColorAt(i * 2 + k, L.top);
+      P.fore.setColorAt(i * 2 + k, L.top);
+      P.hand.setColorAt(i * 2 + k, L.skin);
+      P.thigh.setColorAt(i * 2 + k, L.pants);
+      P.shin.setColorAt(i * 2 + k, L.pants);
+      P.shoe.setColorAt(i * 2 + k, L.shoe);
+    }
+    for (const m of Object.values(P)) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+
+  // ── 바깥에서 ──────────────────────────────────────────────
+  setMode(m: CrowdMode) {
+    this.mode = m;
+  }
+  /** 건물 앞에 선다: 걷는 사람은 그 앞(나와 정면 사이)을 비우고, 그 건물 문으로는 드나들지 않는다 */
+  setFocus(id: VenueId | null) {
+    const v = id ? (VENUES.find((x) => x.id === id) ?? null) : null;
+    if (v === this.focus) return;
+    this.focus = v;
+    this.wedge = null;
+    if (!v) return;
+    // 가리면 안 되는 너비: 포스터·명판, 문, 카페는 진열창까지
+    let S = v.door.w / 2 + 0.6;
+    for (const s of v.posters) S = Math.max(S, Math.abs(s.u) + s.w / 2);
+    if (v.game) S = Math.max(S, 5.8);
+    this.wedge = { cu: 0, cw: v.stand, S: S + 0.3 };
+    this.measure();
+    for (const w of this.walkers) {
+      if (w.state === 'gone' || w.state === 'exit') continue;
+      // 그 건물로 들어가려던 사람은 다른 데로, 그 앞에 머물던 사람은 떠난다
+      w.plan = w.plan.filter((g) => this.allowed(g));
+      // 문·들머리를 막 드나드는 사람은 길에 들어선 뒤에 다시 정한다
+      if (w.legs[w.li]?.free) continue;
+      if (w.state === 'linger' && !w.retry && w.goal && this.allowed(w.goal)) continue;
+      this.go(w, w.goal && this.allowed(w.goal) ? w.goal : null);
+    }
+  }
+  /** 걷는 사람이 그 문을 열어 달라는가 */
+  wantsDoor(id: VenueId) {
+    for (const w of this.walkers) {
+      if (w.state !== 'walk') continue;
+      // 문으로 가는 길이거나, 다음이 문이면(문 두어 걸음 앞에서 미리 연다)
+      const L = w.legs[w.li];
+      if (!L || (L.door !== id && w.legs[w.li + 1]?.door !== id)) continue;
+      const P = this.portals.find((o) => o.venue === id)!;
+      if (Math.hypot(w.p.x - P.door!.x, w.p.z - P.door!.z) < 2.4) return true;
+    }
+    return false;
+  }
+  /** 나(카메라)를 서 있는 사람 밖으로 민다 */
+  repel(x: number, z: number) {
+    const R = 0.55;
+    for (const p of this.people) {
+      if (!p.on || p.seat !== null) continue;
+      const dx = x - p.x,
+        dz = z - p.z,
+        d = Math.hypot(dx, dz);
+      if (d >= R) continue;
+      if (d < 1e-4) x += R;
+      else {
+        x = p.x + (dx / d) * R;
+        z = p.z + (dz / d) * R;
+      }
+    }
+    return { x, z };
+  }
+
+  update(dt: number, t: number, camera: THREE.PerspectiveCamera, doorOpen: (id: VenueId) => number) {
+    this.doorOpen = doorOpen;
+    this.cam.setFromMatrixPosition(camera.matrixWorld);
+    this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pv);
+    if (!this.started) {
+      // 처음 자리가 내 코앞이면 길 위 다른 데로 옮긴다
+      this.started = true;
+      for (const w of this.walkers)
+        for (let k = 0; k < 6 && Math.hypot(w.p.x - this.cam.x, w.p.z - this.cam.z) < 3.5; k++) this.place(w);
+    }
+    if (this.mode === 'live') {
+      this.t = t;
+      this.measure();
+      const h = Math.min(dt, 0.05);
+      for (const w of this.walkers) this.step(w, h);
+    }
+    this.pose();
+  }
+
+  // ── 걷는 사람 ─────────────────────────────────────────────
+  private allowed(g: Goal) {
+    const v = this.focus;
+    if (!v) return true;
+    if (g.kind === 'exit') return g.portal.venue !== v.id;
+    return g.spot.venue !== v.id && !this.inWedge(g.spot.x, g.spot.z);
+  }
+  private measure() {
+    const v = this.focus,
+      wd = this.wedge;
+    if (!v || !wd) return;
+    const cx = this.cam.x - v.x,
+      cz = this.cam.z - v.z;
+    wd.cw = cx * v.nx + cz * v.nz;
+    wd.cu = cx * v.nz - cz * v.nx;
+  }
+  /** 나와 건물 정면(가리면 안 되는 너비) 사이의 세모 안인가. 내 옆과 등 뒤는 보이지 않으니 뺀다 */
+  private inWedge(x: number, z: number) {
+    const v = this.focus,
+      wd = this.wedge;
+    if (!v || !wd) return false;
+    const px = x - v.x,
+      pz = z - v.z;
+    const w = px * v.nx + pz * v.nz;
+    if (w < -0.2 || w > wd.cw - 0.3) return false;
+    const u = px * v.nz - pz * v.nx;
+    const f = THREE.MathUtils.clamp(w / Math.max(wd.cw, 0.5), 0, 1);
+    return u >= THREE.MathUtils.lerp(-wd.S - 0.5, wd.cu - 0.8, f) && u <= THREE.MathUtils.lerp(wd.S + 0.5, wd.cu + 0.8, f);
+  }
+  /** 이 길이 세모를 지나는가. 지금 세모 안에 있다면 빠져나가는 동안은 셈하지 않는다 */
+  private crosses(x: number, z: number, legs: Leg[]) {
+    let px = x,
+      pz = z,
+      out = !this.inWedge(x, z);
+    for (const L of legs) {
+      if (L.free) break;
+      const n = Math.max(1, Math.ceil(Math.hypot(L.x - px, L.z - pz) / 0.5));
+      for (let i = 1; i <= n; i++) {
+        if (!this.inWedge(px + ((L.x - px) * i) / n, pz + ((L.z - pz) * i) / n)) out = true;
+        else if (out) return true;
+      }
+      px = L.x;
+      pz = L.z;
+    }
+    return false;
+  }
+  /** (x,z)에서 그곳까지. 건물 앞에 선 나를 가로지르게 되면 내 옆·등 뒤로 돌아가고, 그것도 안 되면 null */
+  private legsTo(x: number, z: number, tx: number, tz: number): Leg[] | null {
+    const legs: Leg[] = route(x, z, tx, tz);
+    const v = this.focus,
+      wd = this.wedge;
+    if (!v || !wd) return legs;
+    const rx = v.nz,
+      rz = -v.nx;
+    // 세모 안에서 출발하면 가까운 옆으로 먼저 빠져나간다(더 안쪽으로 들어가는 길을 고르지 않게)
+    if (this.inWedge(x, z)) {
+      const px = x - v.x,
+        pz = z - v.z;
+      const w = px * v.nx + pz * v.nz;
+      const f = THREE.MathUtils.clamp(w / Math.max(wd.cw, 0.5), 0, 1);
+      const at = (uu: number) => ({ x: v.x + rx * uu + v.nx * w, z: v.z + rz * uu + v.nz * w });
+      // 옆으로 나가기(포스터 앞을 따라 걷게 되니 조금 더 멀게 친다), 또는 내 옆으로 나오기
+      const side = (s: number) => ({ x: this.cam.x + rx * s * 1.7 + v.nx * 0.5, z: this.cam.z + rz * s * 1.7 + v.nz * 0.5 });
+      const exits = [
+        { ...at(THREE.MathUtils.lerp(-wd.S - 0.5, wd.cu - 0.8, f) - 0.8), k: 1.3 },
+        { ...at(THREE.MathUtils.lerp(wd.S + 0.5, wd.cu + 0.8, f) + 0.8), k: 1.3 },
+        { ...side(1), k: 1 },
+        { ...side(-1), k: 1 },
+      ];
+      exits.sort((a, b) => Math.hypot(a.x - x, a.z - z) * a.k - Math.hypot(b.x - x, b.z - z) * b.k);
+      for (const E of exits) {
+        if (!walkable(E.x, E.z)) continue;
+        const rest = this.legsTo(E.x, E.z, tx, tz);
+        if (rest) return [...route(x, z, E.x, E.z), ...rest];
+      }
+      return legs;
+    }
+    if (!this.crosses(x, z, legs)) return legs;
+    const side = Math.sign((x - v.x) * rx + (z - v.z) * rz - wd.cu) || 1;
+    for (const back of [1.2, 0.5])
+      for (const off of [2.4, 1.7, 3.2]) {
+        const at = (s: number) => ({ x: this.cam.x + rx * s * off + v.nx * back, z: this.cam.z + rz * s * off + v.nz * back });
+        const a = at(side),
+          b = at(-side);
+        if (!walkable(a.x, a.z)) continue;
+        const one = [...route(x, z, a.x, a.z), ...route(a.x, a.z, tx, tz)];
+        if (!this.crosses(x, z, one)) return one;
+        if (!walkable(b.x, b.z)) continue;
+        const two = [...route(x, z, a.x, a.z), ...route(a.x, a.z, b.x, b.z), ...route(b.x, b.z, tx, tz)];
+        if (!this.crosses(x, z, two)) return two;
+      }
+    return null;
+  }
+  private legsFor(x: number, z: number, g: Goal): Leg[] | null {
+    if (g.kind === 'spot') return this.legsTo(x, z, g.spot.x, g.spot.z);
+    const P = g.portal;
+    const legs = this.legsTo(x, z, P.out.x, P.out.z);
+    return legs && [...legs, { x: P.in.x, z: P.in.z, free: true, door: P.venue }];
+  }
+  /** 갈 곳을 정하고 길을 낸다: 먼저 want, 다음은 계획한 곳, 아니면 다른 나갈 곳.
+   *  pre(문·들머리를 나오는 길)가 있으면 그 끝에서부터. 갈 데가 없으면 false(제자리에 잠깐 선다) */
+  private go(w: Walker, want: Goal | null, pre: Leg[] = []) {
+    const from = pre.length ? pre[pre.length - 1] : w.p;
+    const cands: Goal[] = [];
+    if (want && this.allowed(want)) cands.push(want);
+    cands.push(...w.plan.filter((g) => g !== want && this.allowed(g)));
+    const planned = cands.length;
+    for (let k = 0; k < 4; k++) cands.push(this.exitGoal(w));
+    for (let c = 0; c < cands.length; c++) {
+      const g = cands[c];
+      const legs = this.legsFor(from.x, from.z, g);
+      if (!legs) continue;
+      const i = w.plan.indexOf(g);
+      if (i >= 0) w.plan.splice(0, i + 1);
+      else if (c >= planned) w.plan.length = 0;
+      w.goal = g;
+      w.legs = [...pre, ...legs];
+      w.li = 0;
+      w.state = 'walk';
+      w.retry = false;
+      w.best = Infinity;
+      w.stuck = 0;
+      return true;
+    }
+    if (!pre.length) {
+      // 내가 길목을 막고 섰다: 잠깐 서서 둘러보고 다시 정한다
+      w.goal = want ?? w.goal;
+      w.legs = [];
+      w.li = 0;
+      w.state = 'linger';
+      w.retry = true;
+      w.act = 'stand';
+      w.face = w.p.yaw;
+      w.timer = 2.5;
+    }
+    return false;
+  }
+  private exitGoal(w: Walker): Goal {
+    const ok = this.portals.filter((o) => o !== w.from && this.allowed({ kind: 'exit', portal: o }));
+    const list = ok.length ? ok : this.portals.filter((o) => this.allowed({ kind: 'exit', portal: o }));
+    return { kind: 'exit', portal: list[Math.floor(this.r() * list.length)] ?? this.portals[0] };
+  }
+  /** 들어와서 들를 곳(0~2곳)과 나갈 곳 */
+  private makePlan(w: Walker): Goal[] {
+    const plan: Goal[] = [];
+    const n = this.r() < 0.25 ? 0 : this.r() < 0.7 ? 1 : 2;
+    const taken = new Set(this.walkers.map((o) => (o.goal?.kind === 'spot' ? o.goal.spot : null)));
+    for (let i = 0; i < n; i++) {
+      const free = this.spots.filter((s) => !taken.has(s) && this.allowed({ kind: 'spot', spot: s }));
+      if (!free.length) break;
+      const s = free[Math.floor(this.r() * free.length)];
+      taken.add(s);
+      plan.push({ kind: 'spot', spot: s });
+    }
+    plan.push(this.exitGoal(w));
+    return plan;
+  }
+  /** 처음: 길 위 어딘가에 이미 걷고 있다(시드 고정이라 기준 화면이 늘 같다) */
+  private place(w: Walker) {
+    const r = this.r;
+    const P = this.portals[Math.floor(r() * this.portals.length)];
+    w.from = P;
+    w.plan = this.makePlan(w);
+    w.goal = w.plan.shift()!;
+    const legs = (this.legsFor(P.out.x, P.out.z, w.goal) ?? []).filter((L) => !L.free);
+    const pts = [P.out, ...legs];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+    let d = total * (0.1 + r() * 0.8),
+      seg = 1;
+    while (seg < pts.length - 1 && d > Math.hypot(pts[seg].x - pts[seg - 1].x, pts[seg].z - pts[seg - 1].z)) {
+      d -= Math.hypot(pts[seg].x - pts[seg - 1].x, pts[seg].z - pts[seg - 1].z);
+      seg++;
+    }
+    const a = pts[seg - 1],
+      b = pts[seg] ?? a;
+    const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const p = w.p;
+    p.x = a.x + ((b.x - a.x) * Math.min(d, L)) / L;
+    p.z = a.z + ((b.z - a.z) * Math.min(d, L)) / L;
+    p.y = groundAt(p.x, p.z);
+    p.yaw = yawToward(b.x - a.x, b.z - a.z);
+    p.on = true;
+    w.v = w.speed;
+    this.paint(p);
+    this.go(w, w.goal);
+  }
+  /** 보이지 않는 곳: 시야 밖이거나 멀다 */
+  private hidden(x: number, y: number, z: number) {
+    if (Math.hypot(x - this.cam.x, z - this.cam.z) > 16) return true;
+    this.sphere.center.set(x, y + 0.9, z);
+    this.sphere.radius = 1.2;
+    return !this.frustum.intersectsSphere(this.sphere);
+  }
+  private spawn(w: Walker) {
+    const ok = this.portals.filter((o) => this.allowed({ kind: 'exit', portal: o }) && this.hidden(o.in.x, groundAt(o.in.x, o.in.z), o.in.z));
+    if (!ok.length) {
+      w.timer = 1;
+      return;
+    }
+    const P = ok[Math.floor(this.r() * ok.length)];
+    const p = w.p;
+    p.look = newLook(this.r);
+    this.paint(p);
+    p.x = P.in.x;
+    p.z = P.in.z;
+    p.y = groundAt(p.x, p.z);
+    p.yaw = yawToward(P.out.x - P.in.x, P.out.z - P.in.z);
+    p.on = true;
+    w.from = P;
+    w.plan = this.makePlan(w);
+    w.v = 0;
+    w.blend = 0;
+    w.tries = 0;
+    if (!this.go(w, w.plan.shift()!, [{ x: P.out.x, z: P.out.z, free: true, door: P.venue }])) {
+      p.on = false;
+      w.state = 'gone';
+      w.timer = 1;
+    }
+  }
+  private next(w: Walker) {
+    w.tries = 0;
+    this.go(w, w.plan.shift() ?? this.exitGoal(w));
+  }
+  private step(w: Walker, dt: number) {
+    const p = w.p;
+    if (w.state === 'gone') {
+      w.timer -= dt;
+      if (w.timer <= 0) this.spawn(w);
+      return;
+    }
+    if (w.state === 'linger' || w.state === 'exit') {
+      w.v = Math.max(0, w.v - dt * 3);
+      w.blend = Math.min(1, w.blend + dt * 2);
+      if (w.state === 'exit') {
+        if (this.hidden(p.x, p.y, p.z)) {
+          p.on = false;
+          w.state = 'gone';
+          w.timer = 2 + this.r() * 6;
+        }
+        return;
+      }
+      p.yaw += wrap(w.face - p.yaw) * Math.min(1, dt * 2.5);
+      w.timer -= dt;
+      const g = w.goal;
+      // 머물던 곳 앞에 내가 섰으면 일찍 떠난다
+      const leave = !w.retry && g?.kind === 'spot' && !this.allowed(g);
+      if (w.timer <= 0 || leave) {
+        if (w.retry) this.go(w, g);
+        else this.next(w);
+      }
+      return;
+    }
+    w.blend = Math.max(0, w.blend - dt * 2.5);
+    let L = w.legs[w.li];
+    while (L && Math.hypot(L.x - p.x, L.z - p.z) < (L.free ? 0.1 : 0.35)) {
+      const wasFree = L.free;
+      L = w.legs[++w.li];
+      w.best = Infinity;
+      // 문·들머리를 나와 길에 들어섰는데, 그 사이 내가 건물 앞에 섰다면 길을 다시 찾는다
+      if (wasFree && L && !L.free && this.focus && w.goal && this.crosses(p.x, p.z, w.legs.slice(w.li))) {
+        if (!this.go(w, w.goal)) return;
+        L = w.legs[0];
+      }
+    }
+    if (!L) {
+      const g = w.goal!;
+      if (g.kind === 'spot') {
+        w.state = 'linger';
+        w.act = g.spot.acts[Math.floor(this.r() * g.spot.acts.length)];
+        w.face = g.spot.yaw;
+        w.timer = 5 + this.r() * 8;
+      } else {
+        w.state = 'exit';
+        w.act = 'stand';
+      }
+      return;
+    }
+    const dx = L.x - p.x,
+      dz = L.z - p.z,
+      d = Math.hypot(dx, dz);
+    const fx = dx / d,
+      fz = dz / d;
+    let ax = 0,
+      az = 0;
+    if (!L.free) {
+      // 나: 가까우면 비켜서 돌아간다
+      const ux = p.x - this.cam.x,
+        uz = p.z - this.cam.z,
+        ud = Math.hypot(ux, uz);
+      if (ud < 2.2 && ud > 1e-3) {
+        const k = (2.2 - ud) / 2.2;
+        ax += (ux / ud) * k * 1.2;
+        az += (uz / ud) * k * 1.2;
+        if (-ux * fx - uz * fz > 0) {
+          let tx = -uz / ud,
+            tz = ux / ud;
+          // 건물 앞에 선 나는 등 뒤로 돌아서 지나간다(앞으로 돌면 포스터를 가린다)
+          const F = this.focus;
+          if (F ? tx * F.nx + tz * F.nz < 0 : tx * fx + tz * fz < 0) {
+            tx = -tx;
+            tz = -tz;
+          }
+          ax += tx * k * 1.6;
+          az += tz * k * 1.6;
+        }
+      }
+      // 다른 사람: 너무 가까우면 떨어지고, 마주 오면 오른쪽으로
+      for (const o of this.people) {
+        if (o === p || !o.on) continue;
+        const ox = p.x - o.x,
+          oz = p.z - o.z,
+          od = Math.hypot(ox, oz);
+        if (od > 1.6 || od < 1e-3) continue;
+        if (od < 0.8) {
+          ax += (ox / od) * (0.8 - od) * 2.2;
+          az += (oz / od) * (0.8 - od) * 2.2;
+        }
+        const ow = o.walker;
+        if (ow && ow.state === 'walk' && -ox * fx - oz * fz > 0) {
+          const k = ((1.6 - od) / 1.6) * 0.7;
+          ax += -fz * k;
+          az += fx * k;
+        }
+      }
+      if (this.inWedge(p.x, p.z) && this.focus) {
+        ax += this.focus.nx * 1.8;
+        az += this.focus.nz * 1.8;
+      }
+    }
+    let mx = fx + ax,
+      mz = fz + az;
+    const m = Math.hypot(mx, mz) || 1;
+    mx /= m;
+    mz /= m;
+    let want = w.speed * (L.free ? 0.75 : 1);
+    let waiting = false;
+    if (L.door) {
+      // 문이 열릴 때까지 문 앞에서 기다린다
+      const P = this.portals.find((o) => o.venue === L.door)!;
+      if (this.doorOpen(L.door) < 0.6 && Math.hypot(P.door!.x - p.x, P.door!.z - p.z) < 0.9) {
+        want = 0;
+        waiting = true;
+      }
+    }
+    if (w.li === w.legs.length - 1 && w.goal?.kind === 'spot') want *= THREE.MathUtils.clamp(d / 1.2, 0.35, 1);
+    w.v += (want - w.v) * Math.min(1, dt * 3);
+    if (w.v > 0.05) p.yaw += wrap(yawToward(mx, mz) - p.yaw) * Math.min(1, dt * 5);
+    let nx = p.x + mx * w.v * dt,
+      nz = p.z + mz * w.v * dt;
+    if (!L.free && walkable(p.x, p.z)) {
+      const s = slide(p.x, p.z, nx, nz);
+      nx = s.x;
+      nz = s.z;
+    }
+    p.x = nx;
+    p.z = nz;
+    p.y += (groundAt(p.x, p.z) - p.y) * Math.min(1, dt * 12);
+    w.phase += ((Math.PI * w.v) / Math.max(0.1, stepLen(THREE.MathUtils.clamp(w.v / 1.35, 0.2, 1.15)) * p.look.s)) * dt;
+    // 막혔으면 길을 다시 찾고, 그래도 안 되면 다른 데로
+    if (d < w.best - 0.15) {
+      w.best = d;
+      w.stuck = 0;
+    } else if (!waiting && (w.stuck += dt) > 3) {
+      w.stuck = 0;
+      w.best = Infinity;
+      if (++w.tries > 3) {
+        if (this.hidden(p.x, p.y, p.z)) {
+          p.on = false;
+          w.state = 'gone';
+          w.timer = 3;
+          return;
+        }
+        w.tries = 0;
+        this.go(w, this.exitGoal(w));
+        return;
+      }
+      this.go(w, w.goal);
+    }
+  }
+
+  // ── 자세를 그린다 ───────────────────────────────────────────
+  private pose() {
+    const t = this.t;
+    for (const p of this.people) {
+      if (!p.on) {
+        this.hide(p);
+        continue;
+      }
+      const w = p.walker;
+      const sitH = p.seat !== null ? (p.seat + 0.075 - p.y) / p.look.s : HIP;
+      if (w) {
+        // 걷는 자세와 머무는 자세를 섞는다(멈춰 서면 팔이 천천히 자리를 잡는다)
+        const A = this.mode === 'still' ? 0 : THREE.MathUtils.clamp(w.v / 1.35, 0, 1.15);
+        walkPose(this.qa, A, w.phase);
+        const b = w.blend * w.blend * (3 - 2 * w.blend);
+        if (b > 0.001) {
+          actPose(this.qb, w.act, t, p.k, sitH, 0);
+          for (let j = 0; j < NQ; j++) p.q[j] = this.qa[j] + (this.qb[j] - this.qa[j]) * b;
+        } else p.q.set(this.qa);
+        p.act = b > 0.5 ? w.act : 'stand';
+      } else actPose(p.q, p.act, t, p.k, sitH, p.lookAt);
+      this.write(p, sitH);
+    }
+    for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
+  }
+  private hide(p: Person) {
+    const P = this.parts,
+      i = p.i;
+    for (const k of ['torso', 'skirt', 'head', 'hairS', 'hairL', 'bag', 'phone', 'blob'] as Part[]) P[k].setMatrixAt(i, ZERO);
+    for (const k of ['upper', 'fore', 'hand', 'thigh', 'shin', 'shoe'] as Part[]) {
+      P[k].setMatrixAt(i * 2, ZERO);
+      P[k].setMatrixAt(i * 2 + 1, ZERO);
+    }
+  }
+  private put(part: Part, i: number, m: THREE.Matrix4 | null, sx = 1, sy = 1, sz = 1) {
+    if (!m) return this.parts[part].setMatrixAt(i, ZERO);
+    _X.copy(m);
+    if (sx !== 1 || sy !== 1 || sz !== 1) _X.scale(_S.set(sx, sy, sz));
+    this.parts[part].setMatrixAt(i, _X);
+  }
+  private write(p: Person, sitH: number) {
+    const q = p.q,
+      L = p.look,
+      i = p.i,
+      s = L.s,
+      bx = L.bx;
+    const seated = p.seat !== null;
+    const hipH = seated ? sitH : legHeight(q);
+    _R.makeRotationY(p.yaw).scale(_S.set(s, s, s)).setPosition(p.x, p.y, p.z);
+    link(_P, _R, 0, hipH, 0, 0, q[HYAW], q[ROLL]);
+    link(_C, _P, 0, 0, 0, q[LEAN], q[TWIST] - q[HYAW], -q[ROLL] * 0.6);
+    this.put('torso', i, _C, bx, 1, bx);
+    // 코트 자락은 두 넓적다리의 평균을 따라(앉으면 무릎 위로 덮는다)
+    if (L.coat) this.put('skirt', i, link(_K, _P, 0, 0, 0, (q[TH] + q[TH + 1]) * 0.42, 0, 0), bx, seated ? 0.82 : 1, bx);
+    else this.put('skirt', i, null);
+    link(_H, _C, 0, NECK_Y, 0, q[HP] - q[LEAN] * 0.6, q[HY], 0);
+    this.put('head', i, _H);
+    this.put('hairS', i, L.hairKind !== 1 ? _H : null, L.hairKind === 2 ? 1.06 : 1, 1, L.hairKind === 2 ? 1.06 : 1);
+    this.put('hairL', i, L.hairKind === 1 ? _H : null);
+    const pocket = p.act === 'pocket';
+    for (let k = 0; k < 2; k++) {
+      const side = k ? 1 : -1;
+      const j = i * 2 + k;
+      link(_A, _C, side * SHO_W * bx, SHO_Y, 0, q[UP + k], side * q[UY + k], side * q[UO + k]);
+      this.put('upper', j, _A, bx, 1, bx);
+      link(_B, _A, 0, -UPPER, 0, q[EL + k], 0, 0);
+      this.put('fore', j, _B, bx, 1, bx);
+      this.put('hand', j, pocket ? null : link(_D, _B, 0, -FORE, 0, 0, 0, 0));
+      link(_A, _P, side * HIP_W * bx, 0, 0, q[TH + k], 0, side * q[TO + k]);
+      this.put('thigh', j, _A, bx, 1, bx);
+      link(_B, _A, 0, -THIGH, 0, q[KN + k], 0, 0);
+      this.put('shin', j, _B, bx, 1, bx);
+      this.put('shoe', j, link(_D, _B, 0, -SHIN, 0, q[FT + k], 0, 0));
+    }
+    // 가방: 옆으로 멘 가방(골반 옆), 배낭(등)
+    if (L.bagKind === 1) this.put('bag', i, link(_K, _P, L.bagSide * 0.235 * bx, -0.03, 0.03, 0, 0, L.bagSide * 0.06), 0.075, 0.24, 0.3);
+    else if (L.bagKind === 2) this.put('bag', i, link(_K, _C, 0, 0.3, 0.075 * bx + 0.065, 0, 0, 0), 0.3 * bx, 0.36, 0.13);
+    else this.put('bag', i, null);
+    const ph = PHONE[p.act] ?? 0;
+    if (ph === 1) this.put('phone', i, link(_K, _C, 0, 0.185, -0.36, -0.8, 0, 0));
+    else if (ph === 2) this.put('phone', i, link(_K, _C, 0, 0.6, -0.5, 0.15, 0, 0));
+    else this.put('phone', i, null);
+    // 접지 그림자(앉은 사람은 의자·벤치가 이미 그늘을 진다)
+    if (seated) this.put('blob', i, null);
+    else {
+      _K.makeRotationY(p.yaw).setPosition(p.x, p.y + 0.012, p.z);
+      this.put('blob', i, _K, 0.62 * s, 1, 0.82 * s);
+    }
+  }
+}

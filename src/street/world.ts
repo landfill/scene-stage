@@ -10,6 +10,7 @@ import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
+import { Crowd } from './people';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { addressPlate, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, marquee, neonSign, plaque, transom, vinyl, wallLabel, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
@@ -61,9 +62,13 @@ export class StreetWorld {
   /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
   readonly high: boolean;
   private dpr: number;
+  /** 거리의 사람들(?npc=0이면 없다) */
+  private crowd: Crowd | null = null;
+  private peopleOn: boolean;
 
-  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean }) {
+  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean }) {
     this.dpr = opts.dpr;
+    this.peopleOn = opts.people !== false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
     const gl = this.renderer.getContext();
@@ -314,6 +319,12 @@ export class StreetWorld {
       this.renderer.shadowMap.needsUpdate = true;
     }
     this.mirrorHide = [...built.filter((m) => flat.has(m.name)), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
+    // 사람들: 그림자 지도(한 번 그린다)를 짓고 나서 넣는다. 그림자는 받기만 하고 드리우지 않는다
+    if (this.peopleOn) {
+      this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob });
+      this.scene.add(this.crowd.group);
+      this.mirrorHide.push(this.crowd.blob);
+    }
     const sky = buildSky(this.scene);
     this.points.push(sky.stars);
     this.points.push(buildMotes(this.scene, this.time));
@@ -351,8 +362,18 @@ export class StreetWorld {
     return id === 'cinema' ? 4.2 / 0.38 : id === 'gallery' || id === 'cafe' ? 2.2 / 0.62 : 2.8 / 0.62;
   }
 
-  setMotion(on: boolean) {
+  /** 흔들림(나무·별·사람). photo: 기준 화면처럼 걷던 사람도 그 자세로 멈춘다 */
+  setMotion(on: boolean, photo = false) {
     this.motion = on;
+    this.crowd?.setMode(on ? 'live' : photo ? 'photo' : 'still');
+  }
+  /** 건물 앞에 섰다: 걷는 사람이 그 앞을 비운다 */
+  setFocus(id: VenueId | null) {
+    this.crowd?.setFocus(id);
+  }
+  /** 서 있는 사람 밖으로 민다(나는 사람을 지나 걷지 않는다) */
+  repel(x: number, z: number) {
+    return this.crowd ? this.crowd.repel(x, z) : { x, z };
   }
 
   resize(w: number, h: number) {
@@ -530,8 +551,11 @@ export class StreetWorld {
       p.lightbox.material.color.setScalar(1 + s.cur * 0.4);
       p.label.material.emissiveIntensity = 0.1 + Math.max(s.cur, s.sel) * 0.14;
     }
+    this.crowd?.update(dt, t, this.camera, (id) => this.doorState.get(id)!.cur);
     for (const [id, s] of this.doorState) {
-      s.cur += (s.open - s.cur) * Math.min(1, dt * 2.6);
+      // 내가 들어가거나, 걷는 사람이 드나들 때 문이 열린다
+      const want = Math.max(s.open, this.crowd?.wantsDoor(id) ? 1 : 0);
+      s.cur += (want - s.cur) * Math.min(1, dt * 2.6);
       s.glow += (s.hover - s.glow) * k;
       const d = this.district.doors.get(id)!;
       const v = VENUES.find((x) => x.id === id)!;
