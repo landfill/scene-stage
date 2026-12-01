@@ -11,7 +11,6 @@ export class StreetSound {
   private bed: GainNode | null = null;
   private hallGain: GainNode | null = null;
   private cinemaGain: GainNode | null = null;
-  private hallAudio: HTMLAudioElement | null = null;
   private noise: AudioBuffer | null = null;
   private foot = 0;
   private inside = false;
@@ -27,7 +26,6 @@ export class StreetSound {
   wake() {
     const b = wake();
     if (this.started) {
-      if (this.hallAudio?.paused && !this.inside) void this.hallAudio.play().catch(() => {});
       return;
     }
     this.started = true;
@@ -69,27 +67,10 @@ export class StreetSound {
     lfo.start();
     this.bed.gain.setTargetAtTime(0.5, ctx.currentTime, 1.2);
 
-    // 공연장: 녹음된 재즈가 벽 너머로
+    // 공연장은 밖에서 조용하다(벽 너머로 음악을 흘리면, 공연장에서 나온 뒤에도 공연이 이어지는 것처럼 들린다)
     this.hallGain = ctx.createGain();
     this.hallGain.gain.value = 0;
     this.hallGain.connect(out);
-    try {
-      const a = new Audio('/media/after-the-last-word.mp3');
-      a.loop = true;
-      a.preload = 'auto';
-      a.crossOrigin = 'anonymous';
-      const src = ctx.createMediaElementSource(a);
-      const wall = ctx.createBiquadFilter();
-      wall.type = 'lowpass';
-      wall.frequency.value = 480;
-      wall.Q.value = 0.4;
-      src.connect(wall).connect(this.hallGain);
-      a.currentTime = 37;
-      void a.play().catch(() => {});
-      this.hallAudio = a;
-    } catch {
-      /* 녹음을 못 받으면 공연장은 조용하다 */
-    }
     // 극장: 영사기 돌아가는 소리(띠잡음이 초당 18번 떨린다)와 낮은 웅
     this.cinemaGain = ctx.createGain();
     this.cinemaGain.gain.value = 0;
@@ -182,8 +163,7 @@ export class StreetSound {
     if (on) {
       this.hallGain?.gain.setTargetAtTime(0, t, 0.1);
       this.cinemaGain?.gain.setTargetAtTime(0, t, 0.1);
-      setTimeout(() => this.inside && this.hallAudio?.pause(), 400);
-    } else if (this.hallAudio?.paused) void this.hallAudio.play().catch(() => {});
+    }
   }
 
   /** 감상실의 기다림. 공연장은 오케스트라 조율(오보에 A에 현이 하나둘 맞춰 들어온다), 극장은 영사기.

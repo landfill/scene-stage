@@ -147,8 +147,8 @@ export const VENUES: Venue[] = [
 ];
 
 export const venueById = (id: string | null | undefined) => VENUES.find((v) => v.id === id);
-/** 공연도 영화도 아닌 작품: 사무동 갤러리에 건다(책인 팝업북, 공연 소개 모션) */
-const PLACE: Record<string, VenueId> = { 'ai-popup-book': 'gallery', 'dying-young-intro': 'gallery', 'parting-stone': 'gallery' };
+/** 공연도 영화도 아닌 작품: 사무동 갤러리에 건다(시) */
+const PLACE: Record<string, VenueId> = { 'parting-stone': 'gallery' };
 /** 작품 → 건물: 따로 정한 것이 아니면 분류(scene = 영화)를 따른다 */
 export const venueOf = (w: { slug: string; category: string }): VenueId => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
 /** 이름 뒤 조사 '(으)로' */

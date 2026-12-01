@@ -4,7 +4,7 @@
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
 import { hillY } from './district';
-import { FACES, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
+import { FACES, FACE_GAIN, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
@@ -619,6 +619,7 @@ const HAT_PART = ['', 'cap', 'beanie', 'beret', 'bucket'];
 const HEAD_K = 1.12,
   HAND_K = 1.08;
 const SMALL = new Set(['collar', 'hood', 'hand', 'sole', 'bag', 'tote', 'phone', 'flower', 'scarf']);
+const _skin = new THREE.Color();
 const WHITE = new THREE.Color('#ffffff');
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _E = new THREE.Euler(0, 0, 0, 'YZX');
@@ -689,7 +690,8 @@ export class Crowd {
   constructor(opts: { high: boolean; blob: THREE.Material }) {
     const g = shapes(opts.high);
     const list = stays().filter((s) => opts.high || s.lo);
-    const nWalk = opts.high ? 8 : 4;
+    // 걷는 사람은 몇만: 거리가 붐비지 않게
+    const nWalk = opts.high ? 5 : 3;
     const n = list.length + nWalk;
     // 옷은 무광 단색, 머리카락은 결. 가장자리는 어둡게 눌러 테두리처럼(stylize)
     const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ color: '#ffffff', envMapIntensity: 0.5, ...o });
@@ -780,7 +782,8 @@ export class Crowd {
       i = p.i,
       P = this.parts;
     P.torso.setColorAt(i, L.top);
-    P.head.setColorAt(i, L.skin);
+    // 얼굴 그림의 바탕(회색)에 곱해 피부색이 되도록 밝혀 넣는다
+    P.head.setColorAt(i, _skin.copy(L.skin).multiplyScalar(FACE_GAIN));
     for (let k = 0; k < 2; k++) {
       P.upper.setColorAt(i * 2 + k, L.top);
       P.fore.setColorAt(i * 2 + k, L.top);

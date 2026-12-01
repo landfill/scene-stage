@@ -57,6 +57,7 @@ export class VenueRoom {
       else if (act === 'back') this.skip(-10);
       else if (act === 'fwd') this.skip(10);
       else if (act === 'mute') this.toggleMute();
+      else if (act === 'full') this.fullscreen();
       else if (act === 'again') this.again();
       else if (act === 'exit') this.hooks.onExit();
     });
@@ -64,6 +65,7 @@ export class VenueRoom {
     el.addEventListener('pointermove', show);
     el.addEventListener('pointerdown', show);
     el.addEventListener('focusin', show);
+    document.addEventListener('fullscreenchange', () => this.syncFull());
   }
 
   get playing() {
@@ -259,7 +261,7 @@ export class VenueRoom {
     if (this.muted) setMuted(false);
     this.muted = false;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    this.el.classList.remove('dim', 'lit');
+    this.el.classList.remove('dim', 'lit', 'maxed');
     this.el.replaceChildren();
     this.el.hidden = true;
   }
@@ -290,6 +292,7 @@ export class VenueRoom {
       <button class="v-btn" data-act="back" aria-label="10초 뒤로">−10초</button>
       <button class="v-btn" data-act="fwd" aria-label="10초 앞으로">+10초</button>
       <button class="v-btn" data-act="mute" aria-pressed="false">소리 끄기</button>
+      <button class="v-btn v-full" data-act="full" aria-pressed="false">전체 화면</button>
       <div class="v-ctrls" role="group" aria-label="작품 조작"></div>
       <button class="v-btn v-exit" data-act="exit">나가기</button>
     </div>
@@ -388,9 +391,20 @@ export class VenueRoom {
     this.el.classList.add('lit');
     void this.play();
   }
+  /** 전체 화면: 작품 화면만 화면 가득(조작 줄은 그대로 뜬다). 요소 전체 화면이 없는 기기(아이폰 사파리)는 창 가득으로 */
   private fullscreen() {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void this.el.requestFullscreen?.().catch(() => {});
+    else if (this.el.classList.contains('maxed')) this.el.classList.remove('maxed');
+    else if (this.el.requestFullscreen) void this.el.requestFullscreen().catch(() => this.el.classList.add('maxed'));
+    else this.el.classList.add('maxed');
+    this.syncFull();
+  }
+  private syncFull() {
+    const on = !!document.fullscreenElement || this.el.classList.contains('maxed');
+    const b = this.el.querySelector<HTMLButtonElement>('[data-act="full"]');
+    if (!b) return;
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? '전체 화면 끝내기' : '전체 화면';
   }
   private fail() {
     this.setPhase('error');
