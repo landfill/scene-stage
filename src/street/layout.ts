@@ -268,6 +268,25 @@ export function slide(x: number, z: number, nx: number, nz: number) {
   return { x: px, z: pz };
 }
 
+/** (x,z)에서 (tx,tz)를 향해 곧게 걸을 때 막히기 직전까지의 자리. 벽 너머를 누르면 벽 앞에서 멈춘다 */
+export function reach(x: number, z: number, tx: number, tz: number, step = 0.1) {
+  const L = Math.hypot(tx - x, tz - z);
+  const n = Math.ceil(L / step);
+  let last = { x, z };
+  for (let i = 1; i <= n; i++) {
+    const t = Math.min(1, (i * step) / L);
+    const px = x + (tx - x) * t,
+      pz = z + (tz - z) * t;
+    if (!walkable(px, pz)) {
+      // 벽에 코를 박지 않게 조금 물러선다
+      const back = Math.max(0, ((i - 1) * step - 0.3) / L);
+      return { x: x + (tx - x) * back, z: z + (tz - z) * back };
+    }
+    last = { x: px, z: pz };
+  }
+  return last;
+}
+
 /** 선분이 둥근 장애물을 지나는가 */
 function blocked(ax: number, az: number, bx: number, bz: number) {
   for (const o of OBSTACLES) {

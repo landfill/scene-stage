@@ -11,7 +11,7 @@ import './style.css';
 import { escape as e, runtimeText, works, type Work } from '../catalog';
 import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { EYE, PYLON, START, VENUES, facingYaw, onFacade, ro, route, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { EYE, PYLON, START, VENUES, facingYaw, onFacade, reach, ro, route, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -393,9 +393,10 @@ const endDrag = (ev: PointerEvent) => {
     if (!p) return;
     let t = p;
     if (!walkable(t.x, t.z)) {
-      // 걸을 수 없는 곳이면 그쪽으로 갈 수 있는 데까지
-      const s = slide(rig.x, rig.z, t.x, t.z);
-      t = s;
+      // 건물 앞에서 벽·유리를 누른 것이면 그 자리에 머문다(포스터·명판·문은 따로 버튼이 있다)
+      if (mode === 'front') return;
+      // 걸을 수 없는 곳(벽 너머, 화단)이면 그쪽으로 곧게 걸어 막히기 직전까지
+      t = reach(rig.x, rig.z, t.x, t.z);
     }
     if (Math.hypot(t.x - rig.x, t.z - rig.z) < 0.6) return;
     if (mode === 'front') leaveFront(false);

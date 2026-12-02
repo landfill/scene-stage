@@ -1,4 +1,4 @@
-import { categories, categoryName, escape as e, runtimeText, sorts, works, type Category, type Work } from '../catalog';
+import { categories, categoryName, clock, escape as e, runtimeText, sorts, works, type Category, type Sort, type Work } from '../catalog';
 import { stamps, stampText } from './rental';
 
 const paths: Record<string, string> = {
@@ -59,22 +59,16 @@ export function faceOut(w: Work) {
 }
 
 /** 분류 칸의 옆면 테이프 */
-export function spineOut(w: Work) {
+export function spineOut(w: Work, sort: Sort = 'shelf') {
+  // 짧은 순이면 번호 자리에 상영 시간을 적어 정렬 결과가 눈에 보이게 한다
+  const tag = sort === 'runtime' ? clock(w.runtime, false) : w.id;
   return `<li class="slot" data-slug="${w.slug}" style="${vars(w)}">
     <button class="tape spine" id="tape-${w.slug}" data-tape="${w.slug}" tabindex="-1" aria-label="${label(w)}">
-      <span class="sp-id" aria-hidden="true">${e(w.id)}</span>
+      <span class="sp-id${sort === 'runtime' ? ' time' : ''}" aria-hidden="true">${e(tag)}</span>
       <span class="sp-label" aria-hidden="true"><span>${e(w.spine)}</span></span>
       <span class="sp-mark" aria-hidden="true">S/S</span>
     </button>
   </li>`;
-}
-
-/** 칸이 비어 보이지 않게 꽂아 두는 이름 없는 테이프. 실제 작품이 늘면 자리를 내준다. */
-export function blanks(n: number) {
-  return Array.from(
-    { length: n },
-    (_, i) => `<li class="slot blank${i === n - 1 ? ' lean' : ''}" aria-hidden="true"><span class="tape spine blank-tape"><span class="sp-label"></span></span></li>`,
-  ).join('');
 }
 
 export function row(cat: Exclude<Category, 'all'>, count: number) {
@@ -155,10 +149,9 @@ export const shell = () => `
     <section class="rack" aria-labelledby="rack-title">
       <div class="rack-head">
         <h1 id="rack-title">오늘 밤, 어떤 장면을 빌려 갈까요?</h1>
-        <p class="rack-lead">테이프를 꺼내 뒷면을 읽고, 데크에 넣으면 이 TV에서 바로 재생됩니다.</p>
       </div>
       <div class="rack-tools">
-        <label class="ask"><span class="ask-label">가게 주인에게 묻기</span><input id="ask" type="search" placeholder="제목, 아티스트, 태그" aria-label="테이프 찾기" autocomplete="off" enterkeyhint="search"></label>
+        <label class="ask"><input id="ask" type="search" placeholder="가게 주인에게 묻기 · 제목, 아티스트, 태그" aria-label="테이프 찾기" autocomplete="off" enterkeyhint="search"></label>
         <div class="sorts" role="group" aria-label="정렬">${Object.entries(sorts).map(([k, v]) => `<button class="sort" data-sort="${k}" aria-pressed="${k === 'shelf'}">${v}</button>`).join('')}</div>
       </div>
       <p class="rack-state" id="rack-state" hidden><span id="rack-state-text"></span><button class="filter text-btn" id="filter-all" data-category="all">전체 선반 보기</button></p>

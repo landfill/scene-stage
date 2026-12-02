@@ -114,7 +114,7 @@ body::after {
 .tool.off .lamp-dot { background: #3a2a1c; box-shadow: none; }
 
 /* ── 바닥 ──────────────────────────────────────────────────── */
-.floor { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(330px, 1fr); align-items: center; gap: clamp(32px, 5vw, 80px); padding: 8px clamp(16px, 4vw, 52px) 28px; outline: none; }
+.floor { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(330px, 1fr); align-items: center; gap: clamp(32px, 5vw, 80px); padding: 8px clamp(16px, 4vw, 52px) 12px; outline: none; }
 .set { min-width: 0; view-transition-name: set; }
 .rack { min-width: 0; view-transition-name: rack; }
 @media (min-width: 961px) {
@@ -185,7 +185,7 @@ body::after {
 .tv-led.on { background: var(--led-red); box-shadow: 0 0 6px var(--led-red); }
 
 /* ── 비디오 데크 ──────────────────────────────────────────── */
-.deck { margin-top: clamp(12px, 1.6vw, 20px); view-transition-name: deck; }
+.deck { margin-top: clamp(12px, 1.6vw, 20px); view-transition-name: deck; container-type: inline-size; }
 .deck-face {
   display: grid; grid-template-columns: minmax(110px, 1fr) auto auto; align-items: center; gap: clamp(12px, 1.5vw, 22px);
   padding: 14px clamp(14px, 1.8vw, 22px) 12px; border-radius: 3px;
@@ -228,6 +228,12 @@ body::after {
 .key:focus-visible { outline: none; }
 .key:focus-visible .cap { outline: 1px solid var(--lamp); outline-offset: 2px; }
 .key .led { position: absolute; top: -9px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #2b2a2c; }
+/* 데크가 좁으면(화면 높이가 낮아 재생 화면이 줄어든 때 등) 버튼 줄을 아래로 내려 폭에 맞게 나눈다 */
+@container (max-width: 700px) {
+  .deck-face { grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px; }
+  .deck-keys { grid-column: 1 / -1; justify-content: space-between; }
+  .key { width: auto; flex: 1; }
+}
 .deck[data-state='playing'] #k-play .led { background: var(--led-on); box-shadow: 0 0 6px var(--led-on); }
 .deck[data-state='paused'] #k-play .led, .deck[data-state='loading'] #k-play .led { background: var(--led-warn); box-shadow: 0 0 6px var(--led-warn); animation: vcr-blink 1s steps(1) infinite; }
 #k-mute[aria-pressed='true'] .led { background: var(--led-red); box-shadow: 0 0 6px var(--led-red); }
@@ -254,12 +260,10 @@ body::after {
 .rc[aria-pressed='true']::before { background: var(--led-warn); box-shadow: 0 0 5px var(--led-warn); }
 
 /* ── 선반 ───────────────────────────────────────────────────── */
-.rack-head h1 { margin: 6px 0 10px; font-family: var(--display); font-weight: 400; font-size: clamp(26px, 2.3vw, 36px); line-height: 1.32; letter-spacing: -0.01em; max-width: 14em; }
-.rack-lead { margin: 0; max-width: 32ch; color: var(--fg-3); font-size: 14px; line-height: 1.75; }
-.rack-tools { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 24px; flex-wrap: wrap; margin: 30px 0 18px; }
-.ask { flex: 1 1 220px; min-width: 0; display: grid; gap: 6px; }
-.ask-label { font-size: 12px; color: var(--fg-3); letter-spacing: 0.04em; }
-.ask input { width: 100%; height: 36px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--fg); font-family: var(--display); font-size: 17px; outline: none; transition: border-color 0.2s; }
+.rack-head h1 { margin: 2px 0 0; font-family: var(--display); font-weight: 400; font-size: clamp(20px, 1.7vw, 26px); line-height: 1.32; letter-spacing: -0.01em; }
+.rack-tools { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin: 14px 0 16px; }
+.ask { flex: 1 1 220px; min-width: 0; display: grid; }
+.ask input { width: 100%; height: 34px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--fg); font-family: var(--display); font-size: 15px; outline: none; transition: border-color 0.2s; }
 .ask input::placeholder { color: #5f574e; }
 .ask input:focus { border-bottom-color: var(--lamp); }
 .ask input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); }
@@ -270,7 +274,8 @@ body::after {
 .rack-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: -6px 0 12px; font-family: var(--display); font-size: 14px; color: var(--fg-2); }
 .rack-state[hidden], .rack-empty[hidden] { display: none; }
 .rack-empty { margin: 10px 0 0; padding: 20px 0; border-top: 1px solid var(--hair); color: var(--fg-2); font-family: var(--display); font-size: 15px; }
-.shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.shelf.sorted .corner { display: none; }
 .shelf ul { margin: 0; list-style: none; }
 .slot { transition: opacity 0.45s, filter 0.45s, transform 0.5s var(--ease); }
 .slot.off { opacity: 0.14; filter: grayscale(0.9); transform: translateY(6px); pointer-events: none; }
@@ -297,35 +302,32 @@ button.rail-tag:hover { background: #f4ecdd; }
 .faceout:focus-visible .sleeve { outline: 1px solid var(--lamp); outline-offset: 4px; }
 
 /* 분류 칸: 옆면으로 꽂힌 테이프 */
-.rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
-.row { position: relative; transition: opacity 0.4s; }
+/* 칸은 꽂힌 테이프만큼만 차지한다: 한 단에 들어가면 나란히 서서 선반 판 하나를 나눠 쓰고, 넘치면 다음 단으로 */
+.rows { display: flex; flex-wrap: wrap; gap: 22px 0; }
+.row { position: relative; flex: 1 1 auto; min-width: 0; max-width: 100%; transition: opacity 0.4s; }
+.row + .row .rail { box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.55), inset 2px 0 0 rgba(255, 225, 185, 0.08), inset 0 1px 0 rgba(255, 225, 185, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.6), 0 10px 14px -8px #000; }
+.row.focused { flex-basis: 100%; }
 .row.collapsed { display: none; }
 .row-body { position: relative; }
-.spines { display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 28px 12px 0; scrollbar-width: none; }
+.spines { display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 28px 8px 0; scrollbar-width: none; }
 .spines::-webkit-scrollbar { display: none; }
 .row-body.overflow .spines { mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent); }
 .row.focused .spines { flex-wrap: wrap; row-gap: 22px; overflow: visible; mask-image: none; }
 .spines .slot { flex: none; scroll-snap-align: start; }
 .spine {
-  width: 36px; height: 176px; overflow: hidden; transform-origin: 50% 100%;
+  width: 34px; height: 160px; overflow: hidden; transform-origin: 50% 100%;
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 18%, transparent 80%, rgba(0, 0, 0, 0.45)), var(--ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 1px 0 2px rgba(0, 0, 0, 0.5);
   transition: transform 0.35s var(--ease), filter 0.35s;
 }
 .sp-id { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-family: var(--label); font-weight: 500; font-size: 11px; letter-spacing: 0.06em; color: var(--paper); opacity: 0.8; }
+.sp-id.time { font-size: 10px; letter-spacing: 0; opacity: 1; }
 .sp-label { position: absolute; left: 5px; right: 5px; top: 26px; bottom: 26px; display: flex; justify-content: center; padding: 8px 0; background: var(--paper); color: var(--ink); overflow: hidden; }
 .sp-label span { writing-mode: vertical-rl; font-family: var(--label); font-weight: 600; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 100%; }
 .sp-mark { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-family: var(--label); font-size: 10px; letter-spacing: 0.08em; color: var(--paper); opacity: 0.6; }
 .spine:hover, .spine.current { transform: translateY(-14px); filter: brightness(1.1); }
 .spine.current { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 22px -8px rgba(0, 0, 0, 0.7), 0 0 24px -6px color-mix(in srgb, var(--paper) 50%, transparent); }
 .spine:focus-visible { outline: 1px solid var(--lamp); outline-offset: 3px; }
-.blank .blank-tape { display: block; background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), transparent 30%, rgba(0, 0, 0, 0.4)), #18171a; transition: none; }
-.blank .sp-label { top: 30px; bottom: 30px; background: repeating-linear-gradient(transparent 0 13px, rgba(80, 70, 60, 0.22) 13px 14px), #d6cfc1; opacity: 0.26; }
-.blank:nth-child(3n) .blank-tape { background-color: #1c1a17; }
-.blank:nth-child(4n + 1) .sp-label { opacity: 0.14; }
-.blank.lean { margin-left: 8px; }
-.blank.lean .blank-tape { rotate: 5deg; transform-origin: 0 100%; }
-.searching .blank, .row.focused .blank { display: none; }
 .searching .rows .slot.off { display: none; }
 .searching .row.empty .row-body { display: none; }
 .row.empty .rail-tag { opacity: 0.55; }

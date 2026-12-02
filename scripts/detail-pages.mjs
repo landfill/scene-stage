@@ -13,7 +13,7 @@ if (ids.size !== works.length || new Set(works.map((w) => w.slug)).size !== work
 for (const work of works) {
   if (
     !/^[a-z0-9-]+$/.test(work.slug) ||
-    !['jazz', 'music', 'scene'].includes(work.category) ||
+    !['music', 'scene'].includes(work.category) ||
     work.experienceType !== 'embedded' ||
     new URL(work.originalUrl).protocol !== 'https:' ||
     !(work.runtime > 0) ||
