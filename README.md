@@ -114,17 +114,43 @@ npm run preview -- --port 4173
 ### 코드 구조
 
 ```
+index.html                      # 비디오 가게 진입점
 src/
-  main.ts              방 전체의 라우팅과 연출(선반 → 손 → 데크 → TV)
-  catalog.ts           작품 데이터와 주소
-  room/                방 UI: views(마크업), shelf(선반: 신작 코너·분류 칸·찾기·정렬·키보드), tv(브라운관), deck(재생 세션), sound(공유 오디오·효과음), rental(대여 카드)
-  player/types.ts      공통 플레이어와 작품 사이의 계약(mount → play/pause/seek/time/dispose)
-  works/               작품 모듈. 작품마다 별도 청크로 감상할 때만 받습니다.
-    kenny-g/           landfill/kennyG @ 7c94701 에서 이식
-    love-affair/       landfill/LoveAffair @ 3a380a1 에서 이식
-    after-the-last-word/  Claude Artifact 제작본 렌더러(engine.js)와 녹음 재생기
-    piano-recital/     피아노 독주회 네 곡: 음표 데이터(data/), 그랜드 피아노(piano.ts), 피아니스트(pianist.ts), 공연장(sets.ts),
-                       로우폴리 재질·후처리(styles.ts), 곡별 빛과 연주자(pieces.ts), 표본 피아노·페달·잔향(audio.ts)
+├── main.ts                     # 방 전체의 라우팅과 연출(선반 → 손 → 데크 → TV)
+├── catalog.ts                  # 작품 데이터와 주소
+├── style.css
+├── data/
+│   └── works.json              # 작품 목록(두 모드 공용)
+├── player/
+│   └── types.ts                # 공통 플레이어 계약(mount → play/pause/seek/time/dispose)
+├── room/                       # 비디오 가게 방 UI
+│   ├── views.ts                # 마크업
+│   ├── shelf.ts                # 선반: 신작 코너·분류 칸·찾기·정렬·키보드
+│   ├── tv.ts                   # 브라운관
+│   ├── deck.ts                 # 재생 세션
+│   ├── sound.ts                # 공유 오디오·효과음
+│   └── rental.ts               # 대여 카드
+└── works/                      # 작품 모듈(두 모드 공용) — 작품마다 별도 청크, 감상할 때만 받음
+    ├── index.ts                # 등록부: slug → 감상 모듈
+    ├── dispose.ts              # Three.js 지오메트리·재질·텍스처 해제 도우미
+    ├── kenny-g/                # landfill/kennyG @ 7c94701 에서 이식
+    ├── love-affair/            # landfill/LoveAffair @ 3a380a1 에서 이식
+    ├── after-the-last-word/    # Claude Artifact 제작본 렌더러(engine.js)와 녹음 재생기
+    ├── 1917/                   # landfill/1917 @ 58e3214 에서 이식
+    ├── small-hours/            # Who Gets the Last Word? 원본 HTML의 포스터(poster.js)와 녹음 재생기
+    ├── ai-popup-book/          # landfill/A.I. @ c619416 에서 이식
+    ├── whitney/                # landfill/whitney @ 1b1627a 에서 이식(원곡 자료 제외)
+    ├── parting-stone/          # 이별하는 돌: 원본 풍경(landscape.js), 시행·시간표(poem.ts)
+    └── piano-recital/          # 피아노 독주회 네 곡 — 이 서비스에서 새로 지음
+        ├── index.ts            # 연주 엔진·카메라·재생
+        ├── data/               # Clairkeys에서 받은 곡별 음표·마디·셈여림
+        ├── piece.ts            # 한 곡의 연주 데이터 풀이(세기·페달·손·손가락)
+        ├── pieces.ts           # 곡별 빛과 연주자 차림
+        ├── piano.ts            # 그랜드 피아노
+        ├── pianist.ts          # 피아니스트(스킨드 메시·뼈대·IK)
+        ├── sets.ts             # 공연장
+        ├── styles.ts           # 로우폴리 재질·후처리
+        └── audio.ts            # 표본 피아노·페달·잔향
 ```
 
 - 그리기: 작품은 `mount(host, ctx)`로 받은 TV 화면 영역 하나에만 그림
@@ -233,24 +259,34 @@ src/
 ### 코드 구조
 
 ```
-street/index.html      거리 진입점(별도 번들)
-src/street/
-  main.ts              거리 → 안내판 → 건물 앞 → 입장 → 나오기, 둘러보기·걷기 입력, 주소
-  layout.ts            평면도: 건물(이름·포스터 자리·문), 걸을 수 있는 곳, 장애물, 경로
-  world.ts             렌더러·후처리·재질·매 프레임 갱신(문, 포스터 빛), 화면 좌표 변환
-  district.ts          건물·광장·조각·볼라드·안내판·포스터와 명판·문을 짓는다
-  nature.ts            나무·화단 식물·언덕·하늘·반딧불
-  textures.ts          재질과 빛 무늬를 캔버스에 그린다
-  kit.ts               미터 단위 UV 상자·구멍 뚫린 벽, 같은 재질 묶기, 빛 무늬 판
-  wet.ts               젖은 포장: 물웅덩이 지도, 바닥 반사(평면 거울)
-  props.ts             가로등·줄전구·간판·벤치·자전거·맨홀·주소 판, 접지 그림자와 빗물 자국
-  labels.ts            안내판·작품 명판·문 위 안내·건물 이름 글자
-  venue.ts             건물 안: 작품 마운트·재생·조작(공통 플레이어 계약 그대로), 홀덤카페의 게임 테이블
-  rooms.ts             감상실 3D 방(고치홀·극장·갤러리): 객석·막·조명·스크린 빛, 자리 맞추기
-  people.ts            거리의 사람들: 자세(걷기·앉기·사진·이야기), 머무는 자리, 걷는 사람의 길·비켜 가기
-  figure.ts            사람의 생김새: 머리·얼굴 그림·머리 모양·모자·옷(자락·스카프)·가방을 코드로 짓는다
-  sound.ts             거리 소리: 밤 공기, 발소리, 문, 극장 영사기 소리, 감상실의 기다림(조율·영사기)
-src/games/holdem/      홀덤 복기 테이블(원본 Artifact를 뿌리 안으로 가둔 이식, 거리에서만 받는다)
+street/
+└── index.html                  # 거리 진입점(별도 번들)
+src/
+├── street/
+│   ├── main.ts                 # 거리 → 안내판 → 건물 앞 → 입장 → 나오기, 둘러보기·걷기 입력, 주소
+│   ├── layout.ts               # 평면도: 건물(이름·포스터 자리·문), 걸을 수 있는 곳, 장애물, 경로
+│   ├── world.ts                # 렌더러·후처리·재질·매 프레임 갱신(문, 포스터 빛), 화면 좌표 변환
+│   ├── district.ts             # 건물·광장·조각·볼라드·안내판·포스터와 명판·문
+│   ├── nature.ts               # 나무·화단 식물·언덕·하늘·반딧불
+│   ├── textures.ts             # 재질과 빛 무늬를 캔버스에 그림
+│   ├── kit.ts                  # 미터 단위 UV 상자·구멍 뚫린 벽, 같은 재질 묶기, 빛 무늬 판
+│   ├── wet.ts                  # 젖은 포장: 물웅덩이 지도, 바닥 반사(평면 거울)
+│   ├── props.ts                # 가로등·줄전구·간판·벤치·자전거·맨홀·주소 판, 접지 그림자와 빗물 자국
+│   ├── labels.ts               # 안내판·작품 명판·문 위 안내·건물 이름 글자
+│   ├── venue.ts                # 건물 안: 작품 마운트·재생·조작(공통 플레이어 계약), 홀덤카페 게임 테이블
+│   ├── rooms.ts                # 감상실 3D 방(고치홀·극장·갤러리): 객석·막·조명·스크린 빛, 자리 맞추기
+│   ├── people.ts               # 거리의 사람들: 자세(걷기·앉기·사진·이야기), 머무는 자리, 걷는 길·비켜 가기
+│   ├── figure.ts               # 사람의 생김새: 머리·얼굴·머리 모양·모자·옷(자락·스카프)·가방
+│   ├── sound.ts                # 거리 소리: 밤 공기, 발소리, 문, 영사기, 감상실의 기다림(조율·영사기)
+│   └── style.css
+├── games/
+│   └── holdem/                 # 홀덤 복기 테이블 — 원본 Artifact를 뿌리 안으로 가둔 이식, 거리에서만 받음
+│       ├── index.ts            # 마운트·저장·해제
+│       ├── meta.ts             # 거리가 쓰는 게임 정보(모듈을 받지 않고 읽음)
+│       ├── table.js            # 원본 <script>를 함수 하나로 감쌈
+│       ├── table.css           # 원본 스타일을 .whd 안으로 가둠
+│       └── markup.html         # 원본 <body>
+└── works/                      # 작품 모듈 — 비디오 가게 모드와 공용
 ```
 
 - 접근성: 누르는 것(표지판 팔, 작품 판, 포스터, 문)은 장면 속 물건 위에 정확히 겹친 버튼 → 키보드·화면 낭독기로도 같은 길
