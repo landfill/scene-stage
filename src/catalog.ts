@@ -2,7 +2,6 @@ import records from './data/works.json';
 
 export const categories = {
   all: '전체',
-  jazz: '재즈 연주',
   music: '오늘의 음악',
   scene: '오늘의 장면',
 } as const;
@@ -90,7 +89,8 @@ export const matches = (w: Work, query: ShelfQuery) =>
   (query.category === 'all' || w.category === query.category) && matchesText(w, query.q);
 export function ordered(list: Work[], sort: Sort) {
   const out = [...list];
-  if (sort === 'title') out.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  // 제목순은 선반 옆면에 보이는 제목(spine)으로 줄 세운다. 보이는 글자와 순서가 맞아야 정렬이 눈에 읽힌다
+  if (sort === 'title') out.sort((a, b) => a.spine.localeCompare(b.spine, 'en', { numeric: true, sensitivity: 'base' }));
   else if (sort === 'runtime') out.sort((a, b) => a.runtime - b.runtime);
   else out.sort((a, b) => a.featuredOrder - b.featuredOrder);
   return out;

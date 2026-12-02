@@ -1,5 +1,7 @@
-// 선반: 신작 코너(앞면) + 분류별 칸(옆면). 테이프가 늘어도 칸마다 옆으로 밀어 넘긴다.
+// 선반: 신작 코너(앞면) + 분류별 칸(옆면). 칸은 꽂힌 테이프만큼만 자리를 차지하고,
+// 한 단에 들어가면 나란히 서고 넘치면 다음 단으로 내려간다. 한 칸이 단보다 길면 옆으로 밀어 넘긴다.
 // 표지를 크게 보여 주는 일은 TV가 맡고, 선반은 많이 담고 빨리 고르는 데 집중한다.
+// 진열순이 아닌 정렬을 고르면 신작 코너를 접고 칸만 그 순서로 다시 꽂는다.
 import {
   categories,
   categoryName,
@@ -10,10 +12,9 @@ import {
   type ShelfQuery,
   type Work,
 } from '../catalog';
-import { blanks, faceOut, row, spineOut } from './views';
+import { faceOut, row, spineOut } from './views';
 
 const CORNER = 3; // 신작 코너에 세우는 수
-const ROW_MIN = 9; // 칸이 이보다 비면 이름 없는 테이프로 채운다
 type Cat = Exclude<Category, 'all'>;
 const cats = (Object.keys(categories) as Category[]).filter((c): c is Cat => c !== 'all');
 
@@ -65,6 +66,7 @@ export class Shelf {
     const list = ordered(works, query.sort);
     const corner = ordered(works, 'shelf').slice(0, CORNER);
     this.faces.innerHTML = corner.map(faceOut).join('');
+    this.root.classList.toggle('sorted', query.sort !== 'shelf');
     this.rows.innerHTML = cats
       .filter((c) => works.some((w) => w.category === c))
       .map((c) => row(c, works.filter((w) => w.category === c).length))
@@ -73,7 +75,7 @@ export class Shelf {
       const ul = this.rows.querySelector<HTMLElement>(`#row-${c} .spines`);
       if (!ul) continue;
       const mine = list.filter((w) => w.category === c);
-      ul.innerHTML = mine.map(spineOut).join('') + blanks(Math.max(0, ROW_MIN - mine.length));
+      ul.innerHTML = mine.map((w) => spineOut(w, query.sort)).join('');
       ul.addEventListener('scroll', () => this.updateNavs(), { passive: true });
       this.ro.observe(ul);
     }
@@ -156,12 +158,14 @@ export class Shelf {
     const inRow = live(r);
     const i = inRow.indexOf(t);
     let next: HTMLElement | undefined;
-    if (ev.key === 'ArrowRight') next = inRow[i + 1];
-    else if (ev.key === 'ArrowLeft') next = inRow[i - 1];
+    const ri = rowsEl.indexOf(r as HTMLElement);
+    // 칸 끝에서 ←→는 옆 칸으로 이어진다(칸들이 한 단에 나란히 서기 때문)
+    if (ev.key === 'ArrowRight') next = inRow[i + 1] ?? (rowsEl[ri + 1] && live(rowsEl[ri + 1])[0]);
+    else if (ev.key === 'ArrowLeft') next = inRow[i - 1] ?? (rowsEl[ri - 1] && live(rowsEl[ri - 1]).at(-1));
     else if (ev.key === 'Home') next = inRow[0];
     else if (ev.key === 'End') next = inRow[inRow.length - 1];
     else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      const other = rowsEl[rowsEl.indexOf(r as HTMLElement) + (ev.key === 'ArrowDown' ? 1 : -1)];
+      const other = rowsEl[ri + (ev.key === 'ArrowDown' ? 1 : -1)];
       if (other) {
         const list = live(other);
         next = list[Math.min(i, list.length - 1)];
