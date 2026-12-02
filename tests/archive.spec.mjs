@@ -54,7 +54,7 @@ for (const work of works) {
     await expect(page).toHaveURL(new RegExp(`category=${work.category}`));
     // 다른 분류의 테이프는 어둠 속으로 물러나 고를 수 없다
     await expect(page.locator('.row:not(.collapsed) .slot[data-slug]:not(.off) .spine')).toHaveCount(works.filter((w) => w.category === work.category).length);
-    await expect(page.locator('.row.collapsed')).toHaveCount(2);
+    await expect(page.locator('.row.collapsed')).toHaveCount(Object.keys(categoryName).length - 1);
     await page.locator(`#tape-${work.slug}`).click();
     await expect(page).toHaveURL(`/works/${work.slug}`);
     const dialog = page.getByRole('dialog');
