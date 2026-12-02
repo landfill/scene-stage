@@ -141,7 +141,9 @@ test('키보드로 고르고 꺼내고 돌려놓기', async ({ page, isMobile })
   await expect(page.locator('#tape-claude-artifact')).toBeFocused();
   await expect(page).toHaveURL('/?tape=claude-artifact');
   await expect(page.locator('#preview .pv.in img').last()).toHaveAttribute('src', '/covers/after-the-last-word.jpg');
-  // ↓ 로 다음 칸(오늘의 장면)으로 옮긴다
+  // ← 로 칸의 첫 자리로 돌아와 ↓ 로 다음 칸(오늘의 장면)의 같은 자리로 옮긴다
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#tape-kenny-g')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('#tape-love-affair')).toBeFocused();
   await page.keyboard.press('Enter');
