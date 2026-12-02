@@ -185,7 +185,7 @@ body::after {
 .tv-led.on { background: var(--led-red); box-shadow: 0 0 6px var(--led-red); }
 
 /* ── 비디오 데크 ──────────────────────────────────────────── */
-.deck { margin-top: clamp(12px, 1.6vw, 20px); view-transition-name: deck; }
+.deck { margin-top: clamp(12px, 1.6vw, 20px); view-transition-name: deck; container-type: inline-size; }
 .deck-face {
   display: grid; grid-template-columns: minmax(110px, 1fr) auto auto; align-items: center; gap: clamp(12px, 1.5vw, 22px);
   padding: 14px clamp(14px, 1.8vw, 22px) 12px; border-radius: 3px;
@@ -228,6 +228,12 @@ body::after {
 .key:focus-visible { outline: none; }
 .key:focus-visible .cap { outline: 1px solid var(--lamp); outline-offset: 2px; }
 .key .led { position: absolute; top: -9px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #2b2a2c; }
+/* 데크가 좁으면(화면 높이가 낮아 재생 화면이 줄어든 때 등) 버튼 줄을 아래로 내려 폭에 맞게 나눈다 */
+@container (max-width: 700px) {
+  .deck-face { grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px; }
+  .deck-keys { grid-column: 1 / -1; justify-content: space-between; }
+  .key { width: auto; flex: 1; }
+}
 .deck[data-state='playing'] #k-play .led { background: var(--led-on); box-shadow: 0 0 6px var(--led-on); }
 .deck[data-state='paused'] #k-play .led, .deck[data-state='loading'] #k-play .led { background: var(--led-warn); box-shadow: 0 0 6px var(--led-warn); animation: vcr-blink 1s steps(1) infinite; }
 #k-mute[aria-pressed='true'] .led { background: var(--led-red); box-shadow: 0 0 6px var(--led-red); }
