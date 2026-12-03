@@ -168,6 +168,42 @@ test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Es
   expect(errors).toEqual([]);
 });
 
+// 안내판을 거치지 않고 걸어서 다가오면(물러서기·바닥 누르기·방향키) 정면 버튼은 13m 안에서 사라진다.
+// 포스터가 없는 홀덤카페는 그 자리에서 누를 것이 없어 들어갈 수 없었다: 장면 속 문을 누르면 들어간다
+test('걸어서 다가온 건물의 문: 홀덤카페는 그대로 테이블에 앉고, 다른 건물은 그 앞에 선다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/street?at=cafe');
+  await page.keyboard.press('Escape');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(street(page)).not.toHaveAttribute('data-at', /./);
+  await expect(page.locator('#enter')).toBeHidden();
+  await expect(page.locator('.facade[data-go="cafe"]')).toBeHidden();
+  await page.locator('#door-spot').click();
+  const venue = page.locator('#venue');
+  await expect(venue).toBeVisible();
+  await expect(venue).toHaveAttribute('data-kind', 'game');
+  await expect(page).toHaveURL(/\/street\?at=cafe&in=1$/);
+  await expect(venue.locator('.whd .seat')).toHaveCount(9, { timeout: 20_000 });
+  await expect(street(page)).toHaveAttribute('data-render', 'off');
+  await page.keyboard.press('Escape');
+  await expect(venue).toBeHidden();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'cafe');
+  await expect(page).toHaveURL(/\/street\?at=cafe$/);
+  // 다른 건물의 문은 고를 작품이 있으니 그 앞에 서기만 한다
+  await page.goto('/street?at=cinema');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 60_000 });
+  await page.keyboard.press('Escape');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await page.locator('#door-spot').click();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'cinema');
+  await expect(venue).toBeHidden();
+  await expect(page.locator('#enter')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/street?at=hall');
