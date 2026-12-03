@@ -6,7 +6,7 @@
 // · 옷: 치마·원피스·코트 자락, 옷깃·후드·스카프, 소맷부리·바짓단, 밑창, 엄지 있는 손, 가방(색은 무광 단색).
 // 좌표: 머리는 목 밑(어깨 사이)이 원점, 얼굴은 -z. 몸통·옷깃·스카프는 골반이 원점.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './layout';
 
 const ss = THREE.MathUtils.smoothstep;
@@ -531,12 +531,39 @@ export function handGeometry(high: boolean) {
     new THREE.CapsuleGeometry(0.0105, 0.026, 1, 5).rotateX(0.55).translate(0, -0.037, -0.03),
   ])!;
 }
-/** 신: 갑피와 밑창(색이 다르다). 발목이 원점 */
-export function shoeGeometries(ankle: number) {
-  const upper = new THREE.CapsuleGeometry(0.047, 0.16, 1, 6)
-    .rotateX(Math.PI / 2)
-    .scale(1, 0.72, 1)
-    .translate(0, -ankle + 0.019 + 0.033, -0.05);
-  const sole = new THREE.BoxGeometry(0.096, 0.02, 0.268).translate(0, -ankle + 0.01, -0.05);
+/** 신: 갑피와 밑창(색이 다르다). 발목이 원점, 발끝은 -z.
+ *  둘 다 같은 캡슐을 눌러 만든다: 발자국(발볼이 넓고 뒤꿈치로 좁아짐)과 들린 앞코가 같아 밑창이 갑피 둘레를 그대로 따른다.
+ *  갑피는 앞코가 낮고 발목 둘레가 높다. 밑창은 둘레만 조금 내민 얇은 판이고 옆면이 둥글다(네모난 판이 삐져나오면 나막신처럼 보인다). */
+export function shoeGeometries(ankle: number, high: boolean) {
+  const R = 0.046, // 발 너비의 반
+    LEN = 0.162, // 캡슐의 곧은 길이(발 길이 = LEN + 2R)
+    BACK = 0.05, // 발목에서 발 가운데까지(발끝 쪽으로)
+    SOLE = 0.017, // 밑창 두께
+    HALF = LEN / 2 + R;
+  /** u: 0 발끝, 1 뒤꿈치 */
+  const uOf = (z: number) => clamp((z + HALF) / (2 * HALF), 0, 1);
+  const widthAt = (u: number) => lerp(1.07, 0.86, ss(u, 0.3, 1));
+  const toeLift = (u: number) => 0.011 * (1 - ss(u, 0, 0.24)) ** 2;
+  const shape = (r: number, map: (x: number, y: number, u: number) => [number, number]) => {
+    const g = new THREE.CapsuleGeometry(r, LEN, high ? 3 : 2, high ? 12 : 8, high ? 4 : 2).rotateX(Math.PI / 2);
+    g.deleteAttribute('normal');
+    g.deleteAttribute('uv');
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i),
+        u = uOf(z),
+        [x, y] = map(p.getX(i), p.getY(i), u);
+      p.setXYZ(i, x * widthAt(u), y + toeLift(u) - ankle, z - BACK);
+    }
+    // 캡슐의 이음매(같은 자리에 겹친 점)를 합쳐야 눌러 만든 모양의 음영이 매끄럽다
+    const m = mergeVertices(g, 1e-6);
+    m.computeVertexNormals();
+    return m;
+  };
+  // 갑피: 아랫면은 납작하게 밑창 속에 조금 묻히고, 윗면은 앞코에서 발등을 지나 발목 둘레까지 높아진다
+  const base = SOLE + 0.3 * R - 0.006;
+  const upper = shape(R, (x, y, u) => [x, base + (y > 0 ? y * (lerp(0.56, 1.24, ss(u, 0.06, 0.66)) - 0.12 * ss(u, 0.86, 1)) : y * 0.3)]);
+  // 밑창: 둘레의 띠(|y| < r/2)를 옆면으로 펴고 나머지는 윗면·아랫면에 눌러 붙인다
+  const sole = shape(R + 0.002, (x, y) => [x, (clamp(y / (R * 0.5), -1, 1) * 0.5 + 0.5) * SOLE]);
   return { upper, sole };
 }
