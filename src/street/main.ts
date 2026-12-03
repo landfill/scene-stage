@@ -129,7 +129,6 @@ async function boot() {
     quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto',
     small: small(),
     people: new URLSearchParams(location.search).get('npc') !== '0',
-    bake: new URLSearchParams(location.search).get('bake'),
   });
   root.dataset.quality = world.high ? 'high' : 'low';
   const bar = $('#loading b');
@@ -177,7 +176,6 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   cafe: { x: 7, z: -7.5, yaw: yawToward(11.2, -4.5), pitch: 0.06 },
   cinema: { x: -2.5, z: 14, yaw: yawToward(7.9, -7), pitch: 0.05 },
   gallery: { x: 2.6, z: 5, yaw: yawToward(-9.5, 6), pitch: 0.05 },
-  facade: { x: 3.2, z: 7.5, yaw: yawToward(-1, 0.42), pitch: 0.3 },
   back: { x: 0, z: -20, yaw: Math.PI, pitch: 0.02 },
   east: { x: 3, z: -6, yaw: yawToward(8, -11), pitch: -0.12 },
 };

@@ -253,19 +253,8 @@ src/
 **기준 화면**
 
 - `/street?shot=entry`처럼 고정 시점으로 열면 조작과 안내를 숨김
-- 시점: entry·road·plaza·cafe·cinema·gallery·facade·back·east
+- 시점: entry·road·plaza·cafe·cinema·gallery·back·east
 - `node scripts/shots.mjs [주소] [폴더] [high|low]`로 한꺼번에 찍어 수정 전후를 같은 크롭으로 비교
-
-**조명 굽기 시험**(`/street?bake=gallery`, 사무동 갤러리 한 동만)
-
-- 기본 화면은 그대로이고, 주소에 붙였을 때만 갤러리의 빛을 블렌더(Cycles)로 구운 라이트맵으로 바꿈
-- 굽는 빛: 하늘·달, 가로등 셋, 처마 다운라이트, 위층 벽·기둥 업라이트, 현수막 조명, 계단 띠 조명, 실내등·창 불빛(직접광과 간접광)
-- 갤러리의 콘크리트·실내 바닥·천장은 실시간 빛 대신 라이트맵을 받고, 겹치던 빛 무늬 판(업라이트·테라스 빛 웅덩이)은 끔
-- 추가로 받는 것: 라이트맵 1024px WebP 37KB, 지오메트리 GLB 14KB, 코드 1.4KB(gzip)
-- 다시 굽기(블렌더 파이썬 모듈 `pip install bpy==5.3.0`, Python 3.13)
-  1. `npm run dev` 뒤 `node scripts/bake/export-gallery.mjs http://localhost:5173 bake/gallery.json`
-  2. `python scripts/bake/gallery.py bake/gallery.json bake 1024 256`: 빛 묶음 여섯을 따로 구움(4코어 CPU에서 약 5분)
-  3. `python scripts/bake/combine.py bake public/street/bake sky=0.55,0.38,0.5 wash=0.55 steps=0.45 interior=0.75`: 다시 굽지 않고 묶음별 세기만 정해 한 장으로 합침
 
 ### 코드 구조
 
@@ -289,7 +278,6 @@ src/
 │   ├── people.ts               # 거리의 사람들: 자세(걷기·앉기·사진·이야기), 머무는 자리, 걷는 길·비켜 가기
 │   ├── figure.ts               # 사람의 생김새: 머리·얼굴·머리 모양·모자·옷(자락·스카프)·가방
 │   ├── sound.ts                # 거리 소리: 밤 공기, 발소리, 문, 영사기, 감상실의 기다림(조율·영사기)
-│   ├── bake.ts                 # 조명 굽기 시험(?bake=gallery): 구운 갤러리 지오메트리·라이트맵 끼우기
 │   └── style.css
 ├── games/
 │   └── holdem/                 # 홀덤 복기 테이블 — 원본 Artifact를 뿌리 안으로 가둔 이식, 거리에서만 받음
