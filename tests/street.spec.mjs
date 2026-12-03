@@ -183,6 +183,34 @@ test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }
   await expect(page.locator('#bill h3')).not.toHaveText(hall[1].title);
 });
 
+test('작품 조작의 눌림 표시는 누른 그 순간에 바뀌고, 탐색과 재생을 따라간다(Small Hours 구간)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/street?at=hall&work=small-hours');
+  await page.locator('#enter').click();
+  await expectPlaying(page);
+  const ctrls = page.getByRole('group', { name: '작품 조작' });
+  const section = (name) => ctrls.getByRole('button', { name, exact: true });
+  await expect(section('0:00 Intro')).toHaveAttribute('aria-pressed', 'true');
+  // 누르면 그 버튼이 켜지고 초점이 그대로 남는다(버튼을 다시 그리지 않는다)
+  await section('0:12 Head').click();
+  await expect(section('0:12 Head')).toHaveAttribute('aria-pressed', 'true');
+  await expect(section('0:12 Head')).toBeFocused();
+  // 누른 버튼이 같은 순간에 켜진다(다음 프레임에야 바뀌는 값을 읽으면 직전 구간이 켜진 채 남는다)
+  const now = await section('1:00 Piano solo I').evaluate((b) => {
+    b.click();
+    return [...b.parentElement.querySelectorAll('button[aria-pressed="true"]')].map((x) => x.textContent);
+  });
+  expect(now).toEqual(['1:00 Piano solo I']);
+  // 구간 버튼이 아니라 +10초로 다음 구간(1:48)에 들어서도 표시가 따라간다
+  await page.locator('#venue').evaluate((v) => {
+    for (let i = 0; i < 5; i++) v.querySelector('[data-act="fwd"]').click();
+  });
+  await expect(section('1:48 Piano solo II')).toHaveAttribute('aria-pressed', 'true');
+  await expect(ctrls.getByRole('button', { pressed: true })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('주소로 바로 들어오면 그 건물 앞에서 시작하고, 뒤로가기로 감상 → 건물 앞 → 거리', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);

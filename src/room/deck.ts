@@ -2,6 +2,7 @@
 // 작품 모듈을 TV 화면에 올리고, 데크 버튼·카운터·릴·탐색 막대·작품별 리모컨을 묶는다.
 import { clock, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
+import { syncControls } from '../player/controls';
 import { loadWork, peekWork } from '../works';
 import { icon } from './views';
 import { level, setMuted, sfx, wake } from './sound';
@@ -289,18 +290,15 @@ export class Deck {
     r.hidden = false;
     r.setAttribute('role', 'group');
     r.setAttribute('aria-label', '작품 리모컨');
-    const draw = () => {
-      r.innerHTML = ctrls
-        .map((c) =>
-          c.kind === 'choice'
-            ? `<div class="rc-group" role="group" aria-label="${c.label}"><span class="rc-label">${c.label}</span>${c.options
-                .map((o) => `<button class="rc" data-c="${c.id}" data-v="${o.value}" aria-pressed="${c.value() === o.value}">${o.label}</button>`)
-                .join('')}</div>`
-            : `<button class="rc rc-toggle" data-c="${c.id}" aria-pressed="${c.value()}">${c.label}</button>`,
-        )
-        .join('');
-    };
-    draw();
+    r.innerHTML = ctrls
+      .map((c) =>
+        c.kind === 'choice'
+          ? `<div class="rc-group" role="group" aria-label="${c.label}"><span class="rc-label">${c.label}</span>${c.options
+              .map((o) => `<button class="rc" data-c="${c.id}" data-v="${o.value}" aria-pressed="${c.value() === o.value}">${o.label}</button>`)
+              .join('')}</div>`
+          : `<button class="rc rc-toggle" data-c="${c.id}" aria-pressed="${c.value()}">${c.label}</button>`,
+      )
+      .join('');
     r.onclick = (ev) => {
       const b = (ev.target as Element).closest<HTMLButtonElement>('button.rc');
       if (!b) return;
@@ -309,8 +307,8 @@ export class Deck {
       sfx.click();
       if (c.kind === 'choice') c.set(b.dataset.v!);
       else c.set(!c.value());
-      draw();
-      r.querySelector<HTMLButtonElement>(`button[data-c="${b.dataset.c}"]${b.dataset.v ? `[data-v="${b.dataset.v}"]` : ''}`)?.focus();
+      // 다시 그리지 않고 눌림 표시만 고친다(초점도 그대로). 재생을 따라가는 표시는 tick()에서
+      syncControls(r, ctrls);
     };
   }
 
@@ -356,6 +354,8 @@ export class Deck {
       this.statusAt = now;
       el.status.textContent = inst.status?.() ?? '';
     }
+    // 리모컨의 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
+    if (inst.controls?.length) syncControls(el.remote, inst.controls);
     if (this.state === 'playing' && inst.isEnded()) void this.finish();
   }
 

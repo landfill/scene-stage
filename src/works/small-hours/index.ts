@@ -135,7 +135,12 @@ export const mount: Mount = (host, ctx) => {
         id: 'section',
         label: '구간',
         options: poster.sections.map(([at, name]) => ({ value: String(at), label: `${stamp(at)} ${name}` })),
-        value: () => String(poster.sections[where.ph][0]),
+        // 그리기 루프가 고치는 where.ph는 탐색한 다음 프레임에야 바뀐다: 누른 그 순간에 맞도록 지금 시간에서 바로 구한다
+        // (구간 시작으로 탐색한 시간이 아주 조금 모자라게 읽혀도 그 구간이 되도록 1/100초 여유)
+        value: () => {
+          const t = instance.time() + 0.01;
+          return String(poster.sections.reduce((at, [s0]) => (t >= s0 ? s0 : at), poster.sections[0][0]));
+        },
         set: (v) => instance.seek(Number(v)),
       },
     ],

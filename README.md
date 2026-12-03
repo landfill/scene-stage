@@ -122,7 +122,8 @@ src/
 ├── data/
 │   └── works.json              # 작품 목록(두 모드 공용)
 ├── player/
-│   └── types.ts                # 공통 플레이어 계약(mount → play/pause/seek/time/dispose)
+│   ├── types.ts                # 공통 플레이어 계약(mount → play/pause/seek/time/dispose)
+│   └── controls.ts             # 작품 리모컨의 눌림 표시를 작품의 지금 값에 맞춤(데크·감상실 공용, 매 프레임)
 ├── room/                       # 비디오 가게 방 UI
 │   ├── views.ts                # 마크업
 │   ├── shelf.ts                # 선반: 신작 코너·분류 칸·찾기·정렬·키보드
