@@ -2,12 +2,7 @@
 // 거리는 three.js 장면이다. 끌면 둘러보고, 짧게 누른 바닥으로 걸어가고, 방향키로 바라보는 쪽을 걷는다.
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 화면 위에 띄우는 카드나 버튼은 두지 않는다.
-import '@fontsource/gowun-batang/400.css';
-import '@fontsource/gowun-batang/700.css';
-import '@fontsource/gowun-dodum/400.css';
-import '@fontsource/barlow-condensed/500.css';
-import '@fontsource/barlow-condensed/600.css';
-import './style.css';
+// 글꼴·스타일과 불 켜는 막은 진입점(entry.ts)이 먼저 받아 띄운다.
 import { escape as e, runtimeText, works, type Work } from '../catalog';
 import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
@@ -16,6 +11,7 @@ import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
 import { StreetSound } from './sound';
+import { loading } from './loading';
 import type { Quad } from './district';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -74,7 +70,6 @@ document.querySelector('#app')!.innerHTML = `
   </div>
   <p class="hint" id="hint" aria-hidden="true"></p>
   <div class="curtain" id="curtain" aria-hidden="true"></div>
-  <div class="loading" id="loading" role="status"><span>거리에 불을 켜는 중</span><i><b></b></i></div>
   <p class="sr" id="announce" aria-live="polite" aria-atomic="true"></p>
 </main>
 <section class="venue" id="venue" hidden></section>`;
@@ -131,10 +126,10 @@ async function boot() {
     people: new URLSearchParams(location.search).get('npc') !== '0',
   });
   root.dataset.quality = world.high ? 'high' : 'low';
-  const bar = $('#loading b');
+  loading.set(0);
   await world.build(
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
-    (p) => (bar.style.width = `${Math.round(p * 100)}%`),
+    (p) => loading.set(p),
   );
   world.setMotion(!reduced());
   resize();
@@ -163,8 +158,7 @@ async function boot() {
   start();
   if (shot) requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready')));
   else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
-  $('#loading').classList.add('done');
-  setTimeout(() => $('#loading').remove(), 900);
+  loading.done(!!shot);
   root.dataset.ready = '1';
 }
 
@@ -924,5 +918,5 @@ if (import.meta.env.DEV) (window as unknown as { __street: unknown }).__street =
 
 boot().catch((err) => {
   console.error(err);
-  $('#loading').innerHTML = '<span>거리를 불러오지 못했습니다. 새로고침해 주세요.</span>';
+  loading.fail('거리를 불러오지 못했습니다. 새로고침해 주세요.');
 });

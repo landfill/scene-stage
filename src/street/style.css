@@ -114,14 +114,61 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 /* ── 막과 불 켜기 ─────────────────────────────────── */
 .curtain { position: absolute; inset: 0; background: #06050b; opacity: 0; pointer-events: none; transition: opacity 0.7s ease 0.25s; z-index: 5; }
 .curtain.on { opacity: 1; }
+/* 불 켜는 막(loading.ts): 밤의 마을 실루엣에 창·가로등·줄전구가 차례로 켜진다. --p는 진행(0..1) */
 .loading {
-  position: absolute; inset: 0; z-index: 10; display: grid; place-content: center; gap: 18px; justify-items: center;
-  background: radial-gradient(120% 80% at 50% 95%, #2a1e18 0%, #0b0f22 55%, #04060f 100%);
-  font-family: var(--display); font-size: 16px; letter-spacing: 0.16em; color: var(--paper); transition: opacity 0.9s ease;
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; overflow: hidden; --p: 0;
+  background: linear-gradient(180deg, #03050d 0%, #070b1c 38%, #0d1230 68%, #1d1a2a 86%, #2a1e1c 100%);
+  font-family: var(--display); color: var(--paper); transition: opacity 0.9s ease 0.25s;
 }
-.loading i { width: 140px; height: 2px; background: rgba(255, 207, 143, 0.16); overflow: hidden; }
-.loading b { display: block; width: 0; height: 100%; background: var(--lamp); box-shadow: 0 0 12px 2px rgba(255, 180, 102, 0.6); transition: width 0.3s ease; }
 .loading.done { opacity: 0; pointer-events: none; }
+.ld-sky { position: absolute; inset: 0; pointer-events: none; }
+.ld-sky i {
+  position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: #f6ecd8; opacity: var(--o);
+  animation: ld-twinkle 4s ease-in-out infinite alternate; will-change: opacity;
+}
+@keyframes ld-twinkle { from { opacity: var(--o); } to { opacity: calc(var(--o) * 0.25); } }
+/* 초승달: 둥근 그림자를 안쪽에 드리워 깎는다 */
+.ld-moon {
+  --m: clamp(22px, 2.4vw, 36px);
+  position: absolute; right: max(9%, 36px); top: 12%; width: var(--m); height: var(--m); border-radius: 50%;
+  box-shadow: inset calc(var(--m) * -0.27) calc(var(--m) * 0.09) 0 0 #f3e4c4; transform: rotate(-18deg); filter: drop-shadow(0 0 10px rgba(255, 226, 170, 0.45));
+}
+/* 불이 늘수록 마을 위 하늘이 데워진다 */
+.ld-glow {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 70%; pointer-events: none;
+  background: radial-gradient(70% 60% at 50% 100%, rgba(255, 168, 86, 0.3), rgba(255, 140, 70, 0.08) 55%, transparent 80%);
+  opacity: calc(0.15 + var(--p) * 0.85);
+}
+/* 글은 마을 바로 위에 둔다(그 위 하늘은 달과 별의 자리) */
+.ld-copy { position: relative; flex: 1; display: grid; align-content: end; justify-content: center; justify-items: center; gap: 14px; padding: 24px 20px clamp(44px, 13vh, 150px); text-align: center; }
+.ld-mark { margin: 0; font-size: clamp(24px, 3.4vw, 34px); font-weight: 700; letter-spacing: 0.24em; text-indent: 0.24em; color: #f6ecd8; text-shadow: 0 0 24px rgba(255, 190, 120, calc(var(--p) * 0.45)); }
+.ld-mark i { font-style: normal; color: var(--lamp); }
+.ld-text { margin: 0; font-family: var(--text); font-size: 14px; letter-spacing: 0.32em; text-indent: 0.32em; color: rgba(255, 214, 160, 0.86); }
+.loading:not(.fail) .ld-text::after { content: ''; display: inline-block; width: 1.4em; text-align: left; text-indent: 0; letter-spacing: 0.1em; animation: ld-dots 1.6s steps(4) infinite; }
+@keyframes ld-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+/* 실: 진행만큼 감긴다(끝에 작은 불씨) */
+.ld-thread { position: relative; display: block; width: 168px; height: 1px; margin-top: 4px; background: rgba(255, 207, 143, 0.16); }
+.ld-thread b { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255, 207, 143, 0.3), var(--lamp)); transform: scaleX(0); transform-origin: 0 50%; }
+.ld-thread::after {
+  content: ''; position: absolute; top: -2px; left: calc(var(--p) * 100% - 2.5px); width: 5px; height: 5px; border-radius: 50%;
+  background: #fff2d6; box-shadow: 0 0 10px 3px rgba(255, 180, 102, 0.7);
+}
+.loading.fail .ld-thread { visibility: hidden; }
+.ld-town { position: relative; display: block; width: 100%; aspect-ratio: 1600 / 440; min-height: clamp(230px, 34vh, 330px); max-height: 58vh; flex: none; }
+.ld-lt { opacity: 0; transition: opacity 0.55s ease; }
+.ld-lt.on { opacity: 1; }
+.ld-lt.bulb { transition-duration: 0.25s; }
+/* 간판은 형광등처럼 깜빡이며 켜진다, 차양·간판 전구는 번갈아 반짝인다 */
+.ld-lt.sign.on { animation: ld-flick 0.9s linear both; }
+@keyframes ld-flick { 0% { opacity: 0; } 8% { opacity: 1; } 14% { opacity: 0.15; } 24% { opacity: 0.9; } 30% { opacity: 0.3; } 42%, 100% { opacity: 1; } }
+.ld-lt.chase.on circle:nth-child(odd) { animation: ld-chase 1.1s steps(1) infinite; }
+@keyframes ld-chase { 50% { opacity: 0.3; } }
+.ld-blink { animation: ld-blink 2.2s ease-in-out infinite; }
+@keyframes ld-blink { 0%, 100% { opacity: 0.15; } 45%, 60% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ld-sky i, .ld-blink, .ld-lt.sign.on, .ld-lt.chase.on circle, .loading .ld-text::after { animation: none !important; }
+  .ld-lt { transition-duration: 0.2s; }
+}
 
 /* ── 건물 안 ─────────────────────────────────────── */
 .venue { position: fixed; inset: 0; z-index: 20; background: #050409; color: var(--fg); overflow: hidden; overflow: clip; animation: venue-in 0.8s ease 0.45s both; }

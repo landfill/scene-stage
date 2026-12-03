@@ -59,7 +59,8 @@ const SCARVES = hex(['#b8322e', '#d9a03a', '#2f6a8a', '#e3d6bc', '#6a3a7a', '#3f
 const FLOWERS = hex(['#d23a4a', '#f2c84a', '#f0eee6', '#e2708a']);
 const SNEAKERS = hex(['#d4d0c8', '#2b2b30', '#5a6470', '#8a3a2e']);
 const LEATHER = hex(['#121212', '#2e2219', '#4a3a2c']);
-const SOLE_LIGHT = new THREE.Color('#e6e2da'),
+// 운동화 밑창은 흰 고무지만 가로등 아래서 판처럼 빛나지 않게 조금 누른다
+const SOLE_LIGHT = new THREE.Color('#cdc6b9'),
   SOLE_DARK = new THREE.Color('#15110e');
 const BAGS = hex(['#6a4126', '#161616', '#c9b896', '#2b3a4a', '#8a3a2e']);
 
@@ -212,7 +213,7 @@ function shapes(high: boolean) {
   // 자락: 코트·원피스·치마(사람마다 길이·퍼짐 배율)
   const skirt = skirtGeometry(high);
   const limbs = limbGeometries(high, UPPER, FORE, THIGH, SHIN);
-  const shoe = shoeGeometries(ANKLE);
+  const shoe = shoeGeometries(ANKLE, high);
   const hats = hatGeometries(high);
   return {
     torso,
@@ -738,7 +739,7 @@ export class Crowd {
     mk('thigh', g.thigh, cloth, n * 2);
     mk('shin', g.shin, cloth, n * 2);
     mk('shoe', g.shoe, sheen, n * 2);
-    mk('sole', g.sole, sheen, n * 2);
+    mk('sole', g.sole, cloth, n * 2);
     mk('bag', g.bag, sheen, n);
     mk('tote', g.tote, sheen, n);
     mk('phone', g.phone, glow, n);
