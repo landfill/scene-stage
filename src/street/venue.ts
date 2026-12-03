@@ -6,6 +6,7 @@
 // 조작은 평소에 보이지 않고, 포인터를 움직이거나 초점이 들어오면 아래 한 줄로 나타난다.
 import { clock, escape as e, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
+import { syncControls } from '../player/controls';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
 import type { Venue } from './layout';
@@ -440,26 +441,23 @@ export class VenueRoom {
     const box = this.el.querySelector<HTMLElement>('.v-ctrls')!;
     const ctrls = this.inst?.controls ?? [];
     box.hidden = !ctrls.length;
-    const draw = () => {
-      box.innerHTML = ctrls
-        .map((c) =>
-          c.kind === 'choice'
-            ? `<span class="v-group" role="group" aria-label="${e(c.label)}"><span class="v-label">${e(c.label)}</span>${c.options
-                .map((o) => `<button class="v-btn v-opt" data-c="${e(c.id)}" data-v="${e(o.value)}" aria-pressed="${c.value() === o.value}">${e(o.label)}</button>`)
-                .join('')}</span>`
-            : `<button class="v-btn v-opt" data-c="${e(c.id)}" aria-pressed="${c.value()}">${e(c.label)}</button>`,
-        )
-        .join('');
-    };
-    draw();
+    box.innerHTML = ctrls
+      .map((c) =>
+        c.kind === 'choice'
+          ? `<span class="v-group" role="group" aria-label="${e(c.label)}"><span class="v-label">${e(c.label)}</span>${c.options
+              .map((o) => `<button class="v-btn v-opt" data-c="${e(c.id)}" data-v="${e(o.value)}" aria-pressed="${c.value() === o.value}">${e(o.label)}</button>`)
+              .join('')}</span>`
+          : `<button class="v-btn v-opt" data-c="${e(c.id)}" aria-pressed="${c.value()}">${e(c.label)}</button>`,
+      )
+      .join('');
+    // 누른 뒤에는 다시 그리지 않고 눌림 표시만 고친다(초점도 그대로). 재생을 따라가는 표시는 loop()에서
     box.onclick = (ev) => {
       const b = (ev.target as Element).closest<HTMLButtonElement>('button[data-c]');
       const c = b && ctrls.find((x) => x.id === b.dataset.c);
       if (!b || !c) return;
       if (c.kind === 'choice') c.set(b.dataset.v!);
       else c.set(!c.value());
-      draw();
-      box.querySelector<HTMLButtonElement>(`button[data-c="${b.dataset.c}"]${b.dataset.v ? `[data-v="${b.dataset.v}"]` : ''}`)?.focus();
+      syncControls(box, ctrls);
     };
   }
 
@@ -480,6 +478,9 @@ export class VenueRoom {
         this.statusAt = now;
         this.el.querySelector('.v-status')!.textContent = inst.status?.() ?? '';
       }
+      // 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
+      const ctrlBox = inst.controls?.length ? this.el.querySelector('.v-ctrls') : null;
+      if (ctrlBox) syncControls(ctrlBox, inst.controls!);
       // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다
       const focusIn = this.el.querySelector('.v-bar')?.contains(document.activeElement);
       if (this.phase === 'playing' && now > this.hideAt && !focusIn && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
