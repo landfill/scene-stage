@@ -235,6 +235,7 @@ function gallery(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   const P = new Place({ x: -5.3, z: 11, nx: 1, nz: 0 });
   const W = 18,
     D = 14;
+  b.group = 'gallery';
   // 위층: 앞면에 세로로 긴 창 둘
   const slots = [
     { x: 3.4, y: 0.7, w: 1.1, h: 4.2 },
@@ -278,10 +279,13 @@ function gallery(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('concrete', box(W, 0.15, 0.45, TILE.concrete), P.m(0, 0.075, 0.77));
   b.put('lamp', box(W, 0.025, 0.025), P.m(0, 0.27, 0.56));
   b.put('lamp', box(W, 0.025, 0.025), P.m(0, 0.12, 1.0));
+  b.group = null; // 길바닥의 빛은 거리 쪽에 둔다
   b.put('pool', glowQuad(W, 0.8, AMBER, 0.45, true), P.m(0, 0.018, 1.4));
+  b.group = 'gallery';
   // 위층 벽을 비추는 처마 위 빛
   for (const u of [-7.6, -4.4, -1.2, 2.0, 5.2, 8.0]) upwash(b, P, u, 2.0, 5.2, 0.42, 4.45);
   for (const u of [-8.4, 8.4]) upwash(b, P, u, 1.4, 4.0, 0.35, 0.45);
+  b.group = null;
   return P;
 }
 

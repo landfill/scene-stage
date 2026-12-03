@@ -165,6 +165,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   // 사무동 갤러리: 위층 콘크리트 벽의 기획전 현수막과 그 위 그림 조명, 문 옆 유리의 흰 글자
   {
     const P = places.gallery;
+    b.group = 'gallery';
     hang(P, -1.6, 9.25, 2.1, 4.2, tex.exhibition, 0.78);
     for (const s of [-1, 1]) {
       b.put('steel', rod(P.p(-1.6 + s * 0.6, 9.62, 0), P.p(-1.6 + s * 0.6, 9.62, 0.45), 0.015));
@@ -172,6 +173,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
       b.put('lamp', box(0.32, 0.012, 0.06), P.m(-1.6 + s * 0.6, 9.565, 0.48));
     }
     b.put('down', glowQuad(2.8, 4.8, new THREE.Color('#ffd9a8'), 0.32, false), P.m(-1.6, 9.55 - 2.4, 0.036));
+    b.group = null;
     const vm = new THREE.Mesh(
       new THREE.PlaneGeometry(1.7, 0.53),
       new THREE.MeshBasicMaterial({ map: tex.vinyl, transparent: true, depthWrite: false, color: new THREE.Color(0.85, 0.85, 0.85) }),

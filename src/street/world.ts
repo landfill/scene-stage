@@ -66,8 +66,12 @@ export class StreetWorld {
   private crowd: Crowd | null = null;
   private peopleOn: boolean;
 
-  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean }) {
+  /** 시험: 블렌더로 구운 조명(?bake=gallery), 갤러리만 따로 묶기(?bake=split) */
+  private bake: string | null;
+
+  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean; bake?: string | null }) {
     this.dpr = opts.dpr;
+    this.bake = opts.bake ?? null;
     this.peopleOn = opts.people !== false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
@@ -251,6 +255,7 @@ export class StreetWorld {
 
     // 짓기
     const batch = new Batch(mats);
+    batch.split = !!this.bake;
     this.district = buildDistrict(
       batch,
       this.scene,
@@ -305,8 +310,14 @@ export class StreetWorld {
     await nextFrame();
     const ups = buildNature(batch, this.scene, this.district.plantLights, this.time, this.high ? 1 : 0.6);
     const built = batch.build(this.scene);
+    if (this.bake === 'gallery') {
+      // 구운 파일을 받지 못하면 지금의 빛 그대로 둔다
+      await import('./bake').then((b) => b.applyGalleryBake(this.scene, mats)).catch((e) => console.warn('[bake] 구운 조명을 쓰지 못함', e));
+    }
     buildHills(this.scene, this.high ? 1 : 0.55);
     const flat = new Set(['pavers', 'ring', 'pool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
+    // 갤러리만 따로 묶었을 때(?bake=)의 이름 'gallery/재질'도 재질 이름으로 본다
+    const kind = (o: THREE.Object3D) => o.name.slice(o.name.lastIndexOf('/') + 1);
     if (this.high) {
       // 그림자를 받는 것과 드리우는 것: 빛 무늬·그림자 판·유리·하늘은 빼고
       const noCast = new Set([...flat, 'wash', 'down', 'streak', 'glass', 'lamp', 'lampHot']);
@@ -316,11 +327,11 @@ export class StreetWorld {
         const mat = m.material as THREE.Material;
         if (mat instanceof THREE.ShaderMaterial) return;
         m.receiveShadow = mat instanceof THREE.MeshStandardMaterial;
-        m.castShadow = !noCast.has(o.name) && !mat.transparent;
+        m.castShadow = !noCast.has(kind(o)) && !mat.transparent;
       });
       this.renderer.shadowMap.needsUpdate = true;
     }
-    this.mirrorHide = [...built.filter((m) => flat.has(m.name)), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
+    this.mirrorHide = [...built.filter((m) => flat.has(kind(m))), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
     // 사람들: 그림자 지도(한 번 그린다)를 짓고 나서 넣는다. 그림자는 받기만 하고 드리우지 않는다
     if (this.peopleOn) {
       this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob });

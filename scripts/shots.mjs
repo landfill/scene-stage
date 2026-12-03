@@ -6,7 +6,7 @@ import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
 const [base = 'http://localhost:5173', out = 'shots', q = 'high'] = process.argv.slice(2);
-const SHOTS = ['entry', 'road', 'plaza', 'cafe', 'cinema', 'gallery', 'back', 'east'];
+const SHOTS = ['entry', 'road', 'plaza', 'cafe', 'cinema', 'gallery', 'facade', 'back', 'east'];
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.PW_EXECUTABLE || undefined,

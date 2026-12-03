@@ -87,8 +87,12 @@ export function wall(w: number, h: number, holes: Hole[], tile: Tile, reveal = 0
 /** 같은 재질끼리 한 덩어리로 합친다 */
 export class Batch {
   private parts = new Map<string, THREE.BufferGeometry[]>();
+  /** 켜면 group이 붙은 것을 따로 묶는다(메시 이름 'group/재질'). 시험용 조명 굽기(?bake=)에서만 쓴다 */
+  split = false;
+  group: string | null = null;
   constructor(private mats: Record<string, THREE.Material>) {}
   put(key: string, g: THREE.BufferGeometry, m?: THREE.Matrix4) {
+    if (this.split && this.group) key = this.group + '/' + key;
     if (m) g.applyMatrix4(m);
     const ng = g.index ? g.toNonIndexed() : g;
     for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv' && a !== 'color') ng.deleteAttribute(a);
@@ -102,7 +106,7 @@ export class Batch {
   build(scene: THREE.Object3D) {
     const out: THREE.Mesh[] = [];
     for (const [key, list] of this.parts) {
-      const mat = this.mats[key];
+      const mat = this.mats[key.slice(key.lastIndexOf('/') + 1)];
       if (!mat) throw new Error('재질 없음: ' + key);
       const hasColor = list.some((g) => g.attributes.color);
       if (hasColor) for (const g of list) if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
