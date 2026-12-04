@@ -13,7 +13,7 @@
 | I Will Always Love You | 보관 묶음 없음 · [공개 페이지](https://whitney-nu.vercel.app/) · 비공개 저장소 `landfill/whitney` 커밋 `1b1627a` | Vite 6, TypeScript, Three.js 0.170(복셀 무대·후처리), Canvas 2D 픽셀 장면, Web Audio 합성. 원곡 노래방 MIDI(`song.mid`), 채보(`melody.json`), 원곡 가사 자막(`lyrics.local.ts`)이 함께 들어 있음 | `src/works/whitney/`. `stage.ts`·`pixel.ts`·`timeline.ts`·`lyrics.ts`(자작 캡션)는 그대로, `score.ts`는 내장 자작 악보만 남겼고, `audio.ts`는 플레이어만 바꿨습니다. 진입점(`main.ts`)은 `index.ts`로 다시 썼습니다. 원곡 MIDI·채보·가사와 이를 쓰는 `midi.ts`·`midiscore.ts`·`singing.ts`는 옮기지 않았습니다. |
 | 이별하는 돌 | [원본 HTML·녹음 묶음](sources/parting-stone.tar.gz) · [공개 Artifact](https://claude.ai/artifact/4sJpk27nzk8iKFpjLNZXsP) · 버전 `1794321700-43d4` | HTML 한 장, Canvas 2D 저녁 풍경, 구글 글꼴(Gowun Batang, Hahmlet). 행마다 녹음한 낭송 MP3 17개(제목 포함, 앞 행과 한 호흡인 두 행은 녹음 없음)와 피아노 MP3 한 곡(2분 34초) | `src/works/parting-stone/`. `landscape.js`는 원본 '풍경' 블록을 그대로 함수로 감쌌고, 시행·시각 상수는 `poem.ts`로, 재생기는 `index.ts`에 새로 썼습니다. 녹음은 빌드 때 묶음에서 꺼내 `/media/parting-stone/`으로 서빙합니다. |
 | 피아노 독주회(창가에 접어 둔 햇살 · 볕이 접힌 편지 · 창가의 등불 · 저녁 종소리) | [악보·표본 묶음](sources/clairkeys-piano.tar.gz) · [Clairkeys 공개 악보](https://clairkeys.vercel.app/explore) 110·109·108·107 · 저장소 [landfill/ClairKeys](https://github.com/landfill/ClairKeys) 커밋 `6acfe76` · 2026-12-01 받음 | 원본은 음악만 있는 건반 따라 치기 화면입니다. 곡마다 음표 데이터(음높이·시작·길이·손, `animationDataUrl`의 JSON)와 MusicXML 악보(마디 시각·셈여림·크레셴도). 소리는 Salamander 그랜드 피아노 V3 표본 30개(Alexander Holm, CC BY 3.0, Clairkeys가 모노·길이 다듬기·80kbps로 고친 판, 묶음 안 `LICENSE.txt`) | `src/works/piano-recital/`. 원본 코드는 옮기지 않았습니다. 음표는 `data/{slug}.json`으로 줄여 담고(셈여림·쐐기 포함, OCR로 읽힌 문구는 뺌), 연주 화면(피아노·연주자·무대·화풍)과 소리(표본 재생·페달·잔향)를 새로 지었습니다. 표본은 빌드 때 묶음에서 꺼내 `/media/piano/`로 서빙합니다. |
-| 피아노 독주회 · 창가에 머문 오후 | [LilyPond 악보](sources/windowsill-afternoon/window_afternoon.ly) · [MIDI](sources/windowsill-afternoon/window_afternoon.midi) · [PDF 악보](sources/windowsill-afternoon/window_afternoon.pdf) · 2026-12-04 받음 | 새로 지은 피아노 독주곡(3/8, 내림가장조, Andante dolce, 86마디, 약 2분 10초). LilyPond 2.24 원본과 그 원본이 만든 MIDI·PDF. 함께 받은 MP3(General MIDI 음원으로 렌더링한 녹음)는 쓰지 않았습니다 | `src/works/piano-recital/data/windowsill-afternoon.json`. 음표(음높이·시작·길이·손)와 마디 시각은 MIDI의 템포 변화(리타르단도·페르마타 포함)를 따라 초 단위로 풀었고, 손은 MIDI 트랙(오른손·왼손)으로 나눴습니다. 셈여림(pp~mf)과 크레셴도·디미누엔도는 `.ly`에서 마디·박 위치를 읽어 옮겼습니다. 무대와 소리는 다른 네 곡과 같은 공연장·표본 피아노이고, 곡에 맞춘 빛(오후의 꿀빛)과 연주자 차림만 더했습니다. |
+| 피아노 독주회 · 느린 오후의 왈츠 | [LilyPond 악보](sources/windowsill-afternoon/window_afternoon.ly) · [MIDI](sources/windowsill-afternoon/window_afternoon.midi) · [PDF 악보](sources/windowsill-afternoon/window_afternoon.pdf) · 2026-12-04 받음 | 새로 지은 피아노 독주곡(3/8, 내림가장조, Andante dolce, 86마디, 약 2분 10초). 받은 악보의 제목은 '창가에 머문 오후(A Windowsill Afternoon)'였고, 다른 피아노곡과 겹치지 않게 이 서비스에서는 '느린 오후의 왈츠(Slow Afternoon Waltz)'로 부릅니다(받은 파일은 고치지 않음). LilyPond 2.24 원본과 그 원본이 만든 MIDI·PDF. 함께 받은 MP3(General MIDI 음원으로 렌더링한 녹음)는 쓰지 않았습니다 | `src/works/piano-recital/data/slow-afternoon-waltz.json`. 음표(음높이·시작·길이·손)와 마디 시각은 MIDI의 템포 변화(리타르단도·페르마타 포함)를 따라 초 단위로 풀었고, 손은 MIDI 트랙(오른손·왼손)으로 나눴습니다. 셈여림(pp~mf)과 크레셴도·디미누엔도는 `.ly`에서 마디·박 위치를 읽어 옮겼습니다. 무대와 소리는 다른 네 곡과 같은 공연장·표본 피아노이고, 곡에 맞춘 빛(오후의 꿀빛)과 연주자 차림만 더했습니다. |
 
 ## 거리의 게임: 홀덤 복기 테이블
 
@@ -32,7 +32,7 @@
 - **After the Last Word**는 `../ClairKeys/local-test-data/results/after-the-last-word/poster-animation/`에 보관된 제작본을 사용했습니다. 공개 Artifact에서 제목, 연주 구간, 녹음 파일명과 재생 조작을 대조했습니다. 공개본과의 바이트 단위 동일성은 확인되지 않았습니다.
 - Artifact 묶음을 풀고 `after-the-last-word/poster-animation/after-the-last-word-poster-with-audio.html`을 열면 보관된 녹음 내장판을 확인할 수 있습니다. 다시 생성하려면 같은 디렉터리에서 `python3 build_poster.py --root .. --with-audio --out /tmp/after-the-last-word-build`를 실행합니다. 템플릿 재생성과 보관된 HTML의 차이는 viewport 설정과 내장 오디오의 Blob URL 처리입니다. 두 원본 HTML도 함께 보관했습니다.
 - **피아노 독주회**는 `clairkeys.vercel.app/api/sheet/{id}`(공개 악보 정보), 그 `animationDataUrl`(음표 JSON), `/api/sheet/{id}/score`(MusicXML과 마디 시각)를 그대로 받아 묶음의 `sheets/`에 두었습니다. 작품용 `data/{slug}.json`은 이 셋에서 음표·마디·셈여림만 뽑은 것입니다. 표본은 ClairKeys 저장소의 `public/samples/piano/`(커밋 `6acfe76`)를 그대로 담았습니다.
-- **창가에 머문 오후**는 받은 파일 그대로를 `sources/windowsill-afternoon/`에 두었습니다. MIDI(분해능 384, 템포 이벤트 36개)를 읽어 음표 671개(오른손 264·왼손 407)와 86마디의 시각을 얻었고, 마지막 음이 끝나는 130.06초가 곡 길이입니다. 악보의 마디 수·박자와 MIDI의 마디 경계가 맞는 것을 확인했습니다.
+- **느린 오후의 왈츠**(받을 때 제목 창가에 머문 오후)는 받은 파일 그대로를 `sources/windowsill-afternoon/`에 두었습니다. MIDI(분해능 384, 템포 이벤트 36개)를 읽어 음표 671개(오른손 264·왼손 407)와 86마디의 시각을 얻었고, 마지막 음이 끝나는 130.06초가 곡 길이입니다. 악보의 마디 수·박자와 MIDI의 마디 경계가 맞는 것을 확인했습니다.
 
 ## 이식하며 바꾼 곳
 
@@ -58,7 +58,7 @@
 
 ## 아카이브 표지
 
-[Kenny G, Love Affair, After the Last Word 표지](../public/covers/)는 내장 imagegen 도구로 새로 만들었습니다. 각 원본을 로컬 JPEG로 변환했습니다. 1917 표지는 작품의 IX 장면(불타는 도시) 프레임을 세로로 잘라 픽셀 그대로 키웠습니다. Who Gets the Last Word? 표지는 트레이딩 포스 구간(212초)의 포스터 오른쪽(드럼)을 세로로 잘랐습니다. 이별하는 돌 표지는 첫 장면(돌)이 낙조로 넘어가는 순간의 풍경을 720×1080으로 그려 시행 없이 담았습니다. 창가에 머문 오후 표지는 공연 장면을 720×1080으로 그려 무대 조명 아래 연주자를 담았습니다. VHS 라벨, 옆면 제목과 바코드는 아카이브가 렌더링합니다.
+[Kenny G, Love Affair, After the Last Word 표지](../public/covers/)는 내장 imagegen 도구로 새로 만들었습니다. 각 원본을 로컬 JPEG로 변환했습니다. 1917 표지는 작품의 IX 장면(불타는 도시) 프레임을 세로로 잘라 픽셀 그대로 키웠습니다. Who Gets the Last Word? 표지는 트레이딩 포스 구간(212초)의 포스터 오른쪽(드럼)을 세로로 잘랐습니다. 이별하는 돌 표지는 첫 장면(돌)이 낙조로 넘어가는 순간의 풍경을 720×1080으로 그려 시행 없이 담았습니다. 느린 오후의 왈츠 표지는 공연 장면을 720×1080으로 그려 무대 조명 아래 연주자를 담았습니다. VHS 라벨, 옆면 제목과 바코드는 아카이브가 렌더링합니다.
 
 <details>
 <summary>kenny-g.jpg 생성 프롬프트</summary>

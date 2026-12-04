@@ -15,7 +15,7 @@ const loaders: Record<string, () => Promise<{ mount: Mount }>> = {
   'sunlight-in-the-fold': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('sunlight-in-the-fold') })),
   'la-lampe': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('la-lampe') })),
   'evening-chorale': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('evening-chorale') })),
-  'windowsill-afternoon': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('windowsill-afternoon') })),
+  'slow-afternoon-waltz': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('slow-afternoon-waltz') })),
 };
 const cache = new Map<string, Promise<{ mount: Mount }>>();
 const loaded = new Map<string, { mount: Mount }>();
