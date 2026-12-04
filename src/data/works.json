@@ -394,5 +394,38 @@
     ],
     "runtime": 49,
     "origin": "clairkeys.vercel.app 공개 악보 107 (2026-12-01)"
+  },
+  {
+    "id": "014",
+    "slug": "windowsill-afternoon",
+    "title": "창가에 머문 오후",
+    "subtitle": "A Windowsill Afternoon",
+    "category": "music",
+    "artist": "ByoungKwangKim",
+    "sourceTitle": "LilyPond 악보 · Andante dolce, 3/8",
+    "description": "오후의 꿀빛 스포트라이트에 창으로 드는 옅은 하늘빛이 섞인 공연장, 짧은 머리에 푸른 회색 드레스를 입은 피아니스트가 3/8박자의 느린 소품을 칩니다. 왼손이 먼저 바탕을 깔고 오른손이 한 마디짜리 아치를 그리며, 음마다 건반이 눌리고 손가락이 그 건반을 짚습니다. 각진 면으로 깎은 로우폴리 장면입니다.",
+    "backline": "오후는 창턱에서 가장 천천히 지나간다.",
+    "tags": [
+      "피아노 독주",
+      "로우폴리",
+      "창작곡"
+    ],
+    "cover": "/covers/windowsill-afternoon.jpg",
+    "coverAlt": "꿀빛 스포트라이트와 옅은 하늘빛 채움빛 속에서 짧은 머리에 푸른 회색 드레스를 입은 피아니스트가 그랜드 피아노를 치는 로우폴리 그림 표지",
+    "spine": "Windowsill Afternoon",
+    "ink": "#1c2a3a",
+    "paper": "#f6e2bc",
+    "experienceType": "embedded",
+    "originalUrl": "https://github.com/landfill/scene-stage/blob/main/integration/sources/windowsill-afternoon/window_afternoon.pdf",
+    "credits": "피아노 독주회 · 창가에 머문 오후(86마디)",
+    "rights": "새로 지은 창작곡의 악보(LilyPond)와 MIDI 음표를 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "publishedAt": null,
+    "featuredOrder": 13,
+    "relatedIds": [
+      "010",
+      "012"
+    ],
+    "runtime": 139,
+    "origin": "악보 파일(LilyPond 2.24 원본·MIDI·PDF) (2026-12-04)"
   }
 ]

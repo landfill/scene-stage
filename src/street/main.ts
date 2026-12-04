@@ -1,4 +1,4 @@
-// 실공장 예술마을: 들머리 안내판 → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
+// 실공장 예술마을: 안내판(들머리·건물 앞·광장) → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
 // 거리는 three.js 장면이다. 끌면 둘러보고, 짧게 누른 바닥으로 걸어가고, 방향키로 바라보는 쪽을 걷는다.
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 화면 위에 띄우는 카드나 버튼은 두지 않는다.
@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works, type Work } from '../catalog';
 import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { EYE, PYLON, START, VENUES, facingYaw, onFacade, reach, ro, route, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, onFacade, reach, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -34,7 +34,7 @@ document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
   <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·극장·갤러리·홀덤카페</h1>
-  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 들머리 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 길 들머리와 건물 앞, 광장에 선 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -172,6 +172,13 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   gallery: { x: 2.6, z: 5, yaw: yawToward(-9.5, 6), pitch: 0.05 },
   back: { x: 0, z: -20, yaw: Math.PI, pitch: 0.02 },
   east: { x: 3, z: -6, yaw: yawToward(8, -11), pitch: -0.12 },
+  // 안내판 앞에서 판을 읽는 자리: ?shot=sign-entry, sign-plaza, sign-hall, sign-cinema, sign-gallery, sign-cafe
+  ...Object.fromEntries(
+    SIGNS.map((sg) => {
+      const p = signFront(sg, 3);
+      return [`sign-${sg.id}`, { x: p.x, z: p.z, yaw: yawToward(sg.x - p.x, sg.z - p.z), pitch: Math.atan2(SIGN.bottom + SIGN.h / 2 - EYE, 3) }];
+    }),
+  ),
 };
 
 // ── 그리기 ───────────────────────────────────────────────────
@@ -630,11 +637,11 @@ for (const [sel, on, off] of [
 }
 root.querySelectorAll<HTMLElement>('#sign button').forEach((b) => {
   const key = b.dataset.work ?? b.dataset.go!;
-  const on = () => world.setPylonHover(world.pylonUV(key));
+  const on = () => world.setSignHover(world.signUV(key));
   b.addEventListener('pointerenter', on);
   b.addEventListener('focus', on);
-  b.addEventListener('pointerleave', () => world.setPylonHover(null));
-  b.addEventListener('blur', () => world.setPylonHover(null));
+  b.addEventListener('pointerleave', () => world.setSignHover(null));
+  b.addEventListener('blur', () => world.setSignHover(null));
 });
 door.onclick = () => enter();
 doorSpot.onclick = () => enter();
@@ -782,6 +789,26 @@ function put(el: HTMLElement, r: ScreenRect | null, pad = 0) {
   el.style.height = `${(r.h + pad * 2).toFixed(1)}px`;
 }
 const near = (q: Quad, max: number) => q.some((p) => Math.hypot(p.x - rig.x, p.z - rig.z) < max);
+/** 버튼을 올릴 안내판: 17m 안에서 판 앞쪽에 서 있고, 판 가운데가 화면 안에 든 것 중 가장 가까운 판(없으면 -1) */
+let signAt = -1;
+function pickSign() {
+  let best = -1,
+    bestD = 17;
+  SIGNS.forEach((sg, i) => {
+    const d = Math.hypot(rig.x - sg.x, rig.z - sg.z);
+    if (d >= bestD) return;
+    const n = signNormal(sg);
+    if ((rig.x - sg.x) * n.x + (rig.z - sg.z) * n.z < 0.3) return;
+    const pts = world.projectPts(world.signAnchors(i).board, innerWidth, innerHeight);
+    if (!pts) return;
+    const cx = pts.reduce((a, p) => a + p.x, 0) / 4,
+      cy = pts.reduce((a, p) => a + p.y, 0) / 4;
+    if (cx < 0 || cx > innerWidth || cy < 0 || cy > innerHeight) return;
+    best = i;
+    bestD = d;
+  });
+  return best;
+}
 /** 비스듬히 선 판 위의 띠(안내판의 줄): 버튼을 그 평행사변형에 꼭 맞춘다(이웃 줄을 덮지 않게) */
 function putQuad(el: HTMLElement, q: Quad | null) {
   const p = q ? world.project(q, innerWidth, innerHeight) && world.projectPts(q, innerWidth, innerHeight) : null;
@@ -806,9 +833,12 @@ function place() {
     H = innerHeight;
   const A = world.anchors;
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
-  const pylonNear = live && near(A.board, 17);
-  root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => putQuad(b, pylonNear ? A.heads.get(b.dataset.go!)! : null));
-  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => putQuad(b, pylonNear ? A.lines.get(b.dataset.work!)! : null));
+  // 안내판: 가까이 마주 선 판 하나에만 버튼을 겹친다(모든 판의 줄 짜임이 같다)
+  signAt = live ? pickSign() : -1;
+  world.setActiveSign(signAt);
+  const S = signAt >= 0 ? world.signAnchors(signAt) : null;
+  root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => putQuad(b, S ? S.heads.get(b.dataset.go!)! : null));
+  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => putQuad(b, S ? S.lines.get(b.dataset.work!)! : null));
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
   root.querySelectorAll<HTMLElement>('.facade').forEach((b) => {
     const id = b.dataset.go as VenueId;
@@ -857,11 +887,11 @@ root.addEventListener('click', (ev) => {
   if (mode === 'front') leaveFront(false);
   go(b.dataset.go as VenueId, b.dataset.work);
 });
-// 키보드로 안내판 버튼에 초점이 가면, 안내판이 보이는 들머리로 옮겨 선다
+// 키보드로 안내판 버튼에 초점이 가면: 가까이 마주 선 안내판이 없을 때만 들머리 안내판 앞으로 옮겨 선다
 root.addEventListener('focusin', (ev) => {
   const b = (ev.target as Element).closest<HTMLElement>('#sign button');
   if (!b || mode !== 'street') return;
-  if (b.hidden || !near(world.anchors.board, 17)) {
+  if (b.hidden || signAt < 0) {
     Object.assign(rig, startPose(), { vx: 0, vz: 0 });
     place();
   }

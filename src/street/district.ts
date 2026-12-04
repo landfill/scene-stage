@@ -1,9 +1,9 @@
 // 거리를 짓는다: 바닥, 공연장(내후성 강판), 극장(붉은 벽돌 창고), 갤러리(노출 콘크리트), 홀덤카페(옛 벽돌 보일러 건물), 광장의 조각·벤치·화단·볼라드,
 // 안내판, 뒤편 건물과 언덕 길, 언덕. 고정된 것은 재질별로 묶어 한 번에 그리고, 움직이거나 빛이 바뀌는 것
-// (포스터, 명판, 문, 문 위 안내, 안내판 강조)만 따로 둔다.
+// (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
 import { Batch, box, panel, wall, glowQuad, type Tile } from './kit';
-import { VENUES, SCULPTURE, PYLON, TREES, rng, type Venue, type VenueId } from './layout';
+import { HALL_U, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
 
 export const TILE: Record<string, Tile> = {
@@ -67,7 +67,9 @@ export interface DoorOut {
 export interface DistrictOut {
   posters: Map<string, PosterOut>;
   doors: Map<VenueId, DoorOut>;
-  pylon: { board: THREE.Mesh; place: Place; w: number; h: number; bottom: number; highlight: THREE.Mesh };
+  /** 안내판(SIGNS 순서)과, 지금 가리킨 줄을 밝히는 판 하나(고른 안내판 위로 옮겨 다닌다) */
+  signs: SignOut[];
+  signHighlight: THREE.Mesh;
   plantLights: { x: number; y: number; z: number; k: number }[];
   lamps: THREE.Light[];
   /** 그림자를 드리우는 가로등(높음에서만) */
@@ -145,7 +147,8 @@ function hall(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('lamp', box(18, 0.02, 0.02), P.m(0, 0.11, 1.21));
   b.put('pool', glowQuad(18, 1.4, AMBER, 0.32, true), P.m(0, 0.018, 1.9));
   // 강판 벽을 올려 비춘 빛(포스터 사이)
-  for (const u of [-4.95, -6.8, -9.0, -11.2, -13.3, 4.95, 6.8, 9.0, 11.2, 13.3]) {
+  const gaps = [HALL_U[0] - 0.65, ...HALL_U.map((u) => u + 0.85)];
+  for (const u of gaps.flatMap((g) => [-g, g])) {
     upwash(b, P, u, 1.7, 7.5, 0.5);
     b.put('steel', box(0.22, 0.08, 0.14), P.m(u, 0.04, 0.12));
   }
@@ -541,25 +544,27 @@ function roundBench(b: Batch, x: number, z: number) {
   b.put('pool', glowQuad(R * 2 + 1.6, R * 2 + 1.6, AMBER, 0.5, true), new THREE.Matrix4().setPosition(x, 0.014, z));
 }
 
-// ── 안내판 ───────────────────────────────────────────────────
-function pylon(b: Batch, scene: THREE.Scene, boardTex: THREE.Texture) {
-  const face = Math.atan2(0.3 - PYLON.x, 29 - PYLON.z); // 들머리 쪽을 본다
-  const P = new Place({ x: PYLON.x, z: PYLON.z, nx: Math.sin(face), nz: Math.cos(face) });
-  const { w, h, bottom } = PYLON;
+// ── 안내판(들머리·건물 앞·광장) ─────────────────────────────────
+export interface SignOut {
+  board: THREE.Mesh;
+  place: Place;
+  w: number;
+  h: number;
+  bottom: number;
+}
+function signBoard(b: Batch, scene: THREE.Scene, s: Sign, boardTex: THREE.Texture): SignOut {
+  const n = signNormal(s);
+  const P = new Place({ x: s.x, z: s.z, nx: n.x, nz: n.z });
+  const { w, h, bottom } = SIGN;
   b.put('corten', box(w + 0.16, h + 0.16, 0.12, [1.5, 3]), P.m(0, bottom + h / 2, -0.07));
   b.put('steel', box(0.08, bottom + 0.05, 0.08), P.m(-w / 2 + 0.2, (bottom + 0.05) / 2, -0.07));
   b.put('steel', box(0.08, bottom + 0.05, 0.08), P.m(w / 2 - 0.2, (bottom + 0.05) / 2, -0.07));
   b.put('pool', glowQuad(2.8, 1.8, SOFT, 0.45, true), P.m(0, 0.02, 0.8));
   const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: true }));
   board.applyMatrix4(P.m(0, bottom + h / 2, 0.012));
-  board.name = 'pylon';
+  board.name = `sign-${s.id}`;
   scene.add(board);
-  const highlight = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
-  );
-  scene.add(highlight);
-  return { board, place: P, w, h, bottom, highlight };
+  return { board, place: P, w, h, bottom };
 }
 
 // ── 포스터 라이트박스와 명판, 문 ───────────────────────────────
@@ -675,7 +680,8 @@ export function buildDistrict(
   b: Batch,
   scene: THREE.Scene,
   tex: {
-    pylon: THREE.Texture;
+    /** 안내판 글자판(SIGNS 순서) */
+    signs: THREE.Texture[];
     transoms: Map<VenueId, THREE.Texture>;
     hallName: THREE.Texture;
     marquee: THREE.Texture;
@@ -716,8 +722,16 @@ export function buildDistrict(
     if (Math.abs(z + 12) > 2.2) bl.push([13.2, z]); // 카페로 가는 길은 비운다
   }
   for (const x of [-11, -7.5, 7.5, 11]) bl.push([x, -24.6]);
+  // 안내판 바로 뒤·옆의 볼라드는 뺀다
+  for (let i = bl.length - 1; i >= 0; i--) if (SIGNS.some((sg) => Math.hypot(bl[i][0] - sg.x, bl[i][1] - sg.z) < 1.5)) bl.splice(i, 1);
   for (const [x, z] of bl) bollard(b, x, z);
-  const pyl = pylon(b, scene, tex.pylon);
+  const signs = SIGNS.map((s, i) => signBoard(b, scene, s, tex.signs[i]));
+  const signHighlight = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  );
+  signHighlight.matrixAutoUpdate = false;
+  scene.add(signHighlight);
   const ps = posters(b, scene, places, list);
   const ds = doors(b, scene, places, tex.transoms);
   // 이름들
@@ -766,5 +780,5 @@ export function buildDistrict(
   ];
   const props = buildProps(b, scene, { hall: hp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
   plantLights.push(...props.plantLights);
-  return { posters: ps, doors: ds, pylon: pyl, plantLights, lamps, shadowLights: props.lights };
+  return { posters: ps, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
 }

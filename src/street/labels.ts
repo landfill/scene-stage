@@ -77,18 +77,50 @@ const fit = (g: CanvasRenderingContext2D, text: string, font: (px: number) => st
   return s;
 };
 
-// ── 길 들머리 안내판 ─────────────────────────────────────────
+// ── 안내판(들머리·건물 앞·광장) ──────────────────────────────
 export interface Directory {
   texture: THREE.CanvasTexture;
   heads: Map<string, UV>;
   lines: Map<string, UV>;
 }
-/** 검은 유리판에 흰 글자가 뒤에서 빛나는 안내판. 건물마다 이름·방향·거리, 그 아래 작품 이름들 */
-export function directory(groups: { venue: Venue; arrow: string; dist: number; works: { slug: string; label: string }[] }[], aspect: number): Directory {
-  const W = 1024,
+export interface DirectoryGroup {
+  venue: Venue;
+  /** 그 자리에서 본 방향(↑ 앞, ↗ 오른쪽 앞 …) */
+  arrow: string;
+  /** 걸어가는 거리(m) */
+  dist: number;
+  /** 이 판이 선 건물 */
+  here: boolean;
+  works: { slug: string; label: string }[];
+}
+type XZ = { x: number; z: number };
+/** 판 위 작은 지도: 판을 읽는 사람이 바라보는 쪽(ahead)이 위 */
+export interface SignMap {
+  me: XZ;
+  ahead: XZ;
+  blocks: { pts: XZ[]; name: string; here: boolean }[];
+  walk: { x0: number; x1: number; z0: number; z1: number }[];
+  sculpture: XZ & { r: number };
+  signs: XZ[];
+}
+/** 판의 짜임(1024 단위 폭 기준). 모든 판이 같은 짜임이라 줄의 자리(UV)가 같다 */
+const DIR_W = 1024;
+const DIR_TOP = 448;
+function dirRows(groups: { works: unknown[] }[], H: number) {
+  const need = groups.reduce((a, g) => a + 96 + 26 + g.works.length * 62, 0);
+  return Math.min(1, (H - 120 - DIR_TOP) / need);
+}
+/**
+ * 검은 유리판에 흰 글자가 뒤에서 빛나는 안내판. 건물마다 이름·방향·거리, 그 아래 작품 이름들.
+ * 위에는 '지금 여기'와 그 자리를 가운데 둔 작은 지도. res는 텍스처 폭(px)이고 짜임은 res와 관계없다.
+ */
+export function directory(groups: DirectoryGroup[], aspect: number, opt: { here: string; map: SignMap; res: number }): Directory {
+  const W = DIR_W,
     H = Math.round(W / aspect);
-  const c = canvas(W, H);
+  const sc = opt.res / W;
+  const c = canvas(Math.round(W * sc), Math.round(H * sc));
   const g = c.getContext('2d')!;
+  g.scale(sc, sc);
   const bg = g.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#15161b');
   bg.addColorStop(1, '#0c0d11');
@@ -111,41 +143,203 @@ export function directory(groups: { venue: Venue; arrow: string; dist: number; w
   g.font = `700 76px ${SERIF}`;
   g.fillText('실공장 예술마을', pad, 252);
   g.fillStyle = 'rgba(216,210,198,0.72)';
-  g.font = `400 28px ${SANS}`;
-  g.fillText('옛 제사공장(1962–1998)의 창고와 사무동을 고쳤습니다', pad, 312);
+  const sub = '옛 제사공장(1962–1998)의 창고와 사무동을 고쳤습니다';
+  fit(g, sub, (px) => `400 ${px}px ${SANS}`, 28, 560);
+  g.fillText(sub, pad, 304);
+  // 지금 여기
+  g.fillStyle = '#ff9a4a';
+  g.beginPath();
+  g.arc(pad + 11, 360, 11, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = 'rgba(255,154,74,0.45)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(pad + 11, 360, 19, 0, Math.PI * 2);
+  g.stroke();
+  g.fillStyle = '#ffc48a';
+  g.font = `700 34px ${SANS}`;
+  g.fillText('지금 여기', pad + 44, 372);
+  const kw = g.measureText('지금 여기').width;
+  g.fillStyle = '#fbf3e4';
+  fit(g, `· ${opt.here}`, (px) => `400 ${px}px ${SANS}`, 34, 600 - kw - 60);
+  g.fillText(`· ${opt.here}`, pad + 44 + kw + 14, 372);
+  signMap(g, { x: 676, y: 76, w: W - pad - 676, h: 330 }, opt.map);
+
   const heads = new Map<string, UV>(),
     lines = new Map<string, UV>();
-  let y = 396;
+  const k = dirRows(groups, H);
+  const f = Math.max(0.78, k);
+  let y = DIR_TOP;
   const uv = (x0: number, y0: number, x1: number, y1: number): UV => ({ u0: x0 / W, v0: y0 / H, u1: x1 / W, v1: y1 / H });
   for (const grp of groups) {
-    g.fillStyle = 'rgba(255,255,255,0.14)';
-    g.fillRect(pad, y - 8, W - pad * 2, 2);
     const top = y;
-    g.fillStyle = '#ffd9a0';
-    g.font = `700 52px ${SERIF}`;
-    g.fillText(grp.venue.name, pad, y + 62);
-    g.font = `600 34px ${CAPS}`;
-    g.fillStyle = '#d8d2c6';
-    spaced(g, `${grp.venue.kind}  ${grp.arrow}  ${grp.dist} M`, W - pad, y + 58, 3, 'right');
-    heads.set(grp.venue.id, uv(pad - 16, top, W - pad + 16, y + 84));
-    y += 96;
+    if (grp.here) {
+      // 이 판이 선 건물: 줄 전체를 은은하게 밝히고 왼쪽에 주황 막대
+      g.fillStyle = 'rgba(201,119,61,0.16)';
+      g.fillRect(pad - 16, top - 6, W - pad * 2 + 32, 90 * k);
+      g.fillStyle = '#ff9a4a';
+      g.fillRect(pad - 16, top - 6, 6, 90 * k);
+    } else {
+      g.fillStyle = 'rgba(255,255,255,0.14)';
+      g.fillRect(pad, y - 8, W - pad * 2, 2);
+    }
+    g.fillStyle = grp.here ? '#ffe2b8' : '#ffd9a0';
+    g.font = `700 ${Math.round(52 * f)}px ${SERIF}`;
+    g.fillText(grp.venue.name, pad, y + 62 * k);
+    g.font = `600 ${Math.round(34 * f)}px ${CAPS}`;
+    g.fillStyle = grp.here ? '#ffc48a' : '#d8d2c6';
+    spaced(g, `${grp.venue.kind}  ${grp.arrow}  ${grp.here ? '바로 앞' : `${grp.dist} M`}`, W - pad, y + 58 * k, 3, 'right');
+    heads.set(grp.venue.id, uv(pad - 16, top, W - pad + 16, y + 84 * k));
+    y += 96 * k;
     for (const w of grp.works) {
       g.fillStyle = '#f4efe6';
-      const s = fit(g, w.label, (px) => `400 ${px}px ${SANS}`, 40, W - pad * 2 - 60);
-      g.fillText(w.label, pad + 40, y + 42);
+      const s = fit(g, w.label, (px) => `400 ${px}px ${SANS}`, Math.round(40 * f), W - pad * 2 - 60);
+      g.fillText(w.label, pad + 40, y + 42 * k);
       g.fillStyle = '#c9773d';
       g.beginPath();
-      g.arc(pad + 12, y + 42 - s * 0.32, 5, 0, Math.PI * 2);
+      g.arc(pad + 12, y + 42 * k - s * 0.32, 5, 0, Math.PI * 2);
       g.fill();
-      lines.set(w.slug, uv(pad - 12, y - 4, W - pad + 12, y + 58));
-      y += 62;
+      lines.set(w.slug, uv(pad - 12, y - 4 * k, W - pad + 12, y + 58 * k));
+      y += 62 * k;
     }
-    y += 26;
+    y += 26 * k;
   }
   g.fillStyle = 'rgba(216,210,198,0.6)';
   g.font = `400 26px ${SANS}`;
-  g.fillText('끌어서 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다', pad, H - 70);
+  g.fillText('끌어서 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다', pad, H - 64);
   return { texture: texOf(c), heads, lines };
+}
+
+/** 판 위 지도: 걸을 수 있는 땅, 건물(이 판의 건물은 주황), 조각, 다른 안내판, 지금 여기와 북쪽 */
+function signMap(g: CanvasRenderingContext2D, box: { x: number; y: number; w: number; h: number }, m: SignMap) {
+  const L = Math.hypot(m.ahead.x, m.ahead.z) || 1;
+  const fx = m.ahead.x / L,
+    fz = m.ahead.z / L;
+  // 오른쪽 = 앞을 시계 방향으로 90°(북쪽을 볼 때 동쪽)
+  const rx = -fz,
+    rz = fx;
+  const to = (p: XZ) => {
+    const dx = p.x - m.me.x,
+      dz = p.z - m.me.z;
+    return { u: dx * rx + dz * rz, v: dx * fx + dz * fz };
+  };
+  const all = [...m.blocks.flatMap((b) => b.pts), ...m.walk.flatMap((r) => [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }])].map(to);
+  const u0 = Math.min(...all.map((q) => q.u)),
+    u1 = Math.max(...all.map((q) => q.u)),
+    v0 = Math.min(...all.map((q) => q.v)),
+    v1 = Math.max(...all.map((q) => q.v));
+  const inner = 18;
+  const s = Math.min((box.w - inner * 2) / (u1 - u0), (box.h - inner * 2) / (v1 - v0));
+  const cx = box.x + box.w / 2,
+    cy = box.y + box.h / 2,
+    uc = (u0 + u1) / 2,
+    vc = (v0 + v1) / 2;
+  const P = (p: XZ): [number, number] => {
+    const q = to(p);
+    return [cx + (q.u - uc) * s, cy - (q.v - vc) * s];
+  };
+  const poly = (pts: XZ[]) => {
+    g.beginPath();
+    pts.forEach((p, i) => {
+      const [x, y] = P(p);
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
+    });
+    g.closePath();
+  };
+  g.save();
+  g.fillStyle = 'rgba(255,255,255,0.035)';
+  g.strokeStyle = 'rgba(255,255,255,0.12)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.roundRect(box.x, box.y, box.w, box.h, 14);
+  g.fill();
+  g.stroke();
+  g.clip();
+  // 땅(걸을 수 있는 곳)
+  g.fillStyle = 'rgba(216,210,198,0.13)';
+  for (const r of m.walk) {
+    poly([{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }]);
+    g.fill();
+  }
+  // 조각
+  {
+    const [x, y] = P(m.sculpture);
+    g.strokeStyle = 'rgba(216,210,198,0.5)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(x, y, Math.max(4, m.sculpture.r * s), 0, Math.PI * 2);
+    g.stroke();
+  }
+  // 건물과 이름
+  for (const b of m.blocks) {
+    poly(b.pts);
+    g.fillStyle = b.here ? 'rgba(255,154,74,0.55)' : 'rgba(255,217,160,0.2)';
+    g.fill();
+    g.strokeStyle = b.here ? '#ffb26a' : 'rgba(255,217,160,0.5)';
+    g.lineWidth = 2;
+    g.stroke();
+    const c = b.pts.reduce((a, p) => ({ x: a.x + p.x / b.pts.length, z: a.z + p.z / b.pts.length }), { x: 0, z: 0 });
+    const [x, y] = P(c);
+    g.fillStyle = b.here ? '#fff2e0' : 'rgba(251,243,228,0.85)';
+    g.font = `700 22px ${SANS}`;
+    g.textAlign = 'center';
+    g.fillText(b.name, x, y + 8);
+    g.textAlign = 'left';
+  }
+  // 다른 안내판
+  g.fillStyle = 'rgba(251,243,228,0.7)';
+  for (const p of m.signs) {
+    const [x, y] = P(p);
+    g.fillRect(x - 4, y - 4, 8, 8);
+  }
+  // 지금 여기: 바라보는 쪽(위)으로 열린 부채꼴과 점
+  {
+    const [x, y] = P(m.me);
+    const fan = g.createRadialGradient(x, y, 4, x, y, 46);
+    fan.addColorStop(0, 'rgba(255,154,74,0.5)');
+    fan.addColorStop(1, 'rgba(255,154,74,0)');
+    g.fillStyle = fan;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, 46, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ff9a4a';
+    g.strokeStyle = '#fff2e0';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(x, y, 9, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  g.restore();
+  // 북쪽 표시(지도가 돌아가 있으므로)
+  {
+    const n = to({ x: m.me.x, z: m.me.z - 1 });
+    const a = Math.atan2(-n.v, n.u); // 화면에서의 북쪽
+    const x = box.x + box.w - 30,
+      y = box.y + 32;
+    g.save();
+    g.translate(x, y);
+    g.rotate(a + Math.PI / 2);
+    g.fillStyle = 'rgba(251,243,228,0.8)';
+    g.beginPath();
+    g.moveTo(0, -16);
+    g.lineTo(8, 8);
+    g.lineTo(0, 3);
+    g.lineTo(-8, 8);
+    g.closePath();
+    g.fill();
+    g.restore();
+    g.fillStyle = 'rgba(251,243,228,0.8)';
+    g.font = `600 20px ${CAPS}`;
+    g.textAlign = 'center';
+    const nx = x + Math.cos(a) * 26,
+      ny = y + Math.sin(a) * 26 + 7;
+    g.fillText('N', nx, ny);
+    g.textAlign = 'left';
+  }
 }
 
 // ── 작품 명판(포스터 아래) ───────────────────────────────────

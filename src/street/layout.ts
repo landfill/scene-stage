@@ -4,7 +4,7 @@
 // 노출 콘크리트 사무동은 갤러리(사무동 갤러리). 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다.
 // 길 왼쪽이 사무동 갤러리, 오른쪽이 3번창고 극장, 길이 끝나면 광장과 청동 조각, 광장 끝에 고치홀. 그 너머는 언덕.
 // 광장 동쪽 화단 너머, 공장에 증기를 대던 붉은 벽돌 건물은 홀덤카페 STEAM & SPADES가 됐다. 작품 대신 카드 테이블이 있다.
-// 길 들머리의 안내판(표지판)이 네 건물과 거기 걸린 작품을 알려 준다.
+// 안내판(표지판)이 네 건물과 거기 걸린 작품을 알려 준다. 길 들머리, 건물마다 하나, 광장에 하나.
 
 export type VenueId = 'hall' | 'cinema' | 'gallery' | 'cafe';
 
@@ -45,6 +45,8 @@ export interface Venue {
 }
 
 export const EYE = 1.62;
+/** 고치홀 포스터 자리(정면 가운데에서 잰 거리, 양쪽 같은 자리) */
+export const HALL_U = [5.6, 7.3, 9.0, 10.7, 12.4];
 
 export const VENUES: Venue[] = [
   {
@@ -60,17 +62,8 @@ export const VENUES: Venue[] = [
     width: 28,
     height: 11,
     door: { u: 0, y: 1.45, w: 2.8, h: 2.9 },
-    // 유리 로비 양옆 강판 벽에 안쪽부터 번갈아
-    posters: [
-      { u: -5.7, y: 2.85, w: 1.3, h: 1.85 },
-      { u: 5.7, y: 2.85, w: 1.3, h: 1.85 },
-      { u: -7.9, y: 2.85, w: 1.3, h: 1.85 },
-      { u: 7.9, y: 2.85, w: 1.3, h: 1.85 },
-      { u: -10.1, y: 2.85, w: 1.3, h: 1.85 },
-      { u: 10.1, y: 2.85, w: 1.3, h: 1.85 },
-      { u: -12.3, y: 2.85, w: 1.3, h: 1.85 },
-      { u: 12.3, y: 2.85, w: 1.3, h: 1.85 },
-    ],
+    // 유리 로비 양옆 강판 벽에 안쪽부터 번갈아(한쪽에 다섯, 1.7m 간격)
+    posters: HALL_U.flatMap((u) => [-u, u]).map((u) => ({ u, y: 2.85, w: 1.3, h: 1.85 })),
     label: { y: 1.24, w: 1.3, h: 0.86 },
     stand: 12.6,
     doorInset: 0.03,
@@ -197,7 +190,51 @@ export interface Circle {
   r: number;
 }
 export const SCULPTURE = { x: 0, z: -11, plinth: 2.05 };
-export const PYLON = { x: -2.75, z: 22.6, w: 1.55, h: 2.45, bottom: 0.32 };
+// ── 안내판(표지판) ────────────────────────────────────────────
+// 같은 판을 길 들머리, 건물마다 하나, 광장에 세운다. 판에는 마을 전체(건물·작품)와 '지금 여기', 그 자리에서 본 방향·거리, 작은 지도.
+// 건물 앞에 섰을 때 포스터·명판·문을 가리지 않는 자리, 홀덤카페 진열창으로 가는 시선을 막지 않는 자리에 둔다.
+export interface Sign {
+  id: string;
+  x: number;
+  z: number;
+  /** 판이 바라보는 곳(읽는 사람이 서는 쪽) */
+  face: { x: number; z: number };
+  /** '지금 여기' */
+  here: string;
+  /** 그 건물 앞의 판 */
+  venue?: VenueId;
+  /** 화살표와 지도의 '앞'(없으면 읽는 사람이 판을 보는 쪽). 들머리는 길을 따라 북쪽 */
+  ahead?: { x: number; z: number };
+}
+/** 판 크기(m)와 바닥에서 띄운 높이 */
+export const SIGN = { w: 1.55, h: 2.7, bottom: 0.32 };
+export const SIGNS: Sign[] = [
+  { id: 'entry', x: -2.75, z: 22.6, face: { x: 0.3, z: 29 }, here: '남쪽 들머리', ahead: { x: 0, z: -1 } },
+  // 광장 남동쪽, 길에서 들어서는 사람을 본다(조각과 고치홀로 가는 시선 오른쪽)
+  { id: 'plaza', x: 5.0, z: -4.2, face: { x: -0.5, z: 2.0 }, here: '광장' },
+  // 고치홀 유리 로비 왼쪽 앞: 문과 포스터 사이 빈 강판 벽 앞
+  { id: 'hall', x: -2.9, z: -24.5, face: { x: -1.3, z: -14 }, here: '고치홀 앞', venue: 'hall', ahead: { x: 0, z: -1 } },
+  // 극장 남쪽 데크 끝, 들머리에서 오는 사람을 본다
+  { id: 'cinema', x: 2.8, z: 16.6, face: { x: -1.5, z: 20.5 }, here: '3번창고 극장 앞', venue: 'cinema' },
+  // 갤러리 계단 남쪽 끝(광장 쪽)
+  { id: 'gallery', x: -3.7, z: 2.6, face: { x: 0.5, z: 6.5 }, here: '사무동 갤러리 앞', venue: 'gallery' },
+  // 카페 길 어귀 남쪽, 큰 나무 옆(광장에서 카페 진열창으로 가는 시선 밖)
+  { id: 'cafe', x: 12.2, z: -15.0, face: { x: 8, z: -11 }, here: '홀덤카페 앞', venue: 'cafe' },
+];
+/** 판이 바라보는 쪽(단위 벡터) */
+export function signNormal(s: Sign) {
+  const dx = s.face.x - s.x,
+    dz = s.face.z - s.z,
+    L = Math.hypot(dx, dz) || 1;
+  return { x: dx / L, z: dz / L };
+}
+/** 판을 읽는 자리(판 앞 d m) */
+export function signFront(s: Sign, d = 1.8) {
+  const n = signNormal(s);
+  return { x: s.x + n.x * d, z: s.z + n.z * d };
+}
+/** 들머리 안내판(처음 선 자리에서 보이는 판) */
+export const PYLON = { x: SIGNS[0].x, z: SIGNS[0].z, ...SIGN };
 export const TREES = [
   { x: 9.6, z: -16.5, size: 1, bench: true, seed: 3 },
   { x: -10.6, z: -5.2, size: 0.72, bench: false, seed: 11 },
@@ -230,7 +267,7 @@ export const OBSTACLES: Circle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
   { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
   { x: TREES[1].x, z: TREES[1].z, r: 1.25 },
-  { x: PYLON.x, z: PYLON.z, r: 0.95 },
+  ...SIGNS.map((s) => ({ x: s.x, z: s.z, r: 0.95 })),
   ...LAMPS.map((l) => ({ x: l.x, z: l.z, r: 0.35 })),
   ...BENCHES.flatMap((b) => [
     { x: b.x - 0.55, z: b.z, r: 0.55 },

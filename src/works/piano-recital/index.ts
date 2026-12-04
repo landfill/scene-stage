@@ -1,8 +1,9 @@
-// 피아노 독주회 · Clairkeys 창작곡 네 곡
-// 원본: clairkeys.vercel.app 공개 악보(107~110)의 음표 데이터와 MusicXML 악보(landfill/ClairKeys @ 6acfe76의 서비스).
-// 원본에는 음악만 있다(건반 따라 치기 화면). 이 작품은 공연장에 맞게 피아니스트가 무대에서 연주하는 화면을 새로 지었다.
+// 피아노 독주회 · 창작곡들
+// 원본: clairkeys.vercel.app 공개 악보(107~110)의 음표 데이터와 MusicXML 악보(landfill/ClairKeys @ 6acfe76의 서비스),
+// 그리고 악보 파일(LilyPond·MIDI)로 받은 창가에 머문 오후(integration/sources/windowsill-afternoon/).
+// 원본에는 음악만 있다. 이 작품은 공연장에 맞게 피아니스트가 무대에서 연주하는 화면을 새로 지었다.
 // · 같은 연주 엔진: 음표마다 건반이 눌리고, 정해 둔 손가락이 그 건반을 누르며, 손목·팔·몸통·고개가 따라가고, 오른발이 페달을 간다.
-// · 네 곡 모두 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
+// · 모든 곡이 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
 //   곡마다 빛의 색과 연주자의 차림만 다르고, 카메라는 대부분 객석에서 본 넓은 장면에 머문다.
 // · 소리는 Salamander 그랜드 피아노 표본으로 그 자리에서 연주한다(셈여림·페달·잔향). 녹음 파일은 없다.
 import '@fontsource/cormorant-garamond/500-italic.css';
@@ -35,10 +36,11 @@ export function recital(slug: string): Mount {
     root.className = 'pr';
     root.innerHTML = `
       <canvas class="pr-canvas" aria-label="${S.title}: 무대 위 피아니스트의 연주 장면"></canvas>
-      <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${slug === 'la-lampe' ? 'fr' : 'en'}">${S.en}</p><p class="by">Codex &amp; ByoungKwangKim</p></div>`;
+      <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${slug === 'la-lampe' ? 'fr' : 'en'}">${S.en}</p><p class="by"></p></div>`;
     host.append(root);
     const canvas = root.querySelector<HTMLCanvasElement>('.pr-canvas')!;
     const titleEl = root.querySelector<HTMLElement>('.pr-title')!;
+    titleEl.querySelector('.by')!.textContent = S.by;
 
     let disposed = false;
     let raf = 0;
@@ -129,10 +131,13 @@ export function recital(slug: string): Mount {
       if (camMode === 'wide') return { id: 'hero', u: 0.5 };
       if (camMode === 'hands') return { id: 'hands', u: 0.5 };
       if (m < 0 || m > P.length - 2) return { id: 'hero', u: 0.5 };
-      const bar = P.barAt(m);
+      // 도입(cutFrom 앞)은 넓은 장면, 그 뒤로 cutBars 마디마다 한 컷
+      const from = S.cutFrom ?? 0;
+      const bar = P.barAt(m) - from;
+      if (bar < 0) return { id: 'hero', u: (m - P.bars[0]) / Math.max(0.5, (P.bars[from] ?? P.length) - P.bars[0]) };
       const k = Math.floor(bar / S.cutBars);
-      const a = P.bars[k * S.cutBars] ?? 0,
-        b = P.bars[(k + 1) * S.cutBars] ?? P.length;
+      const a = P.bars[from + k * S.cutBars] ?? 0,
+        b = P.bars[from + (k + 1) * S.cutBars] ?? P.length;
       return { id: S.shots[k % S.shots.length], u: (m - a) / Math.max(0.5, b - a) };
     }
 
