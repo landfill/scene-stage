@@ -76,9 +76,9 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 4,
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡. 3/8 Andante dolce, 4마디 도입 뒤 8마디 프레이즈
-  'windowsill-afternoon': {
-    title: '창가에 머문 오후',
-    en: 'A Windowsill Afternoon',
+  'slow-afternoon-waltz': {
+    title: '느린 오후의 왈츠',
+    en: 'Slow Afternoon Waltz',
     by: 'ByoungKwangKim',
     look: { skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
     mood: { key: '#ffe6bc', keyI: 82, up: '#ffbc74', fill: '#b4cbe8', fillI: 0.62, rim: '#ffe2b4', floor: '#7a4426', wall: '#6a3c22' },
