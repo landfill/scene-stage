@@ -6,3 +6,6 @@
 .pr-title .ko { font-family: 'Gowun Batang', serif; font-size: clamp(18px, 3.4vmin, 34px); letter-spacing: 0.04em; }
 .pr-title .en { font-size: clamp(13px, 2.2vmin, 22px); font-style: italic; opacity: 0.86; margin-top: 0.2em; }
 .pr-title .by { font-size: clamp(10px, 1.5vmin, 14px); letter-spacing: 0.12em; opacity: 0.7; margin-top: 0.8em; }
+/* 따라 치기: 3D 건반 위를 덮는 음표 캔버스(건반 뒤끝 선 위쪽만 그린다) */
+.pr-roll { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.pr-roll[hidden] { display: none; }

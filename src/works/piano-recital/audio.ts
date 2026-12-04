@@ -3,6 +3,7 @@
 // · 페달: 음이 끝나도 페달이 밟혀 있으면 다음 페달 갈이까지 울리되 반쯤 줄인다(악보의 "con mezzo pedale").
 // · 공연장 잔향은 만든 임펄스(2.6초, 앞쪽 반사 몇 개 + 지수 감쇠 잡음)로 컨볼루션한다.
 // · 스케줄러는 지금부터 0.35초 앞까지를 미리 예약한다. 멈춤·탐색은 울리는 소리를 모두 짧게 거둔다.
+// · 빠르기(따라 치기): 작품 시각이 오디오 시계보다 느리게(0.5배 등) 흐를 수 있다. 음높이는 그대로, 음 사이와 길이만 늘어난다.
 import type { Note, Piece } from './piece';
 
 const SAMPLES = [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108];
@@ -70,9 +71,11 @@ export class Piano {
   private abort = new AbortController();
   private disposed = false;
 
-  /** 재생 중이면 (오디오 시계 − 곡 시각)의 차 */
-  private zero = 0;
+  /** 재생을 시작한 오디오 시계와 그때의 작품 시각(at) */
+  private wall0 = 0;
   private at = 0;
+  /** 작품 시각이 흐르는 빠르기(1 = 악보대로) */
+  private speed = 1;
   playing = false;
 
   constructor(
@@ -116,13 +119,28 @@ export class Piano {
 
   /** 작품 시각(초) */
   now() {
-    return this.playing ? this.ac.currentTime - this.zero : this.at;
+    return this.playing ? this.at + (this.ac.currentTime - this.wall0) * this.speed : this.at;
+  }
+  /** 작품 시각 → 오디오 시계 */
+  private wallOf(t: number) {
+    return this.wall0 + (t - this.at) / this.speed;
+  }
+  get rate() {
+    return this.speed;
+  }
+  /** 빠르기를 바꾼다. 재생 중이면 지금 자리에서 새 빠르기로 다시 예약한다 */
+  setRate(s: number) {
+    if (s === this.speed) return;
+    if (!this.playing) return void (this.speed = s);
+    const t = this.now();
+    this.speed = s;
+    this.start(t);
   }
 
   start(t: number) {
     this.silence(0.03);
     this.at = t;
-    this.zero = this.ac.currentTime + 0.05 - t;
+    this.wall0 = this.ac.currentTime + 0.05;
     this.playing = true;
     // 이미 눌린 채 울리는 음(1.5초 안에 시작한 것)은 그 지점부터 이어서
     this.next = this.piece.notes.findIndex((n) => n.t + this.lead >= t - 1.5);
@@ -146,7 +164,7 @@ export class Piano {
     if (!this.playing || this.disposed) return;
     const t = this.now();
     const ns = this.piece.notes;
-    while (this.next < ns.length && ns[this.next].t + this.lead < t + AHEAD) {
+    while (this.next < ns.length && ns[this.next].t + this.lead < t + AHEAD * this.speed) {
       const n = ns[this.next++];
       if (n.ring + this.lead <= t) continue;
       this.voice(n, t);
@@ -160,9 +178,9 @@ export class Piano {
     const buf = this.buffers.get(sm);
     if (!buf) return;
     const ac = this.ac;
-    const z = this.zero + this.lead;
-    const when = z + n.t; // 오디오 시계
-    const offset = Math.max(0, t - this.lead - n.t); // 이미 지나간 만큼
+    const L = this.lead;
+    const when = this.wallOf(L + n.t); // 오디오 시계
+    const offset = Math.max(0, t - L - n.t) / this.speed; // 이미 지나간 만큼(오디오 시계로)
     const startAt = Math.max(ac.currentTime + 0.005, when);
     const rate = Math.pow(2, (n.midi - sm) / 12);
     const src = ac.createBufferSource();
@@ -176,8 +194,8 @@ export class Piano {
     lp.Q.value = 0.4;
     const amp = ac.createGain();
     const g = GAIN * Math.pow(Math.min(1.3, v), 1.6) * (n.midi < 40 ? 0.85 : 1);
-    const keyUp = z + n.t + n.d;
-    const ringEnd = z + n.ring;
+    const keyUp = this.wallOf(L + n.t + n.d);
+    const ringEnd = this.wallOf(L + n.ring);
     const dmp = damper(n.midi);
     amp.gain.setValueAtTime(g, startAt);
     if (ringEnd > keyUp + 0.05) {

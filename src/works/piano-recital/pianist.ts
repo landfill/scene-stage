@@ -51,6 +51,8 @@ const FING: [number, number, number, number, number, number][] = [
   [0.035, 0.021, 0.019, 0.0081, 0.028, PALM - 0.011],
 ];
 const THUMB = { meta: 0.046, prox: 0.032, dist: 0.026, r: 0.0118 };
+/** 손가락(검지·가운데·약지·새끼)이 옆으로 벌어지는 한계(라디안) */
+const SPREAD = [0.4, 0.3, 0.36, 0.5];
 const THIGH = 0.44,
   SHIN = 0.45;
 /** 검은 건반 윗면(흰 건반보다 1.8cm 위) */
@@ -794,9 +796,18 @@ export class Pianist {
         let j = i;
         while (j < hs.length && hs[j].t - hs[i].t < 0.03) j++;
         const notes = hs.slice(i, j);
-        const x = notes.reduce((a, n) => a + keyX(n.midi) - side * fingerOff(n.finger), 0) / notes.length;
-        // 손목은 닿는 자리에서 손바닥 + 굽힌 손가락만큼 앞(연주자 쪽)
-        const z = notes.reduce((a, n) => a + keyZ(n.midi), 0) / notes.length + PALM + 0.056;
+        // 앞에서 누른 채 아직 떼지 않은 음(베이스를 잡은 채 위 화음을 치는 곳)도 손 안에 들어야 한다
+        const held = hs.slice(Math.max(0, i - 24), i).filter((n) => n.up > notes[0].t + 0.05);
+        const all = held.length ? [...notes, ...held] : notes;
+        // 손목 x: 손가락마다 손목에서 그 건반까지의 자리를 평균하되, 옆으로 잘 벌어지는 엄지는 가볍게 친다
+        const wt = (n: Note) => (n.finger === 0 ? 0.3 : 1);
+        const sw = all.reduce((a, n) => a + wt(n), 0);
+        const x = all.reduce((a, n) => a + (keyX(n.midi) - side * fingerOff(n.finger)) * wt(n), 0) / sw;
+        // 손목은 닿는 자리에서 손바닥 + 굽힌 손가락만큼 앞(연주자 쪽). 엄지가 치면 짧은 엄지가 닿게 3cm 안으로
+        const thumb = all.find((n) => n.finger === 0);
+        // 엄지가 손 바깥으로 멀리 벌어지면(옥타브) 옆으로 뻗는 만큼 앞으로 덜 닿으니 손을 더 건반 쪽으로
+        const wide = thumb ? Math.max(0, Math.abs(keyX(thumb.midi) - x) - 0.05) : 0;
+        const z = all.reduce((a, n) => a + keyZ(n.midi), 0) / all.length + PALM + 0.056 - (thumb ? 0.03 + Math.min(0.03, wide * 0.7) : 0);
         this.groups[hand].push({ t: notes[0].t, x, z, notes });
         i = j;
       }
@@ -905,17 +916,18 @@ export class Pianist {
     for (let i = lo; i < P.notes.length; i++) {
       const n = P.notes[i];
       if (n.t > t + 0.12) break;
-      if (n.hand !== hand || t < n.t - 0.12 || t > n.t + n.d + 0.06) continue;
+      if (n.hand !== hand || t < n.t - 0.12 || t > n.up + 0.06) continue;
       const fi = n.finger;
       // 다가가기(0.12초) → 누름 → 뗌
-      const down = ss(t, n.t - 0.03, n.t + 0.004) * (1 - ss(t, n.t + n.d - 0.01, n.t + n.d + 0.04));
+      const down = ss(t, n.t - 0.03, n.t + 0.004) * (1 - ss(t, n.up - 0.01, n.up + 0.04));
       const near = ss(t, n.t - 0.12, n.t - 0.03);
       const k = Math.max(down, near);
       if (k < amount[fi]) continue;
       amount[fi] = k;
       // 누르면 닿는 자리의 건반이 약 9mm 내려간다
       const y = keyTopY(n.midi) + PAD + (1 - Math.max(near, down)) * 0.012 - down * 0.009;
-      target[fi] = V(keyX(n.midi) - o.x, y, keyZ(n.midi) - 0.004 - o.z);
+      // 엄지는 다른 손가락보다 건반 앞쪽(1.2cm)을 누른다
+      target[fi] = V(keyX(n.midi) - o.x, y, keyZ(n.midi) + (fi === 0 ? 0.012 : -0.004) - o.z);
     }
     for (let fi = 1; fi <= 4; fi++) {
       const [l1, l2, l3, , off, kz] = FING[fi - 1];
@@ -927,7 +939,9 @@ export class Pianist {
         T.y = lerp(Math.max(T.y, KEY_TOP + PAD + 0.006), T.y, rest);
       }
       const d = T.clone().sub(K);
-      const yaw = clamp(Math.atan2(d.dot(l), d.dot(f)), -0.32, 0.32) * (1 - rest);
+      // 손가락 벌림: 검지·새끼는 더, 가운데는 덜(옥타브를 잡으면 새끼가 바깥으로 벌어진다)
+      const spread = SPREAD[fi - 1];
+      const yaw = clamp(Math.atan2(d.dot(l), d.dot(f)), -spread, spread) * (1 - rest);
       const fy = f.clone().applyAxisAngle(u, -yaw);
       let [phi, th] = solveFinger(l1, l2, l3, d.dot(fy), -d.dot(u));
       phi = lerp(phi, 0.5, rest);
@@ -942,12 +956,18 @@ export class Pianist {
         at.addScaledVector(dir, ls[j]);
       }
     }
-    // 엄지: 손허리뼈는 손에 붙어 있고, 첫마디·끝마디를 풀어 건반에 닿는다
+    // 엄지: 손허리뼈는 손에 붙어 있고, 첫마디·끝마디를 풀어 건반에 닿는다.
+    // 엄지 건반이 손 바깥으로 멀면(옥타브·넓은 화음) 손허리뼈째 바깥으로 벌린다(엄지 뿌리 관절, 최대 약 40°)
     const base = W.clone().addScaledVector(f, 0.022).addScaledVector(l, side * -0.02).addScaledVector(u, -0.012);
-    const md = f.clone().multiplyScalar(0.78).addScaledVector(l, side * -0.48).addScaledVector(u, -0.4).normalize();
+    let abduct = 0;
+    if (target[0] && rest < 0.5) {
+      const reach = target[0].clone().sub(base).dot(l) * -side; // 손 바깥쪽으로 떨어진 거리
+      abduct = clamp((reach - 0.045) / 0.045, 0, 1) * 0.7 * side;
+    }
+    const md = f.clone().multiplyScalar(0.78).addScaledVector(l, side * -0.48).addScaledVector(u, -0.4).normalize().applyAxisAngle(u, abduct);
     pose.set('t0' + s, base, md, u.clone().addScaledVector(md, -u.dot(md)).normalize());
     const M = base.clone().addScaledVector(md, THUMB.meta);
-    const tf = f.clone().multiplyScalar(0.85).addScaledVector(l, side * -0.45).normalize();
+    const tf = f.clone().multiplyScalar(0.85).addScaledVector(l, side * -0.45).normalize().applyAxisAngle(u, abduct);
     let T = target[0];
     if (!T || rest > 0.5) {
       T = M.clone().addScaledVector(tf, 0.045).addScaledVector(u, -0.022);
@@ -955,7 +975,8 @@ export class Pianist {
     }
     const d = T.clone().sub(M);
     const tl = V().crossVectors(tf, u).normalize();
-    const yaw = clamp(Math.atan2(d.dot(tl), d.dot(tf)), -0.5, 0.5);
+    // 엄지는 손바닥 옆(손 바깥쪽: 오른손은 왼쪽, 왼손은 오른쪽)으로 크게 벌어진다(옥타브·넓은 화음)
+    const yaw = clamp(Math.atan2(d.dot(tl), d.dot(tf)), side > 0 ? -0.95 : -0.5, side > 0 ? 0.5 : 0.95);
     const fy = tf.clone().applyAxisAngle(u, -yaw);
     let [phi, th] = solveFinger(THUMB.prox, THUMB.dist, 0.0001, d.dot(fy), -d.dot(u));
     phi = clamp(phi, -0.3, 1.0);

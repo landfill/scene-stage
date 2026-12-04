@@ -14,6 +14,8 @@ export interface RawPiece {
   dyn: [number, number][];
   /** [시각, crescendo | diminuendo | stop] */
   wedges: [number, string][];
+  /** 페달을 뗐다 밟는 순간(초). MIDI에 페달이 있는 곡만. 없으면 왼손 베이스에서 정한다 */
+  lifts?: number[];
 }
 
 export interface Note {
@@ -26,6 +28,8 @@ export interface Note {
   v: number;
   /** 손가락 0(엄지)…4(새끼) */
   finger: number;
+  /** 손가락이 건반에서 떠나는 시각(초). 손이 다음 자리로 가야 하면 악보 길이보다 일찍 떼고 소리는 페달이 잇는다 */
+  up: number;
   /** 페달이 잡아 두어 소리가 이어지는 끝(초) */
   ring: number;
 }
@@ -95,7 +99,7 @@ export function readPiece(raw: RawPiece): Piece {
     return stepAt(t);
   };
 
-  const notes: Note[] = raw.notes.map(([midi, t, d, h]) => ({ midi, t, d: Math.max(0.06, d), hand: h ? 1 : 0, v: 0.6, finger: 2, ring: t + d }));
+  const notes: Note[] = raw.notes.map(([midi, t, d, h]) => ({ midi, t, d: Math.max(0.06, d), hand: h ? 1 : 0, v: 0.6, finger: 2, up: t + Math.max(0.06, d), ring: t + d }));
   notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
 
   // ── 세기: 셈여림 × 성부(오른손 맨 윗음이 선율) × 프레이즈 안의 숨 ────────────
@@ -122,10 +126,10 @@ export function readPiece(raw: RawPiece): Piece {
   }
 
   // ── 페달: 왼손 베이스가 새로 들어오는 곳(마디 첫 박, 화음이 바뀌는 곳)에서 뗐다 밟는다 ───────
-  const lifts: number[] = [];
+  const lifts: number[] = raw.lifts ? [...raw.lifts] : [];
   let lastBass = -1,
     lastLift = -9;
-  for (const n of notes) {
+  for (const n of raw.lifts ? [] : notes) {
     if (n.hand !== 0) continue;
     const bar = barAt(n.t);
     const onBar = Math.abs(n.t - bars[bar]) < 0.05;
@@ -146,48 +150,177 @@ export function readPiece(raw: RawPiece): Piece {
     n.ring = Math.max(end, Math.min(nxt ?? length + 3, end + 4));
   }
 
-  // ── 손가락: 동시에 누르는 음을 낮은 음부터 늘어놓고 손 모양(엄지가 안쪽)에 맞춘다 ───────
-  for (const hand of [0, 1] as const) {
-    const hs = notes.filter((n) => n.hand === hand);
-    let center = hand ? 67 : 50;
-    for (let i = 0; i < hs.length; ) {
-      let j = i;
-      while (j < hs.length && hs[j].t - hs[i].t < 0.03) j++;
-      const g = hs.slice(i, j).sort((a, b) => a.midi - b.midi);
-      const k = g.length;
-      if (k >= 2) {
-        // 화음: 양 끝을 엄지·새끼로, 가운데는 사이를 고르게
-        g.forEach((n, x) => {
-          const f = k === 1 ? 2 : Math.round((x / (k - 1)) * 4);
-          n.finger = hand ? f : 4 - f;
-        });
-      } else {
-        // 한 음: 손 가운데에서 떨어진 만큼(온음 하나당 손가락 하나)
-        const n = g[0];
-        const off = clamp(Math.round((n.midi - center) / 2.2), -2, 2);
-        n.finger = hand ? 2 + off : 2 - off;
-        // 손이 따라간다
-        center += (n.midi - center) * 0.5;
-      }
-      if (k >= 2) center = (g[0].midi + g[k - 1].midi) / 2;
-      i = j;
-    }
-  }
-  // 같은 손가락이 이어진 두 음을 겹쳐 누르지 않게(앞 음이 아직 눌려 있으면 옆 손가락으로)
-  for (const hand of [0, 1] as const) {
-    const hs = notes.filter((n) => n.hand === hand);
-    for (let i = 0; i < hs.length; i++) {
-      const n = hs[i];
-      for (let j = i - 1; j >= 0 && hs[j].t > n.t - 4; j--) {
-        const p = hs[j];
-        if (p.finger !== n.finger || p.midi === n.midi || p.t + p.d <= n.t + 0.01) continue;
-        const up = (n.midi > p.midi) === (hand === 1) ? 1 : -1;
-        n.finger = clamp(n.finger + up, 0, 4);
-      }
-    }
-  }
+  // ── 손가락: 손마다 동시에 누르는 음을 한 묶음으로 보고, 묶음마다 가능한 손가락 배치 가운데 ──────
+  //    손 벌림·손가락 쌍의 편한 폭·약한 손가락·검은 건반의 엄지·엄지 넘기기 비용이 곡 전체에서 가장 작은 길을 고른다.
+  for (const hand of [0, 1] as const) assignFingers(notes.filter((n) => n.hand === hand), hand);
+  // ── 건반을 떼는 시각: 손이 다음 묶음으로 가야 하는데 그 음을 누른 채로는 닿지 않거나(손 폭 밖) 같은 손가락이 필요하면
+  //    다음 묶음 직전에 뗀다(소리는 페달이 잇는다). 위에서 본 건반과 손가락이 실제 손처럼 맞는다.
+  for (const hand of [0, 1] as const) releaseForReach(notes.filter((n) => n.hand === hand), hand);
 
   return { title: raw.title, length, bars, notes, lifts, level, barAt };
+}
+
+// ── 손가락 배치 ─────────────────────────────────────────────
+// 오른손 기준 손가락 쌍(낮은 번호 → 높은 번호)의 폭(반음): [최소 가능, 최소 편함, 최소 느긋, 최대 느긋, 최대 편함, 최대 가능]
+// (Parncutt 외 1997의 손가락 폭 표). 왼손은 음높이를 뒤집어(-midi) 같은 표를 쓴다.
+const SPAN: Record<string, [number, number, number, number, number, number]> = {
+  '01': [-5, -3, 1, 5, 8, 10],
+  '02': [-4, -2, 3, 7, 10, 12],
+  '03': [-3, -1, 5, 9, 12, 14],
+  '04': [-1, 1, 7, 10, 13, 15],
+  '12': [1, 1, 1, 2, 3, 5],
+  '13': [1, 1, 3, 4, 5, 7],
+  '14': [2, 2, 5, 6, 8, 10],
+  '23': [1, 1, 1, 2, 2, 4],
+  '24': [1, 1, 3, 4, 5, 7],
+  '34': [1, 1, 1, 2, 3, 5],
+};
+const black = (m: number) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
+/** 손가락 쌍 fa→fb가 (손 방향으로 맞춘) 음 거리 d를 짚는 비용 */
+function spanCost(fa: number, fb: number, d: number) {
+  if (fa === fb) return d === 0 ? 0 : 9 + Math.abs(d);
+  if (fa > fb) [fa, fb, d] = [fb, fa, -d];
+  const [minP, minC, minR, maxR, maxC, maxP] = SPAN[`${fa}${fb}`];
+  const w = fa === 0 ? 1 : 2;
+  let c = 0;
+  if (d > maxC) c += 2 * (d - maxC);
+  if (d < minC) c += 2 * (minC - d);
+  if (d > maxR) c += w * (d - maxR);
+  if (d < minR) c += w * (minR - d);
+  if (d > maxP || d < minP) c += 10;
+  return c;
+}
+/** 이어지는 두 음(앞 음 a, 손가락 fa → 다음 음 b, 손가락 fb). p는 손 방향으로 맞춘 음높이 */
+function stepCost(pa: number, fa: number, ma: number, pb: number, fb: number, mb: number, held: boolean) {
+  if (fa === fb && pa === pb) return 0;
+  // 손 폭이 아예 닿지 않는 도약은 손 자리를 옮기는 비용 하나로 본다. 도약의 양 끝은 바깥쪽 손가락으로
+  // (떠나는 음은 뛰는 쪽 반대 끝, 내려앉는 음은 뛰는 쪽 끝: 왼손 베이스에서 위 화음으로 가면 베이스는 새끼, 화음 위는 엄지)
+  const lo = Math.min(fa, fb),
+    hi = Math.max(fa, fb);
+  const d = (pb - pa) * (fa <= fb ? 1 : -1);
+  const [minP, , , , , maxP] = fa === fb ? [-4, 0, 0, 0, 0, 4] : SPAN[`${lo}${hi}`];
+  if (d > maxP + 2 || d < minP - 2) return 12 + 0.4 * (pb > pa ? 4 - fb + fa : fb + 4 - fa);
+  // 같은 손가락으로 가까운 다른 건반: 이어 치면 매우 어색하고, 떼고 옮기면 조금
+  if (fa === fb) return held ? 9 + Math.abs(pb - pa) : 2 + Math.abs(pb - pa) * 0.25;
+  let c = Math.min(spanCost(fa, fb, pb - pa), 12);
+  // 가운데 손가락 다음 약손가락
+  if (fa === 2 && fb === 3) c += 1;
+  // 엄지 넘기기·엄지 위로 건너기(손 방향과 거꾸로 가는 엄지 쌍)
+  if (lo === 0 && (pb - pa) * (fb - fa) < 0) {
+    const thumbKey = fa === 0 ? ma : mb,
+      otherKey = fa === 0 ? mb : ma;
+    c += black(thumbKey) && !black(otherKey) ? 3 : 1;
+  }
+  return c;
+}
+/** 한 음에 한 손가락: 약한 손가락, 검은 건반의 엄지·새끼 */
+function fingerCost(f: number, m: number) {
+  let c = f === 3 ? 0.6 : f === 4 ? 0.4 : 0;
+  if (black(m) && f === 0) c += 2.5;
+  if (black(m) && f === 4) c += 1;
+  return c;
+}
+/** k개에서 손가락 고르기(손 방향으로 낮은 음 → 낮은 번호) */
+function combos(k: number): number[][] {
+  const out: number[][] = [];
+  const go = (from: number, acc: number[]) => {
+    if (acc.length === k) return void out.push(acc);
+    for (let f = from; f <= 4 - (k - acc.length - 1); f++) go(f + 1, [...acc, f]);
+  };
+  go(0, []);
+  return out;
+}
+
+function groupsOf(hs: Note[]) {
+  const gs: Note[][] = [];
+  for (let i = 0; i < hs.length; ) {
+    let j = i;
+    while (j < hs.length && hs[j].t - hs[i].t < 0.03) j++;
+    gs.push(hs.slice(i, j));
+    i = j;
+  }
+  return gs;
+}
+
+/** 손 하나의 손가락을 곡 전체에서 비용이 가장 작게(묶음마다 가능한 배치를 상태로 둔 동적 계획법) */
+function assignFingers(hs: Note[], hand: 0 | 1) {
+  const dir = hand ? 1 : -1;
+  // 다섯 음이 넘는 묶음은 손 방향 끝 다섯 음만 고르고 나머지는 이웃 손가락을 함께 쓴다
+  const gs = groupsOf(hs).map((g) => [...g].sort((a, b) => (a.midi - b.midi) * dir));
+  if (!gs.length) return;
+  const opts = gs.map((g) => combos(Math.min(5, g.length)));
+  const own = gs.map((g, i) => opts[i].map((fs) => chordCost(g, fs, dir)));
+  const cost: number[][] = [own[0]];
+  const from: number[][] = [own[0].map(() => -1)];
+  for (let i = 1; i < gs.length; i++) {
+    const A = gs[i - 1],
+      B = gs[i];
+    // 앞 묶음이 아직 눌린 채(레가토)인지
+    const held = A.some((a) => a.t + a.d > B[0].t - 0.02);
+    // 쉼이 길면 손을 옮길 시간이 있다
+    const gap = B[0].t - Math.max(...A.map((a) => a.t + a.d));
+    const w = gap > 0.25 ? 0.5 : 1;
+    const row: number[] = [],
+      back: number[] = [];
+    opts[i].forEach((fb, bi) => {
+      let best = Infinity,
+        arg = 0;
+      opts[i - 1].forEach((fa, ai) => {
+        let c = cost[i - 1][ai];
+        if (c >= best) return;
+        let t = 0;
+        for (let x = 0; x < fa.length; x++)
+          for (let y = 0; y < fb.length; y++) t += stepCost(A[x].midi * dir, fa[x], A[x].midi, B[y].midi * dir, fb[y], B[y].midi, held);
+        c += (w * t) / (fa.length * fb.length);
+        if (c < best) {
+          best = c;
+          arg = ai;
+        }
+      });
+      row.push(best + own[i][bi]);
+      back.push(arg);
+    });
+    cost.push(row);
+    from.push(back);
+  }
+  let k = cost[cost.length - 1].indexOf(Math.min(...cost[cost.length - 1]));
+  for (let i = gs.length - 1; i >= 0; i--) {
+    const fs = opts[i][k];
+    gs[i].forEach((n, x) => (n.finger = fs[Math.min(x, fs.length - 1)]));
+    k = from[i][k];
+  }
+}
+/** 한 묶음(화음) 안의 손가락 폭과 손가락마다의 비용 */
+function chordCost(g: Note[], fs: number[], dir: number) {
+  let c = 0;
+  for (let x = 0; x < fs.length; x++) {
+    c += fingerCost(fs[x], g[x].midi);
+    for (let y = x + 1; y < fs.length; y++) c += spanCost(fs[x], fs[y], (g[y].midi - g[x].midi) * dir);
+  }
+  return c;
+}
+
+/** 누른 음을 뗄 때: 같은 손의 다음 묶음이 그 음을 누른 채로는 닿지 않으면(손 폭 밖이거나 같은 손가락) 그 직전에 */
+function releaseForReach(hs: Note[], hand: 0 | 1) {
+  const dir = hand ? 1 : -1;
+  const gs = groupsOf(hs);
+  for (let i = 0; i < gs.length; i++)
+    for (const a of gs[i]) {
+      for (let j = i + 1; j < gs.length && gs[j][0].t < a.up; j++) {
+        const clash = gs[j].some((b) => {
+          if (b.finger === a.finger) return true;
+          const [fa, fb, d] = a.finger < b.finger ? [a.finger, b.finger, (b.midi - a.midi) * dir] : [b.finger, a.finger, (a.midi - b.midi) * dir];
+          const [minP, , , , , maxP] = SPAN[`${fa}${fb}`];
+          return d > maxP || d < minP;
+        });
+        if (clash) {
+          // 손은 다음 묶음 직전(앞 묶음과의 간격의 65%, 길어야 0.24초)부터 옮겨 간다: 그때 손가락을 든다(연주자의 손 계획과 같은 시각)
+          const travel = Math.min(0.24, (gs[j][0].t - gs[j - 1][0].t) * 0.65);
+          a.up = Math.max(a.t + 0.06, Math.min(a.up, gs[j][0].t - travel + 0.02));
+          break;
+        }
+      }
+    }
 }
 
 /** 셈여림 이름 */
