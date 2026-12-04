@@ -3,7 +3,7 @@
 // 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
 import * as THREE from 'three';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
-import { AFRAME, BENCHES, BIKES, LAMPS, PYLON, SCULPTURE, TREES } from './layout';
+import { AFRAME, BENCHES, BIKES, LAMPS, SCULPTURE, SIGNS, TREES, signNormal } from './layout';
 import type { Place } from './district';
 
 const WARM = new THREE.Color('#ffc078');
@@ -304,7 +304,10 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     b.put('aoBlob', groundBlob(SCULPTURE.x, SCULPTURE.z, 5.9));
     b.put('aoBlob', groundBlob(TREES[0].x, TREES[0].z, 5.6));
     b.put('aoBlob', groundBlob(TREES[1].x, TREES[1].z, 2.7));
-    b.put('aoBlob', groundBlob(PYLON.x, PYLON.z, 2.2, 0.9, Math.atan2(0.3 - PYLON.x, 29 - PYLON.z)));
+    for (const sg of SIGNS) {
+      const n = signNormal(sg);
+      b.put('aoBlob', groundBlob(sg.x, sg.z, 2.2, 0.9, Math.atan2(n.x, n.z)));
+    }
   }
 
   // ── 창 아래·지붕 테두리 아래로 흘러내린 빗물 자국 ───────────

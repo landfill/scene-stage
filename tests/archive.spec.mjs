@@ -69,6 +69,8 @@ for (const work of works) {
     // 일시정지: 카운터가 멈춘다
     await page.locator('#k-play').click();
     await expect(page.locator('#vfd-mode')).toHaveText('PAUSE');
+    // 카운터는 다음 화면 프레임에 고쳐 쓰인다: 멈춘 시각이 그려진 뒤에 읽는다(프레임이 느린 환경에서 1초 어긋나던 것)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const paused = await counter(page);
     await page.waitForTimeout(1500);
     expect(await counter(page)).toBe(paused);

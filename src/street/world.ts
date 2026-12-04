@@ -14,7 +14,7 @@ import { Crowd } from './people';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { addressPlate, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, marquee, neonSign, plaque, transom, vinyl, wallLabel, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
-import { PYLON, VENUES, onFacade, type VenueId } from './layout';
+import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, onFacade, route, signFront, signNormal, walkable, type VenueId } from './layout';
 
 export interface WorkSpec {
   work: Work;
@@ -29,6 +29,12 @@ export interface ScreenRect {
 }
 
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+/** 안내판의 화살표: 앞에서 오른쪽으로 잰 각(도). 곧장 앞·뒤는 좁게(±15°), 비스듬한 쪽은 넓게 */
+function arrowFor(deg: number) {
+  const a = Math.abs(deg),
+    right = deg >= 0;
+  return a < 15 ? '↑' : a < 67.5 ? (right ? '↗' : '↖') : a < 112.5 ? (right ? '→' : '←') : a < 165 ? (right ? '↘' : '↙') : '↓';
+}
 
 export class StreetWorld {
   renderer: THREE.WebGLRenderer;
@@ -38,11 +44,16 @@ export class StreetWorld {
   private bloom!: UnrealBloomPass;
   private time = { value: 0 };
   private district!: DistrictOut;
-  private dir!: Directory;
+  /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
+  private dirs: Directory[] = [];
+  /** 안내판마다 판 전체·건물 이름·작품 줄이 세계에 놓인 자리(움직이지 않으므로 한 번만 셈) */
+  private signQuads: { board: Quad; heads: Map<string, Quad>; lines: Map<string, Quad> }[] = [];
+  /** 버튼과 강조가 올라가는 안내판(가까이 마주 선 판, 없으면 -1) */
+  private activeSign = -1;
   private specs: WorkSpec[] = [];
   private posterGlow = new Map<string, { cur: number; hover: number; sel: number }>();
   private doorState = new Map<VenueId, { cur: number; open: number; hover: number; glow: number }>();
-  private pylonTarget: UV | null = null;
+  private signTarget: UV | null = null;
   private cursor!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private cursorOn = 0;
   private cursorWant = 0;
@@ -206,19 +217,57 @@ export class StreetWorld {
       const v = VENUES.find((x) => x.id === id)!;
       return onFacade(v, v.door.u, 0);
     };
-    const dist = (id: VenueId) => Math.round(Math.hypot(doorOf(id).x - PYLON.x, doorOf(id).z - PYLON.z));
     const hallV = VENUES.find((v) => v.id === 'hall')!,
       cinV = VENUES.find((v) => v.id === 'cinema')!,
       galV = VENUES.find((v) => v.id === 'gallery')!,
       cafeV = VENUES.find((v) => v.id === 'cafe')!;
-    const arrows: Record<VenueId, string> = { hall: '↑', cinema: '↗', gallery: '↖', cafe: '↗' };
     // 홀덤카페는 작품 대신 게임 한 줄
     const linesOf = (v: (typeof VENUES)[number]) =>
       v.game ? [{ slug: HOLDEM.slug, label: `${HOLDEM.title} · ${HOLDEM.line}` }] : byVenue(v.id).map((s) => ({ slug: s.work.slug, label: s.label }));
-    this.dir = directory(
-      VENUES.map((v) => ({ venue: v, arrow: arrows[v.id], dist: dist(v.id), works: linesOf(v) })),
-      PYLON.w / PYLON.h,
-    );
+    // 문 앞의 걸을 수 있는 자리(거리를 잴 끝)
+    const doorFront = (v: (typeof VENUES)[number]) => {
+      let d = 1.2,
+        p = onFacade(v, v.door.u, d);
+      while (!walkable(p.x, p.z) && d < v.stand) p = onFacade(v, v.door.u, (d += 0.2));
+      return p;
+    };
+    const short: Record<VenueId, string> = { hall: '고치홀', cinema: '극장', gallery: '갤러리', cafe: '카페' };
+    const blocks = VENUES.map((v) => ({ v, pts: [onFacade(v, -v.width / 2, 0), onFacade(v, v.width / 2, 0), onFacade(v, v.width / 2, -7), onFacade(v, -v.width / 2, -7)] }));
+    // 판마다: 그 자리에서 본 방향(문 쪽)과 걸어가는 거리, 지금 여기, 작은 지도. 줄의 짜임은 모두 같다
+    this.dirs = SIGNS.map((sg, i) => {
+      const n = signNormal(sg);
+      const a0 = sg.ahead ?? { x: -n.x, z: -n.z };
+      const al = Math.hypot(a0.x, a0.z);
+      const f = { x: a0.x / al, z: a0.z / al },
+        r = { x: -f.z, z: f.x };
+      const me = signFront(sg);
+      const groups = VENUES.map((v) => {
+        const door = doorOf(v.id);
+        const dx = door.x - me.x,
+          dz = door.z - me.z;
+        const deg = (Math.atan2(dx * r.x + dz * r.z, dx * f.x + dz * f.z) * 180) / Math.PI;
+        const to = doorFront(v);
+        let len = 0,
+          at = me;
+        for (const p of route(me.x, me.z, to.x, to.z)) {
+          len += Math.hypot(p.x - at.x, p.z - at.z);
+          at = p;
+        }
+        return { venue: v, arrow: arrowFor(deg), dist: Math.max(1, Math.round(len)), here: sg.venue === v.id, works: linesOf(v) };
+      });
+      return directory(groups, SIGN.w / SIGN.h, {
+        here: sg.here,
+        res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512,
+        map: {
+          me,
+          ahead: f,
+          blocks: blocks.map((b) => ({ pts: b.pts, name: short[b.v.id], here: sg.venue === b.v.id })),
+          walk: WALK,
+          sculpture: { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth },
+          signs: SIGNS.filter((o) => o !== sg).map((o) => ({ x: o.x, z: o.z })),
+        },
+      });
+    });
     const loader = new THREE.TextureLoader();
     const covers = await Promise.all(
       specs.map(
@@ -255,7 +304,7 @@ export class StreetWorld {
       batch,
       this.scene,
       {
-        pylon: this.dir.texture,
+        signs: this.dirs.map((d) => d.texture),
         transoms,
         hallName: hallSign(hallV.name, `${hallV.en} · LIVE · ${hallV.sign}`, 12 / 2.6),
         marquee: marquee(`NOW SHOWING · ${cinV.name} · 오늘 상영 ${films.length}편`, films, 4.2 / 0.5),
@@ -412,20 +461,45 @@ export class StreetWorld {
     d.transom.material.needsUpdate = true;
     old?.dispose();
   }
-  setPylonHover(uv: UV | null) {
-    this.pylonTarget = uv;
-    if (!uv) return;
-    const p = this.district.pylon;
+  /** 버튼을 올릴 안내판을 바꾼다(가리킨 줄의 강조는 거둔다) */
+  setActiveSign(i: number) {
+    if (i === this.activeSign) return;
+    this.activeSign = i;
+    this.signTarget = null;
+  }
+  /** 안내판에서 가리킨 줄(UV)을 밝힌다 */
+  setSignHover(uv: UV | null) {
+    this.signTarget = uv;
+    const p = this.district.signs[this.activeSign];
+    if (!uv || !p) return;
     const uc = (uv.u0 + uv.u1) / 2,
       vc = (uv.v0 + uv.v1) / 2;
     const m = p.place.m((uc - 0.5) * p.w, p.bottom + p.h * (1 - vc), 0.022);
-    const hl = p.highlight;
-    hl.matrixAutoUpdate = false;
-    hl.matrix.copy(m).multiply(new THREE.Matrix4().makeScale((uv.u1 - uv.u0) * p.w, (uv.v1 - uv.v0) * p.h, 1));
+    this.district.signHighlight.matrix.copy(m).multiply(new THREE.Matrix4().makeScale((uv.u1 - uv.u0) * p.w, (uv.v1 - uv.v0) * p.h, 1));
   }
   /** 안내판에서 그 줄(작품 slug) 또는 건물 이름(건물 id)의 자리 */
-  pylonUV(key: string): UV | null {
-    return this.dir.lines.get(key) ?? this.dir.heads.get(key) ?? null;
+  signUV(key: string): UV | null {
+    const d = this.dirs[0];
+    return d.lines.get(key) ?? d.heads.get(key) ?? null;
+  }
+  /** 안내판 i의 판 전체·건물 이름·작품 줄의 세계 자리 */
+  signAnchors(i: number) {
+    if (!this.signQuads.length) {
+      const d = this.dirs[0];
+      this.signQuads = this.district.signs.map((p) => {
+        const onBoard = (uv: UV): Quad => {
+          const x = (t: number) => (t - 0.5) * p.w,
+            y = (t: number) => p.bottom + p.h * (1 - t);
+          return [p.place.p(x(uv.u0), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v0), 0.01), p.place.p(x(uv.u0), y(uv.v0), 0.01)];
+        };
+        return {
+          board: onBoard({ u0: 0, v0: 0, u1: 1, v1: 1 }),
+          heads: new Map([...d.heads].map(([k, uv]) => [k, onBoard(uv)])),
+          lines: new Map([...d.lines].map(([k, uv]) => [k, onBoard(uv)])),
+        };
+      });
+    }
+    return this.signQuads[i];
   }
   setCursor(p: { x: number; z: number } | null) {
     this.cursorWant = p ? 1 : 0;
@@ -434,17 +508,8 @@ export class StreetWorld {
 
   // ── 앵커(화면 위 버튼이 겹칠 자리) ─────────────────────────
   get anchors() {
-    const d = this.district,
-      p = d.pylon;
-    const onBoard = (uv: UV): Quad => {
-      const x = (t: number) => (t - 0.5) * p.w,
-        y = (t: number) => p.bottom + p.h * (1 - t);
-      return [p.place.p(x(uv.u0), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v0), 0.01), p.place.p(x(uv.u0), y(uv.v0), 0.01)];
-    };
+    const d = this.district;
     return {
-      heads: new Map([...this.dir.heads].map(([k, uv]) => [k, onBoard(uv)])),
-      lines: new Map([...this.dir.lines].map(([k, uv]) => [k, onBoard(uv)])),
-      board: onBoard({ u0: 0, v0: 0, u1: 1, v1: 1 }),
       posters: new Map([...d.posters].map(([k, v]) => [k, v.quad])),
       labels: new Map([...d.posters].map(([k, v]) => [k, v.labelQuad])),
       links: new Map([...d.posters].map(([k, v]) => [k, v.linkQuad])),
@@ -565,8 +630,8 @@ export class StreetWorld {
       d.leaves.forEach((leaf, i) => leaf.position.copy(d.shut[i]).addScaledVector(d.slide, (i === 0 ? -1 : 1) * off));
       d.transom.material.color.setScalar(1 + s.glow * 0.45);
     }
-    const hl = this.district.pylon.highlight.material as THREE.MeshBasicMaterial;
-    hl.opacity += ((this.pylonTarget ? 0.16 : 0) - hl.opacity) * k;
+    const hl = this.district.signHighlight.material as THREE.MeshBasicMaterial;
+    hl.opacity += ((this.signTarget ? 0.16 : 0) - hl.opacity) * k;
     this.cursorOn += (this.cursorWant - this.cursorOn) * k;
     this.cursor.material.opacity = this.cursorOn * (0.55 + 0.25 * Math.sin(t * 4));
     this.cursor.visible = this.cursorOn > 0.01;

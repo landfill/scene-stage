@@ -256,7 +256,9 @@ test('키보드만으로 표지판에서 첫 재생까지', async ({ page, isMob
   await page.keyboard.press('Enter');
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('.poster[aria-pressed="true"]')).toBeFocused();
-  for (let i = 0; i < 8 && !(await page.locator('#enter').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  // 화면에 걸린 포스터를 차례로 지나 입장 버튼까지(고치홀 포스터 벽은 모두 한 화면에 든다)
+  const tabs = works.filter((w) => venueOf(w) === 'hall').length + 2;
+  for (let i = 0; i < tabs && !(await page.locator('#enter').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(page.locator('#enter')).toBeFocused();
   await page.keyboard.press('Enter');
   await expectPlaying(page);
