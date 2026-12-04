@@ -82,6 +82,6 @@ export const SHOTS: Record<string, Shot> = {
 
 // ─── 캡션 ───────────────────────────────────────────
 // 원곡 가사를 그대로 옮기지 않고, 곡의 분위기에 맞춘 짧은 자작 문구 + 제목만 사용했다.
-// 라이선스가 있는 가사를 직접 넣고 싶다면 src/lyrics.ts 를 수정하면 된다.
+// (아카이브: 자막 문구와 시각은 captions.ts)
 export type CapStyle = 'title' | 'low' | 'left' | 'hero' | 'words' | 'giant' | 'small';
 export interface Cap { a: number; b: number; ko?: string; en?: string; style: CapStyle }
