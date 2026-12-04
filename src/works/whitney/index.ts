@@ -4,9 +4,10 @@
 // · 복셀 무대(stage.ts), 픽셀 장면(pixel.ts), 컷 편집표와 샷(timeline.ts), 자작 캡션(lyrics.ts), 합성 악기(audio.ts)는
 //   원본 그대로이고, 진입점만 주어진 화면(host) 하나에 공연을 올리는 모듈로 다시 썼다.
 //   캡션 배치(autoPos)·캡션 DOM·장면 전환(renderAt)은 main.ts에서 그대로 옮겼다.
-// · 음악: 원본의 기본 재생은 원곡 노래방 MIDI(song.mid)를 이 앱의 합성음으로 다시 연주하는 모드다.
-//   아카이브는 공개 저장소·공개 사이트라 원곡 MIDI, 채보(melody.json), 원곡 가사(lyrics.local.ts)는 옮기지 않고,
-//   원본의 ?midi=off 와 같은 내장 자작 악보(score.ts, 새로 작곡한 워드리스 선율)로 연주한다. 영상과 캡션 시각은 같다.
+// · 음악: 원본 사이트의 기본 재생과 같이, 노래방 MIDI(song.mid)의 모든 트랙을 이 앱의 합성음으로 다시 연주한다
+//   (midi.ts·midiscore.ts 그대로, 도입부 박자는 채보 melody.json). song.mid 는 원본에서 가사 메타 이벤트만 뺀 사본이라
+//   연주는 원본과 같다. 원곡 가사 자막(lyrics.local.ts)은 옮기지 않고 자작 캡션(lyrics.ts)을 쓴다.
+//   원본의 ?midi=off(내장 자작 악보)·?melody·?sing 주소 옵션은 두지 않는다.
 // · 시작·엔딩 화면, 재생 막대, 음량, 전체화면, 단축키는 데크·공연장이 맡는다.
 //   아직 재생하지 않았을 때는 원본 대기 화면처럼 3초 지점의 무대를 어둡게 보여 준다.
 import '@fontsource/noto-serif-kr/400.css';

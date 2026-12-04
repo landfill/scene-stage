@@ -1,6 +1,13 @@
 // 악보 / 타임라인 데이터. 모든 음악은 여기서 "코드"로 정의된다.
 // 멜로디는 원곡을 옮긴 것이 아니라, 발라드의 분위기(무반주 인트로 → 잔잔한 벌스 → 전조되는 클라이맥스)를
 // 참고해 새로 작곡한 워드리스 선율이다.
+// (아카이브: 위 내장 자작 악보(buildScore)는 원본의 ?midi=off 에 해당한다. 기본 재생은 원본처럼 아래 MIDI 모드다)
+
+import { buildMidiScore } from './midiscore';
+// 원본 song.mid 에서 가사 메타 이벤트(FF 05)만 뺀 사본. 음표·템포·화음 기호는 그대로라 연주는 원본과 같다
+import songMid from './song.mid?inline';
+// 원본 채보. 도입부(MIDI 에 없는 원곡 벌스 1절)의 음 시작 시각(박자)을 여기서 가져온다
+import melody from './melody.json';
 
 // 아카이브: 음절 형식만 남긴다(원본은 singing.ts). 가사 음절 합성(?sing=on)은 옮기지 않았다.
 export interface Syl { on: string[]; v: string; co: string[] }
@@ -53,8 +60,8 @@ const KEY_ROOT = 57; // A3
 const HUM_END = 36.0; // 무반주 도입부의 허밍이 끝나는 시각(초)
 const INTRO_BAND_BAR = 10; // 이 마디(≈36.4초)부터 허밍 없이 반주가 들어온다
 
-// 아카이브: 채보(melody.json)·가사(lyrics.local.ts)·주소 옵션(?melody, ?sing)은 옮기지 않았다.
-// 원본의 ?midi=off 와 같은 내장(자작) 악보만 쓴다.
+// 아카이브: 채보를 합성 보컬이 부르는 실험 옵션(?melody=on)·가사 음절 합성(?sing=on)·원곡 가사(lyrics.local.ts)는 옮기지 않았다.
+// (채보 melody.json 은 아래 MIDI 모드의 도입부 박자에만 쓴다)
 export const MELODY_ON = false;
 const OVERRIDE = null as number[][] | null;
 
@@ -337,9 +344,36 @@ export function buildScore(): Score {
   return { events, voice, piano };
 }
 
-// 아카이브: MIDI 모드(src/song.mid)는 옮기지 않았다. 원본의 ?midi=off 와 같은 내장(자작) 악보로 연주한다.
-export const MIDI_ON = false;
-export const SCORE: Score = buildScore();
+// MIDI 모드(원본 기본값): 사용자가 준 MIDI(song.mid)에서 멜로디 라인과 모든 반주 트랙을 가져오고, 소리는 이 앱의 합성음으로 연주한다.
+// 아카이브에서는 원본 사이트의 기본 재생과 같게 늘 MIDI 모드로 연주한다(원본의 ?midi=off 선택지는 두지 않는다).
+export const MIDI_ON = true;
+function midiBytes(): Uint8Array {
+  const bin = atob(songMid.split(',')[1]);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+// 시간 정렬 앵커 [MIDI 초, 영상 초]. 앵커 사이는 구간별로 속도를 다르게 늘리고 줄인다.
+// 근거: 원곡 캡션의 시작 시각 ↔ 같은 가사가 시작되는 MIDI 가사 이벤트 시각(원본에서 잡은 값 그대로).
+// 이 MIDI 는 원곡 벌스(영상 0~약 44초)가 없고 후렴으로 시작하므로, MIDI 의 첫 음이 영상 약 45초에 놓인다.
+//  - MIDI 3.1초   ↔ 44.9초  (본격적인 시작)
+//  - MIDI 28.4초  ↔ 70.5초
+//  - MIDI 42.3초  ↔ 83.2초
+//  - MIDI 64.0초  ↔ 105.3초 (후렴 반복)
+//  - MIDI 76.6초  ↔ 116.8초
+//  - MIDI 113.7초 ↔ 156.2초 (간주 끝)
+//  - MIDI 147.6초 ↔ 191.0초 (마지막 후렴)
+//  - MIDI 200.9초 ↔ 243.5초
+//  - MIDI 227.5초 ↔ 261.8초 (마지막 음)
+export const MIDI_ANCHORS: [number, number][] = [[3.1, 44.9], [28.4, 70.5], [42.3, 83.2], [64.0, 105.3], [76.6, 116.8], [113.7, 156.2], [147.6, 191.0], [200.9, 243.5], [227.5, 261.8]];
+// 도입부(영상 0~약 44초)는 원곡 벌스 1절. MIDI 에는 같은 선율이 벌스 2절(MIDI 34.9~63.5초, 영상 약 80~105초)에 있으므로 그 멜로디를 느리게 늘려 쓴다.
+//  - MIDI 34.9초  ↔ 영상 2.6초  (1절 첫 구절 시작)
+//  - MIDI 49.7초  ↔ 영상 20.4초 (1절 둘째 구절 시작)
+//  - MIDI 63.5초  ↔ 영상 36.2초 (1절 끝)
+export const INTRO_ANCHORS: [number, number][] = [[34.9, 2.6], [49.7, 20.4], [63.5, 36.2]];
+const midiBuilt = buildMidiScore(midiBytes(), { intensityAt, anchors: MIDI_ANCHORS, verse: melody.notes, introAnchors: INTRO_ANCHORS, barSec: BAR });
+// MIDI 에서 멜로디를 읽지 못하면(그럴 일은 없지만) 원본의 ?midi=off 와 같은 내장 자작 악보로 연주한다
+export const SCORE: Score = midiBuilt.events.length ? midiBuilt : buildScore();
+/** MIDI 모드에서 적용된 구간별 속도(디버그/확인용) */
+export const MIDI_WARP = midiBuilt.warp;
 
 // ── 시각화용: 시간 t의 보컬 상태 ────────────────────
 export interface Vocal { on: number; pitch: number; env: number; shape: number }

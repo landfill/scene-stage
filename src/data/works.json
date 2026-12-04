@@ -220,7 +220,7 @@
     "experienceType": "embedded",
     "originalUrl": "https://whitney-nu.vercel.app/",
     "credits": "오늘의 무대 · I Will Always Love You",
-    "rights": "원곡의 녹음·MIDI·가사는 쓰지 않았습니다. 이 작품을 위해 새로 쓴 워드리스 선율과 반주를 브라우저가 그 자리에서 합성하고, 자막은 곡의 분위기에 맞춘 자작 문구입니다.",
+    "rights": "원곡 녹음은 쓰지 않았습니다. 원본 사이트처럼 노래방 MIDI 편곡의 음표를 브라우저가 그 자리에서 합성음으로 연주합니다. 자막은 원곡 가사가 아니라 곡의 분위기에 맞춘 자작 문구입니다.",
     "publishedAt": null,
     "featuredOrder": 7,
     "relatedIds": [
