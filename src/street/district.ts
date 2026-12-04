@@ -3,7 +3,7 @@
 // (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
 import { Batch, box, panel, wall, glowQuad, type Tile } from './kit';
-import { HALL_WALL, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Venue, type VenueId } from './layout';
+import { HALL_WALL, MARQUEE, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
 
 export const TILE: Record<string, Tile> = {
@@ -190,12 +190,12 @@ function cinema(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   // 문: 안쪽 로비, 문짝은 따로
   b.put('lobbyBack', panel(door.w, door.h), P.m(0, door.h / 2, -0.99));
   b.put('lobbyFloor', panel(door.w, 1), P.m(0, 0.012, -0.5, 0, -Math.PI / 2));
-  // 차양: 흰 글판(장면 쪽에서 글자를 붙인다)과 아래 다운라이트
-  b.put('steel', box(4.4, 1.0, 1.4), P.m(0, 3.35, 0.7));
-  b.put('lamp', box(3.8, 0.03, 0.05), P.m(0, 2.835, 1.3));
+  // 차양: 흰 글판(장면 쪽에서 글자를 붙인다)과 아래 다운라이트. 문 양옆 포스터보다 높이 건다(MARQUEE)
+  b.put('steel', box(MARQUEE.w, MARQUEE.h, MARQUEE.d), P.m(0, MARQUEE.y + MARQUEE.h / 2, MARQUEE.d / 2));
+  b.put('lamp', box(3.8, 0.03, 0.05), P.m(0, MARQUEE.y - 0.015, MARQUEE.d - 0.1));
   b.put('pool', glowQuad(4.2, 3.2, SOFT, 0.85, true), P.m(0, 0.018, 1.7));
-  // 벽 원통등(위아래로 빛) — 위층 창 사이
-  for (const u of [-8.85, -4.6, 0, 4.6, 8.85]) {
+  // 벽 원통등(위아래로 빛) — 위층 창 사이(가운데는 차양이 차지한다)
+  for (const u of [-8.85, -4.6, 4.6, 8.85]) {
     b.put('steel', new THREE.CylinderGeometry(0.075, 0.075, 0.3, 12), P.m(u, 4.05, 0.12));
     upwash(b, P, u, 1.1, 4.4, 0.42, 4.2);
     downwash(b, P, u, 3.9, 1.1, 1.6, 0.2);
@@ -222,7 +222,7 @@ function cinema(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
     lamps.push(pend);
   }
   const door0 = new THREE.PointLight('#ffcf98', 14, 9, 2);
-  door0.position.copy(P.p(0, 2.6, 1.6));
+  door0.position.copy(P.p(0, MARQUEE.y - 0.25, 1.6));
   scene.add(door0);
   lamps.push(door0);
   return P;
@@ -655,9 +655,9 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
       th = 0.62;
     // 극장은 차양 앞면 아래 띠, 공연장은 유리문 위(멀리언 앞)
     const cin = v.id === 'cinema';
-    const ty = cin ? 3.07 : d.y + d.h / 2 + (v.id === 'gallery' ? 0.36 : 0.42);
+    const ty = cin ? MARQUEE.y + 0.22 : d.y + d.h / 2 + (v.id === 'gallery' ? 0.36 : 0.42);
     const transom = new THREE.Mesh(new THREE.PlaneGeometry(cin ? 4.2 : tw, cin ? 0.38 : th), signMat(transoms.get(v.id)!));
-    const tw0 = cin ? 1.43 : v.id === 'gallery' ? inset + 0.04 : v.id === 'cafe' ? 0.05 : 0.12;
+    const tw0 = cin ? MARQUEE.d + 0.03 : v.id === 'gallery' ? inset + 0.04 : v.id === 'cafe' ? 0.05 : 0.12;
     transom.applyMatrix4(P.m(d.u, ty, tw0));
     scene.add(transom);
     // 판 뒤의 얇은 쇠 틀: 안내판에 두께가 생긴다
@@ -743,7 +743,7 @@ export function buildDistrict(
   scene.add(name);
   const cp = places.get('cinema')!;
   const mq = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.5), signMat(tex.marquee, 0.82));
-  mq.applyMatrix4(cp.m(0, 3.58, 1.43));
+  mq.applyMatrix4(cp.m(0, MARQUEE.y + 0.73, MARQUEE.d + 0.03));
   scene.add(mq);
   // 세로 간판: 두께 있는 상자의 양면에 글자판
   b.put('steel', box(0.16, 3.75, 1.0), cp.m(-8.55, 6.4, 0.6));

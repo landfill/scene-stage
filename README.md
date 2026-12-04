@@ -28,7 +28,7 @@ Scene-Stage는 처음부터 이 구조로 기획한 서비스가 아닙니다.
 | 1917 | Vite·TypeScript 앱(저장소) | Canvas 2D 픽셀(320×180) | Web Audio 합성 |
 | Who Gets the Last Word? | 공개 페이지(HTML 한 장) | Canvas 2D 포스터 | 녹음 |
 | A.I. 팝업북 | 빌드 없는 정적 페이지(저장소) | Three.js r128 입체 그림책 | 합성 음악·효과음, 브라우저 낭독 |
-| I Will Always Love You | Vite·TypeScript 앱(비공개 저장소) | Three.js 복셀 무대, 픽셀 장면 | 자작 악보 합성 |
+| I Will Always Love You | Vite·TypeScript 앱(비공개 저장소) | Three.js 복셀 무대, 픽셀 장면 | 노래방 MIDI 편곡을 실시간 합성 |
 | 이별하는 돌 | Claude Artifact | Canvas 2D 풍경 | 낭송·피아노 녹음 |
 | 피아노 독주회(다섯 곡) | Clairkeys 공개 악보, LilyPond 악보 | **이 서비스에서 새로 지음**: 로우폴리 공연장과 피아니스트 | 피아노 표본으로 실시간 연주 |
 | 홀덤 복기 테이블(게임, 거리 전용) | Claude Artifact | DOM 카드 테이블 | Web Audio 효과음 |
@@ -143,7 +143,7 @@ src/
     ├── 1917/                   # landfill/1917 @ 58e3214 에서 이식
     ├── small-hours/            # Who Gets the Last Word? 원본 HTML의 포스터(poster.js)와 녹음 재생기
     ├── ai-popup-book/          # landfill/A.I. @ c619416 에서 이식
-    ├── whitney/                # landfill/whitney @ 1b1627a 에서 이식(원곡 자료 제외)
+    ├── whitney/                # landfill/whitney @ 1b1627a 에서 이식(원곡 가사 제외)
     ├── parting-stone/          # 이별하는 돌: 원본 풍경(landscape.js), 시행·시간표(poem.ts)
     └── piano-recital/          # 피아노 독주회 다섯 곡 — 이 서비스에서 새로 지음
         ├── index.ts            # 연주 엔진·카메라·재생

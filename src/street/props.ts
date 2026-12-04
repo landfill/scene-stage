@@ -3,7 +3,7 @@
 // 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
 import * as THREE from 'three';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
-import { AFRAME, BENCHES, BIKES, LAMPS, SCULPTURE, SIGNS, TREES, signNormal } from './layout';
+import { AFRAME, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, signNormal } from './layout';
 import type { Place } from './district';
 
 const WARM = new THREE.Color('#ffc078');
@@ -116,15 +116,18 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   // ── 극장 차양 둘레의 전구 ─────────────────────────────────
   {
     const P = places.cinema;
+    const y0 = MARQUEE.y,
+      y1 = MARQUEE.y + MARQUEE.h,
+      w = MARQUEE.d + 0.03;
     for (let u = -2.1; u <= 2.101; u += 0.21) {
-      const t = P.p(u, 3.875, 1.43),
-        btm = P.p(u, 2.835, 1.43);
+      const t = P.p(u, y1 + 0.025, w),
+        btm = P.p(u, y0 - 0.015, w);
       bulb(t.x, t.y, t.z, 0.55);
       bulb(btm.x, btm.y, btm.z, 0.55);
     }
     for (const u of [-2.18, 2.18])
-      for (let y = 3.0; y <= 3.75; y += 0.19) {
-        const p = P.p(u, y, 1.43);
+      for (let y = y0 + 0.15; y <= y1 - 0.1 + 1e-3; y += 0.19) {
+        const p = P.p(u, y, w);
         bulb(p.x, p.y, p.z, 0.55);
       }
     // 세로 간판을 벽에 잡아 매는 받침
