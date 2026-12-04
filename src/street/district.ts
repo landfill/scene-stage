@@ -3,7 +3,7 @@
 // (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
 import { Batch, box, panel, wall, glowQuad, type Tile } from './kit';
-import { HALL_U, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Venue, type VenueId } from './layout';
+import { HALL_WALL, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
 
 export const TILE: Record<string, Tile> = {
@@ -146,8 +146,9 @@ function hall(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('concrete', box(18, 0.16, 1.2, TILE.concrete), P.m(0, 0.08, 0.6));
   b.put('lamp', box(18, 0.02, 0.02), P.m(0, 0.11, 1.21));
   b.put('pool', glowQuad(18, 1.4, AMBER, 0.32, true), P.m(0, 0.018, 1.9));
-  // 강판 벽을 올려 비춘 빛(포스터 사이)
-  const gaps = [HALL_U[0] - 0.65, ...HALL_U.map((u) => u + 0.85)];
+  // 강판 벽을 올려 비춘 빛(포스터 벽의 양 끝)
+  const { cols, gap } = HALL_WALL;
+  const gaps = [cols[0] - gap / 2 - 0.05, cols[cols.length - 1] + gap / 2 + 0.25];
   for (const u of gaps.flatMap((g) => [-g, g])) {
     upwash(b, P, u, 1.7, 7.5, 0.5);
     b.put('steel', box(0.22, 0.08, 0.14), P.m(u, 0.04, 0.12));
@@ -590,7 +591,7 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
         scene.add(lb);
         // 라이트박스가 벽에 번지는 빛
         b.put('wash', glowQuad(s.w + 1.1, s.h + 1.1, SOFT, 0.18, false), P.m(s.u, s.y, 0.03));
-        const L = v.label;
+        const L = { ...v.label, y: s.ly ?? v.label.y };
         const lm = new THREE.Mesh(
           new THREE.PlaneGeometry(L.w, L.h),
           new THREE.MeshStandardMaterial({ map: p.label, emissive: '#ffffff', emissiveMap: p.label, emissiveIntensity: 0.1, roughness: 0.7 }),

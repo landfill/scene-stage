@@ -504,12 +504,13 @@ function inspect(v: Venue, w: Work): Pose {
   const tv = Math.tan((cam.fov * Math.PI) / 360),
     th = tv * cam.aspect;
   const top = s.y + s.h / 2 + 0.2,
-    bottom = v.label.y - v.label.h / 2 - 0.15;
+    bottom = (s.ly ?? v.label.y) - v.label.h / 2 - 0.15;
+  const mid = (top + bottom) / 2;
   const need = Math.max((top - bottom) / 2 / tv, (Math.max(s.w, v.label.w) / 2 + 0.35) / th);
-  let d = clamp(need * 1.3 + 0.3, 2.6, v.stand - 1);
+  // 높이 걸린 포스터(고치홀 윗줄)는 고개를 35°보다 더 젖히지 않게 조금 물러서서 본다
+  let d = clamp(Math.max(need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)), 2.6, v.stand - 1);
   let p = onFacade(v, s.u, d);
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
-  const mid = (top + bottom) / 2;
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
 }
 const frontUrl = (v: Venue, w: Work | null) => `/street?at=${v.id}${w ? `&work=${w.slug}` : ''}`;
@@ -580,8 +581,9 @@ function select(w: Work | null, move = true) {
 function stepPoster(dir: 1 | -1) {
   if (!at || !chosen) return;
   const list = worksAt(at.id);
-  // 화면 왼쪽에서 오른쪽 순서(정면의 u)
-  const order = [...list].sort((a, b) => at!.posters[list.indexOf(a)].u - at!.posters[list.indexOf(b)].u);
+  // 화면 왼쪽에서 오른쪽 순서(정면의 u), 같은 열이면 위에서 아래로
+  const slot = (w: Work) => at!.posters[list.indexOf(w)];
+  const order = [...list].sort((a, b) => slot(a).u - slot(b).u || slot(b).y - slot(a).y);
   const i = order.indexOf(chosen);
   const w = order[(i + dir + order.length) % order.length];
   select(w);

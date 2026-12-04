@@ -14,6 +14,8 @@ export interface Slot {
   y: number;
   w: number;
   h: number;
+  /** 그 아래 작품 명판의 가운데 높이(없으면 건물의 label.y) */
+  ly?: number;
 }
 
 export interface Venue {
@@ -34,7 +36,7 @@ export interface Venue {
   door: Slot;
   /** 포스터 라이트박스 자리(채우는 순서대로) */
   posters: Slot[];
-  /** 작품 명판: 포스터 아래, 같은 u */
+  /** 작품 명판: 포스터 아래, 같은 u(높이는 자리마다 다를 수 있다: Slot.ly) */
   label: { y: number; w: number; h: number };
   /** 건물 앞에 설 때 정면에서 떨어지는 거리 */
   stand: number;
@@ -45,8 +47,23 @@ export interface Venue {
 }
 
 export const EYE = 1.62;
-/** 고치홀 포스터 자리(정면 가운데에서 잰 거리, 양쪽 같은 자리) */
-export const HALL_U = [5.6, 7.3, 9.0, 10.7, 12.4];
+/**
+ * 고치홀 포스터 벽: 유리 로비 양옆 강판 벽에 두 줄 격자로 모은다(정면에 서면 한 화면에 든다).
+ * 로비에 가까운 열부터, 열마다 아랫줄·윗줄, 왼쪽·오른쪽 번갈아 채운다. 한쪽에 네 열, 모두 열여섯 자리
+ */
+export const HALL_WALL = {
+  /** 열의 가운데(정면 가운데에서 잰 거리, 양쪽 같은 자리) */
+  cols: [5.45, 6.9, 8.35, 9.8],
+  gap: 1.45,
+  /** 줄: 포스터 가운데 높이와 그 아래 명판 가운데 높이 */
+  rows: [
+    { y: 2.37, ly: 1.12 },
+    { y: 5.02, ly: 3.77 },
+  ],
+  w: 1.06,
+  h: 1.5,
+  label: { w: 1.06, h: 0.7 },
+};
 
 export const VENUES: Venue[] = [
   {
@@ -62,9 +79,10 @@ export const VENUES: Venue[] = [
     width: 28,
     height: 11,
     door: { u: 0, y: 1.45, w: 2.8, h: 2.9 },
-    // 유리 로비 양옆 강판 벽에 안쪽부터 번갈아(한쪽에 다섯, 1.7m 간격)
-    posters: HALL_U.flatMap((u) => [-u, u]).map((u) => ({ u, y: 2.85, w: 1.3, h: 1.85 })),
-    label: { y: 1.24, w: 1.3, h: 0.86 },
+    posters: HALL_WALL.cols.flatMap((c) =>
+      HALL_WALL.rows.flatMap((r) => [-c, c].map((u) => ({ u, y: r.y, ly: r.ly, w: HALL_WALL.w, h: HALL_WALL.h }))),
+    ),
+    label: { y: HALL_WALL.rows[0].ly, ...HALL_WALL.label },
     stand: 12.6,
     doorInset: 0.03,
   },
@@ -212,7 +230,7 @@ export const SIGNS: Sign[] = [
   { id: 'entry', x: -2.75, z: 22.6, face: { x: 0.3, z: 29 }, here: '남쪽 들머리', ahead: { x: 0, z: -1 } },
   // 광장 남동쪽, 길에서 들어서는 사람을 본다(조각과 고치홀로 가는 시선 오른쪽)
   { id: 'plaza', x: 5.0, z: -4.2, face: { x: -0.5, z: 2.0 }, here: '광장' },
-  // 고치홀 유리 로비 왼쪽 앞: 문과 포스터 사이 빈 강판 벽 앞
+  // 고치홀 유리 로비 왼쪽 앞: 문과 포스터 벽 사이(정면에서 포스터를 가리지 않는다)
   { id: 'hall', x: -2.9, z: -24.5, face: { x: -1.3, z: -14 }, here: '고치홀 앞', venue: 'hall', ahead: { x: 0, z: -1 } },
   // 극장 남쪽 데크 끝, 들머리에서 오는 사람을 본다
   { id: 'cinema', x: 2.8, z: 16.6, face: { x: -1.5, z: 20.5 }, here: '3번창고 극장 앞', venue: 'cinema' },
