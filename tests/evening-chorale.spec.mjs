@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from '@playwright/test';
 import { Vector3 } from 'three';
+import { fingertipPads } from './piano-pads.mjs';
 import { readPiece, keyPressure } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
@@ -60,26 +61,6 @@ test('opposite-hand restrike lets the key rise while the voice sustains', () => 
   assert.ok(a.up < b.t && keyPressure(a, b.t - 0.02) === 0);
   assert.ok(a.ring >= b.t && keyPressure(b, b.t + 0.016) > 0.99);
 });
-
-// 실제 스킨 메시에서 각 끝마디 끝 10mm의 정점을 뼈 좌표로 읽는다.
-function fingertipPads(man) {
-  const lengths = [0.026, 0.021, 0.022, 0.021, 0.019];
-  const pads = new Map();
-  for (const mesh of man.root.children.filter((c) => c.isSkinnedMesh)) {
-    const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
-    for (let i = 0; i < position.count; i++) {
-      const index = skinIndex.getX(i), bone = mesh.skeleton.bones[index];
-      const digit = bone.name.match(/^(?:t2|f([1-4])2)([LR])$/);
-      if (!digit || skinWeight.getX(i) < 0.999) continue;
-      const p = new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.skeleton.boneInverses[index]);
-      const length = lengths[Number(digit[1] ?? 0)];
-      if (p.y < length - 0.010) continue;
-      if (!pads.has(bone.name)) pads.set(bone.name, { bone, length, vertices: [] });
-      pads.get(bone.name).vertices.push(p);
-    }
-  }
-  return pads;
-}
 
 test('both animated hands touch the moving key surfaces through all 16 bars', () => {
   const man = new Pianist(staging.look, new Materials(), piece, false);

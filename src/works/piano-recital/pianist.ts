@@ -506,13 +506,15 @@ function prepareDigit(H: HandRig, target: DigitTarget, i: number, o: V3, rest: n
   const spread = thumb ? 0 : FINGER_SPREAD[i - 1];
   const minYaw = palmYaw - (thumb ? 59 * DEG : spread), maxYaw = palmYaw + (thumb ? -4 * DEG : spread);
   const projected = (angles: number[]) => lengths.reduce((sum, len, j) => sum + len * Math.cos(angles[j]), 0);
-  const neutralZ = base.z - projected(neutral) * Math.cos(neutralYaw) + o.z;
-  const hover = KEY_TOP + 0.008 + 0.018 * ss(-neutralZ, 0.025, 0.075);
-  const clearance = lerp(base.y - hover, 1, rest);
   const rel = neutral.map(a => a - mcp);
   const planarX = projected(rel);
+  // MCP를 들면 손끝이 앞으로도 움직인다. 가장 멀리 나가는 자세와 손끝 살의
+  // 길이를 포함해 검은 건반의 앞 모서리를 지나기 전에 미리 띄운다.
+  const deepest = base.z + o.z - planarX - 0.010;
+  const hover = KEY_TOP + (thumb ? 0.012 : 0.009) + 0.018 * ss(-deepest, 0.020, 0.055);
+  const clearance = lerp(base.y - hover, 1, rest);
   const planarY = lengths.reduce((sum, len, j) => sum + len * Math.sin(rel[j]), 0);
-  const relaxedMcp = clamp(Math.asin(clamp(clearance / Math.hypot(planarX, planarY), -1, 1)) - Math.atan2(planarY, planarX), 0.025, mcp);
+  const relaxedMcp = clamp(Math.asin(clamp(clearance / Math.hypot(planarX, planarY), -1, 1)) - Math.atan2(planarY, planarX), thumb ? -10 * DEG : 0.025, mcp);
   neutral.forEach((_, j) => { neutral[j] = rel[j] + relaxedMcp; });
   const reach = projected(neutral);
   const drop = lengths.reduce((sum, len, j) => sum + len * Math.sin(neutral[j]), 0);

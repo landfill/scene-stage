@@ -4,9 +4,10 @@ import { test } from '@playwright/test';
 import { MathUtils, Vector3 } from 'three';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
-import { BW, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import { BW, KEY_TOP, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
+import { fingertipPads } from './piano-pads.mjs';
 
 const pieces = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'la-rue-des-souvenirs'];
 const distal = [0.026, 0.021, 0.022, 0.021, 0.019];
@@ -14,6 +15,21 @@ const spread = [0, 0.40, 0.30, 0.36, 0.50];
 const rad = Math.PI / 180;
 const direction = (bone, column = 1) => new Vector3().setFromMatrixColumn(bone.matrixWorld, column).normalize();
 const position = (bone) => new Vector3().setFromMatrixPosition(bone.matrixWorld);
+
+const blackCenters = Array.from({ length: 88 }, (_, i) => 21 + i).filter(isBlack).map(keyX);
+
+// 내려가지 않은 건반의 윗면에서 검사한다. 손끝보다 3cm 이내의 검은건반만
+// 마지막 마디의 살이나 손톱이 닿을 수 있다.
+function clearsKeys(pad, tip, point) {
+  const near = blackCenters.filter(x => Math.abs(x - tip.x) < 0.030);
+  for (const vertex of pad.vertices) {
+    point.copy(vertex).applyMatrix4(pad.bone.matrixWorld);
+    if (point.z > 0 || point.z < -0.15 || point.y > KEY_TOP + 0.018) continue;
+    if (point.y <= KEY_TOP) return false;
+    if (point.z <= -0.061 && near.some(x => Math.abs(x - point.x) <= BW * 0.41)) return false;
+  }
+  return true;
+}
 
 function readHand(root, label) {
   const bone = (name) => root.getObjectByName(name + label);
@@ -37,6 +53,7 @@ for (const [index, slug] of pieces.entries()) {
       const palmLength = position(hand.wrist).distanceTo(mcp);
       assert.ok(fingerLength / palmLength >= 0.8 && fingerLength / palmLength <= 0.9);
     }
+    const pads = fingertipPads(man, Infinity), point = new Vector3();
     const lastNote = Math.max(...piece.notes.map(n => n.t + n.d));
     const lead = 3.2, tail = 5.5, dt = 1 / 60;
     const lastFrame = Math.ceil((lead + piece.length + tail) / dt);
@@ -78,13 +95,17 @@ for (const [index, slug] of pieces.entries()) {
             check('뿌리 굽힘', mcp, i ? -15 : -12, i ? 90 : 50);
             check('중간 굽힘', pip, 0, i ? 105 : 55);
             check('끝 굽힘', dip, 0, i ? 80 : 50);
+            const tip = position(bones[2]).addScaledVector(end, distal[i]);
             if (!restingNotes[h][i].some(n => t >= n.t - 0.16 && t <= n.up + 0.12)) {
-              check('쉬는 뿌리 굽힘', mcp, 0, 30);
+              check('쉬는 뿌리 굽힘', mcp, i ? 0 : -10, 30);
               check('쉬는 중간 굽힘', pip, i ? 50 : 20, i ? 90 : 40);
               check('쉬는 끝 굽힘', dip, i ? 25 : 15, i ? 65 : 35);
+              if (rest === 0 && !clearsKeys(pads.get(bones[2].name), tip, point)) {
+                violations++;
+                firstViolation ??= `${t.toFixed(4)}초 ${label} ${digit}번 쉬는 손끝이 건반 윗면을 통과함`;
+              }
               resting++;
             }
-            const tip = position(bones[2]).addScaledVector(end, distal[i]);
             const x = hand.side * tip.x, local = hand.side * tip.dot(lateral);
             if (i) {
               check('건반 축에서 손끝 간격(m)', x - previousTip, 0.015, 0.22);
