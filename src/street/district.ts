@@ -686,7 +686,7 @@ function hillPath(b: Batch) {
   // 길가 볼라드와 집들
   const r = rng(97);
   pts.forEach(([x, z], i) => {
-    if (i % 2 === 0) bollard(b, x - 2.1, z, hillY(z), 0.8);
+    if (i % 2 === 0) bollard(b, x - 2.1, z, hillY(z), 0.8, i === 0);
     if (i % 2 === 1) bollard(b, x + 2.1, z, hillY(z), 0.8);
   });
   for (let i = 0; i < 7; i++) {
@@ -706,10 +706,10 @@ function hillPath(b: Batch) {
 }
 
 // ── 볼라드 ───────────────────────────────────────────────────
-export function bollard(b: Batch, x: number, z: number, y = 0, k = 1) {
+export function bollard(b: Batch, x: number, z: number, y = 0, k = 1, hillEntrance = false) {
   b.put('steel', new THREE.CylinderGeometry(0.07, 0.075, 0.95, 10), new THREE.Matrix4().setPosition(x, y + 0.475, z));
-  b.put('lampHot', new THREE.CylinderGeometry(0.068, 0.068, 0.14, 10, 1, true), new THREE.Matrix4().setPosition(x, y + 0.78, z));
-  b.put('pool', glowQuad(3.2, 3.2, WARM, 0.85 * k, true), new THREE.Matrix4().setPosition(x, y + 0.02, z));
+  b.put(hillEntrance ? 'hillLampHot' : 'lampHot', new THREE.CylinderGeometry(0.068, 0.068, 0.14, 10, 1, true), new THREE.Matrix4().setPosition(x, y + 0.78, z));
+  b.put(hillEntrance ? 'hillPool' : 'pool', glowQuad(3.2, 3.2, WARM, 0.85 * k, true), new THREE.Matrix4().setPosition(x, y + 0.02, z));
 }
 
 // ── 화단(쌓은 돌 벽, 흙): 자리는 평면도(layout.ts의 BEDS) ─────────────

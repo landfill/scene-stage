@@ -12,6 +12,7 @@ import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
 import { eliminatedAtTable } from '../games/holdem/save';
 import { StreetSound } from './sound';
+import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
 import type { Quad } from './district';
 
@@ -153,10 +154,12 @@ async function boot() {
     (p) => loading.set(p),
   );
   syncBustedPlayer();
+  if (eggsAllowed && (forcedEgg === 'ghost' || (!navigator.webdriver && !ghostSeen()))) world.addHillGhost(forcedEgg === 'ghost');
   world.setMotion(!reduced());
   resize();
   Object.assign(rig, startPose());
-  if (forcedEgg === 'cards') Object.assign(rig, { x: 11.9, z: -11.3, yaw: yawToward(3.28, -2.47), pitch: -.19 });
+  if (forcedEgg === 'ghost') Object.assign(rig, { x: -5.7, z: -23.5, yaw: yawToward(CORNER.x + 5.7, CORNER.z + 23.5), pitch: -.12 });
+  if (forcedEgg === 'cards') Object.assign(rig, { x: 12.55, z: -10.16, yaw: yawToward(2.63, -3.61), pitch: -.18 });
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
   const named = bySlug(place.work) ?? null;
@@ -220,6 +223,7 @@ function start() {
   raf = requestAnimationFrame(step);
 }
 function stop() {
+  world?.ghost?.suspend();
   cancelAnimationFrame(raf);
   raf = 0;
   root.dataset.render = 'off';
@@ -245,6 +249,7 @@ function frame(now: number) {
   world.setFocus(mode === 'front' ? (at?.id ?? null) : null);
   world.update(now / 1000, dt);
   world.render();
+  if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
   place();
   sound.update(cam.position, rig.yaw, Math.hypot(rig.vx, rig.vz));
   if (world.nearBustedPlayer && !reduced()) sound.sigh(now / 1000);
@@ -727,6 +732,7 @@ function enter() {
   travel = null;
   sound.wake();
   sound.door();
+  world.ghost?.suspend();
   setMode('venue');
   history.pushState({ street: 'venue' }, '', frontUrl(v, w, true));
   // 문이 열리고 한 걸음 들어선다. 감상실은 제스처 안에서 바로 연다(작품 소리·녹음 재생 잠금 해제)
