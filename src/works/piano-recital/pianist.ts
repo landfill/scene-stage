@@ -784,7 +784,13 @@ export class Pianist {
       const side = H.side;
       const lap = V(side * 0.12, HIP_Y + 0.09, -0.3);
       const planned = poses[hand];
-      if (planned) H.wrist.copy(planned.wrist).sub(o).lerp(lap, rest);
+      if (planned) {
+        H.wrist.copy(planned.wrist).sub(o).lerp(lap, rest);
+        const offset = this.wristOffsets[hand];
+        if (elapsed > 0 && elapsed < 0.05 && !rest) offset.multiplyScalar(Math.exp(-elapsed / 0.045));
+        else offset.set(0, 0, 0);
+        H.wrist.add(offset);
+      }
       else H.wrist.copy(lap);
     }
 
@@ -837,10 +843,9 @@ export class Pianist {
         if (!tips) continue;
         let best = this.handQuality(pose, H, tips, placed);
         if (best < 0.000001) {
-          this.wristOffsets[hand].set(0, 0, 0);
           continue;
         }
-        const original = H.wrist.clone(),
+        const original = poses[hand]!.wrist.clone().sub(o),
           other = placed.filter((p) => p.side !== H.side);
         const fingers = order.filter((item) => item.H === H);
         let minPhi = 0;
@@ -850,7 +855,7 @@ export class Pianist {
           for (const { i, tip } of fingers) this.contactFingers(pose, H, i, tip, 0, result, minPhi);
           return result;
         };
-        let chosen = original.clone();
+        let chosen = H.wrist.clone();
         const offset = this.wristOffsets[hand];
         const front = H.f.clone(),
           normal = H.u.clone(),
@@ -867,28 +872,33 @@ export class Pianist {
         const guide = this.wristTrack[Math.round(t * 120) * 2 + hand];
         let solved = false;
         if (guide) {
-          const trial = original.clone().add(V(guide[0], guide[1], guide[2]));
+          const shift = V(guide[0], guide[1], guide[2]);
+          const seated = poses[hand]!.seated.wrist.clone().sub(o);
+          const anchors = original.distanceTo(seated) < 0.012 ? [original, seated] : [original];
           orient(guide[3], guide[4]);
           minPhi = guide[5];
-          const score = this.handQuality(pose, H, tips, place(trial));
-          if (score <= guide[6] + 1e-7 && score < best && Math.abs(Math.atan2(H.f.x, -H.f.z)) <= Math.PI / 18 + 1e-10) {
-            chosen = trial;
-            best = score;
-            chosenPitch = guide[3];
-            chosenRoll = guide[4];
-            solved = true;
-          } else {
+          for (const anchor of anchors) {
+            const trial = anchor.clone().add(shift);
+            const score = this.handQuality(pose, H, tips, place(trial));
+            if (score <= guide[6] + 1e-7 && score < best && Math.abs(Math.atan2(H.f.x, -H.f.z)) <= Math.PI / 18 + 1e-10) {
+              chosen = trial;
+              best = score;
+              chosenPitch = guide[3];
+              chosenRoll = guide[4];
+              solved = true;
+              break;
+            }
+          }
+          if (!solved) {
             orient(0, 0);
             minPhi = 0;
           }
         }
-        if (!solved && elapsed >= 0 && elapsed < 0.05 && offset.lengthSq() > 0) {
-          const last = original.clone().add(offset);
-          const warm = place(last);
-          const score = this.handQuality(pose, H, tips, warm) + 0.000025 * offset.length();
+        if (!solved && offset.lengthSq() > 0) {
+          const score = this.handQuality(pose, H, tips, place(original));
           if (score < best) {
             best = score;
-            chosen = last;
+            chosen = original.clone();
           }
         }
         for (const step of [0.004, 0.01, 0.02, 0.002, 0.0007]) {
@@ -912,7 +922,7 @@ export class Pianist {
           }
           if (best < 0.000001) break;
         }
-        if (!solved && best > 0.0001) {
+        if (!solved && !this.piece.reviewed && best > 0.0001) {
           minPhi = (-2 * Math.PI) / 180;
           const floating = this.handQuality(pose, H, tips, place(chosen));
           if (floating < best) best = floating;
@@ -1275,7 +1285,7 @@ export class Pianist {
         .copy(f)
         .multiplyScalar(Math.cos(yaw))
         .addScaledVector(l, side * Math.sin(yaw));
-      const travel = active === undefined ? ss(weight, 0.46, 1) : weight;
+      const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
       bend = lerp(i ? (40 * Math.PI) / 180 : 0.38, fitted?.[1] ?? tip?.bend ?? 0.65, travel);
       const along = a + b * Math.cos(bend) + c * Math.cos(1.7 * bend),
         down = b * Math.sin(bend) + c * Math.sin(1.7 * bend);

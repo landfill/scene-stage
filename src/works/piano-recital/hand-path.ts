@@ -1,9 +1,9 @@
 import { MathUtils, Vector3 } from 'three';
-import { autoKeyPressure, BW, isBlack, keySurface, keyX, KEY_TOP, WW } from './piano';
+import { autoKeyPressure, isBlack, keySurface, keyX, KEY_TOP } from './piano';
 import { keyPressure, moveDuration, type Note } from './piece';
 import { digits } from './hand-mesh';
 
-const { clamp, lerp, smoothstep, degToRad } = MathUtils;
+const { clamp, lerp, smootherstep, degToRad } = MathUtils;
 export const yawLimits = [
   [0, 0],
   [-20, 8],
@@ -311,8 +311,74 @@ function decodeChord(data: number[], chord: Note[]): HandFrame {
   return { t: 0, wrist: new Vector3().fromArray(data), yaw: data[3], pitch: data[4], roll: data[5], targets };
 }
 
+// The harmonic mean gives adjacent Hermite segments the same velocity at a
+// knot, and flattens a component only where it reverses direction.
+type Knot = { t: number; pose: number[]; slope: number[] };
+// A nearly straight finger has no remaining extension to absorb wrist travel.
+function extendedChord(frame: HandFrame) {
+  return frame.targets.filter(p => p && p.bend < degToRad(5)).length >= 2;
+}
+
+function motionKnots(frames: HandFrame[]) {
+  const knots: Knot[] = [];
+  const pose = (f: HandFrame) => [...f.wrist.toArray(), f.yaw, f.pitch, f.roll];
+  const add = (t: number, values: number[]) => knots.push({ t, pose: values, slope: values.map(() => 0) });
+  frames.forEach((a, i) => {
+    const av = pose(a);
+    const b = frames[i + 1];
+    const prev = frames[i - 1];
+    // During a long sustain finish the last few millimetres after landing.
+    // This leaves an incoming tangent even when the next phrase has a rest.
+    if (prev && b && b.t - a.t > 0.44 && a.targets.filter(Boolean).length === 1) {
+      const scale = Math.min(0.15, 0.004 / Math.max(1e-6, prev.wrist.distanceTo(a.wrist)));
+      const from = pose(prev);
+      add(a.t, av.map((v, j) => lerp(v, from[j], scale)));
+      add(a.t + 0.10, av);
+    } else add(a.t, av);
+    if (!b) return;
+    const departing = a.targets.flatMap((p, i) => p && p.note !== b.targets[i]?.note ? [p.note.up] : []);
+    const release = Math.min(b.t, Math.max(a.t, ...departing));
+    const start = Math.max(a.t, b.t - 0.32);
+    const bv = pose(b);
+    // Keep long sustains close to the calibrated chord. The pad IK stays
+    // anchored while the wrist takes up the available reach before release.
+    if (start > a.t) add(start, av);
+    // A zero-gap restrike can require the same finger on distant keys.
+    // Keep its departure knot at the actual release, even when it coincides
+    // with the next attack, so sub-frame sampling still honours the score.
+    if (release > start) {
+      const distance = a.wrist.distanceTo(b.wrist);
+      const reach = extendedChord(a) ? 0 : 0.018 / Math.max(1, departing.length ** 2);
+      const fraction = Math.min(0.75, reach / Math.max(distance, 1e-6)) * (release - start) / (b.t - start);
+      add(release, av.map((v, j) => lerp(v, bv[j], fraction)));
+    }
+  });
+  for (let i = 1; i + 1 < knots.length; i++) {
+    const [p, a, b] = knots.slice(i - 1, i + 2);
+    if (a.t <= p.t || b.t <= a.t) continue;
+    a.slope = a.pose.map((v, j) => {
+      const left = (v - p.pose[j]) / (a.t - p.t);
+      const right = (b.pose[j] - v) / (b.t - a.t);
+      return left * right > 0 ? 2 / (1 / left + 1 / right) : 0;
+    });
+  }
+  return knots;
+}
+
+// Upper bound also selects the arriving chord at coincident release/attack knots.
+function after<T extends { t: number }>(points: T[], t: number) {
+  let lo = 0, hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].t <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export class HandPath {
   private frames: HandFrame[] = [];
+  private knots: Knot[];
   private byKey = new Map<number, Note[]>();
   constructor(
     notes: Note[],
@@ -366,6 +432,7 @@ export class HandPath {
       const targets = shape.targets.map((p, i) => p && { ...p, note: chord.find((n) => n.finger === i)! });
       this.frames.push({ ...shape, t, targets });
     }
+    this.knots = motionKnots(this.frames);
   }
 
   private pressure(n: Note, t: number) {
@@ -380,63 +447,54 @@ export class HandPath {
   }
 
   sample(t: number) {
-    const next = this.frames.findIndex((frame) => frame.t > t);
-    const a = this.frames[next < 0 ? this.frames.length - 1 : Math.max(0, next - 1)];
+    const next = after(this.frames, t);
+    const a = this.frames[Math.max(0, next - 1)];
     if (!a) return;
     const b = this.frames[next] ?? a;
-    const release = Math.max(
-      a.t,
-      ...a.targets.flatMap((p, i) => (p && p.note !== b.targets[i]?.note ? [Math.min(p.note.up, b.t)] : [])),
-    );
-    const start = Math.max(b.t - moveDuration(b.t - a.t), release);
-    const k = a === b || t <= start ? 0 : smoothstep(t, start, b.t);
-    const yaw = lerp(a.yaw, b.yaw, k);
-    const wrist = a.wrist.clone().lerp(b.wrist, k);
-    const pivot = a.targets.find((p, i) => p && b.targets[i]?.note === p.note && p.note.t <= t && t < p.note.up);
-    if (pivot && k > 0 && k < 1) {
-      const q = b.targets[pivot.note.finger]!;
-      const anchor = new Vector3(lerp(pivot.x, q.x, k), 0, lerp(pivot.z, q.z, k));
-      const axis = new Vector3(0, 1, 0);
-      wrist
-        .copy(a.wrist)
-        .sub(new Vector3(pivot.x, 0, pivot.z))
-        .applyAxisAngle(axis, a.yaw - yaw)
-        .lerp(
-          b.wrist
-            .clone()
-            .sub(new Vector3(q.x, 0, q.z))
-            .applyAxisAngle(axis, b.yaw - yaw),
-          k,
-        )
-        .add(anchor);
+    const j = after(this.knots, t);
+    const lo = this.knots[Math.max(0, j - 1)];
+    const hi = this.knots[j] ?? lo;
+    const dt = hi.t - lo.t;
+    const u = dt ? clamp((t - lo.t) / dt, 0, 1) : 0;
+    const [x, y, z, yaw, pitch, roll] = lo.pose.map((v, i) =>
+      lerp(v, hi.pose[i], u * u * (3 - 2 * u)) +
+      dt * u * (1 - u) * ((1 - u) * lo.slope[i] - u * hi.slope[i]));
+    const wrist = new Vector3(x, y, z);
+    const start = Math.max(a.t, b.t - 0.32);
+    const locked = extendedChord(a);
+    const releaseStart = locked ? Math.min(b.t, Math.max(start, ...a.targets.flatMap((p, i) =>
+      p && p.note !== b.targets[i]?.note ? [p.note.up] : []))) : start;
+    const k = b === a || t <= releaseStart ? 0 : smootherstep(t, releaseStart, b.t);
+    const release = Math.max(b.t - moveDuration(b.t - a.t), ...a.targets.flatMap(p => p ? [p.note.up] : []));
+    if (release < b.t) {
+      const air = clamp((t - release) / (b.t - release), 0, 1);
+      wrist.y += 16 * (air * (1 - air)) ** 2 * Math.min(0.016, (b.t - release) ** 2 * 0.55, a.wrist.distanceTo(b.wrist) * 0.16);
     }
-    if (!a.targets.some((p) => p && p.note.t <= t && t < p.note.up))
-      wrist.y += Math.sin(Math.PI * k) * Math.min(0.016, a.wrist.distanceTo(b.wrist) * 0.16);
+    // A short asymmetric pulse has zero velocity at impact and on recovery.
+    const age = t - a.t;
+    const span = Math.min(0.31, b === a ? 0.31 : b.t - a.t);
+    const strength = Math.max(0, ...a.targets.flatMap(p => p?.note.t === a.t ? [p.note.v] : []));
+    if (!locked && strength && age >= 0 && age < span) {
+      const peak = span * 0.30;
+      wrist.y -= (0.002 + 0.002 * strength / 1.3) *
+        Math.min(1, (span / 0.16) ** 2) * smootherstep(age, 0, peak) * (1 - smootherstep(age, peak, span));
+    }
     const tips = Array.from({ length: 5 }, (_, i) => {
       const p = a.targets[i],
         q = b.targets[i];
       if (!p && !q) return;
 
-      function contribution(target: Target | undefined, mix: number) {
-        if (!target) return 0;
-        const n = target.note;
-        return mix * smoothstep(t, n.t - 0.14, n.t) * (1 - smoothstep(t, n.up, n.up + 0.1));
-      }
-      if (p && p.note.t <= t && t < p.note.up && p.note !== q?.note) {
-        const value = this.pressure(p.note, t);
-        return {
-          point: new Vector3(p.x, keySurface(p.note.midi, p.z, value), p.z),
-          destination: p.note.midi,
-          yaw: p.yaw,
-          bend: p.bend,
-          weight: 1,
-          midi: p.note.midi,
-          pressure: value,
-        };
-      }
-      const wp = contribution(p, 1 - k),
-        wq = contribution(q, k),
-        weight = wp + wq;
+      const changing = p?.note !== q?.note;
+      const releaseEnd = p ? Math.min(p.note.up + 0.07, b.t) : b.t;
+      const departing = p && changing
+        ? (t <= p.note.up ? 0 : smootherstep(t, p.note.up, releaseEnd))
+        : k;
+      const mix = p && changing ? k * departing : k;
+      const envelope = (target: Target | undefined) => target
+        ? smootherstep(t, target.note.t - 0.14, target.note.t) *
+          (1 - smootherstep(t, target.note.up, target.note.up + 0.1))
+        : 0;
+      const wp = envelope(p) * (1 - mix), wq = envelope(q) * mix, weight = wp + wq;
       if (weight <= 0) return;
       const point = new Vector3();
       for (const [target, w, frame] of [
@@ -449,12 +507,14 @@ export class HandPath {
           keySurface(target.note.midi, target.z, this.pressure(target.note, t)),
           target.z,
         );
-        if (p?.note !== q?.note && (t < target.note.t || t >= target.note.up)) v.add(wrist).sub(frame.wrist);
+        if (p?.note !== q?.note && (t < target.note.t || t >= target.note.up)) v.addScaledVector(wrist.clone().sub(frame.wrist), target === p ? departing : 1);
         point.addScaledVector(v, w / weight);
       }
       const active = [p, q].find((target) => target && target.note.t <= t && t < target.note.up);
-      if (!active && p && q && p.note !== q.note && p.note.midi === q.note.midi)
-        point.y += 0.014 * Math.sin(Math.PI * k);
+      if (!active && p && q && p.note !== q.note && p.note.midi === q.note.midi && q.note.t > p.note.up) {
+        const lift = clamp((t - p.note.up) / (q.note.t - p.note.up), 0, 1);
+        point.y += 0.014 * 16 * (lift * (1 - lift)) ** 2;
+      }
       const angle = (k: 'yaw' | 'bend') => ((p?.[k] ?? 0) * wp + (q?.[k] ?? 0) * wq) / weight;
       return {
         point,
@@ -466,6 +526,6 @@ export class HandPath {
         pressure: active ? this.pressure(active.note, t) : 0,
       };
     });
-    return { wrist, travel: k, yaw, pitch: lerp(a.pitch, b.pitch, k), roll: lerp(a.roll, b.roll, k), tips };
+    return { wrist, seated: a, travel: k, yaw, pitch, roll, tips };
   }
 }
