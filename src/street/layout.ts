@@ -458,14 +458,20 @@ export const BAR_BOARD_POSE = {
   pitch: -0.44,
 };
 /** 광장 서쪽 남쪽 화단 안쪽. 화면은 광장을 향해 조금 북쪽으로 돌려 둔다. */
-export const CABINET = { x: -12.55, z: -6.2, yaw: 1.8, width: 0.82, height: 1.84 };
-const cabinetFace = { x: Math.sin(CABINET.yaw), z: Math.cos(CABINET.yaw) };
-export const CABINET_POSE = {
-  x: CABINET.x + cabinetFace.x * 2.85,
-  z: CABINET.z + cabinetFace.z * 2.85,
-  yaw: CABINET.yaw,
-  pitch: -0.25,
-};
+export const CABINET = { x: -12.55, z: -6.2, yaw: 1.8, width: 0.82, height: 1.84, venue: 'bar' as VenueId };
+/** 각 건물 앞마당 가장자리. 문·전시물 시선과 카드룸 이스터에그 공간을 비운다. */
+export const CABINETS = [
+  CABINET,
+  { x: -8.5, z: -20.5, yaw: 0, width: 0.82, height: 1.84, venue: 'hall' as VenueId },
+  { x: 0.3, z: 14.5, yaw: -Math.PI / 2, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
+  { x: 13.8, z: -10.5, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
+  { x: 2.0, z: 3.0, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
+];
+export const CABINET_POSES = Object.fromEntries(CABINETS.map((c) => {
+  const face = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
+  return [c.venue, { x: c.x + face.x * 2.85, z: c.z + face.z * 2.85, yaw: c.yaw, pitch: -0.25 }];
+})) as Record<VenueId, { x: number; z: number; yaw: number; pitch: number }>;
+export const CABINET_POSE = CABINET_POSES.bar;
 export const CABINET_PATH = '/games/stepchase';
 export const CABINET_PLAY_PATH = CABINET_PATH + '/play';
 export const isCabinetPath = (path: string) => {
@@ -486,7 +492,7 @@ export const OBSTACLES: Circle[] = [
   { x: BIKES.x, z: BIKES.z, r: 0.95 },
   { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
   { x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.45 },
-  { x: CABINET.x, z: CABINET.z, r: 0.8 },
+  ...CABINETS.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
   ...HALL_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
   ...BAR_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
 ];
