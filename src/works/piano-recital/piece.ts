@@ -41,6 +41,8 @@ export interface Note {
 export interface Piece {
   title: string;
   reviewed: boolean;
+  /** 흰 건반 중심에서 엄지 끝을 새끼 쪽으로 옮길 거리(m). */
+  whiteThumbOffset?: number;
   /** 음악 길이(초, 첫 음 = 0) */
   length: number;
   bars: number[];
@@ -169,7 +171,9 @@ export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id])
       n.ring = Math.max(end, Math.min(nxt ?? length + 3, end + 4));
     }
   }
-  return { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
+  const piece: Piece = { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
+  if (fingering && raw.id === 110) piece.whiteThumbOffset = 0;
+  return piece;
 }
 
 function applyFingering(notes: Note[], bars: number[], fingering: number[][][]) {
