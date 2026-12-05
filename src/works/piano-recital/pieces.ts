@@ -25,7 +25,7 @@ export interface Staging {
   cutFrom?: number;
 }
 
-const CLAIRKEYS = 'Codex & ByoungKwangKim';
+const COMPOSER = 'Surroundyou';
 const TUX = { top: '#0c0c10', topKind: 'tuxedo', accent: '#0c0c0e', shirt: '#f3efe8', bottom: '#0c0c10', skirt: false, shoe: '#0b0b0d' } as const;
 /** 볕이 접힌 편지의 피아니스트: 물결 진 짙은 갈색 머리에 턱시도를 입은 남자(기억의 거리도 같은 사람이 친다) */
 const LETTER_MAN: Look = { skin: '#e8c2a2', lip: '#a65a52', hair: '#3a2418', hairStyle: 'wavy', ...TUX };
@@ -35,7 +35,7 @@ export const STAGING: Record<string, Staging> = {
     sheet: 110,
     title: '창가에 접어 둔 햇살',
     en: 'Window Light',
-    by: CLAIRKEYS,
+    by: COMPOSER,
     look: { skin: '#efcdb4', lip: '#b8605a', hair: '#7a3e1e', hairStyle: 'bun', top: '#e9dcc0', topKind: 'dress', accent: '#b08a46', shirt: '#d8b26a', bottom: '#e6d8ba', skirt: true, shoe: '#2a1e18' },
     mood: { key: '#ffe2b0', keyI: 85, up: '#ffb060', fill: '#ffcf9a', fillI: 0.7, rim: '#ffc890', floor: '#7a4024', wall: '#6a3a20' },
     tint: '#ffe8c8',
@@ -47,7 +47,7 @@ export const STAGING: Record<string, Staging> = {
     sheet: 109,
     title: '볕이 접힌 편지',
     en: 'Sunlight in the Fold',
-    by: CLAIRKEYS,
+    by: COMPOSER,
     look: LETTER_MAN,
     mood: { key: '#ffd49c', keyI: 85, up: '#ff9a48', fill: '#ffb070', fillI: 0.6, rim: '#ffb070', floor: '#5a2c16', wall: '#6a3a1e' },
     tint: '#ffe0b8',
@@ -60,7 +60,7 @@ export const STAGING: Record<string, Staging> = {
     title: '창가의 등불',
     en: 'La lampe à la fenêtre',
     lang: 'fr',
-    by: CLAIRKEYS,
+    by: COMPOSER,
     look: { skin: '#f0caa8', lip: '#b0504a', hair: '#1e120c', hairStyle: 'bob', top: '#1e3a2e', topKind: 'dress', accent: '#c9a050', shirt: '#c9a050', bottom: '#1c3428', skirt: true, shoe: '#120c0a' },
     mood: { key: '#ffd09a', keyI: 70, up: '#ff8a40', fill: '#6a7ab8', fillI: 0.55, rim: '#8aa0e0', floor: '#5e301a', wall: '#4e2a18' },
     tint: '#f0e4d8',
@@ -72,7 +72,7 @@ export const STAGING: Record<string, Staging> = {
     sheet: 107,
     title: '저녁 종소리',
     en: 'Evening Chorale',
-    by: CLAIRKEYS,
+    by: COMPOSER,
     look: { skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', ...TUX },
     mood: { key: '#ffc08a', keyI: 78, up: '#ff7a48', fill: '#a070c0', fillI: 0.55, rim: '#c890ff', floor: '#6a341c', wall: '#56301c' },
     tint: '#ffd8c0',
@@ -84,7 +84,7 @@ export const STAGING: Record<string, Staging> = {
   'slow-afternoon-waltz': {
     title: '느린 오후의 왈츠',
     en: 'Slow Afternoon Waltz',
-    by: 'ByoungKwangKim',
+    by: COMPOSER,
     look: { skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
     mood: { key: '#ffe6bc', keyI: 82, up: '#ffbc74', fill: '#b4cbe8', fillI: 0.62, rim: '#ffe2b4', floor: '#7a4426', wall: '#6a3c22' },
     tint: '#fff0dc',
@@ -99,7 +99,7 @@ export const STAGING: Record<string, Staging> = {
     title: '기억의 거리',
     en: 'La rue des souvenirs',
     lang: 'fr',
-    by: 'ByoungKwangKim',
+    by: COMPOSER,
     look: LETTER_MAN,
     mood: { key: '#ffd8ae', keyI: 80, up: '#f2887a', fill: '#8094d4', fillI: 0.72, rim: '#f2aac4', floor: '#5a3022', wall: '#4a2a2e' },
     tint: '#f6e0da',
