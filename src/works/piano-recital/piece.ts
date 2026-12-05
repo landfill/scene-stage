@@ -62,12 +62,19 @@ function rng(seed: number) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-const reviewedFingerings: Partial<Record<number, number[][][]>> = {
-  107: eveningChoraleFingering,
-  110: windowLightFingering,
+interface ReviewedFingering {
+  fingering: number[][][];
+  whiteThumbOffset?: number;
+}
+
+const reviewedFingerings: Partial<Record<number, ReviewedFingering>> = {
+  107: { fingering: eveningChoraleFingering },
+  110: { fingering: windowLightFingering, whiteThumbOffset: 0 },
 };
 
-export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id]): Piece {
+export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piece {
+  const review = reviewedFingerings[raw.id];
+  const fingering = fingeringOverride ?? review?.fingering;
   const bars = raw.bars;
   const barAt = (t: number) => {
     let lo = 0,
@@ -172,7 +179,7 @@ export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id])
     }
   }
   const piece: Piece = { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
-  if (fingering && raw.id === 110) piece.whiteThumbOffset = 0;
+  if (review?.whiteThumbOffset !== undefined) piece.whiteThumbOffset = review.whiteThumbOffset;
   return piece;
 }
 
