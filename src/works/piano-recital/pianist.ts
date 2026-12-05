@@ -1,6 +1,6 @@
 // 연주자: 한 덩어리로 이어진 몸(스킨드 메시)과 뼈대.
-// · 몸통·팔·다리·손은 관절 사이를 링으로 이어 감싼 연속 메시이고, 관절 가까이에서는 두 뼈의 가중치가 섞여
-//   어깨→팔꿈치→손목→손끝이 끊기지 않고 휜다. 로우폴리(면마다 한 법선)는 유지하되 관절 둘레는 링을 촘촘히 둔다.
+// · 몸통·팔·다리는 관절 사이를 링으로 이어 감싼 연속 메시이고, 관절 가까이에서는 두 뼈의 가중치가 섞여
+//   어깨→팔꿈치→손목이 끊기지 않고 휜다. 로우폴리(면마다 한 법선)는 유지하되 관절 둘레는 링을 촘촘히 둔다.
 // · 머리는 정이십면체를 잘게 나눈 구를 조각해(이마뼈·눈두덩·광대·콧대·코끝·입술·턱) 얼굴을 짓고, 감은 눈꺼풀 선·눈썹·귀를 붙인다.
 // · 팔: 어깨→손목 두 뼈 IK, 팔꿈치는 몸 바깥 아래로. 아래팔 뼈의 비틀림은 손등 방향을 따라 손목에서 이어진다.
 // · 손가락: 마디 셋(엄지는 손허리뼈와 둘)을 평면 IK로 풀어 손끝이 건반 윗면에 정확히 닿는다(누르면 건반과 함께 내려간다).
@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { KEY_TOP, isBlack, keyX, keyZ } from './piano';
 import type { Note, Piece } from './piece';
+import { bakedHands } from './hand-mesh';
 import { HandPath } from './hand-path';
 import { facet, type Materials } from './styles';
 
@@ -45,13 +46,13 @@ const UPPER = 0.29,
   FORE = 0.262,
   PALM = 0.088;
 /** 손가락: [마디1, 마디2, 마디3, 굵기, 손바닥 위 옆자리(오른손: 엄지 쪽이 -), 손목에서 마디까지] */
-const FING: [number, number, number, number, number, number][] = [
+export const FING: [number, number, number, number, number, number][] = [
   [0.043, 0.026, 0.021, 0.0094, -0.024, PALM],
   [0.047, 0.029, 0.022, 0.0097, -0.006, PALM + 0.002],
   [0.044, 0.028, 0.021, 0.0091, 0.012, PALM - 0.003],
   [0.035, 0.021, 0.019, 0.0081, 0.028, PALM - 0.011],
 ];
-const THUMB = { meta: 0.046, prox: 0.032, dist: 0.026, r: 0.0118 };
+export const THUMB = { meta: 0.046, prox: 0.032, dist: 0.026, r: 0.0118 };
 /** 손가락(검지·가운데·약지·새끼)이 옆으로 벌어지는 한계(라디안) */
 const SPREAD = [0.4, 0.3, 0.36, 0.5];
 const THIGH = 0.44,
@@ -269,7 +270,7 @@ export class Pianist {
     this.skeleton = new THREE.Skeleton(R.bones);
 
     // 묶음 자세(바인드): 의자에 앉아 건반 쪽으로 팔을 뻗은 모양. 연주 자세와 가까워 관절의 찌그러짐이 적다
-    const bind = this.bindPose();
+    const bind = Pianist.bindPose();
     this.applyPose(bind);
     this.root.updateMatrixWorld(true);
     this.skeleton.calculateInverses();
@@ -282,7 +283,7 @@ export class Pianist {
     for (const side of [-1, 1] as const) this.hands.push({ side, wrist: V(side * 0.16, KEY_TOP + 0.05, 0.1), smoothX: side * 0.16, smoothZ: 0.1, f: V(0, 0, -1), u: V(0, 1, 0), l: V(1, 0, 0) });
   }
 
-  private bindPose(): Pose {
+  static bindPose(): Pose {
     const p = new Pose();
     p.spine(0.08, 0, 0);
     for (const side of [-1, 1] as const) {
@@ -317,14 +318,18 @@ export class Pianist {
         }),
       )!;
       gs.forEach((x) => x.dispose());
-      const mesh = new THREE.SkinnedMesh(g, m);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      this.root.add(mesh);
-      mesh.bind(this.skeleton, new THREE.Matrix4());
-      this.disposables.push(g);
+      this.bindMesh(g, m);
     }
     this.pending.clear();
+  }
+
+  private bindMesh(g: THREE.BufferGeometry, m: THREE.Material) {
+    const mesh = new THREE.SkinnedMesh(g, m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
+    mesh.bind(this.skeleton, new THREE.Matrix4());
+    this.disposables.push(g);
   }
 
   // ── 몸 ─────────────────────────────────────────────────────
@@ -336,7 +341,6 @@ export class Pianist {
     const pants = this.mats.get(L.bottom, 'cloth');
     const TS = high ? 14 : 12; // 몸통 둘레
     const AS = high ? 9 : 8; // 팔
-    const FS = 6; // 손가락
 
     const pelvis = R.i('pelvis'),
       chest = R.i('chest'),
@@ -437,73 +441,14 @@ export class Pianist {
         cuff.position.y = FORE - 0.008;
         R.b('fore' + s).add(cuff);
       }
-      // 손: 손목 → 손바닥(넓고 납작, 엄지 쪽 두툼) → 손가락 마디
-      const T = t('hand');
-      const f = T.dir.clone().normalize(),
-        u = T.up.clone(),
-        l = V().crossVectors(f, u).normalize();
-      const palm: Ring[] = [
-        [-0.03, 0.026, 0.02, 0],
-        [-0.012, 0.027, 0.019, 0.3],
-        [0.0, 0.03, 0.018, 0.7],
-        [0.03, 0.038, 0.017, 1],
-        [0.06, 0.043, 0.015, 1],
-        [PALM - 0.006, 0.045, 0.013, 1],
-        [PALM + 0.004, 0.043, 0.011, 1],
-      ].map(([d, rx, ry, k]) => ({ c: W.clone().addScaledVector(f, d).addScaledVector(l, side * 0.002), dir: f.clone(), up: u.clone(), rx, ry, w: [fore, hand, k] as [number, number, number] }));
-      this.skinned(facet(loft(palm, 10, true, true), 0.0008, 6), skin);
-      FING.forEach(([l1, l2, l3, r, off, kz], fi) => {
-        const K = W.clone().addScaledVector(f, kz).addScaledVector(l, side * off);
-        const p0 = P.get(`f${fi + 1}0${s}`),
-          p1 = P.get(`f${fi + 1}1${s}`),
-          p2 = P.get(`f${fi + 1}2${s}`);
-        const tip = p2.p.clone().addScaledVector(p2.dir, l3);
-        const fpts = [K.clone().addScaledVector(f, -0.016), p0.p, p1.p, p2.p, tip];
-        const rings = chain({
-          pts: fpts,
-          bones: [hand, R.i(`f${fi + 1}0${s}`), R.i(`f${fi + 1}1${s}`), R.i(`f${fi + 1}2${s}`)],
-          up: (sv) => (sv < 0.016 ? u : sv < 0.016 + l1 ? p0.up : sv < 0.016 + l1 + l2 ? p1.up : p2.up),
-          prof: (sv, Lt) => {
-            const k = sv / Lt;
-            // 마디(관절)는 조금 굵게
-            const knuckle = [0.016, 0.016 + l1, 0.016 + l1 + l2].reduce((a, j) => Math.max(a, Math.exp(-((sv - j) ** 2) / 0.00002)), 0);
-            const rr = r * (1.06 - 0.22 * k) * (1 + 0.1 * knuckle);
-            return [rr, rr * 0.86];
-          },
-          step: 0.007,
-          blend: 0.005,
-        });
-        const digit = facet(loft(rings, FS, false, true), 0.0005, 10 + fi);
-        this.measurePad(digit, `f${fi + 1}2${s}`, l3);
-        this.skinned(digit, skin);
-        const nail = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4).scale(r * 0.72, r * 0.95, r * 0.25), this.mats.get(new THREE.Color(L.skin).lerp(new THREE.Color('#ffe6dc'), 0.5), 'skin'));
-        nail.position.set(0, l3 * 0.62, r * 0.7);
-        R.b(`f${fi + 1}2${s}`).add(nail);
-      });
-      // 엄지: 손허리뼈 → 첫마디 → 끝마디(손바닥 안에서 시작)
-      {
-        const t0 = P.get('t0' + s),
-          t1 = P.get('t1' + s),
-          t2 = P.get('t2' + s);
-        const tip = t2.p.clone().addScaledVector(t2.dir, THUMB.dist);
-        const tpts = [t0.p.clone().addScaledVector(t0.dir, -0.014), t0.p, t1.p, t2.p, tip];
-        const rings = chain({
-          pts: tpts,
-          bones: [hand, R.i('t0' + s), R.i('t1' + s), R.i('t2' + s)],
-          up: (sv) => (sv < 0.014 + THUMB.meta ? t0.up : sv < 0.014 + THUMB.meta + THUMB.prox ? t1.up : t2.up),
-          prof: (sv, Lt) => {
-            const k = sv / Lt;
-            const rr = THUMB.r * (1.35 - 0.5 * k);
-            return [rr, rr * 0.84];
-          },
-          step: 0.008,
-          blend: 0.006,
-        });
-        const digit = facet(loft(rings, FS, true, true), 0.0006, 20);
-        this.measurePad(digit, 't2' + s, THUMB.dist);
-        this.skinned(digit, skin);
-      }
     }
+
+    const hands = bakedHands(name => R.i(name));
+    for (const s of ['L', 'R']) {
+      this.measurePad(hands, 't2' + s, THUMB.dist);
+      FING.forEach(([, , length], i) => this.measurePad(hands, `f${i + 1}2${s}`, length));
+    }
+    this.bindMesh(hands, this.mats.get(0xffffff, 'handSkin'));
 
     // 다리, 신
     for (const side of [-1, 1] as const) {
