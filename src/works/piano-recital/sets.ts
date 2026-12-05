@@ -81,6 +81,24 @@ function beamTex() {
     }
   });
 }
+/** DOM 없이 만드는 흰색 먼지 스프라이트. 원 둘레에서 알파가 0이 된다. */
+function dustTex() {
+  const size = 32;
+  const pixels = new Uint8Array(size * size * 4).fill(255);
+  const edge = Math.exp(-4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (2 * x) / (size - 1) - 1;
+      const dy = (2 * y) / (size - 1) - 1;
+      const gaussian = Math.exp(-4 * (dx * dx + dy * dy));
+      pixels[(y * size + x) * 4 + 3] = Math.round(255 * Math.max(0, (gaussian - edge) / (1 - edge)));
+    }
+  }
+  const tex = new THREE.DataTexture(pixels, size, size);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 function plankTex(base: string) {
   return canvasTex(1024, 1024, (g) => {
     g.fillStyle = base;
@@ -292,7 +310,21 @@ export function buildHall(scene: THREE.Scene, mats: Materials, high: boolean, mo
     mp.set([p.x + Math.cos(ang) * rad, p.y, p.z + Math.sin(ang) * rad], i * 3);
   }
   mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
-  const moteMat = new THREE.PointsMaterial({ color: mood.key, size: 0.012, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const moteMap = dustTex();
+  const moteMat = new THREE.PointsMaterial({ map: moteMap, color: mood.key, size: 0.012, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  moteMat.onBeforeCompile = (shader) => {
+    const varying = 'varying float vDustFade;\n';
+    // 원근 크기 계산 다음에 실제 렌더 픽셀로 제한한다. 카메라마다 자기 렌즈 깊이를 쓴다.
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+      gl_PointSize = min(gl_PointSize, 9.0);
+      vDustFade = smoothstep(0.45, 0.85, -mvPosition.z);
+      #include <logdepthbuf_vertex>
+    `);
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <map_particle_fragment>', `
+      #include <map_particle_fragment>
+      diffuseColor.a *= vDustFade;
+    `);
+  };
   const dust = new THREE.Points(mg, moteMat);
   g.add(dust);
   disposers.push(() => {
@@ -300,6 +332,7 @@ export function buildHall(scene: THREE.Scene, mats: Materials, high: boolean, mo
     beamMat.dispose();
     mg.dispose();
     moteMat.dispose();
+    moteMap.dispose();
   });
 
   return {
