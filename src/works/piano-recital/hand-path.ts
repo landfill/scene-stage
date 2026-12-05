@@ -9,22 +9,12 @@ export const yawLimits = [
   [-20, 8],
   [-10, 10],
   [-10, 12],
-  [-8, 22],
+  [-8, 25],
 ].map((pair) => pair.map(degToRad));
 type Target = { note: Note; x: number; z: number };
-type Frame = { t: number; wrist: Vector3; yaw: number; opening: number; targets: (Target | undefined)[] };
+type Frame = { t: number; wrist: Vector3; yaw: number; targets: (Target | undefined)[] };
 
-// CMC abduction primarily opens the mobile fifth ray. The middle ray
-// anchors the palm. Rotate each measured metacarpal without stretching it.
-const rayAngles = [-13, -3, 0, 3, 9].map(degToRad);
-export function rayRoot(hand: 0 | 1, finger: number, opening: number) {
-  const p = digits[hand ? 'R' : 'L'][finger].root;
-  const a = rayAngles[finger] * opening * (hand ? 1 : -1);
-  return new Vector3(p.x * Math.cos(a) + p.y * Math.sin(a), p.y * Math.cos(a) - p.x * Math.sin(a), p.z);
-}
-
-// 탐색 변수는 손바닥 회전 중심(x,z), 회전각, 높이, 손허리 벌림,
-// 각 건반의 접촉점(x 오프셋,z)이다. 탐색의 길이 단위는 mm다.
+// 탐색 변수는 손바닥 회전 중심(x,z), 회전각, 높이와 각 건반의 접촉점이다. 길이는 mm다.
 function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Frame {
   const side = hand ? 1 : -1,
     model = digits[hand ? 'R' : 'L'];
@@ -40,24 +30,31 @@ function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Fra
       black,
       x: keyX(note.midi) * 1000,
       d,
+      blackNeighbors: [note.midi - 1, note.midi + 1].filter(isBlack).map((k) => keyX(k) * 1000),
       radius: (d.segments[0].length + d.segments[1].length + d.contactLength) * 1000,
     };
   });
   const center = notes.reduce((s, n) => s + n.x - n.d.root.x * 1000 + (n.note.finger ? 0 : side * 40), 0) / notes.length;
   function cost(v: number[]) {
-    const [pivotX, pivotZ, angle, h, opening] = v,
+    const [pivotX, pivotZ, angle, h] = v,
       co = Math.cos(angle),
       si = Math.sin(angle);
     const x = pivotX - 115 * si,
       z = pivotZ + 115 * (co - 1);
-    let err = 2 * opening ** 2 + 0.009 * (angle * 40) ** 2 + 0.004 * (h - 49) ** 2;
+    let err = 0.009 * (angle * 40) ** 2 + 0.004 * (h - 49) ** 2;
     const knuckles: number[] = [];
     for (let j = 0; j < notes.length; j++) {
       const { note, d, radius, black } = notes[j],
         i = note.finger;
-      const offset = v[5 + j * 2],
-        depth = v[6 + j * 2];
-      const root = rayRoot(hand, i, opening);
+      const offset = v[4 + j * 2],
+        depth = v[5 + j * 2];
+      const root = d.root;
+      // A deeply placed white-key pad needs a clear lane beside the raised keys.
+      if (!black && depth < -44)
+        for (const neighbor of notes[j].blackNeighbors) {
+          const overlap = 15 - Math.abs(notes[j].x + offset - neighbor);
+          err += 75 * Math.min(-44 - depth, Math.max(0, overlap)) ** 2;
+        }
       const dx = notes[j].x + offset - x,
         dz = z - depth;
       const forward = dx * si + dz * co - root.y * 1000;
@@ -80,25 +77,31 @@ function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Fra
         err += 5 * Math.max(0, 16 - knuckles[i] + knuckles[i - 1]) ** 2;
     return err;
   }
-  const initial = [center, 82, 0, 49, 0, ...notes.flatMap((n) => [0, n.depth])];
+  const initial = [center, 82, 0, 49, ...notes.flatMap((n) => [0, n.depth])];
   const bounds = [
     [center - 100, center + 100],
     [-110, 155],
     [-1.5, 1.5],
     [28, 58],
-    [0, 1],
     ...notes.flatMap((n) => {
-      const half = (n.black ? BW * 0.35 : WW * (wide ? 0.32 : 0.12)) * 1000;
+      const half = (n.black ? BW * 0.22 : WW * (wide ? 0.16 : 0.12)) * 1000;
       // 두 손이 같은 흰 건반의 유니즌을 칠 때 손끝이 앞뒤로 자리를 나눈다.
       if (n.shared) return [[-half, half], hand ? [-47, -43] : [-12, -9]];
-      return [[-half, half], n.black ? [-137, -65] : [wide ? -46 : -34, -9]];
+      return [[-half, half], n.black ? [-137, -65] : [wide ? (n.blackNeighbors.length > 1 ? -44 : -130) : -34, -9]];
     }),
   ];
   let best = initial,
     score = Infinity;
-  for (const heading of [0, -0.45, 0.45, -0.9, 0.9, -1.35, 1.35]) {
+  for (const heading of [0, -0.45, 0.45, -0.9, 0.9, -1.35, 1.35, ...(wide ? [-1, 1, -0.5, 0.5] : [])]) {
     const v = initial.slice();
     v[2] = heading;
+    if (wide && [1, 0.5].includes(Math.abs(heading))) {
+      v[1] = 45;
+      for (let j = 0; j < notes.length; j++) {
+        const k = 5 + j * 2;
+        v[k] = clamp(notes[j].depth + (notes[j].x - center) * Math.sin(heading), bounds[k][0], bounds[k][1]);
+      }
+    }
 
     let c = cost(v);
     for (let step = 12; step >= 0.18; step *= 0.5) {
@@ -106,7 +109,7 @@ function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Fra
         const before = c;
         for (let k = 0; k < v.length; k++) {
           const old = v[k],
-            delta = k === 2 ? step / 90 : k === 4 ? step / 12 : step;
+            delta = k === 2 ? step / 90 : step;
           let pick = old;
           for (const sign of [-1, 1]) {
             v[k] = clamp(old + sign * delta, bounds[k][0], bounds[k][1]);
@@ -130,7 +133,7 @@ function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Fra
   if (score > 25 && !wide) return plan(chord, hand, unisons, true);
   const targets: Frame['targets'] = Array(5);
   notes.forEach(({ note, x }, j) => {
-    targets[note.finger] = { note, x: (x + best[5 + 2 * j]) / 1000, z: best[6 + 2 * j] / 1000 };
+    targets[note.finger] = { note, x: (x + best[4 + 2 * j]) / 1000, z: best[5 + 2 * j] / 1000 };
   });
   return {
     t: Math.max(...chord.map((n) => n.t)),
@@ -140,7 +143,6 @@ function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Fra
       (best[1] + 115 * (Math.cos(best[2]) - 1)) / 1000,
     ),
     yaw: best[2],
-    opening: best[4],
     targets,
   };
 }
@@ -161,7 +163,13 @@ export class HandPath {
     const hs = notes.filter((n) => n.hand === hand);
     const unisons = new Set(hs.filter((n) => this.byKey.get(n.midi)!.some((q) => q.hand !== hand && q.t < n.up && n.t < q.up)));
     const shapes = new Map<string, Frame>();
-    for (const t of new Set(hs.map((n) => n.t))) {
+    // Rounded MIDI timings can overlap by a millisecond. Replan when that brief overlap ends.
+    const changes = new Set(hs.map((n) => n.t));
+    if (!this.reviewed)
+      for (const n of hs) {
+        if (hs.some((q) => q.t > n.t && q.t < n.up && n.up - q.t < 0.01)) changes.add(n.up);
+      }
+    for (const t of [...changes].sort((a, b) => a - b)) {
       const chord = hs.filter((n) => n.t <= t && n.up > t);
       if (!chord.length) continue;
       const key = chord
@@ -258,6 +266,6 @@ export class HandPath {
       const active = [p, q].find((target) => target && target.note.t <= t && t < target.note.up);
       return { point, weight, midi: active?.note.midi, pressure: active ? this.pressure(active.note, t) : 0 };
     });
-    return { wrist, travel: k, opening: lerp(a.opening, b.opening, k), yaw, tips };
+    return { wrist, travel: k, yaw, tips };
   }
 }

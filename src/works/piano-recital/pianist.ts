@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BW, WW, KEY_TOP, keyX, keySurface, isBlack } from './piano';
 import type { Piece } from './piece';
 import { bakedHands, digits, type HandSide } from './hand-mesh';
-import { HandPath, rayRoot, yawLimits } from './hand-path';
+import { HandPath, yawLimits } from './hand-path';
 import { facet, type Materials } from './styles';
 
 export interface Look {
@@ -783,10 +783,10 @@ export class Pianist {
     // Place the loaded fingers first, then lift free digits over nearby joints.
     const placed: PlacedFinger[] = [];
     const order = this.hands.flatMap((H, hand) =>
-      Array.from({ length: 5 }, (_, i) => ({ H, i, tip: poses[hand]?.tips[i], opening: poses[hand]?.opening ?? 0 })),
+      Array.from({ length: 5 }, (_, i) => ({ H, i, tip: poses[hand]?.tips[i] })),
     );
     order.sort((a, b) => (b.tip?.weight ?? 0) - (a.tip?.weight ?? 0));
-    for (const { H, i, tip, opening } of order) this.contactFingers(pose, H, i, tip, opening, rest, placed);
+    for (const { H, i, tip } of order) this.contactFingers(pose, H, i, tip, rest, placed);
 
     // 다리: 왼발은 바닥, 오른발은 페달
     for (const side of [-1, 1] as const) {
@@ -810,7 +810,8 @@ export class Pianist {
     const o = this.root.position;
     const anchors = planned.tips.flatMap((tip, i) => {
       if (!tip || tip.midi === undefined) return [];
-      const root = rayRoot(hand, i, planned.opening);
+      const digit = digits[hand ? 'R' : 'L'][i];
+      const root = digit.root;
       const center = tip.point
         .clone()
         .sub(o)
@@ -818,7 +819,6 @@ export class Pianist {
         .addScaledVector(H.l, -root.x)
         .addScaledVector(u, -root.z);
       center.y += 0.005;
-      const digit = digits[hand ? 'R' : 'L'][i];
       return [{ i, center, radius: digit.segments[0].length + digit.segments[1].length + digit.contactLength - 0.001 }];
     });
     for (let pass = 0; pass < 10; pass++) {
@@ -871,16 +871,14 @@ export class Pianist {
     H: HandRig,
     i: number,
     tip: FingerTarget | undefined,
-    opening: number,
     rest: number,
     placed: PlacedFinger[],
   ) {
     const { f, u, l, side, wrist } = H;
     const s = side > 0 ? 'R' : 'L';
 
-    const root = rayRoot(side > 0 ? 1 : 0, i, opening * (1 - rest));
     const digit = digits[s][i],
-      { segments, contactLength: c } = digit;
+      { root, segments, contactLength: c } = digit;
     const a = segments[0].length,
       b = segments[1].length;
     const base = wrist.clone().addScaledVector(f, root.y).addScaledVector(l, root.x).addScaledVector(u, root.z);
@@ -897,12 +895,20 @@ export class Pianist {
       .addScaledVector(u, i ? -drop - 0.006 : -0.008);
     relaxed.y = lerp(Math.max(relaxed.y, KEY_TOP + 0.03 - this.root.position.y), relaxed.y, rest);
     const surface = relaxed.sub(base);
+    let targetAhead = Infinity;
     if (tip) {
       const target = tip.point.clone().sub(this.root.position).sub(base);
+      targetAhead = target.dot(f);
       const weight = tip.weight * (1 - rest);
       const y = lerp(surface.y, target.y, weight);
       surface.lerp(target, 1 - (1 - weight) ** 2);
       surface.y = y;
+      if (i && tip.midi === undefined) {
+        // During travel, a world-space key can slide underneath its knuckle.
+        // Keep the fingertip ahead of it until the wrist is ready to strike.
+        const ahead = lerp(reach, 0.015, weight ** 2);
+        surface.addScaledVector(f, Math.max(0, ahead - surface.dot(f)));
+      }
     }
     const pad = this.pads.get(i ? `f${i}2${s}` : 't2' + s)!;
     const forward = V(),
@@ -912,6 +918,9 @@ export class Pianist {
     let phi = 0,
       bend = 0,
       thickness = 0.006;
+    const active = tip?.midi;
+    const limit = THREE.MathUtils.degToRad(6);
+    const [minYaw, maxYaw] = i && active === undefined ? [-limit, limit] : yawLimits[i];
     const d = V();
     // 관절을 굽히면 건반에 닿는 정점도 바뀐다. 먼저 각도를 구하고 살 두께를 보정한다.
     for (let pass = 0; pass < 6; pass++) {
@@ -919,7 +928,7 @@ export class Pianist {
       d.y += thickness * (1 - rest);
       forward.copy(d).addScaledVector(u, -d.dot(u)).normalize();
       if (i) {
-        const yaw = clamp(Math.atan2(side * d.dot(l), Math.max(0.012, d.dot(f))), ...(yawLimits[i] as [number, number]));
+        const yaw = clamp(Math.atan2(side * d.dot(l), Math.max(0.012, d.dot(f))), minYaw, maxYaw);
         forward
           .copy(f)
           .multiplyScalar(Math.cos(yaw))
@@ -932,6 +941,16 @@ export class Pianist {
         // The coupled DIP flexes through 70% of this angle.
         const relaxedBend = clamp(bend, THREE.MathUtils.degToRad(40), THREE.MathUtils.degToRad(42.8));
         bend = lerp(relaxedBend, bend, ss(tip?.weight ?? 0, 0, 0.12));
+        if (active === undefined) {
+          const travel = Math.max(ss(tip?.weight ?? 0, 0.46, 0.95), ss(targetAhead, 0.015, 0.028));
+          const maxBend = lerp(THREE.MathUtils.degToRad(42.8), 2.15, travel);
+          if (bend > maxBend) {
+            bend = maxBend;
+            const along = a + b * Math.cos(bend) + c * Math.cos(1.7 * bend);
+            const down = b * Math.sin(bend) + c * Math.sin(1.7 * bend);
+            phi = clamp(Math.atan2(-d.dot(u), d.dot(forward)) - Math.atan2(down, along), -1.14, 1.14);
+          }
+        }
       }
       if (pass === 5) break;
       const angle = phi + 1.7 * bend;
@@ -942,7 +961,6 @@ export class Pianist {
       thickness = 0;
       for (const v of pad) thickness = Math.max(thickness, -(v.x * lateral.y + v.y * dir.y + v.z * up.y));
     }
-    const active = tip?.midi;
     if (!rest) {
       // At the edge of a key the lowest pad vertex may lie beyond the
       // keycap. Settle the vertices above its actual moving top.
@@ -953,7 +971,7 @@ export class Pianist {
         const distal = phi + 1.7 * bend;
         const length = a * Math.cos(phi) + b * Math.cos(phi + bend) + c * Math.cos(distal);
         if (i && active === undefined) {
-          let [lo, hi] = yawLimits[i].map(Math.sin);
+          let lo = Math.sin(minYaw), hi = Math.sin(maxYaw);
           const spans = [
             a * Math.cos(phi),
             a * Math.cos(phi) + b * Math.cos(phi + bend),
@@ -969,7 +987,7 @@ export class Pianist {
               else hi = Math.min(hi, bound);
             }
           }
-          const sine = clamp(clamp(side * forward.dot(l), lo, hi), Math.sin(yawLimits[i][0]), Math.sin(yawLimits[i][1]));
+          const sine = clamp(clamp(side * forward.dot(l), lo, hi), Math.sin(minYaw), Math.sin(maxYaw));
           forward
             .copy(f)
             .multiplyScalar(Math.sqrt(1 - sine * sine))
@@ -1036,7 +1054,14 @@ export class Pianist {
         }
         if (!Number.isFinite(gap) || (active === undefined && gap >= 0) || Math.abs(gap) < 0.000055) break;
         phi += clamp(gap / Math.max(0.02, length), -0.12, 0.12);
-        if (i) phi = clamp(phi, -1.14, 1.14);
+        if (i) {
+          if (active === undefined && phi < -1.14) {
+            // Once the MCP is fully lifted, open the PIP and its coupled DIP to clear the key.
+            const lever = b * Math.cos(phi + bend) + 1.7 * c * Math.cos(distal);
+            bend = Math.max(THREE.MathUtils.degToRad(40), bend + clamp(gap / Math.max(0.01, lever), -0.1, 0));
+          }
+          phi = clamp(phi, -1.14, 1.14);
+        }
       }
     }
     const at = base.clone();

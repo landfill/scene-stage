@@ -7,6 +7,7 @@ import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece, keyPressure } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import { autoKeyPressure, BW, WW, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import mesh from '../src/works/piano-recital/data/hands/mesh.json' with { type: 'json' };
 import { fingertipPads } from './piano-fingertips.mjs';
 
 const nearby = Array.from({ length: 54 }, (_, k) =>
@@ -18,7 +19,7 @@ const limits = [
   [-20, 8],
   [-10, 10],
   [-10, 12],
-  [-8, 22],
+  [-8, 25],
 ];
 
 for (const [slug, stage] of Object.entries(STAGING)) {
@@ -29,7 +30,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const man = new Pianist(stage.look, new Materials(), piece, false);
     man.root.position.set(-0.03, 0, 0.44);
     const pads = fingertipPads(man).sort((a, b) => a.hand - b.hand || a.finger - b.finger);
-    const failures = { yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 };
+    const failures = { root: 0, idleYaw: 0, yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 };
     const extrema = {};
     let frames = 0;
     for (let frame = 0; frame <= piece.length * 60; frame++) {
@@ -69,15 +70,27 @@ for (const [slug, stage] of Object.entries(STAGING)) {
         if (p.finger) {
           const joints = [1, 2].map((j) => man.root.getObjectByName(name(j)).getWorldPosition(new Vector3()));
           joints.push(v.set(0, p.length, 0).applyMatrix4(p.bone.matrixWorld).clone());
-          const dir = v.subVectors(joints[0], man.root.getObjectByName(name(0)).getWorldPosition(new Vector3())).normalize();
+          const root = man.root.getObjectByName(name(0)).getWorldPosition(new Vector3());
+          const dir = v.subVectors(joints[0], root).normalize();
           const dot = dir.dot(f),
             yaw = (Math.atan2(side * dir.dot(l), dot) * 180) / Math.PI;
-          if (!preparing.some((n) => n.hand === p.hand && n.finger === p.finger)) {
+          // At bar 70 the free fifth finger used to hook back toward its own MCP
+          // as it prepared the next G. Check its arch at the reviewed instant.
+          const reviewedPinky = slug === 'slow-afternoon-waltz' && frame === 6064 && p.hand === 1 && p.finger === 4;
+          if (reviewedPinky || !preparing.some((n) => n.hand === p.hand && n.finger === p.finger)) {
             const middle = joints[1].clone().sub(joints[0]);
             const distal = joints[2].clone().sub(joints[1]);
             const pip = (dir.angleTo(middle) * 180) / Math.PI,
               dip = (middle.angleTo(distal) * 180) / Math.PI;
             if (pip < 40 - 1e-5 || pip > 55 + 1e-5 || dip < 20 - 1e-5 || dip > 30 + 1e-5) failures.arch++;
+          }
+          const reference = mesh.hands[p.hand ? 'R' : 'L'].digits[p.finger][0].position;
+          const drift = wrist.worldToLocal(root).distanceTo(new Vector3().fromArray(reference));
+          record('rootMm', drift * 1000, p, false);
+          if (drift > 0.002) failures.root++;
+          if (!held.some((n) => n.hand === p.hand && n.finger === p.finger)) {
+            record('idleYaw', Math.abs(yaw), p, false);
+            if (Math.abs(yaw) > 6 + 1e-5) failures.idleYaw++;
           }
           record('yaw', Math.abs(yaw), p, false);
           if (
@@ -122,6 +135,6 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     }
     man.dispose();
     console.log(JSON.stringify({ slug, frames, failures, extrema }));
-    assert.deepEqual(failures, { yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 });
+    assert.deepEqual(failures, { root: 0, idleYaw: 0, yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 });
   });
 }
