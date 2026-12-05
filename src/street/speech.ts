@@ -1,5 +1,6 @@
 import type { Work } from '../catalog';
-import { VENUES, placeUrl, venueOf, yawToward, type Venue } from './layout';
+import { HOLDEM } from '../games/holdem/meta';
+import { VENUES, particle, placeUrl, venueById, venueOf, yawToward, type Venue } from './layout';
 
 type Kind = 'guide' | 'recommendation';
 export type Speaker = Kind | 'walker' | 'cards';
@@ -24,27 +25,35 @@ const directions = {
 export const CARD_LINE: SpeechLine = { kind: 'cards', before: '…거기서 콜만 안 했어도.', weight: 1 };
 
 export function speechLines(works: Work[], displayed: Set<string>, featured: Set<string>): SpeechLine[] {
-  const guides = VENUES.map((venue): SpeechLine => ({
-    kind: 'guide',
-    before: `${directions[venue.id]} `,
-    name: venue.name,
-    after: ' 있어요.',
-    venue,
-    weight: 1,
-  }));
-  const recommendations = works.filter((work) => displayed.has(work.slug)).map((work): SpeechLine => {
-    const venue = VENUES.find((v) => v.id === venueOf(work))!;
-    const action = { hall: '들어 보세요', bar: '들어 보세요', cinema: '보고 가세요', gallery: '만나 보세요', cafe: '해 보세요' };
+  const guides = VENUES.map((venue): SpeechLine => {
+    const subject = particle(venue.name, 'subject');
+    const direction = directions[venue.id];
     return {
-      kind: 'recommendation',
-      before: `${venue.name}에서 `,
-      name: `〈${work.title}〉`,
-      after: ` ${action[venue.id]}.`,
+      kind: 'guide',
+      before: subject ? `${direction} ` : '',
+      name: venue.name,
+      after: subject ? `${subject} 있어요.` : `? ${direction} 있어요.`,
       venue,
-      work,
-      weight: featured.has(work.slug) ? 4 : 1,
+      weight: 1,
     };
   });
+  const action = { hall: '들어 보세요', bar: '들어 보세요', cinema: '보고 가세요', gallery: '만나 보세요', cafe: '해 보세요' };
+  const recommend = (venue: Venue, title: string, work?: Work): SpeechLine => {
+    const object = particle(title, 'object');
+    return {
+      kind: 'recommendation',
+      before: object ? `${venue.name}에서 ` : '',
+      name: `〈${title}〉`,
+      after: object ? `${object} ${action[venue.id]}.` : `, ${venue.name}에서 ${action[venue.id]}.`,
+      venue,
+      work,
+      weight: work && featured.has(work.slug) ? 4 : 1,
+    };
+  };
+  const recommendations = works.filter((work) => displayed.has(work.slug))
+    .map((work) => recommend(venueById(venueOf(work))!, work.title, work));
+  const cardRoom = VENUES.find((venue) => venue.game === 'holdem');
+  if (cardRoom) recommendations.push(recommend(cardRoom, HOLDEM.title));
   return [...guides, ...recommendations];
 }
 

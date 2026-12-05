@@ -296,12 +296,26 @@ export function readPlace(pathname: string, search: string): Place {
   if (v) return { venue: v, work: null, inside: !!m![2], legacy: false };
   return { venue: null, work: null, inside: false, legacy: true };
 }
+function jongseong(c: number) {
+  return c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : null;
+}
+
 /** 이름 뒤 조사 '(으)로' */
 export function ro(word: string) {
-  const c = word.charCodeAt(word.length - 1);
-  if (c < 0xac00 || c > 0xd7a3) return '(으)로';
-  const jong = (c - 0xac00) % 28;
+  const jong = jongseong(word.charCodeAt(word.length - 1));
+  if (jong === null) return '(으)로';
   return jong === 0 || jong === 8 ? '로' : '으로';
+}
+
+/** 제목 뒤 문장부호를 빼고 받침을 본다. 숫자는 끝자리의 한자음, 발음을 모르는 글자는 null. */
+export function particle(word: string, kind: 'subject' | 'object') {
+  const last = word.normalize('NFC').match(/([\p{L}\p{N}])[^\p{L}\p{N}]*$/u)?.[1];
+  if (!last) return null;
+  const jong = jongseong(last.charCodeAt(0));
+  if (jong === null && !/^[0-9]$/.test(last)) return null;
+  const closed = jong === null ? '013678'.includes(last) : jong !== 0;
+  if (kind === 'subject') return closed ? '이' : '가';
+  return closed ? '을' : '를';
 }
 
 /** 정면을 바라볼 때의 오른쪽 */
