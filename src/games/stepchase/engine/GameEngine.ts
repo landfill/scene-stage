@@ -7,6 +7,7 @@ import {
   NetStateSnapshot,
   OnlineMatchContext,
   RemoteActionPayload,
+  StageRewards,
   GameMode,
   HudSnapshot,
   ItemType,
@@ -73,6 +74,15 @@ export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onMatchEnd: (summary: MatchSummary) => void;
   onNetStateEmit?: (snapshot: NetStateSnapshot) => void;
+}
+
+function onlineRewards(rewards: StageRewards, won: boolean, kills: number) {
+  const killBonusGold = kills * rewards.perKillGold;
+  return {
+    goldEarned: Math.round(rewards.baseGold * (won ? 1.15 : 0.45)) + killBonusGold,
+    stonesEarned: won ? Math.max(2, rewards.baseStone) : 1,
+    killBonusGold,
+  };
 }
 
 export class GameEngine {
@@ -398,7 +408,7 @@ export class GameEngine {
   }
 
   finishRemoteMatch(summary: MatchSummary): void {
-    if (!this.running || !this.onlineCtx || this.onlineCtx.isHost) return;
+    if (!this.running || !this.stage || !this.onlineCtx || this.onlineCtx.isHost) return;
     this.running = false;
     this.paused = false;
 
@@ -408,6 +418,7 @@ export class GameEngine {
 
     const localized: MatchSummary = {
       ...summary,
+      ...onlineRewards(this.stage.rewards, won, summary.kills),
       won,
       mode: 'online_p2p',
     };
@@ -1855,9 +1866,7 @@ export class GameEngine {
     let timeBonusGold = 0;
 
     if (this.onlineCtx) {
-      killBonusGold = this.kills * rewards.perKillGold;
-      goldEarned = Math.round(rewards.baseGold * (won ? 1.15 : 0.45)) + killBonusGold;
-      stonesEarned = won ? Math.max(2, rewards.baseStone) : 1;
+      ({ goldEarned, stonesEarned, killBonusGold } = onlineRewards(rewards, won, this.kills));
     } else if (won) {
       distanceBonusGold = winner === 'p2' ? gapSteps * 8 : Math.max(0, targetSteps - this.p2.step) * 5;
       killBonusGold = this.kills * rewards.perKillGold;

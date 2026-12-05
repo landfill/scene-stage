@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import stages from '../src/games/stepchase/data/stages.json' with { type: 'json' };
 
 // 로컬 릴레이가 브라우저 사이로 Nostr 이벤트만 전달한다. 게임 상태는 실제 WebRTC 데이터 채널을 지난다.
 function localRelay() {
@@ -69,7 +70,7 @@ async function trackConnections(context) {
   });
 }
 
-test('STUN으로 공개 방을 연결하고 한쪽이 나가면 대전 연결을 정리한다', async ({ browser, baseURL, isMobile }) => {
+test('STUN 대전에서 각 승패에 맞게 보상하고 나가면 연결을 정리한다', async ({ browser, baseURL, isMobile }) => {
   test.skip(isMobile, '독립 브라우저 컨텍스트 두 개로 검증');
   test.setTimeout(120_000);
   const relay = localRelay();
@@ -106,6 +107,7 @@ test('STUN으로 공개 방을 연결하고 한쪽이 나가면 대전 연결을
       expect(page.locator('#online-status-dot')).toContainText('2명', { timeout: 45_000 }),
     ));
     await host.locator('#online-nick-input').fill('로컬 검수 방');
+    await host.locator('[data-host-role="p1"]').click();
     await host.locator('[data-action="create-online-room"]').click();
     await expect(host.locator('[data-action="cancel-online-room"]')).toBeVisible();
     const room = guest.locator('.room-item').filter({ hasText: '로컬 검수 방님의 방' });
@@ -121,6 +123,14 @@ test('STUN으로 공개 방을 연결하고 한쪽이 나가면 대전 연결을
     const direction = await guest.locator('[data-step-btn].hint-glow').getAttribute('data-step-btn');
     await guest.keyboard.press(direction === 'straight' ? 'ArrowRight' : 'ArrowLeft');
     await expect(altitude).not.toHaveText(before);
+
+    // 방장의 P1을 하단 몹이 따라잡으면 참가한 P2가 이긴다.
+    await expect(host.locator('.result-status')).toHaveText(/대전 패배/, { timeout: 20_000 });
+    await expect(guest.locator('.result-status')).toHaveText(/대전 승리/, { timeout: 20_000 });
+    const { baseGold, baseStone } = stages.find(({ id }) => id === 1).rewards;
+    const money = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stepchase_save_v1')));
+    expect(await money(host)).toMatchObject({ gold: 150 + Math.round(baseGold * 0.45), stones: 4 });
+    expect(await money(guest)).toMatchObject({ gold: 150 + Math.round(baseGold * 1.15), stones: 3 + Math.max(2, baseStone) });
 
     await guest.getByRole('button', { name: '거리로 나가기' }).click();
     await expect(guest.locator('#street')).toHaveAttribute('data-render', 'on');

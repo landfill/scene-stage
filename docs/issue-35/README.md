@@ -14,6 +14,7 @@
 ## 온라인 로비와 TURN
 
 - 원본 배포본과 로비를 공유합니다. `stepchase-online-p2p-v1`, `stepchase-public-lobby-v1`과 대전 메시지 형식, 스테이지·강화·판정, 약 20Hz 동기화 규칙을 유지했습니다. 대전 코드를 바꿀 땐 [원본 저장소](https://github.com/landfill/StepChase)와 이 저장소를 함께 바꿉니다.
+- 참가자의 결과 화면과 저장 보상에는 원본 보상 공식을 참가자 자신의 승패에 맞춰 적용합니다. 방장이 보내는 결과 메시지는 원본과 같은 형식입니다. 원본 배포본에서 참가자로 플레이하면 원본의 보상 저장 동작을 따릅니다.
 - Vercel에서는 Scene Stage용 새 Cloudflare TURN 키를 원본과 같은 변수명 `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN`으로 설정합니다. `/api/turn`은 12시간짜리 임시 자격을 돌려줍니다. 키가 빠져 있거나 임시 자격을 받을 수 없으면 브라우저는 기본 STUN으로 직접 연결합니다.
 - 캠페인으로 바꾸거나 거리로 나가면 진행 중인 TURN 요청을 중단하고 대전 방과 공개 로비를 떠납니다. Trystero가 피어 연결과 데이터 채널을 닫고, 게임은 시간 초과·핑 타이머를 해제합니다.
 
@@ -45,7 +46,7 @@ Apple M4 MacBook Air에서 헤드리스 Chrome으로 연속 `requestAnimationFra
 
 총 `dist/assets`는 32.98MB에서 34.72MB로 1.74MB 늘었습니다. 기존 `@fontsource/noto-sans-kr`의 한글·라틴 WOFF2 400·700만 사용하고 Black Han Sans는 한글 WOFF2를 사용합니다. 추가 글꼴 파일은 최초 이식판의 4.27MB에서 1.37MB로 줄었습니다. 최초 거리 로딩에 쓰는 메인 JS·CSS와 공용 Three.js 증가분은 6.33kB입니다.
 
-게임 첫 입장에는 StepChase JS 165.67kB(gzip 47.40kB)와 CSS 33.06kB(gzip 6.81kB)를 불러옵니다. 촬영 세션에서 첫 훈련까지 읽은 자산은 1.34MB였고, 그중 WOFF2 파일은 1.14MB였습니다. Trystero가 든 온라인 청크 166.57kB(gzip 60.40kB)는 온라인 대전을 선택하면 읽습니다.
+게임 첫 입장에는 StepChase JS 165.84kB(gzip 47.49kB)와 CSS 33.06kB(gzip 6.81kB)를 불러옵니다. 촬영 세션에서 첫 훈련까지 읽은 자산은 1.34MB였고, 그중 WOFF2 파일은 1.14MB였습니다. Trystero가 든 온라인 청크 166.57kB(gzip 60.40kB)는 온라인 대전을 선택하면 읽습니다.
 
 ## 파일과 검사
 
