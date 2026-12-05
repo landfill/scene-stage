@@ -222,7 +222,8 @@ export function freeArch(
     const tx = V().crossVectors(axis, normal);
     const p3 = p2.clone().addScaledVector(axis, segments[2].length);
     const joints = [p1, p2, p3];
-    let violation = previous ? Math.max(0, p3.distanceTo(previous) - maxTravel) : 0;
+    const displacement = previous ? p3.distanceTo(previous) : 0;
+    let violation = Math.max(0, displacement - maxTravel);
     for (const other of placed) {
       const adjacent = side === other.side && i && other.finger && Math.abs(i - other.finger) === 1;
       for (let j = adjacent ? 0 : 2; j < 3; j++) {
@@ -250,7 +251,8 @@ export function freeArch(
         pt.y + tx.y * v.x + axis.y * v.y + normal.y * v.z,
         pt.z + tx.z * v.x + axis.z * v.y + normal.z * v.z,
       );
-    return violation;
+    // Prefer an easier return to the arch when several clear poses fit.
+    return violation + 0.005 * Math.max(0, displacement - 0.60 * maxTravel);
   };
   let best = evaluate(angles);
   if (best > 0) {
