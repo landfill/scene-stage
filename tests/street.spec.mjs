@@ -513,6 +513,10 @@ test('재즈바 넘침(+3곡): 벽은 최신 4곡, 칠판은 나머지 3곡, 벽
   await expect(page.locator('#bill h3')).toHaveText('Kenny G');
   await expect(page.locator('.chalk-line[data-work="kenny-g"]')).toBeVisible();
   await expect(page.locator('.chalk-line[data-work="kenny-g"]')).toHaveAttribute('aria-pressed', 'true');
+  const kenny = works.find((w) => w.slug === 'kenny-g');
+  await expect(page.locator('#origin')).toBeVisible();
+  await expect(page.locator('#origin')).toHaveAttribute('href', kenny.originalUrl);
+  await expect(page.locator('#origin')).toHaveAccessibleName(`원본 서비스 ↗ ${kenny.title}`);
   await expect(page.locator('#enter')).toBeVisible();
 
   // 칠판에서 다른 곡(Who Gets the Last Word?) 선택 후 실제 감상실 입장 및 복귀

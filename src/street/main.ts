@@ -97,7 +97,7 @@ document.querySelector('#app')!.innerHTML = `
       ).join('')}
     </div>
     ${barChalk.length ? `<button class="set-list-jump" id="set-list-jump" hidden>셋 리스트 · ${barChalk.length}곡 ↗</button>` : ''}
-    <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
+    <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span><span class="origin-label" aria-hidden="true">원본 서비스 ↗</span></a>
     <a class="spot link" id="hall-channel" href="https://www.youtube.com/@88thStPianoHall" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
     <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
@@ -1025,10 +1025,17 @@ function place() {
   // 입장 버튼은 건물 앞에 서 있으면 늘 화면 아래 가운데에. 장면 속 문은 투명한 버튼으로 겹쳐 눌러도 들어간다
   door.hidden = !(v && mode === 'front' && (chosen || v.game));
   put(doorSpot, dr, 4);
-  const linkQ = chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
+  const chalkOrigin = !!(chosen && v && mode === 'front' && barChalkSet.has(chosen.slug) && chosen.originalUrl);
+  const linkQ = !chalkOrigin && chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
   const showChannel = live && near(A.channel, 16) && facing(venueById('hall')!);
   put(channel, showChannel ? world.project(A.channel, W, H) : null, 3);
-  put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
+  origin.classList.toggle('chalk-origin', chalkOrigin);
+  if (chalkOrigin) {
+    origin.hidden = false;
+    origin.style.transform = origin.style.width = origin.style.height = '';
+  } else {
+    put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
+  }
 }
 let doorNear: Venue | null = null;
 /** 정면 앞쪽 13m 안에서 바라보고 있는 건물(여럿이면 문이 가장 가까운 것) */

@@ -38,7 +38,7 @@ button { cursor: pointer; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ── 화면 전체가 거리 ─────────────────────────────── */
-.street.shot .hud, .street.shot .hint, .street.shot .spots, .street.shot .set-list-jump { display: none; }
+.street.shot .hud, .street.shot .hint, .street.shot .spots, .street.shot .set-list-jump, .street.shot .chalk-origin { display: none; }
 main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch-action: none; user-select: none; -webkit-user-select: none; background: #04060f; }
 .view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .street.dragging .view, .street.dragging .spot { cursor: grabbing; }
@@ -68,12 +68,14 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .spot.edge[data-edge='right'] .edge-label::after { content: ' →'; color: var(--lamp); }
 .spot.edge[data-edge='left'] .edge-label::before { content: '← '; color: var(--lamp); }
 
-.set-list-jump {
-  position: absolute; right: 16px; top: 62px; padding: 9px 14px; pointer-events: auto; cursor: pointer;
-  background: #202720; color: #f3dfb5; border: 1px solid #9c9279; border-radius: 4px; font: 14px var(--display);
+.set-list-jump, .link.chalk-origin {
+  position: absolute; left: auto; right: 16px; top: 62px; width: auto; height: auto; padding: 9px 14px; pointer-events: auto; cursor: pointer;
+  background: #202720; color: #f3dfb5; border: 1px solid #9c9279; border-radius: 4px; font: 14px var(--display); text-decoration: none;
 }
 .set-list-jump[hidden] { display: none; }
-.set-list-jump:hover, .set-list-jump:focus-visible { background: #2c362c; }
+.set-list-jump:hover, .set-list-jump:focus-visible, .link.chalk-origin:hover, .link.chalk-origin:focus-visible { background: #2c362c; }
+.origin-label { display: none; }
+.link.chalk-origin .origin-label { display: inline; }
 .chalk-line[aria-pressed='true'], .chalk-line:hover, .chalk-line:focus-visible { background: rgba(255, 209, 134, 0.16); }
 
 /* 입장: 건물 앞에 서 있으면 화면 아래 가운데에 늘 보이는 불 켜진 버튼(장면 속 문을 눌러도 들어간다) */
