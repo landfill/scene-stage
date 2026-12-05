@@ -513,7 +513,8 @@ function overview(v: Venue): Pose {
 /** 포스터와 명판을 읽는 자리 */
 function inspect(v: Venue, w: Work): Pose {
   const i = worksAt(v.id).indexOf(w);
-  const s = v.posters[i] ?? v.posters[0];
+  const s = v.posters[i];
+  if (!s) return overview(v);
   const cam = world.camera;
   const tv = Math.tan((cam.fov * Math.PI) / 360),
     th = tv * cam.aspect;
@@ -604,14 +605,16 @@ function select(w: Work | null, move = true) {
 }
 function stepPoster(dir: 1 | -1) {
   if (!at || !chosen) return;
-  const list = worksAt(at.id);
+  const slots = at.posters;
   // 화면 왼쪽에서 오른쪽 순서(정면의 u), 같은 열이면 위에서 아래로
-  const slot = (w: Work) => at!.posters[list.indexOf(w)];
-  const order = [...list].sort((a, b) => slot(a).u - slot(b).u || slot(b).y - slot(a).y);
-  const i = order.indexOf(chosen);
-  const w = order[(i + dir + order.length) % order.length];
-  select(w);
-  root.querySelector<HTMLButtonElement>(`.poster[data-work="${w.slug}"]`)?.focus({ preventScroll: true });
+  const order = worksAt(at.id)
+    .flatMap((work, i) => slots[i] ? [{ work, slot: slots[i] }] : [])
+    .sort((a, b) => a.slot.u - b.slot.u || b.slot.y - a.slot.y);
+  const i = order.findIndex(({ work }) => work === chosen);
+  const next = order[i + dir] ?? (dir === 1 ? order[0] : order[order.length - 1]);
+  if (!next) return;
+  select(next.work);
+  root.querySelector<HTMLButtonElement>(`.poster[data-work="${next.work.slug}"]`)?.focus({ preventScroll: true });
 }
 function renderBill() {
   const w = chosen;

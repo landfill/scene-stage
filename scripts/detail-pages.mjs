@@ -21,6 +21,8 @@ const reserved = new Set(['works', 'video', 'street', 'covers', 'media', 'assets
 // 옛 주소(/street?at={id})의 영구 리다이렉트(vercel.json)가 건물 경로와 맞는지
 const { redirects } = JSON.parse(await readFile('vercel.json', 'utf8'));
 for (const v of VENUES) {
+  const count = works.filter((w) => venueOf(w) === v.id).length;
+  if (count > v.posters.length) throw Error(`${v.name} 포스터 자리 초과: 작품/자리 ${count}/${v.posters.length}`);
   if (!/^[a-z0-9-]+$/.test(v.path) || reserved.has(v.path)) throw Error('건물 경로 확인: ' + v.path);
   const legacy = redirects.find((r) => r.source === '/street' && r.has?.some((h) => h.key === 'at' && h.value === v.id));
   if (legacy?.destination !== placeUrl(v)) throw Error('vercel.json 옛 주소 확인: at=' + v.id);
