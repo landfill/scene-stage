@@ -1,4 +1,4 @@
-import { categories, categoryName, clock, escape as e, runtimeText, sorts, works, type Category, type Sort, type Work } from '../catalog';
+import { BASE, categories, categoryName, clock, escape as e, runtimeText, sorts, works, type Category, type Sort, type Work } from '../catalog';
 import { stamps, stampText } from './rental';
 
 const paths: Record<string, string> = {
@@ -89,7 +89,7 @@ export const shell = () => `
 <div class="room" id="room" data-mode="room">
   <div class="ambient" aria-hidden="true"><i class="lamp"></i><i class="tv-light" id="tv-light"></i><i class="dust"></i></div>
   <header class="top">
-    <a class="sign" href="/" data-route aria-label="오늘의 장면과 오늘의 무대, 처음으로">
+    <a class="sign" href="${BASE}" data-route aria-label="오늘의 장면과 오늘의 무대, 처음으로">
       <span class="neon" aria-hidden="true"><span class="n1">오늘의 장<i>면</i></span><span class="n2">&amp; 오늘의 무대</span></span>
     </a>
     <div class="tools">
@@ -217,7 +217,7 @@ export function inspect(w: Work, related: Work[]) {
           ? `<div class="ins-related"><p class="mini-head">함께 빌려 간 테이프</p><div class="related-row">${related
               .map(
                 (r) =>
-                  `<a class="related" href="/works/${e(r.slug)}" data-route style="${vars(r)}"><img src="${e(r.cover)}" alt=""><span><small>${e(r.id)} · ${categoryName(r)}</small><b>${e(r.title)}</b></span></a>`,
+                  `<a class="related" href="${BASE}/works/${e(r.slug)}" data-route style="${vars(r)}"><img src="${e(r.cover)}" alt=""><span><small>${e(r.id)} · ${categoryName(r)}</small><b>${e(r.title)}</b></span></a>`,
               )
               .join('')}</div></div>`
           : ''
@@ -235,7 +235,7 @@ export function cassette(w: Work) {
 }
 
 export const missing = () =>
-  `<div class="missing"><p class="ins-no"><span>No Signal</span></p><h2>이 테이프는 선반에 없습니다</h2><a href="/" data-route class="text-btn">선반으로 돌아가기</a></div>`;
+  `<div class="missing"><p class="ins-no"><span>No Signal</span></p><h2>이 테이프는 선반에 없습니다</h2><a href="${BASE}" data-route class="text-btn">선반으로 돌아가기</a></div>`;
 
 export const relatedOf = (w: Work) =>
   w.relatedIds.map((id) => works.find((t) => t.id === id)).filter((t): t is Work => !!t);

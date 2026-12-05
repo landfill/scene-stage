@@ -18,7 +18,9 @@ function collectErrors(page) {
   return errors;
 }
 const street = (page) => page.locator('#street');
-async function open(page, path = '/street') {
+// 거리 들머리 주소(/). 미리보기 서버의 출처 뒤에 경로가 /뿐이다
+const HOME = /^https?:\/\/[^/]+\/$/;
+async function open(page, path = '/') {
   await page.goto(path);
   await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
 }
@@ -88,7 +90,7 @@ for (const work of works) {
     await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${plate(work)} — ${sign[venueOf(work)]}에서 보기`, exact: true }).click();
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
     await expect(street(page)).toHaveAttribute('data-at', venueOf(work));
-    await expect(page).toHaveURL(new RegExp(`/street\\?at=${venueOf(work)}&work=${work.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
     // 작품 설명은 장면 속 명판에 있고, 화면 낭독기에는 같은 글이 간다. 원본 링크는 명판 위에 겹친다
     const bill = page.locator('#bill');
     await expect(bill.getByRole('heading', { level: 3 })).toHaveText(work.title);
@@ -117,13 +119,13 @@ for (const work of works) {
     await expect(venue).toBeHidden();
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
     await expect(street(page)).toHaveAttribute('data-render', 'on');
-    await expect(page).toHaveURL(new RegExp(`at=${venueOf(work)}&work=${work.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
     await expect(page.locator(`.poster[data-work="${work.slug}"]`)).toBeFocused();
     await expect(venue.locator('canvas, audio, video')).toHaveCount(0);
     // Esc로 물러서면 거리
     await page.keyboard.press('Escape');
     await expect(street(page)).toHaveAttribute('data-mode', 'street');
-    await expect(page).toHaveURL(/\/street$/);
+    await expect(page).toHaveURL(HOME);
     expect(errors).toEqual([]);
   });
 }
@@ -135,7 +137,7 @@ test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Es
   await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${GAME} — 홀덤카페에서 하기`, exact: true }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'cafe');
-  await expect(page).toHaveURL(/\/street\?at=cafe$/);
+  await expect(page).toHaveURL(/\/card-room$/);
   await expect(page.locator('#bill h3')).toHaveText(GAME);
   // 포스터와 원본 링크는 없고 문만 있다
   await expect(page.locator('.poster:not([hidden])')).toHaveCount(0);
@@ -173,7 +175,7 @@ test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Es
 test('걸어서 다가온 건물의 문: 홀덤카페는 그대로 테이블에 앉고, 다른 건물은 그 앞에 선다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/street?at=cafe');
+  await open(page, '/card-room');
   await page.keyboard.press('Escape');
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
   await expect(street(page)).not.toHaveAttribute('data-at', /./);
@@ -183,16 +185,16 @@ test('걸어서 다가온 건물의 문: 홀덤카페는 그대로 테이블에 
   const venue = page.locator('#venue');
   await expect(venue).toBeVisible();
   await expect(venue).toHaveAttribute('data-kind', 'game');
-  await expect(page).toHaveURL(/\/street\?at=cafe&in=1$/);
+  await expect(page).toHaveURL(/\/card-room\/play$/);
   await expect(venue.locator('.whd .seat')).toHaveCount(9, { timeout: 20_000 });
   await expect(street(page)).toHaveAttribute('data-render', 'off');
   await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'cafe');
-  await expect(page).toHaveURL(/\/street\?at=cafe$/);
+  await expect(page).toHaveURL(/\/card-room$/);
   // 다른 건물의 문은 고를 작품이 있으니 그 앞에 서기만 한다
-  await page.goto('/street?at=cinema');
+  await page.goto('/cinema');
   await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 60_000 });
   await page.keyboard.press('Escape');
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
@@ -206,12 +208,12 @@ test('걸어서 다가온 건물의 문: 홀덤카페는 그대로 테이블에 
 
 test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/street?at=hall');
+  await open(page, '/piano-hall');
   const hall = works.filter((w) => venueOf(w) === 'hall');
   await expect(page.locator('#bill h3')).toHaveText(hall[0].title);
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).click();
   await expect(page.locator('#bill h3')).toHaveText(hall[1].title);
-  await expect(page).toHaveURL(new RegExp(`at=hall&work=${hall[1].slug}$`));
+  await expect(page).toHaveURL(new RegExp(`/works/${hall[1].slug}$`));
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   // 방향키로도 바꾼다(그 포스터 앞으로 옮겨 선다)
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).focus();
@@ -223,14 +225,14 @@ test('고치홀 앞 입간판은 가장 새로 오른 두 곡이고, 누르면 �
   test.skip(isMobile, '좁은 화면에서는 입간판이 화면 밖에 선다');
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/street?at=hall');
+  await open(page, '/piano-hall');
   const fresh = works.filter((w) => venueOf(w) === 'hall').sort((a, b) => b.featuredOrder - a.featuredOrder);
   const stands = page.locator('.spot.feature[data-venue="hall"]');
   await expect(stands).toHaveCount(2);
   for (let i = 0; i < 2; i++) await expect(page.locator(`.spot.feature[data-feature="stand:${i}"]`)).toHaveAttribute('data-work', fresh[i].slug);
   await page.locator('.spot.feature[data-feature="stand:1"]').click();
   await expect(page.locator('#bill h3')).toHaveText(fresh[1].title);
-  await expect(page).toHaveURL(new RegExp(`at=hall&work=${fresh[1].slug}$`));
+  await expect(page).toHaveURL(new RegExp(`/works/${fresh[1].slug}$`));
   // 극장 차양 위에는 상영작 가운데 가장 새로운 두 편이 크게 걸린다
   const films = works.filter((w) => venueOf(w) === 'cinema').sort((a, b) => b.featuredOrder - a.featuredOrder);
   for (let i = 0; i < 2; i++) await expect(page.locator(`.spot.feature[data-feature="bill:${i}"]`)).toHaveAttribute('data-work', films[i].slug);
@@ -240,7 +242,7 @@ test('고치홀 앞 입간판은 가장 새로 오른 두 곡이고, 누르면 �
 test('작품 조작의 눌림 표시는 누른 그 순간에 바뀌고, 탐색과 재생을 따라간다(Small Hours 구간)', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/street?at=bar&work=small-hours');
+  await open(page, '/works/small-hours');
   await page.locator('#enter').click();
   await expectPlaying(page);
   const ctrls = page.getByRole('group', { name: '작품 조작' });
@@ -270,26 +272,67 @@ test('주소로 바로 들어오면 그 건물 앞에서 시작하고, 뒤로가
   await open(page);
   await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: /^3번창고 극장\(/ }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  // 건물을 고르면 건물 주소, 들어가면 고른 작품의 감상 주소
+  await expect(page).toHaveURL(/\/cinema$/);
   await page.locator('#enter').click();
   await expect(page.locator('#venue')).toBeVisible();
+  await expect(page).toHaveURL(/\/works\/[a-z0-9-]+\/play$/);
   await page.goBack();
   await expect(page.locator('#venue')).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await page.goBack();
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
-  await expect(page).toHaveURL(/\/street$/);
+  await expect(page).toHaveURL(HOME);
   // 새로고침해도 같은 건물 앞
-  await page.goto('/street?at=cinema&work=love-affair');
+  await page.goto('/works/love-affair');
   await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 60_000 });
   await page.reload();
   await expect(street(page)).toHaveAttribute('data-at', 'cinema', { timeout: 60_000 });
   await expect(page.locator('#bill h3')).toHaveText('Love Affair');
 });
 
+// 작품 주소에는 건물이 없다: 작품이 다른 건물로 옮겨도 공유한 주소가 그대로 산다
+test('감상 주소와 옛 주소로 들어와도 작품이 걸린 건물 앞에 서고, 주소를 지금 꼴로 고쳐 쓴다', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 경로마다 첫 응답에 공유 제목과 정식 주소가 들어 있다(scripts/detail-pages.mjs)
+  const film = works.find((w) => w.slug === 'love-affair');
+  for (const [path, title, canonical] of [
+    ['/', '<title>', '/'],
+    ['/piano-hall', `<title>${sign.hall} ·`, '/piano-hall'],
+    ['/card-room/play', `<title>${sign.cafe}`, '/card-room'],
+    ['/works/love-affair', `<title>${film.title} · ${sign.cinema}</title>`, '/works/love-affair'],
+    ['/works/love-affair/play', `<title>${film.title} 감상 · ${sign.cinema}</title>`, '/works/love-affair'],
+  ]) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+    const html = await res.text();
+    expect(html, path).toContain(title);
+    expect(html, path).toMatch(new RegExp(`<link rel="canonical" href="https://[^"/]+${canonical}"`));
+  }
+  // 감상 주소: 소리는 입장 제스처 안에서만 켤 수 있어 건물 앞에 선다
+  await open(page, '/works/love-affair/play');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'cinema');
+  await expect(page.locator('#bill h3')).toHaveText(film.title);
+  await expect(page).toHaveURL(/\/works\/love-affair$/);
+  // 옛 주소(/street?at=&work=): 배포에서는 vercel.json이 영구 리다이렉트하고, 여기서는 거리가 고쳐 쓴다. 보기 옵션(q)은 남긴다
+  await open(page, '/street?at=cinema&work=love-affair&q=low');
+  await expect(street(page)).toHaveAttribute('data-at', 'cinema');
+  await expect(page).toHaveURL(/\/works\/love-affair\?q=low$/);
+  await open(page, '/street?at=hall');
+  await expect(street(page)).toHaveAttribute('data-at', 'hall');
+  await expect(page).toHaveURL(/\/piano-hall$/);
+  await open(page, '/street');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL(HOME);
+  expect(errors).toEqual([]);
+});
+
 test('같은 건물에 세 번 들어갔다 나와도 남는 것이 없다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/street?at=cinema');
+  await open(page, '/cinema');
   for (let i = 0; i < 3; i++) {
     await page.locator('#enter').click();
     await expect(page.locator('#venue')).toHaveAttribute('data-phase', /loading|playing/, { timeout: 60_000 });
@@ -326,7 +369,7 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
     [1440, 900],
   ]) {
     await page.setViewportSize({ width: w, height: h });
-    await open(page, '/street?at=hall');
+    await open(page, '/piano-hall');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over, `${w}px`).toBeLessThanOrEqual(0);
     // 문(입장)은 화면 안에 있다

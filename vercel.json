@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/street",
+      "has": [{ "type": "query", "key": "work", "value": "(?<work>[a-z0-9-]+)" }],
+      "destination": "/works/:work",
+      "permanent": true
+    },
+    { "source": "/street", "has": [{ "type": "query", "key": "at", "value": "hall" }], "destination": "/piano-hall", "permanent": true },
+    { "source": "/street", "has": [{ "type": "query", "key": "at", "value": "bar" }], "destination": "/jazz-bar", "permanent": true },
+    { "source": "/street", "has": [{ "type": "query", "key": "at", "value": "cinema" }], "destination": "/cinema", "permanent": true },
+    { "source": "/street", "has": [{ "type": "query", "key": "at", "value": "gallery" }], "destination": "/gallery", "permanent": true },
+    { "source": "/street", "has": [{ "type": "query", "key": "at", "value": "cafe" }], "destination": "/card-room", "permanent": true },
+    { "source": "/street", "destination": "/", "permanent": true },
+    { "source": "/", "has": [{ "type": "query", "key": "tape" }], "destination": "/video", "permanent": true },
+    { "source": "/", "has": [{ "type": "query", "key": "category" }], "destination": "/video", "permanent": true },
+    { "source": "/", "has": [{ "type": "query", "key": "sort" }], "destination": "/video", "permanent": true }
+  ]
+}

@@ -10,8 +10,10 @@ export type Work = (typeof records)[number];
 export const works = [...records].sort((a, b) => a.featuredOrder - b.featuredOrder);
 export const bySlug = (slug?: string | null) => works.find((w) => w.slug === slug);
 export const categoryName = (w: Work) => categories[w.category as Category];
-export const detailUrl = (w: Work) => '/works/' + w.slug;
-export const playUrl = (w: Work) => '/works/' + w.slug + '/play';
+/** 비디오 가게는 /video 아래에 있다(첫 화면 /은 거리). 선반 /video, 상세 /video/works/{slug}, 감상 …/play */
+export const BASE = '/video';
+export const detailUrl = (w: Work) => `${BASE}/works/${w.slug}`;
+export const playUrl = (w: Work) => `${BASE}/works/${w.slug}/play`;
 export const escape = (s: string) =>
   s.replace(
     /[&<>"']/g,
@@ -43,7 +45,8 @@ export function readCategory(q = new URLSearchParams(location.search)): Category
   return Object.hasOwn(categories, raw) ? (raw as Category) : 'all';
 }
 export function readRoute(): Route {
-  const path = location.pathname.replace(/\/+$/, '') || '/';
+  const full = location.pathname.replace(/\/+$/, '');
+  const path = (full.startsWith(BASE) ? full.slice(BASE.length) : full) || '/';
   const q = new URLSearchParams(location.search);
   const category = readCategory(q);
   if (path === '/') return { name: 'room', category, slug: bySlug(q.get('tape'))?.slug };
@@ -74,7 +77,7 @@ export function roomUrl(query: ShelfQuery, slug?: string) {
   if (query.q.trim()) p.set('q', query.q.trim());
   if (query.sort !== 'shelf') p.set('sort', query.sort);
   if (slug) p.set('tape', slug);
-  return p.size ? '/?' + p : '/';
+  return p.size ? `${BASE}?${p}` : BASE;
 }
 const fold = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, '');
 const haystack = new Map(
