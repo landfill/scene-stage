@@ -40,6 +40,11 @@ document.querySelector('#app')!.innerHTML = `
   <canvas class="view" id="view" aria-hidden="true"></canvas>
   <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·재즈바·극장·갤러리·홀덤카페</h1>
   <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 길 들머리와 건물 앞, 광장에 선 안내판에서 고치홀(피아노 공연), 재즈바 THE WINDING ROOM(그 밖의 음악), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
+       (톱니 지붕 와인딩 룸 정면이 들머리 안내판 뒤에 겹쳐, 작품 줄을 눌러도 정면 버튼이 받았다) -->
+  <div class="spots" id="venues">
+    ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
+  </div>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -50,9 +55,6 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
-  <div class="spots" id="venues">
-    ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
-  </div>
   <section class="front" id="front" aria-labelledby="front-title">
     <h2 class="sr" id="front-title"></h2>
     <div class="spots" id="poster-spots" role="group" aria-label="포스터">
