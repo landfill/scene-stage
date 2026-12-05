@@ -68,7 +68,7 @@ document.querySelector('#app')!.innerHTML = `
         .join('')}
       ${FEATURES.map(
         (f) =>
-          `<button class="spot feature" data-work="${f.w.slug}" data-venue="${f.v}" data-feature="${f.key}" tabindex="-1" aria-hidden="true" hidden></button>`,
+          `<button class="spot feature" data-work="${f.w.slug}" data-venue="${f.v}" data-feature="${f.key}" aria-label="${e(f.w.title)} 감상실 입장" hidden></button>`,
       ).join('')}
     </div>
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
@@ -513,9 +513,11 @@ function travelStep(dt: number) {
     tr.done();
   }
 }
+let flashTimer = 0;
 function curtainFlash(mid: () => void) {
+  clearTimeout(flashTimer);
   curtain.classList.add('on');
-  setTimeout(() => {
+  flashTimer = window.setTimeout(() => {
     mid();
     // 가자마자 들어갔으면(52번가 카드룸 문) 막은 감상실이 걷는다
     requestAnimationFrame(() => mode !== 'venue' && curtain.classList.remove('on'));
@@ -556,6 +558,13 @@ function options() {
 }
 const frontUrl = (v: Venue, w: Work | null, inside = false) => placeUrl(v, w?.slug, inside) + options();
 
+function selectAt(v: Venue, w: Work | null) {
+  at = v;
+  root.dataset.at = v.id;
+  $('#front-title').textContent = `${v.name} 앞`;
+  select(w, false);
+}
+
 /** 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일 */
 function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   const v = venueById(id)!;
@@ -565,8 +574,7 @@ function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
   if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
-  at = v;
-  select(w, false);
+  selectAt(v, w);
   goTo(slug && w ? inspect(v, w) : overview(v), () => {
     setMode('front');
     showFront(true);
@@ -575,16 +583,13 @@ function go(id: VenueId, slug?: string, push = true, then?: () => void) {
 }
 /** 주소로 바로 들어왔을 때: 그 포스터 앞에 선다 */
 function arrive(v: Venue, w: Work | null, fromUrl = false) {
-  at = v;
-  select(w, false);
+  selectAt(v, w);
   Object.assign(rig, fromUrl && w ? inspect(v, w) : overview(v));
   setMode('front');
   showFront(false);
 }
 function showFront(focus: boolean) {
   if (!at) return;
-  root.dataset.at = at.id;
-  $('#front-title').textContent = `${at.name} 앞`;
   renderBill();
   if (chosen) void loadWork(chosen.slug).catch(() => {});
   else if (at.game) preloadGame();
@@ -615,7 +620,7 @@ function select(w: Work | null, move = true) {
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
   void loadWork(w.slug).catch(() => {});
-  if (mode === 'front') history.replaceState(history.state, '', frontUrl(at, w));
+  if (move && mode === 'front') history.replaceState(history.state, '', frontUrl(at, w));
   if (move && (mode === 'front' || mode === 'street')) {
     const v = at;
     goTo(inspect(v, w), () => setMode('front'));
@@ -655,13 +660,21 @@ function renderBill() {
 root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
   const b = (ev.target as Element).closest<HTMLButtonElement>('button[data-work]');
   const w = bySlug(b?.dataset.work);
-  if (!w) return;
-  const v = venueById(b!.dataset.venue)!;
+  if (!b || !w || mode === 'loading' || mode === 'venue') return;
+  const v = venueById(b.dataset.venue)!;
+  if (b.dataset.feature) {
+    // 뒤로 가면 누른 작품 앞에 선다. 같은 건물에서 포스터를 바꿀 때는 현재 기록을 쓴다.
+    if (at === v) history.replaceState(history.state, '', frontUrl(v, w));
+    else history.pushState({ street: 'front' }, '', frontUrl(v, w));
+    selectAt(v, w);
+    setMode('front');
+    enter();
+    return;
+  }
   if (mode === 'street' || at !== v) {
     // 걷다가 가까이서 포스터를 누르면 그 건물 앞에 선 것으로
     if (at !== v) history.pushState({ street: 'front' }, '', frontUrl(v, w));
-    at = v;
-    select(w, false);
+    selectAt(v, w);
     goTo(inspect(v, w), () => {
       setMode('front');
       showFront(false);
@@ -730,6 +743,11 @@ function enter() {
   const v = at,
     w = chosen;
   travel = null;
+  clearTimeout(flashTimer);
+  // 걷다가 바로 들어간 경우에도 나올 때는 고른 포스터 앞에 멈춰 선다.
+  keys.clear();
+  rig.vx = rig.vz = rig.turn = 0;
+  wheelV = yawFling = 0;
   sound.wake();
   sound.door();
   world.ghost?.suspend();
@@ -832,7 +850,7 @@ addEventListener('popstate', () => {
   const w = bySlug(p.work);
   const v = w ? venueById(workVenue(w))! : p.venue;
   if (!v && (mode === 'front' || mode === 'travel')) leaveFront(true);
-  else if (v && mode === 'street') go(v.id, w?.slug, false);
+  else if (v && (mode === 'street' || (mode === 'front' && at !== v))) go(v.id, w?.slug, false);
 });
 
 // ── 장면 위 버튼 맞추기 ──────────────────────────────────────
