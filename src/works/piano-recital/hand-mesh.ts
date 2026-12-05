@@ -54,3 +54,28 @@ export function bakedHands(boneIndex: (name: string) => number, wrist: (s: HandS
   g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(bytes(mesh.skinWeight).buffer), 4));
   return g;
 }
+
+/** Sew the final 20-point forearm ring to the wrist cap of the pinned WebXR
+ * hand. Copy its skin weights as well as its coordinates so rotation cannot
+ * open a seam between the two independently skinned meshes. */
+export function joinWrist(forearm: BufferGeometry, hand: BufferGeometry, side: HandSide, wrist: Matrix4) {
+  const count = 20;
+  const source = hand.attributes;
+  const target = forearm.attributes;
+  const inverse = wrist.clone().invert();
+  const end = handBind[side].firstVertex + handBind[side].count;
+  const ring = Array.from({ length: count }, (_, j) => {
+    const index = end - count + j;
+    const point = new Vector3().fromBufferAttribute(source.position, index).applyMatrix4(inverse);
+    const angle = (Math.atan2(point.z, point.x) + 2 * Math.PI) % (2 * Math.PI);
+    return { index, angle };
+  }).sort((a, b) => a.angle - b.angle);
+  const start = target.position.count - count;
+  for (const [j, { index }] of ring.entries()) {
+    for (const name of ['position', 'skinIndex', 'skinWeight']) {
+      const src = source[name], dst = target[name];
+      for (let k = 0; k < src.itemSize; k++) dst.setComponent(start + j, k, src.getComponent(index, k));
+    }
+  }
+  forearm.computeVertexNormals();
+}

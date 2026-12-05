@@ -7,6 +7,7 @@ import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import recital from '../src/works/piano-recital/data/evening-chorale.json' with { type: 'json' };
+import waltz from '../src/works/piano-recital/data/slow-afternoon-waltz.json' with { type: 'json' };
 import baked from '../src/works/piano-recital/data/hands/mesh.json' with { type: 'json' };
 
 test('both bound hands retain all WebXR 1.0.20 vertex positions at unit scale', () => {
@@ -35,6 +36,41 @@ test('both bound hands retain all WebXR 1.0.20 vertex positions at unit scale', 
       assert.ok(hand.applyBoneTransform(index, actual).distanceTo(p) < 1e-7);
     }
     assert.equal(createHash('sha256').update(new Uint8Array(original.buffer)).digest('hex'), hashes[side]);
+  }
+  man.dispose();
+});
+
+test('the dress forearms meet the WebXR wrist perimeter throughout a moving phrase', () => {
+  const slug = 'slow-afternoon-waltz';
+  const man = new Pianist(STAGING[slug].look, new Materials(), readPiece(waltz), false);
+  const meshes = man.root.children.filter(c => c.isSkinnedMesh);
+  const hands = meshes.find(c => c.geometry.attributes.uv1);
+  const joins = [];
+  for (const { firstVertex, count } of Object.values(baked.hands)) {
+    for (let i = firstVertex + count - 20; i < firstVertex + count; i++) {
+      const bind = new Vector3().fromBufferAttribute(hands.geometry.attributes.position, i);
+      const v = new Vector3();
+      let match;
+      for (const mesh of meshes) {
+        if (mesh === hands) continue;
+        const positions = mesh.geometry.attributes.position;
+        for (let j = 0; j < positions.count; j++) {
+          if (v.fromBufferAttribute(positions, j).distanceToSquared(bind) < 1e-14) {
+            match = { mesh, j, i };
+            break;
+          }
+        }
+        if (match) break;
+      }
+      assert.ok(match, 'forearm must share every vertex on the wrist seam');
+      joins.push(match);
+    }
+  }
+  for (const t of [0, 15.06, 101.0667]) {
+    man.update(t, 1 / 60, 0, 1);
+    man.root.updateMatrixWorld(true);
+    for (const { mesh, j, i } of joins)
+      assert.ok(mesh.getVertexPosition(j, new Vector3()).distanceTo(hands.getVertexPosition(i, new Vector3())) < 1e-6);
   }
   man.dispose();
 });

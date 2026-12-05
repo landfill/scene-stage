@@ -19,7 +19,7 @@ const limits = [
   [-20, 8],
   [-10, 10],
   [-10, 12],
-  [-8, 25],
+  [-8, 22],
 ];
 
 for (const [slug, stage] of Object.entries(STAGING)) {
@@ -30,7 +30,20 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const man = new Pianist(stage.look, new Materials(), piece, false);
     man.root.position.set(-0.03, 0, 0.44);
     const pads = fingertipPads(man).sort((a, b) => a.hand - b.hand || a.finger - b.finger);
-    const failures = { root: 0, idleYaw: 0, yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 };
+    const failures = {
+      wristYaw: 0,
+      deviation: 0,
+      mcp: 0,
+      flexion: 0,
+      thumb: 0,
+      root: 0,
+      idleYaw: 0,
+      yaw: 0,
+      forward: 0,
+      arch: 0,
+      spacing: 0,
+      clearance: 0,
+    };
     const extrema = {};
     let frames = 0;
     for (let frame = 0; frame <= piece.length * 60; frame++) {
@@ -42,7 +55,10 @@ for (const [slug, stage] of Object.entries(STAGING)) {
       const held = sounding.filter((n) => n.t <= t && t < n.up);
       const pressure = new Map();
       for (const n of sounding)
-        pressure.set(n.midi, Math.max(pressure.get(n.midi) ?? 0, (piece.reviewed ? keyPressure : autoKeyPressure)(n, t)));
+        pressure.set(
+          n.midi,
+          Math.max(pressure.get(n.midi) ?? 0, (piece.reviewed ? keyPressure : autoKeyPressure)(n, t)),
+        );
       function record(metric, value, p, minimum = true) {
         if (!extrema[metric] || (minimum ? value < extrema[metric].value : value > extrema[metric].value)) {
           extrema[metric] = {
@@ -62,6 +78,38 @@ for (const [slug, stage] of Object.entries(STAGING)) {
         const wrist = man.root.getObjectByName(p.hand ? 'handR' : 'handL');
         const f = new Vector3().setFromMatrixColumn(wrist.matrixWorld, 1).normalize();
         const l = new Vector3().setFromMatrixColumn(wrist.matrixWorld, 0).normalize();
+        const u = new Vector3().setFromMatrixColumn(wrist.matrixWorld, 2).normalize();
+        const degrees = (x) => (x * 180) / Math.PI;
+        // A positive bend rotates the next shaft towards the palm side of its
+        // own plane. The sign distinguishes a backwards joint from a round arch.
+        const bendDegrees = (a, b, first = a) => {
+          const axis = new Vector3().crossVectors(u, first).normalize();
+          return degrees(Math.atan2(new Vector3().crossVectors(a, b).dot(axis), a.dot(b)));
+        };
+        if (!p.finger) {
+          const suffix = p.hand ? 'R' : 'L';
+          const shaft = (name) =>
+            new Vector3().setFromMatrixColumn(man.root.getObjectByName(name + suffix).matrixWorld, 1).normalize();
+          const fore = shaft('fore'),
+            wristYaw = degrees(Math.atan2(f.x, -f.z));
+          const deviation = Math.abs(degrees(Math.atan2(fore.x, -fore.z)) - wristYaw);
+          record('wristYaw', Math.abs(wristYaw), p, false);
+          record('deviation', deviation, p, false);
+          if (Math.abs(wristYaw) > 10.00001) failures.wristYaw++;
+          if (deviation > 12.00001) failures.deviation++;
+          const [a, b, c] = ['t0', 't1', 't2'].map(shaft);
+          const cmc = -degrees(Math.asin(a.dot(u))),
+            mcp = bendDegrees(a, b),
+            ip = bendDegrees(b, c, a);
+          record('thumbMin', cmc, p);
+          record('thumbMax', cmc, p, false);
+          record('thumbMcpMin', mcp, p);
+          record('thumbMcpMax', mcp, p, false);
+          record('thumbIpMin', ip, p);
+          record('thumbIpMax', ip, p, false);
+          if (cmc < -3.00001 || cmc > 55.00001 || mcp < -0.00001 || mcp > 62.00001 || ip < -0.00001 || ip > 45.00001)
+            failures.thumb++;
+        }
         const name = (j) => 'f' + p.finger + j + (p.hand ? 'R' : 'L');
         const v = new Vector3();
         const end = new Vector3(0, p.length, 0).applyMatrix4(p.bone.matrixWorld);
@@ -74,14 +122,20 @@ for (const [slug, stage] of Object.entries(STAGING)) {
           const dir = v.subVectors(joints[0], root).normalize();
           const dot = dir.dot(f),
             yaw = (Math.atan2(side * dir.dot(l), dot) * 180) / Math.PI;
+          const phi = -degrees(Math.asin(dir.dot(u)));
+          record('phi', phi, p);
+          if (phi < -3.00001) failures.mcp++;
+          const middleAxis = joints[1].clone().sub(joints[0]),
+            distalAxis = joints[2].clone().sub(joints[1]);
+          const pip = bendDegrees(dir, middleAxis.normalize()),
+            dip = bendDegrees(middleAxis, distalAxis.normalize(), dir);
+          record('pip', pip, p, false);
+          record('dip', dip, p, false);
+          if (pip < -0.00001 || dip < -0.00001 || pip > 85.00001 || dip > 65.00001) failures.flexion++;
           // At bar 70 the free fifth finger used to hook back toward its own MCP
           // as it prepared the next G. Check its arch at the reviewed instant.
           const reviewedPinky = slug === 'slow-afternoon-waltz' && frame === 6064 && p.hand === 1 && p.finger === 4;
           if (reviewedPinky || !preparing.some((n) => n.hand === p.hand && n.finger === p.finger)) {
-            const middle = joints[1].clone().sub(joints[0]);
-            const distal = joints[2].clone().sub(joints[1]);
-            const pip = (dir.angleTo(middle) * 180) / Math.PI,
-              dip = (middle.angleTo(distal) * 180) / Math.PI;
             if (pip < 40 - 1e-5 || pip > 55 + 1e-5 || dip < 20 - 1e-5 || dip > 30 + 1e-5) failures.arch++;
           }
           const reference = mesh.hands[p.hand ? 'R' : 'L'].digits[p.finger][0].position;
@@ -135,6 +189,19 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     }
     man.dispose();
     console.log(JSON.stringify({ slug, frames, failures, extrema }));
-    assert.deepEqual(failures, { root: 0, idleYaw: 0, yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 });
+    assert.deepEqual(failures, {
+      wristYaw: 0,
+      deviation: 0,
+      mcp: 0,
+      flexion: 0,
+      thumb: 0,
+      root: 0,
+      idleYaw: 0,
+      yaw: 0,
+      forward: 0,
+      arch: 0,
+      spacing: 0,
+      clearance: 0,
+    });
   });
 }

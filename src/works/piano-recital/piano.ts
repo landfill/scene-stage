@@ -32,13 +32,17 @@ function whiteIndex(m: number) {
   return k;
 }
 /** 건반 가운데 x */
-export function keyX(m: number) {
+function keyCenter(m: number) {
   if (!isBlack(m)) return (whiteIndex(m) + 0.5 - 26) * WW;
   // 검은 건반: 두 흰 건반 경계에서 묶음 안쪽으로 조금 비켜난다(C#·D#은 2개, F#·G#·A#는 3개 묶음)
   const edge = (whiteIndex(m + 1) - 26) * WW;
   const pc = m % 12;
   const shift = { 1: -0.12, 3: 0.12, 6: -0.15, 8: 0, 10: 0.15 }[pc as 1 | 3 | 6 | 8 | 10] ?? 0;
   return edge + shift * WW;
+}
+const keyCenters = Array.from({ length: 88 }, (_, i) => keyCenter(i + 21));
+export function keyX(midi: number) {
+  return keyCenters[midi - 21] ?? keyCenter(midi);
 }
 /** 손끝이 닿는 깊이(z): 검은 건반은 안쪽 */
 export const keyZ = (m: number) => (isBlack(m) ? -0.075 : -0.035);
