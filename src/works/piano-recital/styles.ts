@@ -36,9 +36,10 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
     case 'skin':
     case 'hand':
       Object.assign(p, { roughness: 0.6, sheen: 0.3, sheenColor: new THREE.Color('#ffcfb0'), flatShading: kind === 'skin', vertexColors: kind === 'hand' });
+      if (kind === 'hand') Object.assign(p, { emissive: c, emissiveIntensity: 0.26 });
       break;
     case 'nail':
-      Object.assign(p, { roughness: 0.43, flatShading: false, vertexColors: true });
+      Object.assign(p, { roughness: 0.52, flatShading: false, vertexColors: true, emissive: new THREE.Color('#ffddd8'), emissiveIntensity: 0.42 });
       break;
     case 'cloth':
       Object.assign(p, { roughness: 0.82, sheen: 0.4, sheenRoughness: 0.6, sheenColor: c.clone().lerp(new THREE.Color('#ffffff'), 0.35) });
