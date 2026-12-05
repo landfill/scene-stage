@@ -1,6 +1,6 @@
-// 거리에 들어올 때의 막: 밤의 실공장 마을 실루엣(고치홀·톱니 지붕 공장(재즈바)과 굴뚝·3번창고 극장·사무동 갤러리·홀덤카페)에
+// 거리에 들어올 때의 막: 밤의 아트스트리트 실루엣(88번가 피아노홀·톱니 지붕 재즈바와 굴뚝·24번가 극장·1번가 갤러리·52번가 카드룸)에
 // 불이 하나씩 켜진다. 가로등 사이 줄전구가 왼쪽부터 켜지며 진행을 보이고, 창과 가로등이 그 물결을 따라 켜진다.
-// 마지막에 간판(고치홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
+// 마지막에 간판(88번가 피아노홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
 // 큰 번들(three.js와 거리)을 받기 전에 뜨는 작은 모듈이다(entry.ts). three.js를 쓰지 않고 SVG와 CSS로만 그린다.
 
 export interface Loading {
@@ -53,7 +53,7 @@ function town() {
       `<path d="M${n(x + w / 2)} ${n(y)}v${n(h)}M${n(x)} ${n(y + h * 0.45)}h${n(w)}" stroke="${dark}" stroke-width="1.6"/>`
     );
   };
-  // 아치 창(옛 공장 벽돌 벽)
+  // 아치 창(재즈바 벽돌 벽)
   const arch = (x: number, y: number, w: number, h: number) => {
     const d = `M${n(x)} ${n(y + h)}V${n(y + w / 2)}A${n(w / 2)} ${n(w / 2)} 0 0 1 ${n(x + w)} ${n(y + w / 2)}V${n(y + h)}Z`;
     const c = warm();
@@ -81,15 +81,15 @@ function town() {
   );
 
   const main: string[] = [];
-  // ── 굴뚝(공장보다 먼저: 아랫부분이 공장 뒤로 숨는다). 칠한 글자 '실공장', 꼭대기의 붉은 항공등 ──
+  // ── 굴뚝(재즈바 지붕 뒤로 아랫부분이 숨는다). 칠한 글자 '아트스트리트', 꼭대기의 붉은 항공등 ──
   main.push(
     `<path d="M727 300L734 64H762L769 300Z" fill="${dark}"/><rect x="730" y="57" width="36" height="9" rx="1" fill="${dark}"/><rect x="734" y="80" width="28" height="3" fill="#151a33"/><rect x="735" y="92" width="26" height="2" fill="#151a33"/>`,
-    `<g font-family="'Gowun Batang', serif" font-size="19" text-anchor="middle" fill="#2c2838">${['실', '공', '장'].map((c, k) => `<text x="748" y="${128 + k * 27}">${c}</text>`).join('')}</g>`,
-    lit(0.965, `<g font-family="'Gowun Batang', serif" font-size="19" text-anchor="middle" fill="#efd2a6">${['실', '공', '장'].map((c, k) => `<text x="748" y="${128 + k * 27}">${c}</text>`).join('')}</g>`, 'sign'),
+    `<g font-family="'Gowun Batang', serif" font-size="16" text-anchor="middle" fill="#2c2838">${[...'아트스트리트'].map((c, k) => `<text x="748" y="${114 + k * 19}">${c}</text>`).join('')}</g>`,
+    lit(0.965, `<g font-family="'Gowun Batang', serif" font-size="16" text-anchor="middle" fill="#efd2a6">${[...'아트스트리트'].map((c, k) => `<text x="748" y="${114 + k * 19}">${c}</text>`).join('')}</g>`, 'sign'),
     `<circle class="ld-blink" cx="748" cy="52" r="11" fill="#ff4b3a" fill-opacity=".24"/><circle class="ld-blink" cx="748" cy="52" r="3.2" fill="#ff5a48"/>`,
   );
 
-  // ── 고치홀: 넓은 공연장, 벽을 쓸어 올리는 불빛과 포스터, 가운데 유리문과 이름 ──
+  // ── 88번가 피아노홀: 넓은 공연장, 벽을 쓸어 올리는 불빛과 포스터, 가운데 유리문과 이름 ──
   main.push(`<rect x="40" y="232" width="320" height="${GY - 232}" fill="${dark}"/><rect x="34" y="225" width="332" height="9" fill="#0d1022"/>`);
   for (const [k, x] of [62, 104, 146, 254, 296, 338].entries()) {
     main.push(lit(wave(x) + 0.05 + k * 0.004, `<rect x="${x - 8}" y="240" width="16" height="${GY - 240}" fill="url(#ld-wash)"/>`));
@@ -99,14 +99,16 @@ function town() {
       main.push(`<rect x="${px}" y="300" width="17" height="25" fill="#11152b"/>`, lit(wave(x) + 0.08, `<rect x="${px}" y="300" width="17" height="25" fill="${c}"/><rect x="${px + 3}" y="304" width="11" height="9" fill="#fff" opacity=".28"/>`));
     }
   }
+  // 줄전구 아래, 유리문 위의 벽 가운데에 붙인다. 켜진 글자와 꺼진 글자가 같은 자리를 쓴다.
+  const hallName = `<text x="200" y="285" font-family="'Gowun Batang', serif" font-weight="700" font-size="16" letter-spacing="0.6" text-anchor="middle">88번가 피아노홀</text>`;
   main.push(
     `<rect x="170" y="292" width="60" height="${GY - 292}" fill="${glass}"/>`,
     lit(0.9, `<rect x="150" y="280" width="100" height="${GY - 280}" fill="url(#ld-halo-r)"/><rect x="170" y="292" width="60" height="${GY - 292}" fill="#ffd9a6"/><path d="M200 292V${GY}" stroke="#c99560" stroke-width="1.5"/>`),
-    `<text x="200" y="274" font-family="'Gowun Batang', serif" font-weight="700" font-size="22" letter-spacing="4" text-anchor="middle" fill="#24253a">고치홀</text>`,
-    lit(0.94, `<text x="200" y="274" font-family="'Gowun Batang', serif" font-weight="700" font-size="22" letter-spacing="4" text-anchor="middle" fill="#ffe6bb" stroke="#ffb466" stroke-opacity=".35" stroke-width="5" paint-order="stroke">고치홀</text>`, 'sign'),
+    `<g fill="#24253a">${hallName}</g>`,
+    lit(0.94, `<g fill="#ffe6bb" stroke="#ffb466" stroke-opacity=".35" stroke-width="2" paint-order="stroke">${hallName}</g>`, 'sign'),
   );
 
-  // ── 옛 제사공장: 톱니 지붕(가파른 쪽이 유리), 아치 창 ──
+  // ── 재즈바: 톱니 지붕(가파른 쪽이 유리), 아치 창 ──
   const T0 = 380,
     TW = 68,
     teeth = 6;
@@ -119,15 +121,15 @@ function town() {
     main.push(`<path d="${q}" fill="${glass}"/>`, lit(near(x), `<path d="${q}" fill="#ffd08c"/><path d="M${x + 4} 262L${x + 13} 228L${x + 36} 240L${x + 30} 262Z" fill="#ffc77e" opacity=".12"/>`));
   }
   for (let k = 0; k < 7; k++) main.push(arch(394 + k * 55, 290, 27, 50));
-  // 지금은 재즈바 THE WINDING ROOM: 아치 창 위 호박빛 필기체 네온
+  // 12번가 재즈바 Twelve Bar: 아치 창 위 호박빛 필기체 네온
   const barSign = (on: boolean) =>
-    `<text x="${T0 + 120}" y="284" font-family="'Cormorant Garamond', serif" font-style="italic" font-weight="500" font-size="17" text-anchor="middle" fill="${on ? '#ffe2b0' : '#22253c'}"${on ? ' stroke="#ffab4a" stroke-opacity=".5" stroke-width="4" paint-order="stroke"' : ''}>The Winding Room</text>`;
+    `<text x="${T0 + 120}" y="284" font-family="'Cormorant Garamond', serif" font-style="italic" font-weight="500" font-size="17" text-anchor="middle" fill="${on ? '#ffe2b0' : '#22253c'}"${on ? ' stroke="#ffab4a" stroke-opacity=".5" stroke-width="4" paint-order="stroke"' : ''}>Twelve Bar</text>`;
   main.push(barSign(false), lit(0.95, barSign(true), 'sign'));
 
-  // ── 3번창고 극장: 박공지붕에 칠한 3, 세로 간판 '극장'(전구 테두리), 차양 아래 문 ──
+  // ── 24번가 극장: 박공지붕에 칠한 24, 세로 간판 '극장'(전구 테두리), 차양 아래 문 ──
   main.push(
     `<path d="M815 ${GY}V250L947.5 197L1080 250V${GY}Z" fill="${dark}"/><path d="M809 252.4L947.5 193L1086 252.4" fill="none" stroke="#11152a" stroke-width="5"/>`,
-    `<text x="947.5" y="243" font-family="'Barlow Condensed', sans-serif" font-weight="600" font-size="40" text-anchor="middle" fill="#171c34">3</text>`,
+    `<text x="947.5" y="243" font-family="'Barlow Condensed', sans-serif" font-weight="600" font-size="40" text-anchor="middle" fill="#171c34">24</text>`,
   );
   for (let k = 0; k < 5; k++) main.push(win(866 + k * 38, 262, 20, 24));
   main.push(
@@ -155,7 +157,7 @@ function town() {
     lit(0.93, `<g fill="#ffe2a8">${ring.join('')}</g>`, 'chase'),
   );
 
-  // ── 사무동 갤러리: 3층 창, 1층 진열창에 걸린 그림 ──
+  // ── 1번가 갤러리: 3층 창, 1층 진열창에 걸린 그림 ──
   main.push(`<rect x="1105" y="214" width="220" height="${GY - 214}" fill="${dark}"/><rect x="1100" y="208" width="230" height="8" fill="#0d1022"/>`);
   for (let row = 0; row < 3; row++) for (let c = 0; c < 5; c++) main.push(win(1121 + c * 40, 226 + row * 33, 22, 22));
   const frames = ['#b8543a', '#2f5a8a', '#d4a640', '#3e6a4a', '#8a3a5a'];
@@ -168,7 +170,7 @@ function town() {
     ),
   );
 
-  // ── 홀덤카페: 지붕 위 네온 간판(♠ STEAM & SPADES), 줄무늬 차양, 불 켜진 진열창과 테이블의 사람들 ──
+  // ── 52번가 카드룸: 지붕 위 네온 간판(♠ Fifty-Two), 줄무늬 차양, 불 켜진 진열창과 테이블의 사람들 ──
   main.push(
     `<rect x="1350" y="262" width="210" height="${GY - 262}" fill="${dark}"/><rect x="1346" y="256" width="218" height="8" fill="#0d1022"/>`,
     `<path d="M1392 256V232M1520 256V232" stroke="#141830" stroke-width="2"/><rect x="1384" y="226" width="144" height="22" fill="#0c0f20" stroke="#1d2238"/>`,
@@ -176,7 +178,7 @@ function town() {
   const spade = (cx: number, cy: number, s: number) =>
     `M${cx} ${cy - s}C${cx + s * 0.2} ${cy - s * 0.55} ${cx + s} ${cy - s * 0.2} ${cx + s} ${cy + s * 0.25}C${cx + s} ${cy + s * 0.7} ${cx + s * 0.35} ${cy + s * 0.75} ${cx + s * 0.08} ${cy + s * 0.4}L${cx + s * 0.3} ${cy + s}H${cx - s * 0.3}L${cx - s * 0.08} ${cy + s * 0.4}C${cx - s * 0.35} ${cy + s * 0.75} ${cx - s} ${cy + s * 0.7} ${cx - s} ${cy + s * 0.25}C${cx - s} ${cy - s * 0.2} ${cx - s * 0.2} ${cy - s * 0.55} ${cx} ${cy - s}Z`;
   const cafeSign = (on: boolean) =>
-    `<path d="${spade(1400, 237, 7)}" fill="${on ? '#ff7a8c' : '#24233a'}"/><text x="1414" y="242.5" font-family="'Barlow Condensed', sans-serif" font-weight="600" font-size="14" letter-spacing="1.6" fill="${on ? '#ffe9d0' : '#22253c'}"${on ? ' stroke="#ff7a8c" stroke-opacity=".45" stroke-width="4" paint-order="stroke"' : ''}>STEAM &amp; SPADES</text>`;
+    `<path d="${spade(1400, 237, 7)}" fill="${on ? '#ff7a8c' : '#24233a'}"/><text x="1414" y="242.5" font-family="'Barlow Condensed', sans-serif" font-weight="600" font-size="14" letter-spacing="1.6" fill="${on ? '#ffe9d0' : '#22253c'}"${on ? ' stroke="#ff7a8c" stroke-opacity=".45" stroke-width="4" paint-order="stroke"' : ''}>Fifty-Two</text>`;
   main.push(cafeSign(false), lit(0.955, cafeSign(true), 'sign'));
   for (let k = 0; k < 4; k++) main.push(win(1372 + k * 46, 276, 24, 22));
   main.push(
@@ -267,7 +269,7 @@ function mount(): Loading {
   el.setAttribute('role', 'status');
   el.innerHTML = `<div class="ld-sky" aria-hidden="true">${stars()}<span class="ld-moon"></span></div><div class="ld-glow" aria-hidden="true"></div>
   <div class="ld-copy">
-    <p class="ld-mark">실공장 <i>·</i> 예술마을</p>
+    <p class="ld-mark">아트스트리트 <i>·</i> 88번가의&nbsp;밤</p>
     <p class="ld-text">거리에 불을 켜는 중</p>
     <i class="ld-thread" aria-hidden="true"><b></b></i>
   </div>

@@ -1,4 +1,4 @@
-// 실공장 예술마을: 안내판(들머리·건물 앞·광장) → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
+// 아트스트리트: 안내판(들머리·건물 앞·광장) → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
 // 거리는 three.js 장면이다. 끌면 둘러보고, 짧게 누른 바닥으로 걸어가고, 방향키로 바라보는 쪽을 걷는다.
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 화면 위에 띄우는 카드나 버튼은 두지 않는다.
@@ -26,7 +26,7 @@ const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const workVenue = (w: Work): VenueId => venueOf(w);
 const worksAt = (id: VenueId) => works.filter((w) => workVenue(w) === id);
 const bySlug = (slug: string | null | undefined) => works.find((w) => w.slug === slug);
-/** 따로 내건 것(world.ts와 같은 규칙): 고치홀 앞 입간판 둘, 극장 차양 위 큰 포스터 둘. 가장 최근에 오른 작품부터 */
+/** 따로 내건 것(world.ts와 같은 규칙): 88번가 피아노홀 앞 입간판 둘, 극장 차양 위 큰 포스터 둘. 가장 최근에 오른 작품부터 */
 const FEATURES = [
   ...newest(worksAt('hall'), 2).map((w, i) => ({ key: `stand:${i}`, w, v: 'hall' as VenueId })),
   ...newest(worksAt('cinema'), 2).map((w, i) => ({ key: `bill:${i}`, w, v: 'cinema' as VenueId })),
@@ -38,10 +38,10 @@ const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.sp
 document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
-  <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·재즈바·극장·갤러리·홀덤카페</h1>
-  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 길 들머리와 건물 앞, 광장에 선 안내판에서 고치홀(피아노 공연), 재즈바 THE WINDING ROOM(그 밖의 음악), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <h1 class="sr" id="street-title">아트스트리트 — 피아노홀·재즈바·극장·카드룸·갤러리</h1>
+  <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
   <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
-       (톱니 지붕 와인딩 룸 정면이 들머리 안내판 뒤에 겹쳐, 작품 줄을 눌러도 정면 버튼이 받았다) -->
+       (톱니 지붕 12번가 재즈바 정면이 들머리 안내판 뒤에 겹쳐, 작품 줄을 눌러도 정면 버튼이 받았다) -->
   <div class="spots" id="venues">
     ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
@@ -70,13 +70,14 @@ document.querySelector('#app')!.innerHTML = `
       ).join('')}
     </div>
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
+    <a class="spot link" id="hall-channel" href="https://www.youtube.com/@88thStPianoHall" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
     <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
   <div class="hud">
-    <span class="mark">실공장 <i>·</i> 예술마을</span>
+    <span class="mark">아트스트리트 <i>·</i> 88번가의 밤</span>
     <button class="sound" id="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span class="sr">소리</span></button>
   </div>
   <p class="hint" id="hint" aria-hidden="true"></p>
@@ -100,6 +101,7 @@ const door = $<HTMLButtonElement>('#enter');
 /** 장면 속 문 위에 겹친 투명한 버튼(문을 눌러도 들어간다). 입장 버튼(#enter)은 화면 아래 가운데에 늘 보인다 */
 const doorSpot = $<HTMLButtonElement>('#door-spot');
 const origin = $<HTMLAnchorElement>('#origin');
+const channel = $<HTMLAnchorElement>('#hall-channel');
 const announceEl = $('#announce');
 const announce = (t: string) => {
   announceEl.textContent = '';
@@ -178,7 +180,7 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   plaza: { x: 0, z: -2, yaw: 0, pitch: 0.07 },
   cafe: { x: 7, z: -7.5, yaw: yawToward(11.2, -4.5), pitch: 0.06 },
   bar: { x: -7, z: -7.5, yaw: yawToward(-11.2, -4.5), pitch: 0.06 },
-  // 극장 위층(차양 위 큰 포스터와 양 끝 위층 방)을 길 건너에서 올려다본다, 고치홀 앞 입간판
+  // 극장 위층(차양 위 큰 포스터와 양 끝 위층 방)을 길 건너에서 올려다본다, 88번가 피아노홀 앞 입간판
   upper: { x: -3.6, z: 8.5, yaw: yawToward(9, -1.2), pitch: 0.36 },
   stands: { x: 4.2, z: -16.8, yaw: yawToward(-1.6, -6), pitch: -0.04 },
   cinema: { x: -2.5, z: 14, yaw: yawToward(7.9, -7), pitch: 0.05 },
@@ -499,7 +501,7 @@ function curtainFlash(mid: () => void) {
   curtain.classList.add('on');
   setTimeout(() => {
     mid();
-    // 가자마자 들어갔으면(홀덤카페 문) 막은 감상실이 걷는다
+    // 가자마자 들어갔으면(52번가 카드룸 문) 막은 감상실이 걷는다
     requestAnimationFrame(() => mode !== 'venue' && curtain.classList.remove('on'));
   }, 160);
 }
@@ -522,7 +524,7 @@ function inspect(v: Venue, w: Work): Pose {
     bottom = (s.ly ?? v.label.y) - v.label.h / 2 - 0.15;
   const mid = (top + bottom) / 2;
   const need = Math.max((top - bottom) / 2 / tv, (Math.max(s.w, v.label.w) / 2 + 0.35) / th);
-  // 높이 걸린 포스터(고치홀 윗줄)는 고개를 35°보다 더 젖히지 않게 조금 물러서서 본다
+  // 높이 걸린 포스터(88번가 피아노홀 윗줄)는 고개를 35°보다 더 젖히지 않게 조금 물러서서 본다
   let d = clamp(Math.max(need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)), 2.6, v.stand - 1);
   let p = onFacade(v, s.u, d);
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
@@ -580,7 +582,7 @@ function select(w: Work | null, move = true) {
   chosen = w;
   world.setSelected(w?.slug ?? null);
   root.querySelectorAll<HTMLButtonElement>('.poster').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
-  // 홀덤카페: 고를 작품 없이 문만
+  // 52번가 카드룸: 고를 작품 없이 문만
   if (!w && at?.game) {
     door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${HOLDEM.title} 하기`;
     door.querySelector('.go-label')!.textContent = '테이블에 앉기';
@@ -676,7 +678,7 @@ door.onclick = () => enter();
 doorSpot.onclick = () => {
   if (at) return enter();
   // 안내판을 거치지 않고 걸어서 다가온 건물의 문: 그 앞으로 걸어가 선다.
-  // 홀덤카페는 고를 작품이 없으니 그대로 테이블에 앉는다(누른 순간 깨운 소리를 게임이 함께 쓴다)
+  // 52번가 카드룸은 고를 작품이 없으니 그대로 테이블에 앉는다(누른 순간 깨운 소리를 게임이 함께 쓴다)
   const v = doorNear;
   if (!v) return;
   if (mode === 'travel') cancelTravel();
@@ -733,7 +735,7 @@ function enter() {
   if (!reduced()) requestAnimationFrame(dolly);
   void d;
   // 작품은 3D 방에서 본다: 문 너머가 어두워지면 방으로 바꿔 자리까지 걸어가고, 작품이 준비되면 객석 조명이 낮아지며
-  // (공연장은 막이 열리고) 그때 작품 화면이 스크린 위에 나타난다. 홀덤카페(게임)는 지금처럼 화면 위에.
+  // (공연장은 막이 열리고) 그때 작품 화면이 스크린 위에 나타난다. 52번가 카드룸(게임)는 지금처럼 화면 위에.
   const three = !v.game && !!w;
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
@@ -756,7 +758,7 @@ function enter() {
     r.resize(innerWidth / innerHeight);
     roomFrame(performance.now(), 0);
     requestAnimationFrame(() => curtain.classList.remove('on'));
-    // 작품이 준비될 때까지: 고치홀은 객석이 웅성이고 차임이 울린다, 와인딩 룸은 베이스 주자가 줄을 고른다
+    // 작품이 준비될 때까지: 88번가 피아노홀은 객석이 웅성이고 차임이 울린다, 12번가 재즈바는 베이스 주자가 줄을 고른다
     if (v.id === 'hall' || v.id === 'bar') roomHush = sound.roomWait(v.id);
     await Promise.all([r.arrive(reduced()), room.whenReady()]);
     if (mode !== 'venue' || token !== enterToken) return;
@@ -913,7 +915,7 @@ function place() {
   });
   const v = at;
   // 건물 앞에 서지 않고 걸어서 다가왔으면 마주 본 건물의 문도 누를 수 있다. 정면 버튼은 13m 안에서 사라지고
-  // 홀덤카페에는 포스터가 없어서, 이것이 없으면 문 앞에 서도 누를 것이 없었다
+  // 52번가 카드룸에는 포스터가 없어서, 이것이 없으면 문 앞에 서도 누를 것이 없었다
   doorNear = !v && (mode === 'street' || mode === 'travel') ? nearDoor(A.facades) : null;
   const dv = v ?? doorNear;
   const doorQ = dv ? A.doors.get(dv.id) : null;
@@ -922,6 +924,8 @@ function place() {
   door.hidden = !(v && mode === 'front' && (chosen || v.game));
   put(doorSpot, dr, 4);
   const linkQ = chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
+  const showChannel = live && near(A.channel, 16) && facing(venueById('hall')!);
+  put(channel, showChannel ? world.project(A.channel, W, H) : null, 3);
   put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
 }
 let doorNear: Venue | null = null;

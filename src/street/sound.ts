@@ -1,6 +1,6 @@
 // 거리의 소리: 저녁 공기, 발소리, 문 여는 소리, 그리고 건물에서 새어 나오는 소리.
 // 아카이브의 공유 오디오(src/room/sound.ts) 위에서 효과음 줄(sfx)로만 낸다. 소리 스위치는 그 줄을 켜고 끈다.
-// 극장에서는 영사기 돌아가는 소리, 와인딩 룸 앞에서는 손님들 웅성거림과 잔 부딪는 소리가 난다(음악은 새지 않는다).
+// 극장에서는 영사기 돌아가는 소리, 12번가 재즈바 앞에서는 손님들 웅성거림과 잔 부딪는 소리가 난다(음악은 새지 않는다).
 // 가까울수록 커진다.
 import { current, setSfx, sfxEnabled, wake } from '../room/sound';
 import { VENUES, onFacade } from './layout';
@@ -102,7 +102,7 @@ export class StreetSound {
     pr.start();
     f.start();
     hum.start();
-    // 와인딩 룸: 문틈으로 새는 웅성거림(잔 소리는 update에서 가끔)
+    // 12번가 재즈바: 문틈으로 새는 웅성거림(잔 소리는 update에서 가끔)
     this.barGain = ctx.createGain();
     this.barGain.gain.value = 0;
     this.barGain.connect(out);
@@ -225,8 +225,8 @@ export class StreetSound {
     }
   }
 
-  /** 감상실의 기다림. 고치홀(피아노 독주회)은 객석의 낮은 웅성거림과 시작을 알리는 차임,
-   *  와인딩 룸은 손님들 웅성거림과 잔 소리 사이로 베이스 주자가 줄을 고른다, 극장은 영사기.
+  /** 감상실의 기다림. 88번가 피아노홀(피아노 독주회)은 객석의 낮은 웅성거림과 시작을 알리는 차임,
+   *  12번가 재즈바는 손님들 웅성거림과 잔 소리 사이로 베이스 주자가 줄을 고른다, 극장은 영사기.
    *  돌려준 함수를 부르면 잦아들며 멈춘다. 소리 스위치(효과음 줄)를 따른다. */
   roomWait(kind: 'hall' | 'bar' | 'cinema') {
     const b = wake();
@@ -239,7 +239,7 @@ export class StreetSound {
     const nodes: AudioScheduledSourceNode[] = [];
     let timer = 0;
     let live = true;
-    // 방 울림: 짧은 되먹임 지연(고치홀은 길고 넓게, 와인딩 룸은 짧게)
+    // 방 울림: 짧은 되먹임 지연(88번가 피아노홀은 길고 넓게, 12번가 재즈바는 짧게)
     const room = (time: number, fbk: number, wetK: number) => {
       const dly = ctx.createDelay(1);
       dly.delayTime.value = time;
@@ -388,7 +388,7 @@ export class StreetSound {
     if (!b || this.inside || !this.hallGain || !this.cinemaGain || !this.barGain) return;
     const t = b.ctx.currentTime;
     for (const v of VENUES) {
-      if (v.id !== 'hall' && v.id !== 'cinema' && v.id !== 'bar') continue; // 갤러리와 홀덤카페는 조용하다
+      if (v.id !== 'hall' && v.id !== 'cinema' && v.id !== 'bar') continue; // 갤러리와 52번가 카드룸은 조용하다
       const door = onFacade(v, v.door.u, 1);
       const d = Math.hypot(cam.x - door.x, cam.z - door.z);
       if (v.id === 'bar') {

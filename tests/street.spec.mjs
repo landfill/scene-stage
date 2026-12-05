@@ -5,8 +5,8 @@ import works from '../src/data/works.json' with { type: 'json' };
 // src/street/layout.ts의 venueOf와 같다: 작품의 venue를 따르고, 없으면 영화는 극장·나머지 음악은 재즈바
 const ROOMS = ['hall', 'bar', 'cinema', 'gallery'];
 const venueOf = (w) => (ROOMS.includes(w.venue) ? w.venue : w.category === 'scene' ? 'cinema' : 'bar');
-const sign = { hall: '고치홀', bar: '와인딩 룸', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '홀덤카페' };
-// 홀덤카페는 작품 대신 게임 한 줄(src/games/holdem/meta.ts)
+const sign = { hall: '88번가 피아노홀', bar: '12번가 재즈바', cinema: '24번가 극장', gallery: '1번가 갤러리', cafe: '52번가 카드룸' };
+// 52번가 카드룸은 작품 대신 게임 한 줄(src/games/holdem/meta.ts)
 const GAME = '홀덤 복기 테이블';
 /** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
 const plate = (w) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
@@ -45,7 +45,7 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(nav.getByRole('button')).toHaveCount(Object.keys(sign).length + works.length + 1);
   for (const name of Object.values(sign)) await expect(nav.getByRole('button', { name: new RegExp(`^${name}\\(`) })).toBeVisible();
   for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: `${GAME} — 홀덤카페에서 하기`, exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: `${GAME} — ${sign.cafe}에서 하기`, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
   // 건물 앞이 아니면 포스터·문 버튼은 없다. 화면 위 카드도 없다
   await expect(page.locator('#enter')).toBeHidden();
@@ -130,11 +130,11 @@ for (const work of works) {
   });
 }
 
-test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Esc로 나오면 판이 남는다', async ({ page }) => {
+test('52번가 카드룸 Fifty-Two: 표지판 → 문 → 카드 테이블 → Esc로 나오면 판이 남는다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
-  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${GAME} — 홀덤카페에서 하기`, exact: true }).click();
+  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${GAME} — ${sign.cafe}에서 하기`, exact: true }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'cafe');
   await expect(page).toHaveURL(/\/card-room$/);
@@ -142,7 +142,7 @@ test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Es
   // 포스터와 원본 링크는 없고 문만 있다
   await expect(page.locator('.poster:not([hidden])')).toHaveCount(0);
   await expect(page.locator('#origin')).toBeHidden();
-  await page.getByRole('button', { name: `홀덤카페에 들어가 ${GAME} 하기` }).click();
+  await page.getByRole('button', { name: `${sign.cafe}에 들어가 ${GAME} 하기` }).click();
   const venue = page.locator('#venue');
   await expect(venue).toBeVisible();
   await expect(venue).toHaveAttribute('data-kind', 'game');
@@ -171,8 +171,8 @@ test('홀덤카페 STEAM & SPADES: 표지판 → 문 → 카드 테이블 → Es
 });
 
 // 안내판을 거치지 않고 걸어서 다가오면(물러서기·바닥 누르기·방향키) 정면 버튼은 13m 안에서 사라진다.
-// 포스터가 없는 홀덤카페는 그 자리에서 누를 것이 없어 들어갈 수 없었다: 장면 속 문을 누르면 들어간다
-test('걸어서 다가온 건물의 문: 홀덤카페는 그대로 테이블에 앉고, 다른 건물은 그 앞에 선다', async ({ page }) => {
+// 포스터가 없는 52번가 카드룸은 그 자리에서 누를 것이 없어 들어갈 수 없었다: 장면 속 문을 누르면 들어간다
+test('걸어서 다가온 건물의 문: 52번가 카드룸은 그대로 테이블에 앉고, 다른 건물은 그 앞에 선다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/card-room');
@@ -209,6 +209,9 @@ test('걸어서 다가온 건물의 문: 홀덤카페는 그대로 테이블에 
 test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/piano-hall');
+  const channel = page.getByRole('link', { name: '88번가 피아노홀 유튜브 채널 ↗' });
+  await expect(channel).toBeVisible();
+  await expect(channel).toHaveAttribute('href', 'https://www.youtube.com/@88thStPianoHall');
   const hall = works.filter((w) => venueOf(w) === 'hall');
   await expect(page.locator('#bill h3')).toHaveText(hall[0].title);
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).click();
@@ -221,7 +224,7 @@ test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }
   await expect(page.locator('#bill h3')).not.toHaveText(hall[1].title);
 });
 
-test('고치홀 앞 입간판은 가장 새로 오른 두 곡이고, 누르면 그 곡을 고른다', async ({ page, isMobile }) => {
+test('88번가 피아노홀 앞 입간판은 가장 새로 오른 두 곡이고, 누르면 그 곡을 고른다', async ({ page, isMobile }) => {
   test.skip(isMobile, '좁은 화면에서는 입간판이 화면 밖에 선다');
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -270,7 +273,7 @@ test('작품 조작의 눌림 표시는 누른 그 순간에 바뀌고, 탐색�
 test('주소로 바로 들어오면 그 건물 앞에서 시작하고, 뒤로가기로 감상 → 건물 앞 → 거리', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
-  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: /^3번창고 극장\(/ }).click();
+  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: /^24번가 극장\(/ }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   // 건물을 고르면 건물 주소, 들어가면 고른 작품의 감상 주소
   await expect(page).toHaveURL(/\/cinema$/);
@@ -301,8 +304,8 @@ test('감상 주소와 옛 주소로 들어와도 작품이 걸린 건물 앞에
     ['/', '<title>', '/'],
     ['/piano-hall', `<title>${sign.hall} ·`, '/piano-hall'],
     ['/card-room/play', `<title>${sign.cafe}`, '/card-room'],
-    ['/works/love-affair', `<title>${film.title} · ${sign.cinema}</title>`, '/works/love-affair'],
-    ['/works/love-affair/play', `<title>${film.title} 감상 · ${sign.cinema}</title>`, '/works/love-affair'],
+    ['/works/love-affair', `<title>${film.title} · ${sign.cinema} · 아트스트리트</title>`, '/works/love-affair'],
+    ['/works/love-affair/play', `<title>${film.title} 감상 · ${sign.cinema} · 아트스트리트</title>`, '/works/love-affair'],
   ]) {
     const res = await request.get(path);
     expect(res.status(), path).toBe(200);
@@ -353,7 +356,7 @@ test('키보드만으로 표지판에서 첫 재생까지', async ({ page, isMob
   await page.keyboard.press('Enter');
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('.poster[aria-pressed="true"]')).toBeFocused();
-  // 화면에 걸린 포스터를 차례로 지나 입장 버튼까지(고치홀 포스터 벽은 모두 한 화면에 든다)
+  // 화면에 걸린 포스터를 차례로 지나 입장 버튼까지(88번가 피아노홀 포스터 벽은 모두 한 화면에 든다)
   const tabs = works.filter((w) => venueOf(w) === 'hall').length + 2;
   for (let i = 0; i < tabs && !(await page.locator('#enter').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(page.locator('#enter')).toBeFocused();
