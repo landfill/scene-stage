@@ -1,6 +1,7 @@
 // 건물 안(감상실)을 거리와 같은 렌더러·재질·조명으로 짓는다.
 // · 고치홀: 강판 프로시니엄과 붉은 벨벳 막, 비탈진 객석, 무대 조명(공기 속 빛줄기), 나무 살 벽, 비상구 표시등
 // · 3번창고 극장: 가파른 계단식 객석, 검은 마스킹의 큰 스크린, 영사실 창에서 뻗는 빛줄기, 통로 계단 등
+// · 와인딩 룸: 벽돌 벽과 톱니 지붕 트러스, 낮은 무대(그랜드 피아노·콘트라베이스·드럼), 촛불 켠 작은 테이블들, 옆벽 바
 // · 사무동 갤러리: 흰 전시실, 눈높이의 액자(매트·명판)와 트랙 조명, 옆벽에 같은 전시의 다른 작품, 벤치
 // 작품은 손대지 않는다. 방의 스크린(screen) 자리에 작품 화면(DOM)을 정확히 겹쳐 둔다.
 // 그래서 재생 중에는 카메라가 스크린을 정면으로(기울이지 않고) 바라보며 멈춰 있고, 스크린은 화면에서 반듯한 직사각형이다.
@@ -19,6 +20,8 @@ export interface RoomCtx {
   /** 갤러리: 본 작품 명판과 옆벽에 걸 같은 전시의 다른 작품 */
   label?: THREE.Texture | null;
   prints?: THREE.Texture[];
+  /** 와인딩 룸: 무대 뒤 벽돌에 단 네온(거리 간판과 같은 그림) */
+  neon?: THREE.Texture | null;
 }
 interface Dimmer {
   set(k: number): void;
@@ -244,6 +247,10 @@ function roomMats(ctx: RoomCtx) {
     mat: new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.9 }),
     frameBlack: new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.5, metalness: 0.2 }),
     wallWhite: new THREE.MeshStandardMaterial({ color: '#ece8e1', roughness: 0.95 }),
+    lacquer: new THREE.MeshStandardMaterial({ color: '#0b0a0c', roughness: 0.16, metalness: 0.1, envMapIntensity: 1.4 }),
+    varnish: new THREE.MeshStandardMaterial({ color: '#7a3414', roughness: 0.32, metalness: 0.05, envMapIntensity: 1.1 }),
+    keys: new THREE.MeshStandardMaterial({ color: '#efe9dc', roughness: 0.4 }),
+    night: new THREE.MeshBasicMaterial({ color: '#0d1834' }),
     polished: new THREE.MeshStandardMaterial({
       map: (base.concrete as THREE.MeshStandardMaterial).map,
       color: new THREE.Color(0.62, 0.61, 0.6),
@@ -544,6 +551,200 @@ function cinemaSpec(ctx: RoomCtx): Spec {
   };
 }
 
+// ── 와인딩 룸 ────────────────────────────────────────────────
+// 옛 권사실 안: 벽돌 벽, 톱니 지붕을 받치는 쇠 트러스, 왼쪽 벽 아치 창(밤하늘), 오른쪽 벽을 따라 바.
+// 스크린은 낮은 무대 뒤 벽(벨벳 테와 위 주름막). 피아노·베이스·드럼은 스크린 옆으로 비켜 서서 앉은 자리에서 스크린을 가리지 않는다.
+// 카메라는 촛불 켠 작은 테이블에 앉는다(눈높이 1.2m). 클럽이라 연주 중에도 객석이 아주 어두워지지는 않는다
+function barSpec(ctx: RoomCtx): Spec {
+  const scene = new THREE.Scene();
+  const R = roomMats(ctx);
+  const b = new Batch(R.mats);
+  const S = { w: 7.2, h: 4.05, cx: 0, cy: 3.2, z: -8.6 };
+  const W = 16,
+    H = 6.4,
+    BACK = 9,
+    FRONT = -9.1;
+  const brick: [number, number] = [0.9, 0.9];
+  const L = BACK - FRONT,
+    mid = (BACK + FRONT) / 2;
+  // 방: 벽돌 벽 넷, 나무 바닥, 어두운 지붕 밑과 트러스, 북쪽 채광창 띠(밤하늘)
+  b.put('brick', box(W, H, 0.3, brick), at(0, H / 2, FRONT - 0.15));
+  b.put('brick', box(W, H, 0.3, brick), at(0, H / 2, BACK + 0.15));
+  for (const s of [-1, 1]) b.put('brick', box(0.3, H, L, brick), at(s * (W / 2 + 0.15), H / 2, mid));
+  b.put('wood', panel(W, L, [1, 1]).rotateX(-Math.PI / 2), at(0, 0.004, mid));
+  b.put('ceiling', panel(W, L).rotateX(Math.PI / 2), at(0, H, mid));
+  for (let z = FRONT + 2.2; z < BACK; z += 3) {
+    b.put('steel', box(W, 0.32, 0.16), at(0, H - 0.3, z));
+    b.put('steel', box(W, 0.08, 0.1), at(0, H - 1.1, z));
+    for (let x = -7; x <= 7; x += 1.75) b.put('steel', box(0.06, 0.8, 0.06).rotateZ(((x / 1.75) % 2 ? 1 : -1) * 0.5), at(x, H - 0.7, z));
+    b.put('night', panel(W, 0.9).rotateX(Math.PI / 2), at(0, H - 0.01, z + 1.4));
+  }
+  // 왼쪽 벽 아치 창(밖은 밤): 창살 몇 줄
+  for (const z of [-3.4, 0.6, 4.6]) {
+    const r = 0.8;
+    const sh = new THREE.Shape();
+    sh.moveTo(-r, 0);
+    sh.lineTo(r, 0);
+    sh.lineTo(r, 2.2);
+    sh.absarc(0, 2.2, r, 0, Math.PI, false);
+    sh.lineTo(-r, 0);
+    b.put('night', new THREE.ShapeGeometry(sh, 12), at(-W / 2 + 0.01, 1.0, z, Math.PI / 2));
+    for (const dz of [-0.27, 0.27]) b.put('steel', box(0.04, 3.0 - Math.abs(dz) * 0.2, 0.04), at(-W / 2 + 0.03, 1.0 + 1.45, z + dz));
+    b.put('steel', box(0.04, 0.04, 1.6), at(-W / 2 + 0.03, 2.1, z));
+    b.put('concrete', box(0.2, 0.08, 1.8, [2.4, 1.2]), at(-W / 2 + 0.08, 0.96, z));
+  }
+  // 오른쪽 벽: 바 카운터와 높은 의자, 뒤 선반(병)과 띠 조명
+  b.put('woodDark', box(0.7, 1.06, 8.4, [1, 1]), at(W / 2 - 1.35, 0.53, 1.6));
+  b.put('wood', box(0.95, 0.06, 8.6, [1, 1]), at(W / 2 - 1.4, 1.09, 1.6));
+  b.put('bronze', box(0.03, 0.03, 8.4), at(W / 2 - 1.75, 0.22, 1.6));
+  b.put('shelves', panel(8.4, 1.7), at(W / 2 - 0.02, 2.25, 1.6, -Math.PI / 2));
+  b.put('houseLamp', box(0.04, 0.03, 8.4), at(W / 2 - 0.08, 1.35, 1.6));
+  b.put('houseWash', glowQuad(8.6, 2.2, WARM, 0.55, false), at(W / 2 - 0.03, 2.3, 1.6, -Math.PI / 2));
+  for (let z = -2.2; z <= 5.4; z += 1.25) {
+    b.put('steel', new THREE.CylinderGeometry(0.025, 0.025, 0.74, 6), at(W / 2 - 2.2, 0.37, z));
+    b.put('woodDark', new THREE.CylinderGeometry(0.18, 0.18, 0.06, 16), at(W / 2 - 2.2, 0.77, z));
+  }
+  // 무대: 낮은 단과 앞 가장자리 띠 조명
+  b.put('woodDark', box(12.4, 0.45, 3.0, [1, 1]), at(0, 0.225, FRONT + 1.5));
+  b.put('stageLamp', box(12.4, 0.025, 0.025), at(0, 0.44, FRONT + 3.01));
+  // 스크린: 검은 테, 벨벳 옆판과 위 주름막
+  b.put('blackout', box(S.w + 0.3, S.h + 0.3, 0.06), at(S.cx, S.cy, S.z - 0.06));
+  for (const s of [-1, 1]) b.put('velvet', box(0.55, S.h + 1.0, 0.2), at(s * (S.w / 2 + 0.45), S.cy + 0.1, S.z - 0.05));
+  b.put('velvet', box(S.w + 1.5, 0.6, 0.24), at(0, S.cy + S.h / 2 + 0.55, S.z - 0.03));
+  // 무대 뒤 벽: 왼쪽 네온(피아노 위), 양 끝 벽등
+  if (ctx.neon) {
+    const n = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), new THREE.MeshBasicMaterial({ map: ctx.neon, transparent: true, depthWrite: false, toneMapped: false }));
+    n.position.set(-6.0, 4.1, FRONT + 0.02);
+    scene.add(n);
+    b.put('houseWash', glowQuad(3.2, 1.5, new THREE.Color('#ffab4a'), 0.35, false), at(-6.0, 4.1, FRONT + 0.015));
+  }
+  for (const x of [-7.1, 7.1]) {
+    b.put('houseLamp', box(0.26, 0.12, 0.1), at(x, 3.3, FRONT + 0.05));
+    b.put('houseWash', glowQuad(1.2, 2.6, WARM, 0.6, false), at(x, 4.4, FRONT + 0.02));
+    b.put('houseDown', glowQuad(1.1, 1.8, WARM, 0.4, false), at(x, 2.3, FRONT + 0.02));
+  }
+  // 그랜드 피아노(무대 왼쪽): 곧은 옆면이 객석을 보고, 뚜껑이 뒤로 비스듬히 열린다
+  {
+    const st = 0.45;
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0);
+    sh.lineTo(-1.5, 0);
+    sh.lineTo(-1.5, 0.8);
+    sh.bezierCurveTo(-1.5, 1.35, -0.9, 1.55, -0.45, 1.8);
+    sh.quadraticCurveTo(-0.15, 1.97, 0, 2.0);
+    sh.lineTo(0, 0);
+    // 모양의 (가로, 세로, 높이) → 세계 (+z 앞, +x 꼬리 쪽, +y 위)
+    const base = (x: number, y: number, z: number) => new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)).setPosition(x, y, z);
+    const x0 = -6.6,
+      z0 = FRONT + 2.4;
+    b.put('lacquer', new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 16 }), base(x0, st + 0.66, z0));
+    const lid = new THREE.ShapeGeometry(sh, 16).applyMatrix4(new THREE.Matrix4().makeRotationY(0.6)).translate(0, 0, 0.3);
+    b.put('lacquer', lid, base(x0, st + 0.66, z0));
+    for (const [lx, lz] of [
+      [0.25, -0.2],
+      [0.25, -1.3],
+      [1.7, -0.25],
+    ])
+      b.put('lacquer', new THREE.CylinderGeometry(0.06, 0.045, 0.66, 10), at(x0 + lx, st + 0.33, z0 + lz));
+    // 건반과 보면대, 의자
+    b.put('lacquer', box(0.3, 0.12, 1.5), at(x0 - 0.12, st + 0.74, z0 - 0.75));
+    b.put('keys', box(0.16, 0.03, 1.36), at(x0 - 0.15, st + 0.815, z0 - 0.75));
+    b.put('lacquer', box(0.04, 0.3, 0.8), at(x0 + 0.1, st + 1.1, z0 - 0.75));
+    b.put('lacquer', box(0.36, 0.06, 0.62), at(x0 - 0.7, st + 0.5, z0 - 0.75));
+    for (const dz of [-0.22, 0.22]) b.put('lacquer', box(0.3, 0.47, 0.04), at(x0 - 0.7, st + 0.235, z0 - 0.75 + dz));
+  }
+  // 콘트라베이스(받침에 세워 둔)와 드럼, 마이크(무대 오른쪽)
+  {
+    const st = 0.45;
+    const tilt = new THREE.Matrix4().makeRotationZ(-0.16);
+    const bass = (g: THREE.BufferGeometry, y: number) => b.put('varnish', g, new THREE.Matrix4().makeTranslation(4.85, st, FRONT + 1.7).multiply(tilt).multiply(new THREE.Matrix4().makeTranslation(0, y, 0)));
+    bass(new THREE.SphereGeometry(0.34, 20, 14).scale(1, 1.05, 0.38), 0.52);
+    bass(new THREE.SphereGeometry(0.26, 20, 14).scale(1, 1.05, 0.38), 1.02);
+    bass(new THREE.CylinderGeometry(0.2, 0.25, 0.3, 16).scale(1, 1, 0.4), 0.78);
+    b.put('lacquer', box(0.06, 0.78, 0.05), new THREE.Matrix4().makeTranslation(4.85, st, FRONT + 1.7).multiply(tilt).multiply(new THREE.Matrix4().makeTranslation(0, 1.55, 0.06)));
+    b.put('lacquer', new THREE.SphereGeometry(0.06, 10, 8), new THREE.Matrix4().makeTranslation(4.85, st, FRONT + 1.7).multiply(tilt).multiply(new THREE.Matrix4().makeTranslation(0, 1.97, 0.06)));
+    b.put('steel', box(0.04, 0.22, 0.04), at(4.85, st + 0.1, FRONT + 1.7));
+    const dx = 6.3,
+      dz = FRONT + 1.0;
+    b.put('lacquer', new THREE.CylinderGeometry(0.3, 0.3, 0.38, 24).rotateX(Math.PI / 2), at(dx, st + 0.3, dz));
+    b.put('keys', new THREE.CircleGeometry(0.28, 24), at(dx, st + 0.3, dz + 0.191));
+    b.put('lacquer', new THREE.CylinderGeometry(0.18, 0.18, 0.14, 20), at(dx - 0.45, st + 0.62, dz + 0.3));
+    b.put('lacquer', new THREE.CylinderGeometry(0.14, 0.14, 0.18, 18).rotateX(0.35), at(dx - 0.1, st + 0.72, dz + 0.05));
+    for (const [cx, cy, cz] of [
+      [dx - 0.75, 1.0, dz + 0.1],
+      [dx + 0.45, 1.25, dz + 0.15],
+    ]) {
+      b.put('steel', new THREE.CylinderGeometry(0.012, 0.012, cy, 6), at(cx, st + cy / 2, cz));
+      b.put('bronze', new THREE.CylinderGeometry(0.26, 0.26, 0.008, 24).rotateX(0.12), at(cx, st + cy, cz));
+    }
+    b.put('steel', new THREE.CylinderGeometry(0.012, 0.012, 1.55, 6), at(3.95, st + 0.78, FRONT + 2.7));
+    b.put('steel', new THREE.CylinderGeometry(0.16, 0.16, 0.02, 14), at(3.95, st + 0.01, FRONT + 2.7));
+    b.put('steel', new THREE.SphereGeometry(0.04, 10, 8), at(3.95, st + 1.58, FRONT + 2.68));
+  }
+  // 객석: 촛불 켠 둥근 테이블과 의자 둘, 위에 낮게 드리운 펜던트
+  for (const z of [-4.3, -1.6, 1.3, 4.2])
+    for (const x of [-5.6, -3.0, 0, 3.0]) {
+      if (x === 0 && z > -2) continue; // 앉는 자리 앞은 비운다
+      const xx = x + (z % 2 ? 0.25 : -0.2);
+      b.put('steel', new THREE.CylinderGeometry(0.035, 0.035, 0.72, 8), at(xx, 0.36, z));
+      b.put('steel', new THREE.CylinderGeometry(0.22, 0.26, 0.03, 16), at(xx, 0.015, z));
+      b.put('woodDark', new THREE.CylinderGeometry(0.34, 0.34, 0.04, 24), at(xx, 0.74, z));
+      b.put('lampHot', new THREE.CylinderGeometry(0.022, 0.022, 0.06, 8), at(xx, 0.79, z));
+      b.put('pool', glowQuad(1.0, 1.0, WARM, 0.75, true), at(xx, 0.765, z));
+      b.put('pool', glowQuad(1.8, 1.8, WARM, 0.25, true), at(xx, 0.01, z));
+      // 둘레의 낮은 둥근 의자 둘(등받이 없이: 앉은 눈높이에서 무대를 가리지 않는다)
+      for (const s of [-1, 1]) {
+        b.put('steel', new THREE.CylinderGeometry(0.025, 0.025, 0.44, 6), at(xx + s * 0.6, 0.22, z));
+        b.put('velvet', new THREE.CylinderGeometry(0.19, 0.19, 0.08, 16), at(xx + s * 0.6, 0.46, z));
+      }
+      b.put('steel', box(0.01, H - 2.6, 0.01), at(xx, 2.6 + (H - 2.6) / 2, z));
+      b.put('houseLamp', new THREE.SphereGeometry(0.09, 12, 8), at(xx, 2.55, z));
+    }
+  exitSign(scene, b, ctx.exit, -W / 2 + 0.06, 2.6, 7.6, Math.PI / 2);
+  // 빛: 반구광과 낮은 점광원(객석), 무대 위 두 등(피아노·베이스를 비춘다)
+  const hemi = new THREE.HemisphereLight('#8a5a40', '#140a08', 1);
+  scene.add(hemi);
+  const houseDims: Dimmer[] = [...R.dims.house, { set: (k) => (hemi.intensity = 0.12 + 0.5 * k) }];
+  for (const [x, z, k] of [
+    [-3.5, -2, 9],
+    [3.5, 2.5, 9],
+    [6, 1.6, 6],
+  ]) {
+    const p = new THREE.PointLight('#ffc890', 0, 12, 1.6);
+    p.position.set(x, 3.2, z);
+    scene.add(p);
+    houseDims.push(dimLight(p, k));
+  }
+  const stageDims: Dimmer[] = [...R.dims.stage];
+  for (const [x, tx] of [
+    [-4, -5.6],
+    [4, 5.2],
+  ]) {
+    const sp = new THREE.SpotLight('#ffd6a0', 0, 14, 0.45, 0.6, 1.6);
+    sp.position.set(x, H - 0.5, -3);
+    sp.target.position.set(tx, 0.9, FRONT + 1.6);
+    scene.add(sp, sp.target);
+    stageDims.push(dimLight(sp, 70));
+  }
+  b.build(scene);
+  scene.environment = ctx.env;
+  scene.environmentIntensity = 0.3;
+  const sp = screenParts(scene, S, 5);
+  return {
+    scene,
+    S,
+    eyeAt: () => 1.2,
+    zMax: 6.5,
+    fill: [0.56, 0.9],
+    entry: { pos: new THREE.Vector3(5.2, 1.62, 7.8), yaw: yawToward(-5.2, -16) },
+    house: houseDims,
+    stage: stageDims,
+    ...sp,
+    beams: [],
+    levels: { staged: 0.42, playing: 0.3, paused: 0.55 },
+  };
+}
+
 // ── 사무동 갤러리 ────────────────────────────────────────────
 function gallerySpec(ctx: RoomCtx): Spec {
   const scene = new THREE.Scene();
@@ -625,6 +826,6 @@ function gallerySpec(ctx: RoomCtx): Spec {
 }
 
 export function buildRoom(id: VenueId, ctx: RoomCtx): Room | null {
-  const spec = id === 'hall' ? hallSpec(ctx) : id === 'cinema' ? cinemaSpec(ctx) : id === 'gallery' ? gallerySpec(ctx) : null;
+  const spec = id === 'hall' ? hallSpec(ctx) : id === 'bar' ? barSpec(ctx) : id === 'cinema' ? cinemaSpec(ctx) : id === 'gallery' ? gallerySpec(ctx) : null;
   return spec ? new Room(id, spec) : null;
 }

@@ -12,9 +12,9 @@ import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { addressPlate, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, marquee, neonSign, plaque, transom, vinyl, wallLabel, type Directory, type UV } from './labels';
+import { addressPlate, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, jazzBlade, marquee, neonSign, plaque, setList, standBoard, transom, vinyl, wallLabel, windingNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
-import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, onFacade, route, signFront, signNormal, walkable, type VenueId } from './layout';
+import { SCULPTURE, SIGN, SIGNS, STAND, VENUES, WALK, newest, onFacade, route, signFront, signNormal, walkable, type VenueId } from './layout';
 
 export interface WorkSpec {
   work: Work;
@@ -64,6 +64,7 @@ export class StreetWorld {
   private mirrorHide: THREE.Object3D[] = [];
   // 감상실: 처음 들어갈 때 짓고 다시 쓴다(갤러리는 걸린 작품마다 다시)
   private mats!: Record<string, THREE.Material>;
+  private barNeon: THREE.Texture | null = null;
   private renderPass!: RenderPass;
   private rooms = new Map<string, Room>();
   private exitTex: THREE.Texture | null = null;
@@ -193,6 +194,12 @@ export class StreetWorld {
       paintA: new THREE.MeshStandardMaterial({ color: '#2f6f6a', metalness: 0.4, roughness: 0.35 }),
       paintB: new THREE.MeshStandardMaterial({ color: '#c9b48a', metalness: 0.3, roughness: 0.4 }),
       cardroom: basic(TX.imageTex(TX.drawCardRoom, 1024, 384), 0.9),
+      jazzroom: basic(TX.imageTex(TX.drawJazzRoom, 2048, 626), 0.95),
+      // 위층 방 안쪽 벽(극장 영사·필름 보관실과 사무실, 홀덤카페 옛 보일러실과 주인의 방)
+      upperBooth: basic(TX.imageTex(TX.drawUpper('booth'), 512, 512), 0.8),
+      upperOffice: basic(TX.imageTex(TX.drawUpper('office'), 512, 512), 0.85),
+      upperBoiler: basic(TX.imageTex(TX.drawUpper('boiler'), 512, 512), 0.85),
+      upperDen: basic(TX.imageTex(TX.drawUpper('den'), 512, 512), 0.85),
       pool: additive(TX.pool()),
       wash: additive(TX.wash()),
       down: additive(TX.downWash()),
@@ -220,7 +227,8 @@ export class StreetWorld {
     const hallV = VENUES.find((v) => v.id === 'hall')!,
       cinV = VENUES.find((v) => v.id === 'cinema')!,
       galV = VENUES.find((v) => v.id === 'gallery')!,
-      cafeV = VENUES.find((v) => v.id === 'cafe')!;
+      cafeV = VENUES.find((v) => v.id === 'cafe')!,
+      barV = VENUES.find((v) => v.id === 'bar')!;
     // 홀덤카페는 작품 대신 게임 한 줄
     const linesOf = (v: (typeof VENUES)[number]) =>
       v.game ? [{ slug: HOLDEM.slug, label: `${HOLDEM.title} · ${HOLDEM.line}` }] : byVenue(v.id).map((s) => ({ slug: s.work.slug, label: s.label }));
@@ -231,7 +239,7 @@ export class StreetWorld {
       while (!walkable(p.x, p.z) && d < v.stand) p = onFacade(v, v.door.u, (d += 0.2));
       return p;
     };
-    const short: Record<VenueId, string> = { hall: '고치홀', cinema: '극장', gallery: '갤러리', cafe: '카페' };
+    const short: Record<VenueId, string> = { hall: '고치홀', bar: '재즈바', cinema: '극장', gallery: '갤러리', cafe: '카페' };
     const blocks = VENUES.map((v) => ({ v, pts: [onFacade(v, -v.width / 2, 0), onFacade(v, v.width / 2, 0), onFacade(v, v.width / 2, -7), onFacade(v, -v.width / 2, -7)] }));
     // 판마다: 그 자리에서 본 방향(문 쪽)과 걸어가는 거리, 지금 여기, 작은 지도. 줄의 짜임은 모두 같다
     this.dirs = SIGNS.map((sg, i) => {
@@ -296,6 +304,18 @@ export class StreetWorld {
     const transoms = new Map<VenueId, THREE.Texture>();
     for (const v of VENUES) transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (byVenue(v.id)[0]?.work.title ?? ''), this.transomAspect(v.id)));
     const films = byVenue('cinema').map((s) => s.work.title);
+    // 따로 내건 것: 고치홀 입간판(머리띠를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
+    const imgOf = (slug: string) => (this.coverOf.get(slug)?.image as HTMLImageElement | undefined) ?? null;
+    const latest = (id: VenueId) => newest(byVenue(id).map((s) => ({ ...s, featuredOrder: s.work.featuredOrder })), 2);
+    const features = [
+      ...latest('hall').map((s, i) => ({
+        key: `stand:${i}`,
+        slug: s.work.slug,
+        venue: 'hall' as VenueId,
+        map: standBoard(imgOf(s.work.slug), i === 0 ? '방금 오른 곡' : '새로 오른 곡', `${hallV.name} · PIANO RECITAL`, STAND.w / (STAND.h + STAND.head)),
+      })),
+      ...latest('cinema').map((s, i) => ({ key: `bill:${i}`, slug: s.work.slug, venue: 'cinema' as VenueId, map: this.coverOf.get(s.work.slug)! })),
+    ];
     await nextFrame();
 
     // 짓기
@@ -312,12 +332,18 @@ export class StreetWorld {
         plaque: plaque(galV.en, `${galV.name} · ${galV.kind}`),
         neon: neonSign(cafeV.en, 4.8 / 1.0),
         ghost: ghostSign(cafeV.name, "HOLD'EM · CARDS · COFFEE", 4.4 / 1.4),
+        barNeon: (this.barNeon = windingNeon('The Winding Room', 'JAZZ · LIVE NIGHTLY', 4.6 / 1.15)),
+        barBlade: jazzBlade('JAZZ', 'LIVE'),
+        // 옛 이름: 고치에서 뽑은 실을 실패에 감던 방
+        barGhost: ghostSign('권사실 捲絲室', 'SILK MILL No.2 · WINDING ROOM', 4.4 / 0.78),
+        features,
         props: {
           banners: [banner('실공장 예술마을', '가을 밤 프로그램', '#7a2a2a'), banner(hallV.name, '오늘의 공연', '#33395f'), banner(galV.name, '이별하는 돌', '#2f4f45')],
           chalk: chalkboard(cafeV.en),
+          setList: setList(barV.en, byVenue('bar').map((s) => s.work.title)),
           chipFace: chipFace(cafeV.en),
           chipEdge: chipEdge(),
-          plates: ['1', '3', '5', '7'].map((n) => addressPlate('실공장길', n)),
+          plates: ['1', '3', '5', '7', '9'].map((n) => addressPlate('실공장길', n)),
           // 고치홀 공연 깃발: 거기 오른 작품을 두 깃발에 나눠 적는다
           concert: [0, 1].map((k) =>
             concertBanner(
@@ -410,7 +436,7 @@ export class StreetWorld {
   }
 
   private transomAspect(id: VenueId) {
-    return id === 'cinema' ? 4.2 / 0.38 : id === 'gallery' || id === 'cafe' ? 2.2 / 0.62 : 2.8 / 0.62;
+    return id === 'cinema' ? 4.2 / 0.38 : id === 'bar' ? 1.5 / 0.42 : id === 'gallery' || id === 'cafe' ? 2.2 / 0.62 : 2.8 / 0.62;
   }
 
   /** 흔들림(나무·별·사람). photo: 기준 화면처럼 걷던 사람도 그 자세로 멈춘다 */
@@ -513,6 +539,7 @@ export class StreetWorld {
       posters: new Map([...d.posters].map(([k, v]) => [k, v.quad])),
       labels: new Map([...d.posters].map(([k, v]) => [k, v.labelQuad])),
       links: new Map([...d.posters].map(([k, v]) => [k, v.linkQuad])),
+      features: new Map(d.features.map((f) => [f.key, f.quad])),
       doors: new Map([...d.doors].map(([k, v]) => [k, v.quad])),
       facades: new Map([...d.doors].map(([k, v]) => [k, v.facade])),
     };
@@ -547,6 +574,7 @@ export class StreetWorld {
         exit: this.exitTex,
         label: this.district.posters.get(slug)?.label.material.map ?? null,
         prints: others,
+        neon: this.barNeon,
       });
       if (!built) return null;
       room = built;
@@ -618,6 +646,7 @@ export class StreetWorld {
       p.lightbox.material.color.setScalar(1 + s.cur * 0.4);
       p.label.material.emissiveIntensity = 0.1 + Math.max(s.cur, s.sel) * 0.14;
     }
+    for (const f of this.district.features) f.mesh.material.color.setScalar(f.base + (this.posterGlow.get(f.slug)?.cur ?? 0) * 0.4);
     this.crowd?.update(dt, t, this.camera, (id) => this.doorState.get(id)!.cur);
     for (const [id, s] of this.doorState) {
       // 내가 들어가거나, 걷는 사람이 드나들 때 문이 열린다

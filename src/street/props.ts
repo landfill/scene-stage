@@ -3,7 +3,7 @@
 // 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
 import * as THREE from 'three';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
-import { AFRAME, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, signNormal } from './layout';
+import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, signNormal } from './layout';
 import type { Place } from './district';
 
 const WARM = new THREE.Color('#ffc078');
@@ -13,6 +13,8 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export interface PropTex {
   banners: THREE.Texture[];
   chalk: THREE.Texture;
+  /** 와인딩 룸 입간판(오늘의 연주) */
+  setList: THREE.Texture;
   chipFace: THREE.Texture;
   chipEdge: THREE.Texture;
   plates: THREE.Texture[];
@@ -25,6 +27,7 @@ export interface PropTex {
 }
 export interface PropPlaces {
   hall: Place;
+  bar: Place;
   cinema: Place;
   gallery: Place;
   cafe: Place;
@@ -42,6 +45,20 @@ function wallStrip(P: Place, u0: number, u1: number, y0: number, h: number, w = 
 
 export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bollards: [number, number][], tex: PropTex, high: boolean) {
   const lights: THREE.SpotLight[] = [];
+  /** 입간판: 경첩에서 앞뒤로 기댄 두 판, 앞면(face 쪽)에 칠판 */
+  const aFrame = (x: number, z: number, face: number, board: THREE.Texture) => {
+    const base = new THREE.Matrix4().makeRotationY(face + Math.PI / 2).setPosition(x, 0, z);
+    for (const s of [-1, 1]) {
+      const m = base.clone().multiply(new THREE.Matrix4().setPosition(0, 0.95, 0)).multiply(new THREE.Matrix4().makeRotationX(s * 0.2)).multiply(new THREE.Matrix4().setPosition(0, -0.49, 0));
+      b.put('wood', box(0.64, 0.98, 0.03, [1, 1]), m);
+      if (s < 0) {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.82), new THREE.MeshBasicMaterial({ map: board, color: new THREE.Color(0.7, 0.7, 0.7) }));
+        mesh.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.017)));
+        scene.add(mesh);
+      }
+    }
+    b.put('aoBlob', groundBlob(x, z, 1.0, 0.8, face));
+  };
   const plantLights: { x: number; y: number; z: number; k: number }[] = [];
   const bulbs: THREE.Matrix4[] = [];
   const bulb = (x: number, y: number, z: number, s = 1) => bulbs.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z));
@@ -202,21 +219,11 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
       b.put('steel', rod(P.p(-5.7 + du, 4.25 + dy, 0), P.p(-5.7 + du, 4.25 + dy, 0.15), 0.018));
     b.put('pool', glowQuad(2.6, 2.6, new THREE.Color('#ff6a5a'), 0.22, false), P.m(-5.7, 4.25, 0.03));
     b.put('pool', glowQuad(6.2, 2.4, NEON_RED, 0.2, false), P.m(0, 4.42, 0.03));
-    // 입간판: 경첩에서 앞뒤로 기댄 두 판, 앞면에 칠판
-    const { x, z } = AFRAME;
-    const face = Math.atan2(-1, 0.25); // 광장 쪽(-x)으로 조금 비스듬히
-    const base = new THREE.Matrix4().makeRotationY(face + Math.PI / 2).setPosition(x, 0, z);
-    for (const s of [-1, 1]) {
-      const m = base.clone().multiply(new THREE.Matrix4().setPosition(0, 0.95, 0)).multiply(new THREE.Matrix4().makeRotationX(s * 0.2)).multiply(new THREE.Matrix4().setPosition(0, -0.49, 0));
-      b.put('wood', box(0.64, 0.98, 0.03, [1, 1]), m);
-      if (s < 0) {
-        const board = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.82), new THREE.MeshBasicMaterial({ map: tex.chalk, color: new THREE.Color(0.7, 0.7, 0.7) }));
-        board.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.017)));
-        scene.add(board);
-      }
-    }
-    b.put('aoBlob', groundBlob(x, z, 1.0, 0.8, face));
+    // 입간판: 광장 쪽(-x)으로 조금 비스듬히
+    aFrame(AFRAME.x, AFRAME.z, Math.atan2(-1, 0.25), tex.chalk);
   }
+  // 와인딩 룸 입간판: 칠판이 광장 쪽(+x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
+  aFrame(BAR_AFRAME.x, BAR_AFRAME.z, Math.atan2(0.34, -0.94), tex.setList);
 
   // ── 광장 벤치와 휴지통 ───────────────────────────────────
   for (const B of BENCHES) {
@@ -270,11 +277,13 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   plate(places.cinema, 8.55, 1);
   plate(places.gallery, -8.5, 2);
   plate(places.cafe, 6.0, 3);
+  plate(places.bar, -7.2, 4);
 
   // ── 접지 그림자: 벽·단·화단 밑동, 물건 아래 ─────────────────
   {
-    const { hall, cinema, gallery, cafe } = places;
+    const { hall, bar, cinema, gallery, cafe } = places;
     b.put('aoLine', facadeStrip(hall, -9, 9, 1.2, 0.6));
+    b.put('aoLine', facadeStrip(bar, -4.4, 4.4, 0, 0.6));
     for (const s of [-1, 1]) {
       b.put('aoLine', facadeStrip(hall, s * 9, s * 14, 0, 0.75));
       b.put('stain', facadeStrip(hall, s * 4.6, s * 14, 0, 0.55)); // 내후성 강판의 녹물
@@ -287,17 +296,11 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     for (const [P, ranges] of [
       [cinema, [[-4.95, -1.25], [1.25, 4.95]]],
       [cafe, [[-6.5, -1.15], [1.15, 6.5]]],
+      [bar, [[-4.4, -1.15], [1.15, 4.4]]],
     ] as const)
       for (const [u0, u1] of ranges) b.put('aoLine', wallStrip(P, u0, u1, 0, 0.7));
     // 화단 둘레
-    const beds: [number, number, number, number][] = [
-      [-9.4, -4.45, 20.6, 32],
-      [3.6, 8.6, 17.2, 32],
-      [-18, -13.55, -20.6, -1.4],
-      [13.55, 18, -24.6, -14.2],
-      [13.55, 18, -9.8, -1.4],
-    ];
-    for (const [x0, x1, z0, z1] of beds) {
+    for (const { x0, x1, z0, z1 } of BEDS) {
       b.put('aoLine', groundStrip(x0, z0, x1, z0, 0, -1, 0.5));
       b.put('aoLine', groundStrip(x0, z1, x1, z1, 0, 1, 0.5));
       b.put('aoLine', groundStrip(x0, z0, x0, z1, -1, 0, 0.5));
@@ -315,8 +318,16 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
 
   // ── 창 아래·지붕 테두리 아래로 흘러내린 빗물 자국 ───────────
   {
-    const { hall, cinema, gallery, cafe } = places;
-    for (const u of [-6.9, -2.3, 2.3, 6.9]) b.put('streak', wallStrip(cinema, u - 1.45, u + 1.45, 2.9, 1.6));
+    const { hall, bar, cinema, gallery, cafe } = places;
+    for (const u of [-6.9, 6.9]) b.put('streak', wallStrip(cinema, u - 1.45, u + 1.45, 2.9, 1.6));
+    // 와인딩 룸: 처마 띠 아래와 아치 창 둘레
+    for (const [u0, u1] of [
+      [-7.3, -5.9],
+      [-2.9, -1.6],
+      [5.2, 7.2],
+    ])
+      b.put('streak', wallStrip(bar, u0, u1, 4.85, 1.2));
+    for (const s of [-1, 1]) b.put('streak', wallStrip(bar, s * BAR.window.u - 1.5, s * BAR.window.u + 1.5, 4.25, 0.9));
     for (const [u0, u1] of [
       [-4.9, -3.2],
       [3.2, 4.9],

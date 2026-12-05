@@ -5,6 +5,7 @@ import '@fontsource/gowun-batang/700.css';
 import '@fontsource/gowun-dodum/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/cormorant-garamond/500-italic.css';
 import './style.css';
 import { loading } from './loading';
 

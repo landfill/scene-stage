@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works, type Work } from '../catalog';
 import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, onFacade, reach, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, newest, onFacade, reach, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -26,6 +26,11 @@ const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const workVenue = (w: Work): VenueId => venueOf(w);
 const worksAt = (id: VenueId) => works.filter((w) => workVenue(w) === id);
 const bySlug = (slug: string | null | undefined) => works.find((w) => w.slug === slug);
+/** 따로 내건 것(world.ts와 같은 규칙): 고치홀 앞 입간판 둘, 극장 차양 위 큰 포스터 둘. 가장 최근에 오른 작품부터 */
+const FEATURES = [
+  ...newest(worksAt('hall'), 2).map((w, i) => ({ key: `stand:${i}`, w, v: 'hall' as VenueId })),
+  ...newest(worksAt('cinema'), 2).map((w, i) => ({ key: `bill:${i}`, w, v: 'cinema' as VenueId })),
+];
 /** 안내판 작품 줄의 이름: 아티스트가 있으면 '아티스트 · 곡', 없으면 옆면 제목 */
 const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
 
@@ -33,8 +38,13 @@ const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.sp
 document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
-  <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·극장·갤러리·홀덤카페</h1>
-  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 길 들머리와 건물 앞, 광장에 선 안내판에서 고치홀(공연), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <h1 class="sr" id="street-title">실공장 예술마을 — 공연장·재즈바·극장·갤러리·홀덤카페</h1>
+  <p class="sr" id="street-desc">옛 제사공장 터를 고친 밤의 예술마을입니다. 길 들머리와 건물 앞, 광장에 선 안내판에서 고치홀(피아노 공연), 재즈바 THE WINDING ROOM(그 밖의 음악), 3번창고 극장(영화), 사무동 갤러리(전시)와 거기 걸린 작품, 홀덤카페 STEAM & SPADES를 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
+       (톱니 지붕 와인딩 룸 정면이 들머리 안내판 뒤에 겹쳐, 작품 줄을 눌러도 정면 버튼이 받았다) -->
+  <div class="spots" id="venues">
+    ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
+  </div>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -45,9 +55,6 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
-  <div class="spots" id="venues">
-    ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
-  </div>
   <section class="front" id="front" aria-labelledby="front-title">
     <h2 class="sr" id="front-title"></h2>
     <div class="spots" id="poster-spots" role="group" aria-label="포스터">
@@ -57,6 +64,10 @@ document.querySelector('#app')!.innerHTML = `
             `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-label" aria-hidden="true">${e(w.title)}</span></button>`,
         )
         .join('')}
+      ${FEATURES.map(
+        (f) =>
+          `<button class="spot feature" data-work="${f.w.slug}" data-venue="${f.v}" data-feature="${f.key}" tabindex="-1" aria-hidden="true" hidden></button>`,
+      ).join('')}
     </div>
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
@@ -168,11 +179,15 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   road: { x: 0.2, z: 15, yaw: 0, pitch: 0.03 },
   plaza: { x: 0, z: -2, yaw: 0, pitch: 0.07 },
   cafe: { x: 7, z: -7.5, yaw: yawToward(11.2, -4.5), pitch: 0.06 },
+  bar: { x: -7, z: -7.5, yaw: yawToward(-11.2, -4.5), pitch: 0.06 },
+  // 극장 위층(차양 위 큰 포스터와 양 끝 위층 방)을 길 건너에서 올려다본다, 고치홀 앞 입간판
+  upper: { x: -3.6, z: 8.5, yaw: yawToward(9, -1.2), pitch: 0.36 },
+  stands: { x: 4.2, z: -16.8, yaw: yawToward(-1.6, -6), pitch: -0.04 },
   cinema: { x: -2.5, z: 14, yaw: yawToward(7.9, -7), pitch: 0.05 },
   gallery: { x: 2.6, z: 5, yaw: yawToward(-9.5, 6), pitch: 0.05 },
   back: { x: 0, z: -20, yaw: Math.PI, pitch: 0.02 },
   east: { x: 3, z: -6, yaw: yawToward(8, -11), pitch: -0.12 },
-  // 안내판 앞에서 판을 읽는 자리: ?shot=sign-entry, sign-plaza, sign-hall, sign-cinema, sign-gallery, sign-cafe
+  // 안내판 앞에서 판을 읽는 자리: ?shot=sign-entry, sign-plaza, sign-hall, sign-cinema, sign-gallery, sign-cafe, sign-bar
   ...Object.fromEntries(
     SIGNS.map((sg) => {
       const p = signFront(sg, 3);
@@ -628,7 +643,7 @@ root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
   select(w);
 });
 for (const [sel, on, off] of [
-  ['.poster', (b: HTMLElement) => world.setHover(b.dataset.work!), () => world.setHover(null)],
+  ['.poster, .feature', (b: HTMLElement) => world.setHover(b.dataset.work!), () => world.setHover(null)],
   ['#enter', () => world.setDoorHover(at?.id ?? null), () => world.setDoorHover(null)],
   ['#door-spot', () => world.setDoorHover((at ?? doorNear)?.id ?? null), () => world.setDoorHover(null)],
 ] as const) {
@@ -731,8 +746,8 @@ function enter() {
     r.resize(innerWidth / innerHeight);
     roomFrame(performance.now(), 0);
     requestAnimationFrame(() => curtain.classList.remove('on'));
-    // 공연장은 작품이 준비될 때까지 오케스트라가 조율한다
-    if (v.id === 'hall') roomHush = sound.roomWait('hall');
+    // 작품이 준비될 때까지: 고치홀은 객석이 웅성이고 차임이 울린다, 와인딩 룸은 베이스 주자가 줄을 고른다
+    if (v.id === 'hall' || v.id === 'bar') roomHush = sound.roomWait(v.id);
     await Promise.all([r.arrive(reduced()), room.whenReady()]);
     if (mode !== 'venue' || token !== enterToken) return;
     roomHush?.();
@@ -877,6 +892,13 @@ function place() {
       b.classList.remove('edge');
       put(b, r, 4);
     }
+  });
+  // 입간판과 차양 위 큰 포스터: 그 건물을 바라보고 가까우면(큰 포스터는 멀리서도) 눌러서 그 작품으로
+  root.querySelectorAll<HTMLElement>('.feature').forEach((b) => {
+    const q = A.features.get(b.dataset.feature!);
+    const fv = venueById(b.dataset.venue)!;
+    const show = q && live && near(q, b.dataset.feature!.startsWith('bill') ? 30 : 16) && facing(fv);
+    put(b, show ? world.project(q, W, H) : null, 4);
   });
   const v = at;
   // 건물 앞에 서지 않고 걸어서 다가왔으면 마주 본 건물의 문도 누를 수 있다. 정면 버튼은 13m 안에서 사라지고

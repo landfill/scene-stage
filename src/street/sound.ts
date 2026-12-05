@@ -1,6 +1,7 @@
 // 거리의 소리: 저녁 공기, 발소리, 문 여는 소리, 그리고 건물에서 새어 나오는 소리.
 // 아카이브의 공유 오디오(src/room/sound.ts) 위에서 효과음 줄(sfx)로만 낸다. 소리 스위치는 그 줄을 켜고 끈다.
-// 공연장에서는 녹음된 재즈가 벽 너머처럼 낮게, 극장에서는 영사기 돌아가는 소리가 난다. 가까울수록 커진다.
+// 극장에서는 영사기 돌아가는 소리, 와인딩 룸 앞에서는 손님들 웅성거림과 잔 부딪는 소리가 난다(음악은 새지 않는다).
+// 가까울수록 커진다.
 import { current, setSfx, sfxEnabled, wake } from '../room/sound';
 import { VENUES, onFacade } from './layout';
 
@@ -11,6 +12,9 @@ export class StreetSound {
   private bed: GainNode | null = null;
   private hallGain: GainNode | null = null;
   private cinemaGain: GainNode | null = null;
+  private barGain: GainNode | null = null;
+  private barK = 0;
+  private nextClink = 0;
   private noise: AudioBuffer | null = null;
   private foot = 0;
   private inside = false;
@@ -98,6 +102,60 @@ export class StreetSound {
     pr.start();
     f.start();
     hum.start();
+    // 와인딩 룸: 문틈으로 새는 웅성거림(잔 소리는 update에서 가끔)
+    this.barGain = ctx.createGain();
+    this.barGain.gain.value = 0;
+    this.barGain.connect(out);
+    this.murmur(ctx, this.barGain, 1);
+  }
+
+  /** 사람들 웅성거림: 말소리 높이의 띠잡음 둘이 제각기 천천히 오르내린다. 돌려준 것은 멈출 소리들 */
+  private murmur(ctx: BaseAudioContext, out: AudioNode, vol: number) {
+    const nodes: AudioScheduledSourceNode[] = [];
+    if (!this.noise) return nodes;
+    for (const [freq, q, g0, rate] of [
+      [520, 1.1, 0.22, 0.31],
+      [1250, 1.6, 0.1, 0.47],
+      [300, 0.9, 0.12, 0.23],
+    ]) {
+      const n = ctx.createBufferSource();
+      n.buffer = this.noise;
+      n.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = freq;
+      bp.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = g0 * vol;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = rate;
+      const lg = ctx.createGain();
+      lg.gain.value = g0 * vol * 0.45;
+      lfo.connect(lg).connect(g.gain);
+      n.connect(bp).connect(g).connect(out);
+      n.start(0, Math.random() * 2.5);
+      lfo.start();
+      nodes.push(n, lfo);
+    }
+    return nodes;
+  }
+  /** 잔 부딪는 소리: 높은 사인 둘이 짧게 울린다 */
+  private clink(ctx: BaseAudioContext, out: AudioNode, at: number, vol: number) {
+    const f0 = 2300 + Math.random() * 1500;
+    for (const [mul, k] of [
+      [1, 1],
+      [2.76, 0.4],
+    ]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f0 * mul;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol * k, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+      o.connect(g).connect(out);
+      o.start(at);
+      o.stop(at + 0.4);
+    }
   }
 
   /** 걸음 하나: 젖은 돌 위의 짧은 발소리 */
@@ -163,12 +221,14 @@ export class StreetSound {
     if (on) {
       this.hallGain?.gain.setTargetAtTime(0, t, 0.1);
       this.cinemaGain?.gain.setTargetAtTime(0, t, 0.1);
+      this.barGain?.gain.setTargetAtTime(0, t, 0.1);
     }
   }
 
-  /** 감상실의 기다림. 공연장은 오케스트라 조율(오보에 A에 현이 하나둘 맞춰 들어온다), 극장은 영사기.
+  /** 감상실의 기다림. 고치홀(피아노 독주회)은 객석의 낮은 웅성거림과 시작을 알리는 차임,
+   *  와인딩 룸은 손님들 웅성거림과 잔 소리 사이로 베이스 주자가 줄을 고른다, 극장은 영사기.
    *  돌려준 함수를 부르면 잦아들며 멈춘다. 소리 스위치(효과음 줄)를 따른다. */
-  roomWait(kind: 'hall' | 'cinema') {
+  roomWait(kind: 'hall' | 'bar' | 'cinema') {
     const b = wake();
     const ctx = b.ctx;
     const out = ctx.createGain();
@@ -179,60 +239,100 @@ export class StreetSound {
     const nodes: AudioScheduledSourceNode[] = [];
     let timer = 0;
     let live = true;
-    if (kind === 'hall') {
-      // 방 울림: 짧은 되먹임 지연
+    // 방 울림: 짧은 되먹임 지연(고치홀은 길고 넓게, 와인딩 룸은 짧게)
+    const room = (time: number, fbk: number, wetK: number) => {
       const dly = ctx.createDelay(1);
-      dly.delayTime.value = 0.13;
+      dly.delayTime.value = time;
       const fb = ctx.createGain();
-      fb.gain.value = 0.38;
+      fb.gain.value = fbk;
       const damp = ctx.createBiquadFilter();
       damp.type = 'lowpass';
       damp.frequency.value = 1800;
       const wet = ctx.createGain();
-      wet.gain.value = 0.35;
+      wet.gain.value = wetK;
       dly.connect(damp).connect(fb).connect(dly);
       damp.connect(wet).connect(out);
-      const voice = (f: number, at: number, dur: number, vol: number, reed = false) => {
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        // 음을 찾아 들어간다(조금 낮게 시작해 미끄러져 맞는다)
-        o.frequency.setValueAtTime(f * (0.982 + Math.random() * 0.01), at);
-        o.frequency.exponentialRampToValueAtTime(f, at + 0.35 + Math.random() * 0.3);
-        const vib = ctx.createOscillator();
-        vib.frequency.value = 4.8 + Math.random();
-        const vg = ctx.createGain();
-        vg.gain.value = f * 0.004;
-        vib.connect(vg).connect(o.frequency);
-        const bp = ctx.createBiquadFilter();
-        bp.type = reed ? 'bandpass' : 'lowpass';
-        bp.frequency.value = reed ? 1100 : 1900;
-        bp.Q.value = reed ? 1.4 : 0.7;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, at);
-        g.gain.exponentialRampToValueAtTime(vol, at + 0.25);
-        g.gain.setValueAtTime(vol, at + dur - 0.4);
-        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-        o.connect(bp).connect(g);
-        g.connect(out);
-        g.connect(dly);
-        o.start(at);
-        vib.start(at);
-        o.stop(at + dur + 0.05);
-        vib.stop(at + dur + 0.05);
-        nodes.push(o, vib);
-      };
-      // 오보에가 A를 길게 낸다(되풀이)
-      const oboe = () => {
-        if (!live) return;
-        voice(440, ctx.currentTime + 0.05, 3.2, 0.028, true);
-        timer = window.setTimeout(oboe, 3400);
-        // 현과 관이 하나둘 A·E·D·G에 맞춘다
-        for (let k = 0; k < 3; k++) {
-          const f = [220, 440, 659.25, 293.66, 196, 110, 329.63][Math.floor(Math.random() * 7)];
-          voice(f, ctx.currentTime + 0.4 + Math.random() * 2.4, 1.2 + Math.random() * 1.4, 0.012 + Math.random() * 0.01);
+      return dly;
+    };
+    if (kind === 'hall') {
+      const dly = room(0.17, 0.45, 0.4);
+      const hush = ctx.createGain();
+      hush.gain.value = 0.5;
+      hush.connect(out);
+      hush.connect(dly);
+      nodes.push(...this.murmur(ctx, hush, 0.55));
+      // 시작을 알리는 차임: 내려가는 세 음(솔·미·도), 맑은 종소리(배음 둘)
+      const bell = (f: number, at: number) => {
+        for (const [mul, k] of [
+          [1, 0.05],
+          [2.0, 0.018],
+          [3.01, 0.008],
+        ]) {
+          const o = ctx.createOscillator();
+          o.frequency.value = f * mul;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(k, at + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 2.4);
+          o.connect(g);
+          g.connect(out);
+          g.connect(dly);
+          o.start(at);
+          o.stop(at + 2.5);
+          nodes.push(o);
         }
       };
-      oboe();
+      const chime = () => {
+        if (!live) return;
+        const t = ctx.currentTime + 0.3;
+        [783.99, 659.25, 523.25].forEach((f, i) => bell(f, t + i * 0.55));
+        timer = window.setTimeout(chime, 9000);
+      };
+      chime();
+    } else if (kind === 'bar') {
+      const dly = room(0.09, 0.3, 0.25);
+      const crowd = ctx.createGain();
+      crowd.gain.value = 0.7;
+      crowd.connect(out);
+      nodes.push(...this.murmur(ctx, crowd, 0.8));
+      // 콘트라베이스 줄 고르기: 손가락으로 뜯은 낮은 음(배음 셋, 빠르게 줄어든다), 하모닉스 한 번씩
+      const pluck = (f: number, at: number, vol: number) => {
+        for (const [mul, k] of [
+          [1, 1],
+          [2, 0.45],
+          [3, 0.18],
+        ]) {
+          const o = ctx.createOscillator();
+          o.type = 'triangle';
+          o.frequency.value = f * mul;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(vol * k, at + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 1.3 / mul);
+          o.connect(g);
+          g.connect(out);
+          g.connect(dly);
+          o.start(at);
+          o.stop(at + 1.4);
+          nodes.push(o);
+        }
+      };
+      const strings = [41.2, 55, 73.42, 98];
+      const tune = () => {
+        if (!live) return;
+        const t = ctx.currentTime + 0.1;
+        const s = Math.floor(Math.random() * strings.length);
+        // 같은 줄을 두 번(두 번째는 조금 높게 고쳐), 가끔 옆 줄과 하모닉스로 맞춘다
+        pluck(strings[s] * 0.985, t, 0.09);
+        pluck(strings[s], t + 0.7, 0.09);
+        if (Math.random() < 0.5 && s < strings.length - 1) {
+          pluck(strings[s] * 4, t + 1.5, 0.03);
+          pluck(strings[s + 1] * 3, t + 1.55, 0.03);
+        }
+        for (let k = 0; k < 2; k++) if (Math.random() < 0.6) this.clink(ctx, out, t + Math.random() * 2.4, 0.012);
+        timer = window.setTimeout(tune, 2600 + Math.random() * 1400);
+      };
+      tune();
     } else {
       // 영사기: 걸러 낸 잡음이 24번씩 떨고, 그 밑에 모터가 웅웅
       if (this.noise) {
@@ -285,15 +385,26 @@ export class StreetSound {
   /** 매 프레임: 건물과의 거리로 새어 나오는 소리의 크기를 정한다 */
   update(cam: V3, _yaw: number, _speed: number) {
     const b = current();
-    if (!b || this.inside || !this.hallGain || !this.cinemaGain) return;
+    if (!b || this.inside || !this.hallGain || !this.cinemaGain || !this.barGain) return;
     const t = b.ctx.currentTime;
     for (const v of VENUES) {
-      if (v.id !== 'hall' && v.id !== 'cinema') continue; // 갤러리와 홀덤카페는 조용하다
+      if (v.id !== 'hall' && v.id !== 'cinema' && v.id !== 'bar') continue; // 갤러리와 홀덤카페는 조용하다
       const door = onFacade(v, v.door.u, 1);
       const d = Math.hypot(cam.x - door.x, cam.z - door.z);
+      if (v.id === 'bar') {
+        // 웅성거림은 앞마당 가까이에서만 들린다
+        this.barK = Math.max(0, 1 - d / 24) ** 2;
+        this.barGain.gain.setTargetAtTime(this.barK * 0.32, t, 0.25);
+        continue;
+      }
       const k = Math.max(0, 1 - d / 42) ** 2;
       const g = v.id === 'hall' ? this.hallGain : this.cinemaGain;
       g.gain.setTargetAtTime(k * (v.id === 'hall' ? 0.9 : 0.35), t, 0.25);
+    }
+    // 가까우면 가끔 잔 부딪는 소리
+    if (this.barK > 0.08 && sfxEnabled() && b.ctx.state === 'running' && t > this.nextClink) {
+      this.clink(b.ctx, this.barGain, t + 0.02, 0.05);
+      this.nextClink = t + 1.6 + Math.random() * 4.5;
     }
   }
 }

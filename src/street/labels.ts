@@ -8,6 +8,8 @@ import { canvas } from './textures';
 const SERIF = '"Gowun Batang", serif';
 const SANS = '"Gowun Dodum", "Apple SD Gothic Neo", sans-serif';
 const CAPS = '"Barlow Condensed", "Arial Narrow", sans-serif';
+/** 와인딩 룸 네온의 기울인 세리프 */
+const SCRIPT = '"Cormorant Garamond", "Gowun Batang", serif';
 
 export async function fontsReady() {
   try {
@@ -17,6 +19,7 @@ export async function fontsReady() {
       document.fonts.load(`400 64px ${SANS}`),
       document.fonts.load(`600 64px ${CAPS}`),
       document.fonts.load(`500 64px ${CAPS}`),
+      document.fonts.load(`italic 500 64px ${SCRIPT}`),
     ]);
   } catch {
     /* 글꼴이 늦으면 대체 글꼴로 그린다 */
@@ -1054,5 +1057,210 @@ export function exitSign() {
   g.moveTo(52, 40);
   g.lineTo(34, 46);
   g.stroke();
+  return texOf(c);
+}
+
+// ── 재즈바 THE WINDING ROOM ─────────────────────────────────────
+/** 네온관 하나를 그린다: 넓게 번지는 빛, 관의 색, 하얀 심 */
+function neonTube(g: CanvasRenderingContext2D, H: number, color: string, draw: () => void, k = 1) {
+  for (const [blur, width, style] of [
+    [H * 0.14 * k, H * 0.045 * k, color],
+    [H * 0.05 * k, H * 0.026 * k, color],
+    [0, H * 0.011 * k, '#fff6e6'],
+  ] as const) {
+    g.shadowColor = color;
+    g.shadowBlur = blur;
+    g.lineWidth = width;
+    g.strokeStyle = style;
+    draw();
+  }
+  g.shadowBlur = 0;
+}
+/**
+ * 기울인 세리프 네온(바탕 투명): 왼쪽에 실이 감긴 실패, 거기서 풀린 실이 이름 아래로 흘러 밑줄이 된다(권사실은 실을 감던 방).
+ * 이름은 호박빛, 아래 작은 줄(sub)은 푸른빛
+ */
+export function windingNeon(text: string, sub: string, aspect: number) {
+  const W = 2048,
+    H = Math.round(W / aspect);
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.textBaseline = 'alphabetic';
+  g.lineJoin = g.lineCap = 'round';
+  const amber = '#ffab4a',
+    blue = '#6fd6ff';
+  // 실패: 위아래 테와 감긴 실(비스듬한 줄)
+  const sx = W * 0.075,
+    sy = H * 0.47,
+    sw = H * 0.2,
+    sh = H * 0.36;
+  neonTube(g, H, amber, () => {
+    for (const y of [sy - sh / 2, sy + sh / 2]) {
+      g.beginPath();
+      g.ellipse(sx, y, sw, sw * 0.28, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const y = sy - sh * 0.38 + (k * sh * 0.76) / 4;
+      g.moveTo(sx - sw * 0.72, y + sh * 0.06);
+      g.lineTo(sx + sw * 0.72, y - sh * 0.06);
+    }
+    g.stroke();
+  });
+  // 이름: 판 너비에 맞춘다
+  const x0 = W * 0.15,
+    room = W * 0.97 - x0;
+  let px = Math.round(H * 0.56);
+  do g.font = `italic 500 ${px}px ${SCRIPT}`;
+  while (g.measureText(text).width > room && (px -= 4) > 20);
+  const tw = g.measureText(text).width;
+  const base = H * 0.56;
+  neonTube(g, H, amber, () => g.strokeText(text, x0 + (room - tw) / 2, base));
+  // 풀린 실: 실패 아래에서 나와 물결치며 이름 밑으로
+  neonTube(
+    g,
+    H,
+    amber,
+    () => {
+      g.beginPath();
+      g.moveTo(sx + sw * 0.6, sy + sh * 0.3);
+      g.bezierCurveTo(sx + sw * 2.2, sy + sh * 0.9, x0 + room * 0.15, base + H * 0.02, x0 + room * 0.3, base + H * 0.09);
+      g.bezierCurveTo(x0 + room * 0.5, base + H * 0.15, x0 + room * 0.8, base + H * 0.04, x0 + room * 0.98, base + H * 0.1);
+      g.stroke();
+    },
+    0.7,
+  );
+  // 아래 작은 줄
+  g.font = `600 ${Math.round(H * 0.15)}px ${CAPS}`;
+  neonTube(g, H, blue, () => spacedStroke(g, sub, x0 + room / 2 - measureSpaced(g, sub, H * 0.05) / 2, H * 0.86, H * 0.05), 0.3);
+  return texOf(c);
+}
+function measureSpaced(g: CanvasRenderingContext2D, text: string, spacing: number) {
+  return [...text].reduce((s, ch) => s + g.measureText(ch).width + spacing, -spacing);
+}
+/** 와인딩 룸 세로 간판: 짙은 남색 판, 둘레 호박빛 관, 세로로 JAZZ와 실패, 아래 작은 줄 */
+export function jazzBlade(word: string, sub: string) {
+  const W = 256,
+    H = 1024;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#0c1220';
+  g.fillRect(0, 0, W, H);
+  g.lineJoin = g.lineCap = 'round';
+  neonTube(g, 480, '#ffab4a', () => {
+    g.beginPath();
+    g.roundRect(18, 18, W - 36, H - 36, 26);
+    g.stroke();
+  }, 0.5);
+  g.font = `600 176px ${CAPS}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  [...word].forEach((ch, i) => neonTube(g, 900, '#6fd6ff', () => g.strokeText(ch, W / 2, 150 + i * 196), 0.8));
+  g.fillStyle = '#ffe2b8';
+  g.font = `600 44px ${CAPS}`;
+  g.shadowColor = '#ffab4a';
+  g.shadowBlur = 14;
+  g.fillText(sub, W / 2, H - 90);
+  g.shadowBlur = 0;
+  return texOf(c);
+}
+/** 와인딩 룸 입간판 칠판: 오늘의 연주 순서(시간과 곡), 술 한 줄, 분필로 그린 음표 */
+export function setList(name: string, sets: string[]) {
+  const W = 512,
+    H = 768;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#1d2220');
+  bg.addColorStop(1, '#121614');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  const r = rng(47);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(230,230,220,${0.02 + r() * 0.03})`;
+    g.fillRect(r() * W, r() * H, 60 + r() * 160, 8 + r() * 30);
+  }
+  const chalk = 'rgba(240,236,224,0.92)';
+  g.fillStyle = chalk;
+  g.strokeStyle = chalk;
+  g.lineWidth = 4;
+  g.lineCap = g.lineJoin = 'round';
+  g.textAlign = 'center';
+  g.font = `italic 500 46px ${SCRIPT}`;
+  g.fillText(name, W / 2, 84);
+  g.font = `700 50px ${SERIF}`;
+  g.fillText('오늘의 연주', W / 2, 168);
+  g.textAlign = 'left';
+  const times = ['20:00', '21:00', '22:00', '23:00'];
+  let y = 248;
+  sets.slice(0, 4).forEach((t, i) => {
+    g.fillStyle = 'rgba(255,214,150,0.95)';
+    g.font = `600 34px ${CAPS}`;
+    g.fillText(times[i], 44, y);
+    g.fillStyle = chalk;
+    fit(g, t, (px) => `400 ${px}px ${SANS}`, 32, W - 150 - 44);
+    g.fillText(t, 150, y);
+    y += 60;
+  });
+  g.fillStyle = 'rgba(160,220,255,0.9)';
+  g.font = `400 32px ${SANS}`;
+  g.fillText('칵테일 · 위스키 · 와인', 44, Math.max(y + 18, 520));
+  // 음표 둘과 오선 한 토막
+  g.strokeStyle = 'rgba(240,236,224,0.8)';
+  g.lineWidth = 3;
+  for (let k = 0; k < 5; k++) {
+    g.beginPath();
+    g.moveTo(60, 620 + k * 14);
+    g.quadraticCurveTo(W / 2, 600 + k * 14, W - 60, 626 + k * 14);
+    g.stroke();
+  }
+  g.fillStyle = chalk;
+  for (const [x, yy] of [
+    [190, 650],
+    [300, 636],
+  ]) {
+    g.beginPath();
+    g.ellipse(x, yy, 15, 11, -0.4, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(x + 12, yy - 74, 4, 74);
+  }
+  g.fillRect(202, 576, 114, 8);
+  return texOf(c);
+}
+
+/**
+ * 고치홀 앞 입간판: 위 머리띠(짙은 바탕에 금빛 글자: 무엇인지와 작은 영문 줄) 아래로 표지(2:3)를 그대로.
+ * aspect는 판 전체(가로/세로)
+ */
+export function standBoard(img: CanvasImageSource | null, head: string, sub: string, aspect: number) {
+  const W = 512,
+    H = Math.round(W / aspect);
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  const coverH = Math.round((W * 3) / 2);
+  const band = H - coverH;
+  g.fillStyle = '#16120f';
+  g.fillRect(0, 0, W, H);
+  if (img) g.drawImage(img, 0, band, W, coverH);
+  g.fillStyle = '#c9a25a';
+  g.fillRect(0, band - 4, W, 4);
+  g.textBaseline = 'middle';
+  g.fillStyle = '#f3d9a4';
+  g.font = `700 ${Math.round(band * 0.36)}px ${SERIF}`;
+  g.fillText(head, 26, band * 0.4);
+  g.fillStyle = 'rgba(243,217,164,0.75)';
+  g.font = `600 ${Math.round(band * 0.19)}px ${CAPS}`;
+  spaced(g, sub, 28, band * 0.76, 3);
+  // 오른쪽 위 작은 둥근 딱지(NEW)
+  g.fillStyle = '#a8322a';
+  g.beginPath();
+  g.arc(W - band * 0.52, band * 0.5, band * 0.34, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff2e2';
+  g.font = `600 ${Math.round(band * 0.2)}px ${CAPS}`;
+  g.textAlign = 'center';
+  g.fillText('NEW', W - band * 0.52, band * 0.52);
+  g.textAlign = 'left';
   return texOf(c);
 }
