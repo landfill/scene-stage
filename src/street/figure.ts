@@ -41,7 +41,7 @@ function faceUV(g: THREE.BufferGeometry, sideOf?: (i: number) => number) {
     uv.setXY(i, clamp(u, 0.005, 0.995), clamp(v, 0.005, 0.995));
   }
 }
-export function headGeometry(high: boolean) {
+export function headGeometry(high: boolean, neckTop = 0.07) {
   // 이음매는 뒤통수(+z)에 둔다: phiStart π/2
   const sph = new THREE.SphereGeometry(1, high ? 24 : 14, high ? 18 : 10, Math.PI / 2);
   const pos = sph.attributes.position as THREE.BufferAttribute;
@@ -98,7 +98,7 @@ export function headGeometry(high: boolean) {
     }
   }
   // 목
-  const neck = new THREE.CylinderGeometry(0.051, 0.058, 0.1, 8, 1, true).translate(0, 0.02, 0.004).toNonIndexed();
+  const neck = new THREE.CylinderGeometry(0.051, 0.058, neckTop + 0.03, 8, 1, true).translate(0, (neckTop - 0.03) / 2, 0.004).toNonIndexed();
   faceUV(neck);
   const nu = neck.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < nu.count; i++) nu.setY(i, 0.005);

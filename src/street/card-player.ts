@@ -11,7 +11,7 @@ const suit = '#34425b',
   lapel = '#586882',
   fold = '#45536d',
   seam = '#253047';
-const skin = '#dfa481',
+const skin = '#cb977b',
   fingers = '#efbd98',
   nails = '#e9bdab';
 const ivory = '#f2e4cb',
@@ -273,7 +273,7 @@ function facePaint() {
   canvas.width = canvas.height = 384;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(1.5, 1.5);
-  ctx.fillStyle = '#dfae90';
+  ctx.fillStyle = '#ce9f82';
   ctx.fillRect(0, 0, 256, 256);
   const wash = (x: number, y: number, rx: number, ry: number, ink: string) => {
     ctx.save();
@@ -286,20 +286,24 @@ function facePaint() {
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   };
-  wash(126, 181, 107, 63, 'rgba(99,88,98,.46)');
+  // 턱의 푸른 그늘, 광대 아래 패인 곳, 인중의 짧은 수염을 서로 다른 방향의 붓질로 겹친다.
+  wash(126, 202, 96, 44, 'rgba(76,72,81,.60)');
+  wash(128, 166, 26, 9, 'rgba(87,72,71,.43)');
+  for (const x of [56, 200]) wash(x, 171, 36, 37, 'rgba(98,82,83,.47)');
   const random = rng(5207);
   ctx.lineCap = 'round';
-  for (let i = 0; i < 1150; i++) {
-    const x = random() * 196 + 30,
-      y = random() * 78 + 144;
-    const u = (x - 128) / 95,
-      v = (y - 168) / 56;
-    if (u * u + v * v > 1 || y < 166 + 15 * Math.cos(u * Math.PI)) continue;
-    ctx.strokeStyle = random() < 0.5 ? '#957d73' : '#aa8979';
-    ctx.lineWidth = 0.65 + random();
+  for (let i = 0; i < 1250; i++) {
+    const x = 19 + random() * 218, y = 134 + random() * 96;
+    const u = (x - 128) / 105;
+    const upperLip = Math.abs(x - 128) < 27 && Math.abs(y - (165 + Math.abs(u) * 18)) < 4;
+    const cheekLine = 185 - 45 * Math.abs(u) ** 1.5;
+    if (!upperLip && y < cheekLine + random() * 9) continue;
+    if (Math.abs(x - 128) < 29 && y > 173 && y < 191) continue;
+    ctx.strokeStyle = random() < 0.55 ? '#5c555b' : '#847069';
+    ctx.lineWidth = upperLip ? 1.6 : 1.5 + random() * 1.2;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + u * 1.4, y + 1.6 + random() * 1.4);
+    ctx.lineTo(x - 3.4 * u, y + 2.8 + random() * 2.6);
     ctx.stroke();
   }
   const stroke = (ink: string, w: number, a: number[], b: number[], c: number[]) => {
@@ -313,8 +317,10 @@ function facePaint() {
   wash(128, 150, 10, 10, 'rgba(166,103,89,.38)');
   for (const s of [-1, 1]) {
     const x = (d: number) => 128 + s * d;
-    wash(x(55), 143, 36, 23, 'rgba(189,103,93,.47)');
-    wash(x(46), 121, 30, 15, 'rgba(129,81,82,.56)');
+    wash(x(61), 149, 29, 20, 'rgba(133,89,79,.42)');
+    wash(x(46), 127, 32, 14, 'rgba(104,77,81,.54)');
+    stroke('#9d766a', 2.1, [x(26), 138], [x(43), 143], [x(62), 131]);
+    stroke('#987063', 2.1, [x(19), 155], [x(30), 161], [x(31), 175]);
     ctx.fillStyle = '#443235';
     ctx.beginPath();
     ctx.moveTo(x(17), 99);
@@ -338,7 +344,7 @@ function facePaint() {
 
 /** 머리선을 비스듬하게 나눈 모발 덩어리 위로 굵은 붓자국처럼 끝이 가늘어지는 타래를 겹친다. */
 function tousledHair(parts: PaintedParts) {
-  const hairline = (a: number) => 1.68 - 0.72 * Math.cos(a) + 0.12 * Math.sin(3 * a + 0.4) + 0.06 * Math.sin(7 * a);
+  const hairline = (a: number) => 1.33 - 0.40 * Math.cos(a) + 0.21 * Math.sin(3 * a + 0.4) + 0.14 * Math.sin(7 * a);
   const scalp = (a: number, t: number, lift = 0): Point => [
     (0.104 + lift) * Math.sin(t) * Math.sin(a),
     0.184 + (0.137 + lift) * Math.cos(t),
@@ -357,8 +363,9 @@ function tousledHair(parts: PaintedParts) {
   const random = rng(2049);
   for (let i = 0; i < 33; i++) {
     const a = (i * 2 * Math.PI) / 33;
-    const end = hairline(a) + 0.09 + random() * 0.12;
-    const start = 0.26 + random() * 0.55;
+    const end = hairline(a) + 0.06 + random() * 0.23;
+    const start = 0.18 + random() * 0.53;
+    const sweep = 0.13 + random() * 0.52;
     const tip = scalp(a, end);
     const flick = i % 5 === 0 ? 0.027 : 0.006;
     tip[0] += flick * Math.sin(a - 0.7);
@@ -368,7 +375,7 @@ function tousledHair(parts: PaintedParts) {
     for (let j = 0; j < 6; j++) {
       const u = j / 6,
         t = start + (end - start) * u;
-      const angle = a + 0.49 * (1 - u),
+      const angle = a + sweep * (1 - u),
         w = 0.12 * (1 - u * 0.72);
       const left = scalp(angle - w, t, 0.002),
         ridge = scalp(angle, t, 0.003),
@@ -389,6 +396,43 @@ function tousledHair(parts: PaintedParts) {
     parts.panel(shade, l, tip, m);
     parts.panel('#332d34', m, tip, r);
   }
+
+  // 정수리의 가르마에서 솟아 꺾인 타래와, 관자놀이에서 귀 밖으로 삐져나온 가닥.
+  // 각 타래는 굵은 뿌리에서 얇은 끝으로 접히며 머리 외곽에 빈틈을 남긴다.
+  const flyaway = (a: number, t: number, width: number, bend: Point, end: Point, color: string) => {
+    const root = vec(scalp(a, t, 0.001));
+    const curve = new THREE.QuadraticBezierCurve3(root, root.clone().add(vec(bend)), root.clone().add(vec(end)));
+    const tangent = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const outward = new THREE.Vector3(Math.sin(a), 0.7, -Math.cos(a)).normalize();
+    const section = (u: number) => {
+      const p = curve.getPoint(u);
+      const w = width * (1 - u) * (1 + 0.4 * Math.sin(Math.PI * u));
+      return [
+        p.clone().addScaledVector(tangent, -w).toArray(),
+        p.clone().addScaledVector(outward, 0.36 * w).toArray(),
+        p.clone().addScaledVector(tangent, w).toArray(),
+      ];
+    };
+    let [left, ridge, right] = section(0);
+    for (const u of [0.30, 0.60, 0.82]) {
+      const [l, m, r] = section(u);
+      parts.panel(color, left, l, m, ridge);
+      parts.panel('#3d3139', ridge, m, r, right);
+      [left, ridge, right] = [l, m, r];
+    }
+    const tip = curve.v2.toArray();
+    parts.panel(color, left, tip, ridge);
+    parts.panel('#3d3139', ridge, tip, right);
+  };
+  flyaway(-0.82, 0.46, 0.018, [-0.012, 0.055, -0.010], [-0.058, 0.027, -0.020], '#594b51');
+  flyaway(-0.41, 0.30, 0.016, [-0.007, 0.065, 0.013], [-0.049, 0.065, 0.008], '#605057');
+  flyaway(0.64, 0.34, 0.020, [0.012, 0.047, -0.006], [0.056, 0.024, -0.018], '#604f55');
+  flyaway(0.88, 0.42, 0.011, [0.021, 0.029, -0.002], [0.045, 0.010, -0.028], '#54444b');
+  flyaway(1.38, 0.67, 0.020, [0.030, 0.054, 0.008], [0.070, 0.034, 0.022], '#65555b');
+  flyaway(1.70, 1.11, 0.019, [0.027, 0.009, 0.014], [0.067, 0.021, -0.004], '#605056');
+  flyaway(1.29, 1.29, 0.009, [0.010, -0.019, -0.016], [0.033, -0.022, -0.025], '#4a3e43');
+  flyaway(-1.58, 1.05, 0.019, [-0.033, 0.038, -0.008], [-0.064, 0.037, -0.018], '#635158');
+  flyaway(-1.85, 1.42, 0.015, [-0.020, -0.021, 0.009], [-0.048, -0.026, 0.019], '#5e5055');
 }
 
 function headAndHand(chest: THREE.Group, paint: THREE.MeshStandardMaterial, faceMaterial: THREE.MeshStandardMaterial) {
@@ -397,7 +441,8 @@ function headAndHand(chest: THREE.Group, paint: THREE.MeshStandardMaterial, face
   head.rotation.set(0.37, 0.08, -0.09);
   chest.add(head);
   faceMaterial.map = facePaint();
-  const face = new THREE.Mesh(headGeometry(true).scale(1.15, 1.1, 1.11), faceMaterial);
+  // 숙인 얼굴을 위에서 볼 때도 턱과 목통이 포개져 뒤의 양복이 보이지 않게 한다.
+  const face = new THREE.Mesh(headGeometry(true, 0.13).scale(1.15, 1.1, 1.11), faceMaterial);
   face.receiveShadow = true;
   head.add(face);
   const features = new PaintedParts();

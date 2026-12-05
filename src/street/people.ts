@@ -880,7 +880,7 @@ export class Crowd {
       if (distant.parent && distance < 10 * 10) {
         if (!detailed) {
           const paint = stylize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }), 'card-close', .27);
-          const face = stylize(new THREE.MeshStandardMaterial({ roughness: .85 }), 'card-face', .28);
+          const face = stylize(new THREE.MeshStandardMaterial({ roughness: .85 }), 'card-face', .20);
           detailed = detailedCardPlayer(paint, face);
         }
         group.remove(distant).add(detailed.group);
