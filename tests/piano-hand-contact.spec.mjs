@@ -49,7 +49,7 @@ for (const [slug, staging] of Object.entries(STAGING)) {
             gap = Math.min(gap, point.y - keySurface(n.midi, point.z, pressure.get(n.midi)));
           }
         }
-        assert.ok(gap >= -0.00021 && gap <= 0.00067, 'MIDI ' + n.midi + ' at ' + t + 's, gap ' + gap * 1000 + 'mm');
+        assert.ok(gap >= -0.00021 && gap <= 0.00050, 'MIDI ' + n.midi + ' at ' + t + 's, gap ' + gap * 1000 + 'mm');
         min = Math.min(min, gap);
         max = Math.max(max, gap);
         samples++;

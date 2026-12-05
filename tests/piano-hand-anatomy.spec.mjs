@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from '@playwright/test';
+import { Vector3 } from 'three';
+import { Pianist } from '../src/works/piano-recital/pianist.ts';
+import { STAGING } from '../src/works/piano-recital/pieces.ts';
+import { readPiece, keyPressure } from '../src/works/piano-recital/piece.ts';
+import { Materials } from '../src/works/piano-recital/styles.ts';
+import { autoKeyPressure, BW, WW, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import { fingertipPads } from './piano-fingertips.mjs';
+
+const nearby = Array.from({ length: 54 }, (_, k) =>
+  Array.from({ length: 88 }, (_, j) => 21 + j)
+    .filter((m) => isBlack(m) && Math.abs(keyX(m) - (k - 26) * WW) < WW * 1.6)
+    .map((midi) => ({ midi, x: keyX(midi) })),
+);
+const limits = [
+  [-20, 8],
+  [-10, 10],
+  [-10, 12],
+  [-8, 22],
+];
+
+for (const [slug, stage] of Object.entries(STAGING)) {
+  test(slug + ' keeps finger joints ordered and resting digits above the black keys at 60 Hz', () => {
+    const piece = readPiece(
+      JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))),
+    );
+    const man = new Pianist(stage.look, new Materials(), piece, false);
+    man.root.position.set(-0.03, 0, 0.44);
+    const pads = fingertipPads(man).sort((a, b) => a.hand - b.hand || a.finger - b.finger);
+    const failures = { yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 };
+    const extrema = {};
+    let frames = 0;
+    for (let frame = 0; frame <= piece.length * 60; frame++) {
+      frames++;
+      const t = frame / 60;
+      man.update(t, 1 / 60, 0, 1);
+      man.root.updateMatrixWorld(true);
+      const sounding = piece.notes.filter((n) => n.t - 0.03 <= t && t < n.up + 0.04);
+      const held = sounding.filter((n) => n.t <= t && t < n.up);
+      const pressure = new Map();
+      for (const n of sounding)
+        pressure.set(n.midi, Math.max(pressure.get(n.midi) ?? 0, (piece.reviewed ? keyPressure : autoKeyPressure)(n, t)));
+      function record(metric, value, p, minimum = true) {
+        if (!extrema[metric] || (minimum ? value < extrema[metric].value : value > extrema[metric].value)) {
+          extrema[metric] = {
+            value,
+            t,
+            hand: p.hand,
+            finger: p.finger,
+            midi: held.filter((n) => n.hand === p.hand).map((n) => n.midi),
+          };
+        }
+      }
+      const preparing = piece.notes.filter((n) => t >= n.t - 0.14 && t <= n.up + 0.1);
+      const fingertips = [];
+      let previous;
+      for (const p of pads) {
+        const side = p.hand ? 1 : -1;
+        const wrist = man.root.getObjectByName(p.hand ? 'handR' : 'handL');
+        const f = new Vector3().setFromMatrixColumn(wrist.matrixWorld, 1).normalize();
+        const l = new Vector3().setFromMatrixColumn(wrist.matrixWorld, 0).normalize();
+        const name = (j) => 'f' + p.finger + j + (p.hand ? 'R' : 'L');
+        const v = new Vector3();
+        const end = new Vector3(0, p.length, 0).applyMatrix4(p.bone.matrixWorld);
+        for (const other of fingertips) if (other.distanceTo(end) < 0.016) failures.spacing++;
+        fingertips.push(end);
+        if (p.finger) {
+          const joints = [1, 2].map((j) => man.root.getObjectByName(name(j)).getWorldPosition(new Vector3()));
+          joints.push(v.set(0, p.length, 0).applyMatrix4(p.bone.matrixWorld).clone());
+          const dir = v.subVectors(joints[0], man.root.getObjectByName(name(0)).getWorldPosition(new Vector3())).normalize();
+          const dot = dir.dot(f),
+            yaw = (Math.atan2(side * dir.dot(l), dot) * 180) / Math.PI;
+          if (!preparing.some((n) => n.hand === p.hand && n.finger === p.finger)) {
+            const middle = joints[1].clone().sub(joints[0]);
+            const distal = joints[2].clone().sub(joints[1]);
+            const pip = (dir.angleTo(middle) * 180) / Math.PI,
+              dip = (middle.angleTo(distal) * 180) / Math.PI;
+            if (pip < 40 - 1e-5 || pip > 55 + 1e-5 || dip < 20 - 1e-5 || dip > 30 + 1e-5) failures.arch++;
+          }
+          record('yaw', Math.abs(yaw), p, false);
+          if (
+            held
+              .filter((n) => n.hand === p.hand)
+              .map((n) => n.finger)
+              .sort()
+              .join(',') === '0,2,4'
+          )
+            record('wideChordYaw', Math.abs(yaw), p, false);
+          record('forward', dot, p);
+          if (yaw < limits[p.finger - 1][0] - 1e-5 || yaw > limits[p.finger - 1][1] + 1e-5) failures.yaw++;
+          if (dot <= 0.35) failures.forward++;
+          if (p.finger > 1)
+            joints.forEach((point, j) => {
+              const gap = v.subVectors(point, previous[j]).dot(l) * side;
+              record('lateral', gap * 1000, p);
+              record('spacing', point.distanceTo(previous[j]) * 1000, p);
+              if (gap <= 0 || point.distanceTo(previous[j]) < 0.014) failures.spacing++;
+            });
+          previous = joints;
+        }
+        if (held.some((n) => n.hand === p.hand && n.finger === p.finger)) continue;
+        // Rigid skin vertices at the pad plus the central DIP and middle phalanx.
+        const sample = (point) => {
+          const keys = nearby[Math.round(point.x / WW) + 26] ?? [];
+          for (const k of keys) {
+            const gap = Math.max(
+              Math.abs(point.x - k.x) - BW / 2,
+              -0.15 - point.z,
+              point.z + 0.055,
+              point.y - keySurface(k.midi, point.z, pressure.get(k.midi) ?? 0),
+            );
+            record('clearance', gap * 1000, p);
+            if (gap < -1e-7) failures.clearance++;
+          }
+        };
+        for (const vertex of p.vertices) sample(v.copy(vertex).applyMatrix4(p.bone.matrixWorld));
+        sample(p.bone.getWorldPosition(v));
+        if (p.finger) sample(v.lerp(man.root.getObjectByName(name(1)).getWorldPosition(new Vector3()), 0.5));
+      }
+    }
+    man.dispose();
+    console.log(JSON.stringify({ slug, frames, failures, extrema }));
+    assert.deepEqual(failures, { yaw: 0, forward: 0, arch: 0, spacing: 0, clearance: 0 });
+  });
+}

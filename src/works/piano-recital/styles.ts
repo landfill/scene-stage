@@ -35,8 +35,8 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
   switch (kind) {
     case 'handSkin': {
       Object.assign(p, {
-        color: new THREE.Color('#d0e6fa'), flatShading: false, roughness: 0.72, normalScale: new THREE.Vector2(0.9, 0.9),
-        aoMapIntensity: 0.72, sheen: 0.12, sheenRoughness: 0.65, sheenColor: new THREE.Color('#ffd4bc'),
+        color: new THREE.Color('#ffffff'), flatShading: false, roughness: 0.64, normalScale: new THREE.Vector2(1.15, 1.15),
+        aoMapIntensity: 0.92, sheen: 0.025, sheenRoughness: 0.65, sheenColor: new THREE.Color('#ffd4bc'),
       });
       if (typeof document !== 'undefined') {
         const loader = new THREE.TextureLoader();
@@ -50,8 +50,8 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
         p.map.colorSpace = THREE.SRGBColorSpace;
         // 주황 스포트의 그늘에서도 Skin 2의 손톱 색과 손등 무늬가 남도록 같은 알베도를 약하게 더한다.
         p.emissiveMap = p.map;
-        p.emissive = new THREE.Color('#c8e5ff');
-        p.emissiveIntensity = 0.42;
+        p.emissive = new THREE.Color('#fff1dc');
+        p.emissiveIntensity = 0.15;
         p.normalMap = texture(new URL('./data/hands/Skin2-Normal.webp', import.meta.url).href);
         p.roughnessMap = texture(new URL('./data/hands/Skin2-Roughness.webp', import.meta.url).href);
         p.aoMap = texture(new URL('./data/hands/Skin2-AmbientOcclusion.webp', import.meta.url).href);
@@ -93,7 +93,19 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
       Object.assign(p, { roughness: 0.3, flatShading: false });
       break;
   }
-  return new THREE.MeshPhysicalMaterial(p);
+  const material = new THREE.MeshPhysicalMaterial(p);
+  if (kind === 'handSkin') {
+    // Preserve the direction, intensity and shadow of each stage light, but
+    // reduce its gel colour before illuminating the measured skin albedo.
+    material.onBeforeCompile = (shader) => {
+      const lights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+        'RE_Direct( directLight,',
+        'directLight.color = mix(directLight.color, vec3(dot(directLight.color, vec3(0.2126, 0.7152, 0.0722))), 0.83);\nRE_Direct( directLight,',
+      );
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+    };
+  }
+  return material;
 }
 
 /** 각진 면: 같은 위치의 꼭짓점은 같은 양만큼 흔들어(틈이 벌어지지 않게) 손으로 깎은 듯한 면을 만든다 */

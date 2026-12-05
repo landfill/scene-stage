@@ -1,95 +1,263 @@
 import { MathUtils, Vector3 } from 'three';
-import { isBlack, keySurface, keyX, KEY_TOP } from './piano';
+import { autoKeyPressure, BW, isBlack, keySurface, keyX, KEY_TOP, WW } from './piano';
 import { keyPressure, moveDuration, type Note } from './piece';
+import { digits } from './hand-mesh';
 
-const { lerp, smoothstep } = MathUtils;
-const neutralX = [-0.059, -0.024, -0.005, 0.014, 0.034];
-type Tip = { x: number; z: number; note?: Note };
-type Frame = { t: number; tips: Tip[]; wrist: Vector3 };
+const { clamp, lerp, smoothstep, degToRad } = MathUtils;
+export const yawLimits = [
+  [0, 0],
+  [-20, 8],
+  [-10, 10],
+  [-10, 12],
+  [-8, 22],
+].map((pair) => pair.map(degToRad));
+type Target = { note: Note; x: number; z: number };
+type Frame = { t: number; wrist: Vector3; yaw: number; opening: number; targets: (Target | undefined)[] };
 
-function frameAt(t: number, chord: Note[], side: number, positions: Map<Note, Tip>, whiteThumbOffset: number): Frame {
-  const blackThumb = chord.some((n) => n.finger === 0 && isBlack(n.midi));
-  const pressed = chord.map((n) => {
-    const finger = n.finger;
-    let position = positions.get(n);
-    if (!position) {
-      // 엄지가 검은 건반 앞끝에 올라가면 긴 손가락은 흰 건반의 안쪽 빈 자리까지 뻗는다.
-      // 누른 채 이어지는 성부는 다음 화음에서도 처음 닿은 자리를 지킨다.
-      const black = isBlack(n.midi);
-      const z = finger === 0 ? (black ? -0.073 : -0.015) : (black ? -0.087 : blackThumb ? -0.081 : -0.044);
-      let x = keyX(n.midi);
-      if (!black && z < -0.055) {
-        if (isBlack(n.midi - 1)) x = Math.max(x, keyX(n.midi - 1) + 0.015);
-        if (isBlack(n.midi + 1)) x = Math.min(x, keyX(n.midi + 1) - 0.015);
-      } else if (!black) {
-        x += (finger === 0 ? whiteThumbOffset : finger === 4 ? -0.004 : 0) * side;
-      }
-      position = { x, z, note: n };
-      positions.set(n, position);
+// CMC abduction primarily opens the mobile fifth ray. The middle ray
+// anchors the palm. Rotate each measured metacarpal without stretching it.
+const rayAngles = [-13, -3, 0, 3, 9].map(degToRad);
+export function rayRoot(hand: 0 | 1, finger: number, opening: number) {
+  const p = digits[hand ? 'R' : 'L'][finger].root;
+  const a = rayAngles[finger] * opening * (hand ? 1 : -1);
+  return new Vector3(p.x * Math.cos(a) + p.y * Math.sin(a), p.y * Math.cos(a) - p.x * Math.sin(a), p.z);
+}
+
+// 탐색 변수는 손바닥 회전 중심(x,z), 회전각, 높이, 손허리 벌림,
+// 각 건반의 접촉점(x 오프셋,z)이다. 탐색의 길이 단위는 mm다.
+function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, wide = false): Frame {
+  const side = hand ? 1 : -1,
+    model = digits[hand ? 'R' : 'L'];
+  const notes = chord.map((note) => {
+    const d = model[note.finger],
+      black = isBlack(note.midi);
+    const shared = unisons.has(note) && !black;
+    const depth = shared ? (hand ? -43 : -11) : black ? -82 : note.finger ? -29 : -19;
+    return {
+      shared,
+      depth,
+      note,
+      black,
+      x: keyX(note.midi) * 1000,
+      d,
+      radius: (d.segments[0].length + d.segments[1].length + d.contactLength) * 1000,
+    };
+  });
+  const center = notes.reduce((s, n) => s + n.x - n.d.root.x * 1000 + (n.note.finger ? 0 : side * 40), 0) / notes.length;
+  function cost(v: number[]) {
+    const [pivotX, pivotZ, angle, h, opening] = v,
+      co = Math.cos(angle),
+      si = Math.sin(angle);
+    const x = pivotX - 115 * si,
+      z = pivotZ + 115 * (co - 1);
+    let err = 2 * opening ** 2 + 0.009 * (angle * 40) ** 2 + 0.004 * (h - 49) ** 2;
+    const knuckles: number[] = [];
+    for (let j = 0; j < notes.length; j++) {
+      const { note, d, radius, black } = notes[j],
+        i = note.finger;
+      const offset = v[5 + j * 2],
+        depth = v[6 + j * 2];
+      const root = rayRoot(hand, i, opening);
+      const dx = notes[j].x + offset - x,
+        dz = z - depth;
+      const forward = dx * si + dz * co - root.y * 1000;
+      const lateral = side * (dx * co - dz * si - root.x * 1000);
+      const vertical = h + d.root.z * 1000 - (black ? 18 : 0);
+      const dist = Math.hypot(forward, lateral, vertical + 5);
+      if (i)
+        knuckles[i] = side * root.x * 1000 + clamp(lateral / Math.max(15, forward), -0.45, 0.45) * d.segments[0].length * 940;
+      const yaw = yawLimits[i];
+      const excess = i
+        ? Math.max(0, 15 - forward, forward * Math.tan(yaw[0]) - lateral, lateral - forward * Math.tan(yaw[1]))
+        : 0;
+      err += 12 * (excess ** 2 + Math.max(0, dist - radius + 1.5) ** 2) + Math.max(0, 33 - dist) ** 2;
+      err += 0.001 * ((forward - (i ? 52 : 40)) ** 2 + (lateral - (i ? 0 : -45)) ** 2 + offset ** 2 * 32);
+      if (!i) err += 0.8 * Math.max(0, lateral + 12) ** 2 + 8 * Math.max(0, 40 - Math.hypot(forward, lateral, vertical - 7)) ** 2;
+      err += 0.006 * (depth - notes[j].depth) ** 2;
     }
-    return { ...position, finger };
-  }).sort((a, b) => a.finger - b.finger);
-  const tips: Tip[] = neutralX.map((offset, f) => {
-    const contact = pressed.find((p) => p.finger === f);
-    if (contact) return contact;
-    const left = pressed.filter((p) => p.finger < f).at(-1);
-    const right = pressed.find((p) => p.finger > f);
-    const nearest = left ?? right!;
-    const x = left && right
-      ? lerp(left.x, right.x, (offset - neutralX[left.finger]) / (neutralX[right.finger] - neutralX[left.finger]))
-      : nearest.x + side * (offset - neutralX[nearest.finger]);
-    return { x, z: nearest.z + (f === 0 ? 0.030 : f === 4 ? 0.012 : -0.003) };
+    for (let i = 2; i <= 4; i++)
+      if (knuckles[i] !== undefined && knuckles[i - 1] !== undefined)
+        err += 5 * Math.max(0, 16 - knuckles[i] + knuckles[i - 1]) ** 2;
+    return err;
+  }
+  const initial = [center, 82, 0, 49, 0, ...notes.flatMap((n) => [0, n.depth])];
+  const bounds = [
+    [center - 100, center + 100],
+    [-110, 155],
+    [-1.5, 1.5],
+    [28, 58],
+    [0, 1],
+    ...notes.flatMap((n) => {
+      const half = (n.black ? BW * 0.35 : WW * (wide ? 0.32 : 0.12)) * 1000;
+      // 두 손이 같은 흰 건반의 유니즌을 칠 때 손끝이 앞뒤로 자리를 나눈다.
+      if (n.shared) return [[-half, half], hand ? [-47, -43] : [-12, -9]];
+      return [[-half, half], n.black ? [-137, -65] : [wide ? -46 : -34, -9]];
+    }),
+  ];
+  let best = initial,
+    score = Infinity;
+  for (const heading of [0, -0.45, 0.45, -0.9, 0.9, -1.35, 1.35]) {
+    const v = initial.slice();
+    v[2] = heading;
+
+    let c = cost(v);
+    for (let step = 12; step >= 0.18; step *= 0.5) {
+      for (let pass = 0; pass < 18; pass++) {
+        const before = c;
+        for (let k = 0; k < v.length; k++) {
+          const old = v[k],
+            delta = k === 2 ? step / 90 : k === 4 ? step / 12 : step;
+          let pick = old;
+          for (const sign of [-1, 1]) {
+            v[k] = clamp(old + sign * delta, bounds[k][0], bounds[k][1]);
+            const trial = cost(v);
+            if (trial < c) {
+              c = trial;
+              pick = v[k];
+            }
+          }
+          v[k] = pick;
+        }
+        if (c === before) break;
+      }
+    }
+    if (c < score) {
+      best = v;
+      score = c;
+    }
+    if (score < 1.0) break;
+  }
+  if (score > 25 && !wide) return plan(chord, hand, unisons, true);
+  const targets: Frame['targets'] = Array(5);
+  notes.forEach(({ note, x }, j) => {
+    targets[note.finger] = { note, x: (x + best[5 + 2 * j]) / 1000, z: best[6 + 2 * j] / 1000 };
   });
-  // 엄지를 벌린 쪽과 네 손가락 뿌리가 각각 닿는 위치 사이에 손목을 둔다.
-  const widest = Math.abs(tips[0].x - tips[4].x);
-  const wristX = (tips[0].x + tips[4].x) / 2 + 0.013 * side;
-  const wristZ = Math.min(...tips.map((p) => p.z + 0.137),
-    tips[0].z + 0.110 - Math.max(0, widest - 0.095) * 0.57);
-  const relaxedDepth = [0.097, 0.144, 0.151, 0.142, 0.128];
-  tips.forEach((p, i) => {
-    if (!p.note) p.z = wristZ - relaxedDepth[i];
-  });
-  return { t, tips, wrist: new Vector3(wristX, KEY_TOP + 0.040, wristZ) };
+  return {
+    t: Math.max(...chord.map((n) => n.t)),
+    wrist: new Vector3(
+      (best[0] - 115 * Math.sin(best[2])) / 1000,
+      KEY_TOP + best[3] / 1000,
+      (best[1] + 115 * (Math.cos(best[2]) - 1)) / 1000,
+    ),
+    yaw: best[2],
+    opening: best[4],
+    targets,
+  };
 }
 
-function height(tip: Tip, t: number) {
-  const n = tip.note;
-  // 쉬는 손가락은 인접한 검은 건반 위를 지날 수 있게 든다.
-  const hover = KEY_TOP + (tip.z < -0.049 ? 0.030 : 0.016);
-  if (!n) return hover;
-  const contact = keySurface(n.midi, tip.z, keyPressure(n, t));
-  const proximity = smoothstep(t, n.t - 0.07, n.t) * (1 - smoothstep(t, n.up, n.up + 0.07));
-  return lerp(hover, contact, proximity);
-}
-
-/** 검토한 운지의 손 전체를 같은 두 자세 사이에서 움직여, 쉬는 손가락도 이웃 손가락을 따라간다. */
 export class HandPath {
   private frames: Frame[] = [];
-  constructor(notes: Note[], hand: 0 | 1, whiteThumbOffset = 0.004) {
+  private byKey = new Map<number, Note[]>();
+  constructor(
+    notes: Note[],
+    hand: 0 | 1,
+    private reviewed: boolean,
+  ) {
+    for (const n of notes) {
+      const group = this.byKey.get(n.midi) ?? [];
+      group.push(n);
+      this.byKey.set(n.midi, group);
+    }
     const hs = notes.filter((n) => n.hand === hand);
-    const positions = new Map<Note, Tip>();
+    const unisons = new Set(hs.filter((n) => this.byKey.get(n.midi)!.some((q) => q.hand !== hand && q.t < n.up && n.t < q.up)));
+    const shapes = new Map<string, Frame>();
     for (const t of new Set(hs.map((n) => n.t))) {
       const chord = hs.filter((n) => n.t <= t && n.up > t);
-      this.frames.push(frameAt(t, chord, hand ? 1 : -1, positions, whiteThumbOffset));
+      if (!chord.length) continue;
+      const key = chord
+        .map((n) => n.finger + '/' + n.midi + (unisons.has(n) ? 'u' : ''))
+        .sort()
+        .join(',');
+      let shape = shapes.get(key);
+      if (!shape) {
+        shape = plan(chord, hand, unisons);
+        shapes.set(key, shape);
+      }
+      const targets = shape.targets.map((p, i) => p && { ...p, note: chord.find((n) => n.finger === i)! });
+      this.frames.push({ ...shape, t, targets });
     }
   }
 
+  private pressure(n: Note, t: number) {
+    if (this.reviewed) return keyPressure(n, t);
+    // 한 건반을 두 손이 겹쳐 누를 때 건반 렌더러도 더 큰 값을 사용한다.
+    let value = 0;
+    for (const note of this.byKey.get(n.midi)!) {
+      if (note.t > t + 0.03) break;
+      if (t < note.up + 0.04) value = Math.max(value, autoKeyPressure(note, t));
+    }
+    return value;
+  }
+
   sample(t: number) {
-    const next = this.frames.findIndex((g) => g.t > t);
+    const next = this.frames.findIndex((frame) => frame.t > t);
     const a = this.frames[next < 0 ? this.frames.length - 1 : Math.max(0, next - 1)];
     if (!a) return;
     const b = this.frames[next] ?? a;
-    const k = a === b ? 0 : smoothstep(t, b.t - moveDuration(b.t - a.t), b.t);
-    const arc = Math.sin(Math.PI * k);
+    const release = Math.max(
+      a.t,
+      ...a.targets.flatMap((p, i) => (p && p.note !== b.targets[i]?.note ? [Math.min(p.note.up, b.t)] : [])),
+    );
+    const start = Math.max(b.t - moveDuration(b.t - a.t), release);
+    const k = a === b || t <= start ? 0 : smoothstep(t, start, b.t);
+    const yaw = lerp(a.yaw, b.yaw, k);
     const wrist = a.wrist.clone().lerp(b.wrist, k);
-    wrist.y += Math.min(0.014, a.wrist.distanceTo(b.wrist) * 0.12) * arc;
-    const tips = a.tips.map((p, i) => {
-      const q = b.tips[i];
-      const travel = Math.hypot(p.x - q.x, p.z - q.z);
-      return new Vector3(lerp(p.x, q.x, k),
-        lerp(height(p, t), height(q, t), k) + arc * Math.min(0.015, travel * 0.4),
-        lerp(p.z, q.z, k));
+    const pivot = a.targets.find((p, i) => p && b.targets[i]?.note === p.note && p.note.t <= t && t < p.note.up);
+    if (pivot && k > 0 && k < 1) {
+      const q = b.targets[pivot.note.finger]!;
+      const anchor = new Vector3(lerp(pivot.x, q.x, k), 0, lerp(pivot.z, q.z, k));
+      const axis = new Vector3(0, 1, 0);
+      wrist
+        .copy(a.wrist)
+        .sub(new Vector3(pivot.x, 0, pivot.z))
+        .applyAxisAngle(axis, a.yaw - yaw)
+        .lerp(
+          b.wrist
+            .clone()
+            .sub(new Vector3(q.x, 0, q.z))
+            .applyAxisAngle(axis, b.yaw - yaw),
+          k,
+        )
+        .add(anchor);
+    }
+    if (!a.targets.some((p) => p && p.note.t <= t && t < p.note.up))
+      wrist.y += Math.sin(Math.PI * k) * Math.min(0.016, a.wrist.distanceTo(b.wrist) * 0.16);
+    const tips = Array.from({ length: 5 }, (_, i) => {
+      const p = a.targets[i],
+        q = b.targets[i];
+      if (!p && !q) return;
+
+      function contribution(target: Target | undefined, mix: number) {
+        if (!target) return 0;
+        const n = target.note;
+        return mix * smoothstep(t, n.t - 0.14, n.t) * (1 - smoothstep(t, n.up, n.up + 0.1));
+      }
+      if (p && p.note.t <= t && t < p.note.up && p.note !== q?.note) {
+        const value = this.pressure(p.note, t);
+        return {
+          point: new Vector3(p.x, keySurface(p.note.midi, p.z, value), p.z),
+          weight: 1,
+          midi: p.note.midi,
+          pressure: value,
+        };
+      }
+      const wp = contribution(p, 1 - k),
+        wq = contribution(q, k),
+        weight = wp + wq;
+      if (weight <= 0) return;
+      const point = new Vector3();
+      for (const [target, w, frame] of [
+        [p, wp, a],
+        [q, wq, b],
+      ] as const) {
+        if (!target || !w) continue;
+        const v = new Vector3(target.x, keySurface(target.note.midi, target.z, this.pressure(target.note, t)), target.z);
+        if (p?.note !== q?.note && (t < target.note.t || t >= target.note.up)) v.add(wrist).sub(frame.wrist);
+        point.addScaledVector(v, w / weight);
+      }
+      const active = [p, q].find((target) => target && target.note.t <= t && t < target.note.up);
+      return { point, weight, midi: active?.note.midi, pressure: active ? this.pressure(active.note, t) : 0 };
     });
-    return { wrist, tips };
+    return { wrist, travel: k, opening: lerp(a.opening, b.opening, k), yaw, tips };
   }
 }
