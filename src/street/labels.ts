@@ -850,7 +850,7 @@ export function addressPlate(road: string, no: string) {
   return texOf(c);
 }
 
-/** 강판 벽에 띄운 두 줄 네온. 한국어 이름과 영문 이름 사이에 건반 띠를 둔다. */
+/** 강판 벽에 한국어와 영문 이름을 두 줄로 띄운 네온. */
 export function hallSign(main: string, sub: string, aspect: number) {
   const W = 2048, H = Math.round(W / aspect);
   const c = canvas(W, H);
@@ -861,16 +861,10 @@ export function hallSign(main: string, sub: string, aspect: number) {
   g.shadowBlur = 16;
   g.fillStyle = '#ffe2b0';
   fit(g, main, (px) => `700 ${px}px ${SERIF}`, H * 0.48, W * 0.51);
-  g.fillText(main, W / 2, H * 0.31);
+  g.fillText(main, W / 2, H * 0.35);
   g.shadowBlur = 8;
-  const key = W * 0.016;
-  const left = (W - 7 * key) / 2;
-  for (let k = 0; k < 7; k++) g.fillRect(left + k * key, H * 0.61, key - 2, H * 0.1);
-  g.fillStyle = '#4d3827';
-  for (const k of [1, 2, 4, 5, 6]) g.fillRect(left + (k - 0.24) * key, H * 0.61, key * 0.48, H * 0.06);
-  g.fillStyle = '#ffe2b0';
   g.font = `600 ${Math.round(H * 0.17)}px ${CAPS}`;
-  spaced(g, sub, W / 2, H * 0.85, H * 0.025, 'center');
+  spaced(g, sub, W / 2, H * 0.74, H * 0.025, 'center');
   return texOf(c);
 }
 

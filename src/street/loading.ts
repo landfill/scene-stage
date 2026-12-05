@@ -99,11 +99,13 @@ function town() {
       main.push(`<rect x="${px}" y="300" width="17" height="25" fill="#11152b"/>`, lit(wave(x) + 0.08, `<rect x="${px}" y="300" width="17" height="25" fill="${c}"/><rect x="${px + 3}" y="304" width="11" height="9" fill="#fff" opacity=".28"/>`));
     }
   }
+  // 줄전구 아래, 유리문 위의 벽 가운데에 붙인다. 켜진 글자와 꺼진 글자가 같은 자리를 쓴다.
+  const hallName = `<text x="200" y="285" font-family="'Gowun Batang', serif" font-weight="700" font-size="16" letter-spacing="0.6" text-anchor="middle">88번가 피아노홀</text>`;
   main.push(
     `<rect x="170" y="292" width="60" height="${GY - 292}" fill="${glass}"/>`,
     lit(0.9, `<rect x="150" y="280" width="100" height="${GY - 280}" fill="url(#ld-halo-r)"/><rect x="170" y="292" width="60" height="${GY - 292}" fill="#ffd9a6"/><path d="M200 292V${GY}" stroke="#c99560" stroke-width="1.5"/>`),
-    `<text x="200" y="274" font-family="'Gowun Batang', serif" font-weight="700" font-size="22" letter-spacing="4" text-anchor="middle" fill="#24253a">88번가 피아노홀</text>`,
-    lit(0.94, `<text x="200" y="274" font-family="'Gowun Batang', serif" font-weight="700" font-size="22" letter-spacing="4" text-anchor="middle" fill="#ffe6bb" stroke="#ffb466" stroke-opacity=".35" stroke-width="5" paint-order="stroke">88번가 피아노홀</text>`, 'sign'),
+    `<g fill="#24253a">${hallName}</g>`,
+    lit(0.94, `<g fill="#ffe6bb" stroke="#ffb466" stroke-opacity=".35" stroke-width="2" paint-order="stroke">${hallName}</g>`, 'sign'),
   );
 
   // ── 재즈바: 톱니 지붕(가파른 쪽이 유리), 아치 창 ──
