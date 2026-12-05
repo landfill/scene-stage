@@ -3,6 +3,7 @@
 // 줄을 치면 해머가 닿는 자리(줄 앞쪽)에 따뜻한 빛이 잠깐 맺힌다(뚜껑 너머로 보인다).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Note } from './piece';
 import type { Materials } from './styles';
 
 export const KEY_TOP = 0.72;
@@ -17,6 +18,12 @@ const RIM_LO = 0.6,
   RIM_HI = 0.93;
 const FRONT = 0.17; // 건반 뒤 이름판까지
 
+/** 자동 운지 곡의 움직이는 건반을 그림과 손끝 IK가 함께 읽는다. */
+export function autoKeyPressure(n: Note, t: number) {
+  const smoothstep = THREE.MathUtils.smoothstep;
+  return smoothstep(t, n.t - 0.03, n.t + 0.004) * (1 - smoothstep(t, n.up - 0.01, n.up + 0.04));
+}
+
 export const isBlack = (m: number) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
 /** 흰 건반 순번(A0 = 0) */
 function whiteIndex(m: number) {
@@ -25,13 +32,17 @@ function whiteIndex(m: number) {
   return k;
 }
 /** 건반 가운데 x */
-export function keyX(m: number) {
+function keyCenter(m: number) {
   if (!isBlack(m)) return (whiteIndex(m) + 0.5 - 26) * WW;
   // 검은 건반: 두 흰 건반 경계에서 묶음 안쪽으로 조금 비켜난다(C#·D#은 2개, F#·G#·A#는 3개 묶음)
   const edge = (whiteIndex(m + 1) - 26) * WW;
   const pc = m % 12;
   const shift = { 1: -0.12, 3: 0.12, 6: -0.15, 8: 0, 10: 0.15 }[pc as 1 | 3 | 6 | 8 | 10] ?? 0;
   return edge + shift * WW;
+}
+const keyCenters = Array.from({ length: 88 }, (_, i) => keyCenter(i + 21));
+export function keyX(midi: number) {
+  return keyCenters[midi - 21] ?? keyCenter(midi);
 }
 /** 손끝이 닿는 깊이(z): 검은 건반은 안쪽 */
 export const keyZ = (m: number) => (isBlack(m) ? -0.075 : -0.035);

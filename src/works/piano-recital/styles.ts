@@ -1,4 +1,4 @@
-// 화풍: 로우폴리 공연장. 모든 면을 각진 평면으로(면마다 한 법선) 그리고, 검은 래커와 금빛 철골이 따뜻한 빛을 비춘다.
+// 화풍: 로우폴리 공연장. 검은 래커와 금빛 철골이 따뜻한 빛을 비춘다. 확대하는 손은 매끄러운 피부 재질을 쓴다.
 // · 재질: 평면 셰이딩(flatShading). 래커는 클리어코트, 금속은 금빛 반사, 천은 거친 무광.
 // · 모양: facet()으로 꼭짓점을 위치마다 조금씩(같은 자리는 같은 양) 흔들어 손으로 깎은 듯한 면을 만든다.
 // · 후처리: 블룸(업라이트·스포트라이트의 번짐), 따뜻한 색 보정과 어두운 가장자리.
@@ -10,7 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-export type MatKind = 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
+export type MatKind = 'handSkin' | 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
 
 export class Materials {
   private cache = new Map<string, THREE.Material>();
@@ -33,6 +33,32 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
   if (kind === 'glow') return new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
   const p: THREE.MeshPhysicalMaterialParameters = { color: c, roughness: 0.75, metalness: 0, flatShading: true };
   switch (kind) {
+    case 'handSkin': {
+      Object.assign(p, {
+        color: new THREE.Color('#ffffff'), flatShading: false, roughness: 0.64, normalScale: new THREE.Vector2(1.15, 1.15),
+        aoMapIntensity: 0.92, sheen: 0.025, sheenRoughness: 0.65, sheenColor: new THREE.Color('#ffd4bc'),
+      });
+      if (typeof document !== 'undefined') {
+        const loader = new THREE.TextureLoader();
+        const texture = (url: string) => {
+          const map = loader.load(url);
+          map.flipY = false;
+          map.anisotropy = 4;
+          return map;
+        };
+        p.map = texture(new URL('./data/hands/Skin2-Albedo.webp', import.meta.url).href);
+        p.map.colorSpace = THREE.SRGBColorSpace;
+        // 주황 스포트의 그늘에서도 Skin 2의 손톱 색과 손등 무늬가 남도록 같은 알베도를 약하게 더한다.
+        p.emissiveMap = p.map;
+        p.emissive = new THREE.Color('#fff1dc');
+        p.emissiveIntensity = 0.15;
+        p.normalMap = texture(new URL('./data/hands/Skin2-Normal.webp', import.meta.url).href);
+        p.roughnessMap = texture(new URL('./data/hands/Skin2-Roughness.webp', import.meta.url).href);
+        p.aoMap = texture(new URL('./data/hands/Skin2-AmbientOcclusion.webp', import.meta.url).href);
+        p.aoMap.channel = 1;
+      }
+      break;
+    }
     case 'skin':
       Object.assign(p, { roughness: 0.6, sheen: 0.3, sheenColor: new THREE.Color('#ffcfb0') });
       break;
@@ -67,7 +93,19 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
       Object.assign(p, { roughness: 0.3, flatShading: false });
       break;
   }
-  return new THREE.MeshPhysicalMaterial(p);
+  const material = new THREE.MeshPhysicalMaterial(p);
+  if (kind === 'handSkin') {
+    // Preserve the direction, intensity and shadow of each stage light, but
+    // reduce its gel colour before illuminating the measured skin albedo.
+    material.onBeforeCompile = (shader) => {
+      const lights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+        'RE_Direct( directLight,',
+        'directLight.color = mix(directLight.color, vec3(dot(directLight.color, vec3(0.2126, 0.7152, 0.0722))), 0.83);\nRE_Direct( directLight,',
+      );
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+    };
+  }
+  return material;
 }
 
 /** 각진 면: 같은 위치의 꼭짓점은 같은 양만큼 흔들어(틈이 벌어지지 않게) 손으로 깎은 듯한 면을 만든다 */
