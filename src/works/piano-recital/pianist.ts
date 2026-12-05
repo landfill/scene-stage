@@ -46,22 +46,29 @@ const UPPER = 0.29,
   PALM = 0.100;
 /** [세 마디의 길이, 반지름, 손목에서 뿌리까지의 옆·앞·위 거리]. 오른손 엄지 쪽이 -x. */
 const FING: [number, number, number, number, number, number, number][] = [
-  [0.036, 0.024, 0.021, 0.0094, -0.034, PALM, 0.006],
+  [0.036, 0.024, 0.021, 0.0094, -0.0261, PALM, 0.006],
   [0.042, 0.026, 0.022, 0.0097, -0.009, PALM + 0.002, 0.008],
-  [0.039, 0.0255, 0.021, 0.0091, 0.012, PALM - 0.003, 0.006],
-  [0.032, 0.020, 0.019, 0.0081, 0.043, PALM - 0.011, 0.001],
+  [0.039, 0.0255, 0.021, 0.0091, 0.0075, PALM - 0.003, 0.006],
+  [0.032, 0.020, 0.019, 0.0081, 0.02224, PALM - 0.0043, 0.006],
 ];
-const THUMB = { meta: 0.042, prox: 0.020, dist: 0.016, r: 0.0108, off: -0.045, depth: 0.039, drop: 0.012, roll: 1.12 };
-// 넓은 화음에서 약지·새끼의 손허리뼈도 손목을 중심으로 조금 벌어진다.
-function knuckleOffset(digit: number, opening: number) {
-  const offset = digit ? FING[digit - 1][4] : THUMB.off;
-  const depth = digit ? FING[digit - 1][5] : THUMB.depth;
-  const angle = opening * (digit === 4 ? 0.075 : digit === 3 ? 0.035 : 0);
-  return [offset * Math.cos(angle) + depth * Math.sin(angle), depth * Math.cos(angle) - offset * Math.sin(angle)];
+const ROOT_RADIUS = [0.0091, 0.0092, 0.0085, 0.00755];
+const METACARPAL_EXTENSION = [0, -0.0029, 0, 0.003, 0.0058];
+const METACARPAL_SPREAD = [-0.19, -0.012, 0, 0.060, 0.25];
+const THUMB = { meta: 0.042, prox: 0.020, dist: 0.016, r: 0.0108, off: -0.035, depth: 0.052, drop: 0.006, roll: 1.12 };
+// 넓은 화음에서 엄지와 새끼 쪽 손허리뼈가 손목을 중심으로 벌어진다.
+function knuckleOffset(digit: number, opening: number, weight = 0) {
+  const reach = Math.max(weight, opening);
+  // 건반을 짚을 때 손허리의 가로 아치가 펴지며 특히 새끼 쪽이 낮아진다.
+  const extension = METACARPAL_EXTENSION[digit] * reach;
+  const offset = digit ? FING[digit - 1][4] + extension : THUMB.off;
+  const little = digit === 4 ? reach : 0;
+  const depth = digit ? FING[digit - 1][5] - 0.0047 * little : THUMB.depth;
+  const height = digit ? FING[digit - 1][6] - 0.005 * little : -THUMB.drop;
+  const angle = opening * METACARPAL_SPREAD[digit];
+  return [offset * Math.cos(angle) + depth * Math.sin(angle), depth * Math.cos(angle) - offset * Math.sin(angle), height];
 }
-function digitBase(wrist: V3, f: V3, l: V3, u: V3, side: number, digit: number, opening = 0) {
-  const [offset, depth] = knuckleOffset(digit, opening);
-  const height = digit ? FING[digit - 1][6] : -THUMB.drop;
+function digitBase(wrist: V3, f: V3, l: V3, u: V3, side: number, digit: number, opening = 0, weight = 0) {
+  const [offset, depth, height] = knuckleOffset(digit, opening, weight);
   return wrist.clone().addScaledVector(f, depth).addScaledVector(l, side * offset).addScaledVector(u, height);
 }
 function thumbDirection(f: V3, l: V3, u: V3, side: number) {
@@ -273,12 +280,12 @@ const DISTAL = [
 ];
 type BoneFrame = { p: V3; dir: V3; up: V3 };
 
-function fingerSkin(skin: HandSurface, nails: HandSurface, frames: BoneFrame[], bones: number[], lengths: number[], r: number, thumb: boolean, nailBed: THREE.Color) {
+function fingerSkin(skin: HandSurface, nails: HandSurface, frames: BoneFrame[], bones: number[], lengths: number[], r: number, thumb: boolean, nailBed: THREE.Color, metacarpal: number, rootRadius: number) {
   let root: number[] = [], last: number[] = [];
   // 손허리뼈의 중간에서 시작한 엄지는 아래의 손바닥 옆 구멍에 이어진다.
   const proximal = thumb
     ? [[0.82, 1.12, 0.95, 1.11], [0.93, 1.05, 0.91, 0.99]]
-    : [[0, 0.83, 1.18, 0.76], [0.16, 0.92, 0.92, 0.83], [0.38, 0.98, 0.84, 0.89], [0.68, 0.87, 0.74, 0.79], [0.86, 0.91, 0.79, 0.76]];
+    : [[0, 1, 1.13, 0.90], [0.08, 0.995, 1.07, 0.90], [0.16, 0.99, 0.96, 0.90], [0.38, 0.955, 0.90, 0.89], [0.53, 0.95, 0.84, 0.83], [0.68, 0.93, 0.80, 0.79], [0.86, 0.92, 0.79, 0.76]];
   const middle = [[0, 1.00, 0.93, 0.8], [0.07, 0.98, 0.90, 0.78], [0.10, 0.97, 0.81, 0.77],
     [0.15, 0.94, 0.85, 0.77], [0.29, 0.84, 0.71, 0.76],
     [0.55, 0.80, 0.66, 0.73], [0.81, 0.81, 0.68, 0.70]];
@@ -301,16 +308,25 @@ function fingerSkin(skin: HandSurface, nails: HandSurface, frames: BoneFrame[], 
       const row = Array.from({ length: DIGIT_SIDES }, (_, k) => {
         const a = k * 2 * Math.PI / DIGIT_SIDES;
         const z = ((back - pad) + (back + pad) * Math.sin(a)) * 0.5;
-        const p = center.clone().addScaledVector(side, r * width * Math.cos(a)).addScaledVector(up, r * z);
+        const radius = j === 0 ? rootRadius : r;
+        const girth = j === 1 && !thumb ? width * 0.87 : width;
+        const p = center.clone().addScaledVector(side, radius * girth * Math.cos(a)).addScaledVector(up, r * z);
         if (!thumb && j === 0 && t < 0.38) {
-          // 손등과 옆에서는 MCP 바로 위에서 갈라지고, 손바닥 쪽 피부만 첫마디 1/3까지 올라간다.
-          const web = lerp(0.025, 0.32, ss(-Math.sin(a), 0.45, 0.94));
+          // 물갈퀴는 손등에서 짧고, 옆면을 돌아 손바닥 쪽으로 갈수록 첫마디를 더 감싼다.
+          const web = lerp(0.025, 0.32, ss(-Math.sin(a), -0.9, 0.90));
           p.addScaledVector(frame.dir, lengths[0] * web * (1 - t / 0.38));
         }
         const dorsal = Math.max(0, Math.sin(a));
+        const knuckle = !thumb && j === 0 ? dorsal ** 2 * Math.exp(-((t / 0.25) ** 2)) : 0;
+        p.addScaledVector(up, 0.004 * knuckle);
+        // 굽힌 뿌리의 둥근 마디 앞쪽에 생기는 얕은 가로 주름.
+        const rootFold = !thumb && j === 0 && t === 0.16 ? dorsal ** 2 : 0;
         const fold = j > 0 && t === 0.10 ? dorsal ** 2 : 0;
         const blush = (j === 2 ? 0.7 : 1 - ss(t, 0, 0.45)) * 0.07;
-        const tint = new THREE.Color(1 - 0.08 * fold, 1 - blush - 0.12 * fold, 1 - blush - 0.10 * fold);
+        const tint = new THREE.Color(1 - 0.08 * fold - 0.06 * rootFold, 1 - blush - 0.08 * fold - 0.15 * rootFold - 0.19 * knuckle, 1 - blush - 0.08 * fold - 0.15 * rootFold - 0.23 * knuckle);
+        if (!thumb && j === 0 && t < 0.38) {
+          return skin.vertex(p, bones[0], metacarpal, 0.48 * (1 - ss(t, 0, 0.38)), tint);
+        }
         return skin.vertex(p, bones[j], bones[other], mix, tint);
       });
       if (last.length) skin.bridge(last, row);
@@ -352,22 +368,17 @@ function nailPlate(nails: HandSurface, end: BoneFrame, bone: number, length: num
   }
 }
 
-function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: number, hand: number, thumbBone: number, roots: number[][]) {
+function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: number, hand: number, thumbBone: number, roots: number[][], metacarpals: Map<number, number>) {
   const { p: w, dir: f } = wrist;
   const l = V().crossVectors(f, wrist.up).normalize(), u = V().crossVectors(l, f);
   // +x 가장자리에서 손등을 가로질러 -x로, 손바닥 쪽으로 되돌아온다.
   const fingers = roots.slice(1);
   if (side > 0) fingers.reverse();
   const half = DIGIT_SIDES / 2;
-  // 양 옆 뿌리를 일자로 잇지 않고 손허리 쪽으로 파인 U자 틈을 낸다.
-  // 손등·손바닥이 같은 가장자리를 공유해야 위에서 보아 이 사이로 건반이 보인다.
-  const valleys = fingers.slice(1).map((next, i) =>
-    [0.22, 0.50, 0.78].map(t => {
-      const p = skin.points[fingers[i][half]].clone().lerp(skin.points[next[0]], t);
-      return skin.vertex(p.addScaledVector(f, -0.005 * Math.sin(Math.PI * t)), hand);
-    }));
-  const top = fingers.flatMap((r, i) => [...r.slice(0, half + 1), ...(valleys[i] ?? [])]);
-  const bottom = fingers.slice().reverse().flatMap((r, i) => [...r.slice(half), r[0], ...(valleys[fingers.length - 2 - i] ?? []).slice().reverse()]);
+  // 같은 테두리를 손등과 손바닥에서 감싼다. MCP 사이 살은 연속이며,
+  // 손가락이 움직이면 두 밑동 사이의 짧은 막도 함께 늘어난다.
+  const top = fingers.flatMap(r => r.slice(0, half + 1));
+  const bottom = fingers.slice().reverse().flatMap(r => [...r.slice(half), r[0]]);
   const rim = [...top, ...bottom.slice(1, -1)];
   const n = rim.length;
   const coords = rim.map((i) => {
@@ -381,7 +392,7 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
   // 손목, 손허리, 손등의 마디를 거쳐 각각의 손가락 밑동까지.
   for (const depth of [-0.024, -0.009, 0.008, 0.021, 0.036, 0.051, 0.068, 0.082, 0.096]) {
     const progress = ss(depth, 0.008, 0.105);
-    const width = 0.026 + 0.017 * ss(depth, -0.005, 0.057);
+    const width = 0.026 + 0.012 * ss(depth, -0.005, 0.057);
     const thick = 0.018 - 0.006 * ss(depth, -0.006, 0.073);
     const row = coords.map((tip, k) => {
       const a = k * Math.PI * 2 / n, sin = Math.sin(a);
@@ -396,8 +407,17 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
       const thenar = 0.009 * bell((side * x + 0.019) / 0.015) * bell((z - 0.04) / 0.028);
       const h = Math.sign(sin) * thick * Math.abs(sin) ** 0.65 + (sin > 0 ? ridge : -thenar) * Math.abs(sin);
       const y = lerp(h + FING[1][6] * progress, tip.y, 0.62 * ss(depth, 0.065, 0.093));
-      const p = w.clone().addScaledVector(f, z).addScaledVector(l, x).addScaledVector(u, y);
-      if (depth >= 0.075) return skin.vertex(p, hand, skin.boneAt(rim[k]), 0.18 * ss(depth, 0.085, 0.101));
+      const knuckle = sin > 0 ? bell((depth - 0.096) / 0.013) * Math.max(0, tip.y - 0.005) * ss(depth, 0.068, 0.096) : 0;
+      const p = w.clone().addScaledVector(f, z).addScaledVector(l, x).addScaledVector(u, y + 0.42 * knuckle);
+      // 손허리뼈가 벌어질 때 손바닥 옆면 전체가 따라간다. MCP 굽힘은
+      // 첫마디 쪽에서만 섞어 손등에 단단한 가로 경계가 생기지 않게 한다.
+      if (depth >= 0.051) {
+        const front = ss(depth, 0.058, 0.096);
+        const flush = front * ss(tip.y, 0.004, 0.020);
+        const hollow = sin > 0 ? front * (1 - ss(tip.y, 0.005, 0.018)) * sin : 0;
+        const tint = new THREE.Color(1 - 0.15 * hollow, 1 - 0.26 * flush - 0.21 * hollow, 1 - 0.30 * flush - 0.20 * hollow);
+        return skin.vertex(p, hand, metacarpals.get(skin.boneAt(rim[k]))!, ss(depth, 0.025, 0.099), tint);
+      }
       const thenarWeight = 0.74 * ss(-side * x, 0.006, 0.030) * bell((z - 0.049) / 0.035);
       if (depth >= 0.008) return skin.vertex(p, hand, thumbBone, thenarWeight);
       return skin.vertex(p, fore, hand, ss(depth, -0.022, 0.01));
@@ -406,8 +426,8 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
   }
   rows.push(rim);
   skin.bridge([skin.vertex(w.clone().addScaledVector(f, -0.025), fore)], rows[0]);
-  // 엄지 옆면을 열어 손허리뼈를 감싼다. 첫 물갈퀴와 두덩은 벌림에 따라 함께 움직인다.
-  const lo = 2, hi = 6, span = 9;
+  // 손목과 검지 MCP 사이의 옆면을 열어 엄지 손허리뼈를 감싼다. 첫 물갈퀴와 두덩은 벌림에 따라 함께 움직인다.
+  const lo = 4, hi = 7, span = 5;
   for (let j = 0; j < rows.length - 1; j++) for (let k = 0; k < n; k++) {
     if (j >= lo && j < hi && wrap(k - radial + span) < 2 * span) continue;
     const next = wrap(k + 1);
@@ -444,9 +464,14 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
 // 관절 범위 안에서 손끝의 높이와 옆자리를 먼저 맞춘다. 건반의 길이 방향에는
 // 여러 접촉점이 있으므로 마디가 뒤집히는 대신 조금 더 앞이나 안쪽을 짚을 수 있다.
 const DEG = Math.PI / 180;
+// 앞 레일은 흰건반보다 10mm 낮으며 z=2~22mm에 놓여 있다.
+const RAIL_TOP = KEY_TOP - 0.010;
+const RAIL_BACK = 0.002, RAIL_FRONT = 0.022;
+type Pad = { vertices: V3[]; cap: V3 };
 const FINGER_SPREAD = [0.40, 0.30, 0.36, 0.50];
-const RELAXED_PIP = [0.63, 0.92, 0.96, 0.945, 0.965];
-const RELAXED_MCP = [0.30, 0.23, 0.25, 0.235, 0.235];
+const RELAXED_YAW = [-21, -6, -2, 3.9, 11.7].map(degrees => degrees * DEG);
+const RELAXED_PIP = [0.63, 0.88, 0.96, 0.945, 0.88];
+const RELAXED_MCP = [0.30, 0.23, 0.25, 0.235, 0.07];
 type DigitTarget = { point: V3; weight: number; note?: Note; pressure: number };
 
 function bendDigit(lengths: number[], forward: number, down: number, thumb: boolean) {
@@ -513,15 +538,15 @@ interface HandRig {
 }
 
 /** PIP·DIP의 아치를 유지하면서 검은 건반을 지날 때만 MCP에서 살짝 든다. */
-function prepareDigit(H: HandRig, target: DigitTarget, i: number, o: V3, rest: number, pad: V3[]) {
+function prepareDigit(H: HandRig, target: DigitTarget, i: number, o: V3, rest: number, pad: Pad) {
   const { wrist, f, l, u, side } = H;
   const palmYaw = Math.atan2(f.x, -f.z) * side;
   const thumb = i === 0;
   const lengths = thumb ? [THUMB.meta, THUMB.prox, THUMB.dist] : FING[i - 1].slice(0, 3);
-  const base = digitBase(wrist, f, l, u, side, i, H.opening);
+  const base = digitBase(wrist, f, l, u, side, i, H.opening, target.weight * (1 - rest));
   const pip = RELAXED_PIP[i], mcp = RELAXED_MCP[i];
-  const neutral = [mcp, mcp + pip, mcp + (thumb ? 1.90 : 1.53) * pip];
-  const neutralYaw = palmYaw + (thumb ? -0.36 : 0);
+  const neutral = [mcp, mcp + pip, mcp + (thumb ? 1.90 : 1.40) * pip];
+  const neutralYaw = palmYaw + RELAXED_YAW[i];
   const spread = thumb ? 0 : FINGER_SPREAD[i - 1];
   const minYaw = palmYaw - (thumb ? 59 * DEG : spread), maxYaw = palmYaw + (thumb ? -4 * DEG : spread);
   const projected = (angles: number[]) => lengths.reduce((sum, len, j) => sum + len * Math.cos(angles[j]), 0);
@@ -540,7 +565,7 @@ function prepareDigit(H: HandRig, target: DigitTarget, i: number, o: V3, rest: n
   const metacarpal = base.clone().sub(wrist);
   const lift = Math.min(7 * DEG, deficit / Math.max(0.025, metacarpal.dot(f))) * (1 - target.weight) * (1 - rest);
   base.copy(wrist).add(metacarpal.applyAxisAngle(l, lift));
-  const clearance = lerp(base.y - hover, 1, rest);
+  const clearance = base.y - hover;
   const relaxedMcp = clamp(Math.asin(clamp(clearance / Math.hypot(planarX, planarY), -1, 1)) - Math.atan2(planarY, planarX), minMcp, mcp);
   neutral.forEach((_, j) => { neutral[j] = rel[j] + relaxedMcp; });
   const reach = projected(neutral);
@@ -565,18 +590,18 @@ function prepareDigit(H: HandRig, target: DigitTarget, i: number, o: V3, rest: n
 
 /** 기울어진 윗면을 실제로 덮는 피부 중 가장 낮은 점을 찾는다. 검토된 경로에서는
  * 흰건반 옆의 턱과 검은건반 사이로 끝마디 전체가 들어갈 여유도 확인한다. */
-function fitPad(d: ReturnType<typeof prepareDigit>, at: V3, dir: V3, up: V3, o: V3, reviewed: boolean) {
+function fitPad(d: ReturnType<typeof prepareDigit>, at: V3, dir: V3, up: V3, o: V3) {
   const lateral = V().crossVectors(dir, up);
   const slope = d.slope;
   const hx = lateral.y - slope * lateral.z, hy = dir.y - slope * dir.z, hz = up.y - slope * up.z;
-  let lowest = Infinity;
+  let lowest = Infinity, lowestOverRail = Infinity;
   let anywhere = Infinity, contactX = 0, contactWeight = 0;
   let shiftLo = -Infinity, shiftHi = Infinity;
-  for (const v of d.pad) {
+  for (const v of d.pad.vertices) {
     const height = v.x * hx + v.y * hy + v.z * hz;
     const x = at.x + o.x + v.x * lateral.x + v.y * dir.x + v.z * up.x;
     const z = at.z + o.z + v.x * lateral.z + v.y * dir.z + v.z * up.z;
-    if (reviewed && !d.black && z >= -0.15 && z <= 0) {
+    if (!d.black && z >= -0.15 && z <= 0) {
       const y = at.y + v.x * lateral.y + v.y * dir.y + v.z * up.y;
       if (y < KEY_TOP) {
         shiftLo = Math.max(shiftLo, d.keyCenter - d.halfWidth - x);
@@ -589,6 +614,9 @@ function fitPad(d: ReturnType<typeof prepareDigit>, at: V3, dir: V3, up: V3, o: 
     }
     if (v.y < -0.010) continue;
     anywhere = Math.min(anywhere, height);
+    if (d.thumb && (v === d.pad.cap || (z >= RAIL_BACK && z <= RAIL_FRONT))) {
+      lowestOverRail = Math.min(lowestOverRail, v.x * lateral.y + v.y * dir.y + v.z * up.y);
+    }
     if (Math.abs(x - d.keyCenter) > d.halfWidth || z < -0.15 || z > (d.black ? -0.059 : 0)) continue;
     if (!d.black && z < -0.055 && (x < d.insideLeft || x > d.insideRight)) continue;
     lowest = Math.min(lowest, height);
@@ -596,7 +624,7 @@ function fitPad(d: ReturnType<typeof prepareDigit>, at: V3, dir: V3, up: V3, o: 
   if (!Number.isFinite(lowest)) lowest = anywhere;
   let desiredOffset = 0;
   if (d.thumb) {
-    for (const v of d.pad) {
+    for (const v of d.pad.vertices) {
       if (v.y < -0.010) continue;
       const w = Math.max(0, 1 - (v.x * hx + v.y * hy + v.z * hz - anywhere) / 0.001);
       contactX += w * (v.x * lateral.x + v.y * dir.x + v.z * up.x);
@@ -607,8 +635,10 @@ function fitPad(d: ReturnType<typeof prepareDigit>, at: V3, dir: V3, up: V3, o: 
   const shift = (d.goal.x - desiredOffset) - at.x;
   const safeShift = shiftLo <= shiftHi ? clamp(shift, shiftLo, shiftHi) : (shiftLo + shiftHi) / 2;
   d.padX = lerp(d.padX, d.goal.x - at.x - safeShift, 0.6);
-  // 건반 모서리에서 접촉 정점이 바뀌어도 피부가 깜빡이지 않게 0.18mm 여유를 두고 수렴시킨다.
-  d.thickness = lerp(d.thickness, 0.00018 - lowest + slope * (at.z - (d.target.point.z - o.z)), 0.66);
+  // 건반 모서리에서 접촉 정점이 바뀌어도 피부가 깜빡이지 않게 0.12mm 여유를 두고 수렴시킨다.
+  const contact = 0.00012 - lowest + slope * (at.z - (d.target.point.z - o.z));
+  const rail = RAIL_TOP - d.target.point.y - lowestOverRail;
+  d.thickness = lerp(d.thickness, Math.max(contact, rail + 0.00005), 0.66);
 }
 
 export class Pianist {
@@ -618,7 +648,7 @@ export class Pianist {
   private lids: THREE.Object3D[] = [];
   private hands: HandRig[] = [];
   private paths?: HandPath[];
-  private pads = new Map<string, V3[]>();
+  private pads = new Map<string, Pad>();
   private groups: { t: number; x: number; z: number; notes: Note[] }[][] = [[], []];
   private lookBack: number;
   private blinkAt = 2;
@@ -635,7 +665,10 @@ export class Pianist {
     for (const n of ['pelvis', 'chest', 'neck', 'head']) R.add(n);
     for (const s of ['L', 'R']) {
       for (const n of ['upper', 'fore', 'hand', 't0', 't1', 't2']) R.add(n + s);
-      for (let f = 1; f <= 4; f++) for (let j = 0; j < 3; j++) R.add(`f${f}${j}${s}`);
+      for (let f = 1; f <= 4; f++) {
+        R.add(`metacarpal${f}${s}`);
+        for (let j = 0; j < 3; j++) R.add(`f${f}${j}${s}`);
+      }
       for (const n of ['thigh', 'shin', 'foot']) R.add(n + s);
     }
     for (const b of R.bones) this.root.add(b);
@@ -812,13 +845,16 @@ export class Pianist {
       }
       const surface = new HandSurface(), nails = new HandSurface();
       const roots: number[][] = [];
+      const metacarpals = new Map<number, number>();
       const nailBed = new THREE.Color(L.skin).lerp(new THREE.Color('#ffe1da'), 0.46);
       for (let i = 0; i < 5; i++) {
         const names = [0, 1, 2].map((j) => (i ? `f${i}${j}` : `t${j}`) + s);
         const [a, b, c, radius] = i ? FING[i - 1] : [THUMB.meta, THUMB.prox, THUMB.dist, THUMB.r];
-        roots.push(fingerSkin(surface, nails, names.map((name) => P.get(name)), names.map((name) => R.i(name)), [a, b, c], radius, i === 0, nailBed));
+        const meta = i ? R.i(`metacarpal${i}${s}`) : hand;
+        if (i) metacarpals.set(R.i(names[0]), meta);
+        roots.push(fingerSkin(surface, nails, names.map((name) => P.get(name)), names.map((name) => R.i(name)), [a, b, c], radius, i === 0, nailBed, meta, i ? ROOT_RADIUS[i - 1] : radius));
       }
-      palmSkin(surface, t('hand'), side, fore, hand, R.i('t0' + s), roots);
+      palmSkin(surface, t('hand'), side, fore, hand, R.i('t0' + s), roots, metacarpals);
       const handSkin = surface.geometry();
       for (let i = 0; i < 5; i++) this.measurePad(handSkin, (i ? `f${i}2` : 't2') + s, i ? FING[i - 1][2] : THUMB.dist);
       this.skinned(handSkin, this.mats.get(L.skin, 'hand'));
@@ -1143,7 +1179,7 @@ export class Pianist {
   }
 
   // ── 매 프레임 ───────────────────────────────────────────
-  /** t: 곡 시각(초). rest(0…1): 시작 전·끝난 뒤 손을 무릎으로. pedal(0…1): 오른발 */
+  /** t: 곡 시각(초). rest(0…1): 시작 전·끝난 뒤 건반 위 준비 자세로. pedal(0…1): 오른발 */
   update(t: number, dt: number, rest: number, pedal: number) {
     const P = this.piece;
     const lvl = P.level(Math.max(0, t));
@@ -1162,19 +1198,19 @@ export class Pianist {
       const gs = this.groups[hand];
       const H = this.hands[hand];
       const side = H.side;
-      const lap = V(side * 0.12, HIP_Y + 0.09, -0.3);
+      const ready = V(side * 0.12, KEY_TOP + 0.073, 0.076 - o.z);
       const planned = poses?.[hand];
       const thumb = targets[hand][0];
       H.opening = Math.max(...targets[hand].slice(1).map(d =>
-        ss(Math.abs(d.point.x - thumb.point.x), 0.130, 0.155) * Math.min(d.weight, thumb.weight))) * (1 - rest);
+        ss(Math.abs(d.point.x - thumb.point.x), 0.102, 0.155) * Math.min(d.weight, thumb.weight))) * (1 - rest);
       if (planned) {
         H.wrist.copy(planned.wrist).sub(o);
         const span = Math.abs(planned.tips[4].x - planned.tips[0].x);
         H.wrist.y += 0.020 - 0.009 * ss(span, 0.120, 0.157);
         const thumbWeight = targets[hand][0].weight;
-        H.wrist.y = Math.min(H.wrist.y, KEY_TOP + 0.060 + 0.030 * (1 - thumbWeight));
+        H.wrist.y = Math.min(H.wrist.y, KEY_TOP + 0.0535 + 0.036 * (1 - thumbWeight));
         this.placeWrist(H.wrist, H, targets[hand]);
-        H.wrist.lerp(lap, rest);
+        H.wrist.lerp(ready, rest);
         continue;
       }
       const i = lowerBound(gs, t) - 1;
@@ -1198,9 +1234,9 @@ export class Pianist {
       if (g0 && t >= g0.t) dip = 0.004 * g0.notes.reduce((a, n) => Math.max(a, n.v), 0) * Math.exp(-(t - g0.t) / 0.14);
       H.smoothX += (x - H.smoothX) * Math.min(1, dt * 20);
       H.smoothZ += (z - H.smoothZ) * Math.min(1, dt * 14);
-      const play = V(H.smoothX - o.x, KEY_TOP + 0.063 + lift - dip, H.smoothZ - o.z);
+      const play = V(H.smoothX - o.x, KEY_TOP + 0.063 + lift - dip - 0.008 * thumb.weight, H.smoothZ - o.z);
       this.placeWrist(play, H, targets[hand]);
-      H.wrist.copy(play.lerp(lap, rest));
+      H.wrist.copy(play.lerp(ready, rest));
     }
 
     // 몸통: 손이 간 쪽으로, 세게 칠수록 조금 앞으로, 프레이즈마다 숨
@@ -1264,7 +1300,7 @@ export class Pianist {
       v.y -= length;
       vertices.push(v);
     }
-    this.pads.set(name, vertices);
+    this.pads.set(name, { vertices, cap: vertices.reduce((a, b) => a.y > b.y ? a : b) });
   }
 
   /** 같은 화음의 손목이 모든 손가락의 벌림 범위와 건반 앞뒤 범위에 들어오도록 맞춘다. */
@@ -1273,18 +1309,18 @@ export class Pianist {
     const o = this.root.position;
     const original = side * (wrist.x + o.x);
     let lo = -Infinity, hi = Infinity;
-    const knuckles = targets.map((_, i) => knuckleOffset(i, hand.opening));
+    const knuckles = targets.map((target, i) => knuckleOffset(i, hand.opening, target.weight));
     const offsets = knuckles.map(([x]) => x);
     const reaches = targets.map((target, i) => {
       if (!target.note) return 0;
       const length = i ? FING[i - 1].slice(0, 3).reduce((a, b) => a + b) : THUMB.meta + THUMB.prox + THUMB.dist;
       const top = KEY_TOP + (isBlack(target.note.midi) ? 0.018 : 0);
-      const drop = wrist.y + (i ? FING[i - 1][6] : -THUMB.drop) - top + 0.006;
+      const drop = wrist.y + knuckles[i][2] - top + 0.006;
       const reach = Math.sqrt(Math.max(0, length * length - drop * drop));
       const x = side * target.point.x - offsets[i];
       const spread = i ? FINGER_SPREAD[i - 1] : 59 * DEG;
       const outer = i < 4 ? offsets[4] + 0.016 - (4 - i) * 0.017 - offsets[i] : Infinity;
-      const slack = 0.22 * (1 - target.weight);
+      const slack = 0.19 * ss(1 - target.weight, 0, 1);
       const min = x - Math.min(outer, reach * (i ? Math.sin(spread) : -Math.sin(4 * DEG)));
       // 흰건반을 옆으로 짚는 엄지는 뼈 중심보다 넓은 패드가 옆 건반에 걸리지 않게 한다.
       const padMargin = !i && !isBlack(target.note.midi) ? 0.004 : 0;
@@ -1293,7 +1329,16 @@ export class Pianist {
       hi = Math.min(hi, max + slack);
       return reach;
     });
-    const x = lo <= hi ? clamp(original, lo, hi) : (lo + hi) / 2;
+    // 검은건반 사이의 흰건반은 옆 테두리가 좁다. 누르는 긴 손가락의
+    // MCP도 그 통로에 맞추어 첫마디가 옆 검은건반으로 넘어가지 않게 한다.
+    let anchor = 0, total = 0;
+    if (!this.paths) targets.forEach((d, i) => {
+      if (!i || !d.note) return;
+      anchor += (side * d.point.x - offsets[i]) * d.weight;
+      total += d.weight;
+    });
+    const preferred = total ? lerp(original, anchor / total, Math.min(1, total)) : original;
+    const x = lo <= hi ? clamp(preferred, lo, hi) : (lo + hi) / 2;
     wrist.x = x * side - o.x;
     const originalZ = wrist.z + o.z + (this.paths ? 0.023 : 0);
     lo = -Infinity;
@@ -1311,12 +1356,15 @@ export class Pianist {
       const max = front + depth + span;
       const spread = i ? FINGER_SPREAD[i - 1] : 59 * DEG;
       const lateral = Math.min(Math.abs(dx), reaches[i] * Math.sin(spread));
-      const slack = 0.22 * (1 - target.weight);
+      const slack = 0.19 * ss(1 - target.weight, 0, 1);
       const min = back + depth + lateral / Math.tan(spread);
       lo = Math.max(lo, min - slack);
       hi = Math.min(hi, max + slack);
     });
-    wrist.z = (lo <= hi ? clamp(originalZ, lo, hi) : (lo + hi) / 2) - o.z;
+    const z = lo <= hi ? clamp(originalZ, lo, hi) : (lo + hi) / 2;
+    // 엄지 첫마디가 앞 레일 위에 눕지 않게 손목도 함께 건반 안쪽으로 보낸다.
+    const limit = this.paths ? lerp(0.099, 0.071, targets[0].weight) : lerp(0.078, 0.056, targets[0].weight);
+    wrist.z = Math.min(z, limit) - o.z;
   }
 
   private digitTargets(hand: 0 | 1, t: number, tips?: V3[]): DigitTarget[] {
@@ -1330,18 +1378,22 @@ export class Pianist {
       if (weight <= target.weight) continue;
       const pressure = tips ? keyPressure(n, t) : ss(t, n.t - 0.03, n.t + 0.004) * (1 - ss(t, n.up - 0.01, n.up + 0.04));
       if (!tips) {
-        const z = isBlack(n.midi) ? -0.078 : n.finger ? -0.035 : -0.019;
+        const z = isBlack(n.midi) ? -0.078 : n.finger ? -0.057 : -0.043;
         target.point.set(keyX(n.midi), keySurface(n.midi, z, pressure), z);
       }
       target.note = n;
       target.weight = weight;
       target.pressure = pressure;
     }
-    if (!tips) return targets;
     const thumb = targets[0];
-    if (thumb.note && !isBlack(thumb.note.midi)) thumb.point.x -= (hand ? 1 : -1) * 0.004 * thumb.weight;
+    if (tips && thumb.note && !isBlack(thumb.note.midi)) {
+      const z = Math.min(thumb.point.z, -0.043);
+      thumb.point.x -= (hand ? 1 : -1) * 0.004 * thumb.weight;
+      thumb.point.y += keySurface(thumb.note.midi, z, thumb.pressure) - keySurface(thumb.note.midi, thumb.point.z, thumb.pressure);
+      thumb.point.z = z;
+    }
     const little = targets[4];
-    if (little.note && !isBlack(little.note.midi) && little.point.z > -0.055) little.point.x += (hand ? 1 : -1) * 0.0035 * little.weight;
+    if (tips && little.note && !isBlack(little.note.midi) && little.point.z > -0.055) little.point.x += (hand ? 1 : -1) * 0.0035 * little.weight;
     for (const d of targets) {
       if (!d.note || isBlack(d.note.midi) || d.point.z > -0.055) continue;
       const midi = d.note.midi, center = keyX(midi);
@@ -1355,7 +1407,8 @@ export class Pianist {
   private playFingers(pose: Pose, H: HandRig, targets: DigitTarget[], rest: number) {
     const { f, l, side } = H;
     const s = side > 0 ? 'R' : 'L';
-    const pitch = Math.asin(f.y);
+    const pitch = Math.asin(f.y), cosPitch = Math.cos(pitch);
+    const palmYaw = side * Math.atan2(f.x, -f.z);
     const o = this.root.position;
     const digits = targets.map((target, i) => {
       const name = (i ? `f${i}2` : 't2') + s;
@@ -1374,7 +1427,12 @@ export class Pianist {
           const limit = dx < 0 ? minYaw : maxYaw;
           const required = dx * limit > 0 ? dx / Math.sin(limit) : 0;
           const forward = Math.max(required, Math.hypot(dx, Math.max(0, base.z - goal.z)));
-          const solution = bendDigit(d.lengths, forward, base.y - goal.y - d.thickness * weight, thumb);
+          // 손가락을 손목 좌표에서 굽힌 뒤 손목 피치를 적용한다.
+          // 기울어진 손의 세계 높이를 그 반대로 환산해야 엄지 패드가 건반을 통과하지 않는다.
+          const yaw = clamp(Math.atan2(dx, Math.max(0, base.z - goal.z)), minYaw, maxYaw);
+          const alongPalm = Math.cos(yaw - palmYaw);
+          const down = (base.y - goal.y - d.thickness * weight + d.reach * alongPalm * f.y) / cosPitch;
+          const solution = bendDigit(d.lengths, forward, down, thumb);
           d.angles = solution.map((angle, j) => lerp(d.neutral[j], angle, weight));
           d.reach = d.lengths.reduce((sum, len, j) => sum + len * Math.cos(d.angles[j]), 0);
         }
@@ -1388,6 +1446,7 @@ export class Pianist {
         const yaw = clamp(Math.asin(clamp((xs[i] - d.center) / Math.max(0.001, reach), -1, 1)), d.minYaw, d.maxYaw);
         const forward = V(side * Math.sin(yaw), 0, -Math.cos(yaw));
         const at = base.clone();
+        if (last && i) pose.set(`metacarpal${i}${s}`, base, f, H.u);
         for (let j = 0; j < 3; j++) {
           const angle = angles[j];
           const dir = forward.clone().multiplyScalar(Math.cos(angle));
@@ -1402,7 +1461,7 @@ export class Pianist {
           if (last) pose.set((thumb ? `t${j}` : `f${i}${j}`) + s, at.clone(), dir, up);
           at.addScaledVector(dir, d.lengths[j]);
           if (j !== 2 || last || !weight) continue;
-          fitPad(d, at, dir, up, o, !!this.paths);
+          fitPad(d, at, dir, up, o);
         }
       });
     }
@@ -1480,7 +1539,9 @@ class Pose {
       u = this.get('hand' + s).up;
     const l = V().crossVectors(f, u).normalize();
     FING.forEach(([l1, l2, l3], i) => {
-      const at = digitBase(W, f, l, u, side, i + 1);
+      // 바인드 자세에서는 밑동의 두 옆면 사이를 조금 열어 피부 법선이 뒤집히지 않게 한다.
+      const at = digitBase(W, f, l, u, side, i + 1).addScaledVector(l, side * (i - 1.5) * 0.004);
+      this.set(`metacarpal${i + 1}${s}`, at.clone(), f, u);
       const c = [0.25, 0.65, 0.95];
       [l1, l2, l3].forEach((len, j) => {
         const dir = f.clone().multiplyScalar(Math.cos(c[j])).addScaledVector(u, -Math.sin(c[j]));

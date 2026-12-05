@@ -4,11 +4,11 @@ import { test } from '@playwright/test';
 import { MathUtils, Vector3 } from 'three';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
-import { BW, KEY_TOP, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import { BW, WW, KEY_TOP, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import { fingertipPads } from './piano-pads.mjs';
-import { webOpenings } from './piano-hand-outline.mjs';
+import { fingerWidth, thumbOpening, webWidths } from './piano-hand-outline.mjs';
 
 const pieces = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'la-rue-des-souvenirs'];
 const distal = [0.016, 0.021, 0.022, 0.021, 0.019];
@@ -59,6 +59,12 @@ for (const [index, slug] of pieces.entries()) {
     const lead = 3.2, tail = 5.5, dt = 1 / 60;
     const lastFrame = Math.ceil((lead + piece.length + tail) / dt);
     const restingNotes = hands.map((_, h) => distal.map((_, f) => piece.notes.filter(n => n.hand === h && n.finger === f)));
+    const thumbs = hands.map(({ label }) => {
+      const pad = pads.get('t2' + label);
+      return { ...pad, cap: pad.vertices.reduce((a, b) => a.y > b.y ? a : b) };
+    });
+    const railTop = KEY_TOP - 0.030 + 0.040 / 2;
+    let railFrames = 0, minClearance = Infinity;
     let firstViolation, violations = 0, resting = 0;
     let t, digit, label;
     function check(what, value, min, max) {
@@ -73,7 +79,17 @@ for (const [index, slug] of pieces.entries()) {
         const rest = Math.max(1 - MathUtils.smoothstep(t, -1.6, -0.25), MathUtils.smoothstep(t, lastNote + 1, lastNote + 2.8));
         man.update(t, dt, rest, 0);
         man.root.updateMatrixWorld(true);
+        let belowRail = false;
         for (const [h, hand] of hands.entries()) {
+          const pad = thumbs[h];
+          for (const v of pad.vertices) {
+            point.copy(v).applyMatrix4(pad.bone.matrixWorld);
+            // 엄지 끝은 전 구간에서 레일보다 높아야 하고, 그 주위 살과 손톱도
+            // 레일의 실제 깊이(중심 12mm, 두께 20mm) 위에서는 닿지 않아야 한다.
+            if (v !== pad.cap && (point.z < 0.002 || point.z > 0.022)) continue;
+            minClearance = Math.min(minClearance, point.y - railTop);
+            if (point.y < railTop) belowRail = true;
+          }
           label = hand.label;
           digit = 0;
           const f = direction(hand.wrist), up = direction(hand.wrist, 2), lateral = direction(hand.wrist, 0);
@@ -83,10 +99,14 @@ for (const [index, slug] of pieces.entries()) {
           check('손등 기울기', Math.atan2(lateral.y, up.y) / rad, -12, 12);
           let previousTip = -Infinity, previousLocal = -Infinity;
           const previousJoint = [-Infinity, -Infinity];
+          const quiet = restingNotes[h].every(notes => !notes.some(n => t >= n.t - 0.16 && t <= n.up + 0.12));
+          let previousYaw = 0;
           for (const [i, bones] of hand.digits.entries()) {
             digit = i + 1;
             const [proximal, middle, end] = bones.map(bone => direction(bone));
             const yaw = Math.atan2(proximal.dot(lateral), proximal.dot(f));
+            if (quiet && i >= 2) check('쉬는 이웃 손가락 축 각도', hand.side * (yaw - previousYaw) / rad, 3, 8);
+            previousYaw = yaw;
             const plane = f.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(lateral, Math.sin(yaw));
             // 회전축 부호까지 재야 위로 꺾인 마디가 양의 굽힘으로 집계되지 않는다.
             const axis = plane.clone().cross(up);
@@ -99,8 +119,8 @@ for (const [index, slug] of pieces.entries()) {
             const tip = position(bones[2]).addScaledVector(end, distal[i]);
             if (!restingNotes[h][i].some(n => t >= n.t - 0.16 && t <= n.up + 0.12)) {
               check('쉬는 뿌리 굽힘', mcp, i ? 0 : -10, 30);
-              check('쉬는 중간 굽힘', pip, i ? 50 : 20, i ? 90 : 40);
-              check('쉬는 끝 굽힘', dip, i ? 25 : 15, i ? 65 : 35);
+              check('쉬는 중간 굽힘', pip, i ? 40 : 20, i ? 60 : 40);
+              check('쉬는 끝 굽힘', dip, 15, i ? 30 : 35);
               if (rest === 0 && !clearsKeys(pads.get(bones[2].name), tip, point)) {
                 violations++;
                 firstViolation ??= `${t.toFixed(4)}초 ${label} ${digit}번 쉬는 손끝이 건반 윗면을 통과함`;
@@ -121,18 +141,21 @@ for (const [index, slug] of pieces.entries()) {
             }
           }
         }
+        if (belowRail) railFrames++;
       }
     } finally {
       man.dispose();
       materials.dispose();
     }
+    console.log(`엄지 끝·앞 레일 · 아래로 내려간 프레임 ${railFrames} · 최소 높이 차 ${(1000 * minClearance).toFixed(3)}mm`);
+    assert.equal(railFrames, 0);
     assert.ok(resting > 0);
     console.log(`CH ${10 + index} · 60Hz · ${lastFrame + 1}프레임 · 위반 ${violations}건`);
     assert.equal(violations, 0, firstViolation);
   });
 }
 
-test('CH 15에서 쉬는 양손의 피부 경계와 위에서 보이는 다섯 손가락 길이를 잰다', () => {
+test('CH 15 쉬는 양손의 V자 윤곽, 손가락 굵기와 마디의 원근 단축을 잰다', () => {
   const slug = 'la-rue-des-souvenirs', t = 152.5;
   const piece = readPiece(JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url))));
   assert.ok(piece.notes.every(n => n.up < t || n.t > t));
@@ -175,26 +198,45 @@ test('CH 15에서 쉬는 양손의 피부 경계와 위에서 보이는 다섯 �
         const scale = 0.8 / (1.537362760275213 - p.y);
         return { x: hand.side * (p.x + 0.047) * scale, y: -(p.z + 0.140625) * scale };
       };
-      const projectedSkin = Array.from({ length: vertices.count }, (_, i) => screen(world(i)));
-      const footprint = [];
-      for (let j = 0; j < indices.length; j += 3) {
-        if (primary(indices[j]).endsWith(label)) footprint.push([projectedSkin[indices[j]], projectedSkin[indices[j + 1]], projectedSkin[indices[j + 2]]]);
-      }
-      const outlines = [];
-      const lengths = hand.digits.map(([base, second, end], i) => {
+      const projectMesh = project => {
+        const points = Array.from({ length: vertices.count }, (_, i) => project(world(i)));
+        const triangles = [];
+        for (let j = 0; j < indices.length; j += 3) {
+          const [a, b, c] = indices.subarray(j, j + 3);
+          if (primary(a).endsWith(label)) triangles.push([points[a], points[b], points[c]]);
+        }
+        return { points, triangles };
+      };
+      const { points: projectedSkin, triangles: footprint } = projectMesh(screen);
+      const outlines = [], rootWidths = [], padWidths = [];
+      const lengths = hand.digits.map(([base, second, end]) => {
         const ring = [...seams.get(base.name)].sort((a, b) => local(b).z - local(a).z);
         assert.equal(ring.length, 16);
-        if (i) {
-          const proximal = position(base).distanceTo(position(second));
-          bounds(local(ring[0]).y / proximal, 0, 0.05);
-          bounds(local(ring.at(-1)).y / proximal, 0.29, 0.35);
+        if (base.name.startsWith('f')) {
+          // 첫마디 중간과 비교해 네 MCP 각각에 둥근 손등 마디가 솟아 있는지 확인한다.
+          const length = position(base).distanceTo(position(second));
+          let shaftHeight = -Infinity;
+          for (let i = 0; i < vertices.count; i++) {
+            if (primary(i) !== base.name) continue;
+            const p = local(i);
+            if (p.y > 0.36 * length && p.y < 0.65 * length) shaftHeight = Math.max(shaftHeight, p.z);
+          }
+          bounds(local(ring[0]).z - shaftHeight, 0.003, 0.012);
         }
+        const rootX = ring.map(vertex => local(vertex).x);
+        rootWidths.push(Math.max(...rootX) - Math.min(...rootX));
+        const bedX = [];
+        const length = distal[hand.digits.findIndex(d => d[0] === base)];
+        for (let i = 0; i < vertices.count; i++) {
+          if (primary(i) !== end.name || skinWeight.getX(i) < 0.999) continue;
+          const p = local(i);
+          if (p.y >= length * 0.55 && p.y <= length * 0.8) bedX.push(p.x);
+        }
+        padWidths.push(Math.max(...bedX) - Math.min(...bedX));
         const border = ring.map(vertex => projectedSkin[vertex]);
-        const xs = border.map(p => p.x);
         outlines.push({
-          base: screen(position(base)), cap: projectedSkin[caps.get(end.name)],
+          base: screen(position(base)), pip: screen(position(second)), dip: screen(position(end)), cap: projectedSkin[caps.get(end.name)],
           back: border.reduce((a, b) => a.y < b.y ? a : b), dorsal: projectedSkin[ring[0]],
-          width: Math.max(...xs) - Math.min(...xs),
         });
         return projected(world(ring[0]), world(caps.get(end.name)));
       });
@@ -203,12 +245,46 @@ test('CH 15에서 쉬는 양손의 피부 경계와 위에서 보이는 다섯 �
       bounds(ring / middle, 0.94, 0.96);
       bounds(pinky / middle, 0.75, 0.80);
       bounds(thumb / index, 0.01, 0.80);
-      const openings = webOpenings(footprint, outlines);
-      for (const opening of openings.slice(1)) bounds(opening.offset, -0.5, 0.5);
+      // 실제 건반 평면에 수직 투영한 물리적 폭과 사진의 원근 윤곽을 모두 잰다.
+      const topView = p => ({ x: hand.side * p.x, y: -p.z });
+      const { triangles: topFootprint } = projectMesh(topView);
+      const topJoints = hand.digits.map(([base, pip, dip]) => ({ base: topView(position(base)), pip: topView(position(pip)), dip: topView(position(dip)), cap: topView(world(caps.get(dip.name))) }));
+      assert.ok(topJoints[4].base.y < topJoints[3].base.y);
+      for (let i = 1; i <= 3; i++) {
+        const separation = topJoints[i + 1].base.x - topJoints[i].base.x;
+        bounds(separation / ((rootWidths[i] + rootWidths[i + 1]) / 2), 0.80, 1.10);
+      }
+      for (const [contour, joints, view] of [[topFootprint, topJoints, '건반 평면'], [footprint, outlines, '따라 치기']]) {
+        for (let i = 1; i <= 3; i++) {
+          const [mcp, mid, pip, tip] = webWidths(contour, joints[i], joints[i + 1]).map(w => 1000 * w);
+          console.log(`${label} ${view} ${i + 1}·${i + 2}번 틈(mm) ${[mcp, mid, pip, tip].map(v => v.toFixed(2)).join(' / ')}`);
+          bounds(mcp, 0, 1);
+          bounds(mid, 1, 2);
+          bounds(pip, 3, 6);
+          bounds(tip, 5, 10);
+          assert.ok(mid > mcp && pip > mid && tip > pip);
+        }
+      }
       const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const whiteKeyWidth = Math.abs(screen(new Vector3(WW, KEY_TOP, 0)).x - screen(new Vector3(0, KEY_TOP, 0)).x);
+      for (let i = 1; i <= 4; i++) {
+        const d = outlines[i];
+        const ratio = fingerWidth(footprint, d) / whiteKeyWidth;
+        const base = 1000 * rootWidths[i], pad = 1000 * padWidths[i];
+        const [minWidth, maxWidth] = i <= 2 ? [0.75, 0.82] : i === 3 ? [0.70, 0.80] : [0.60, 0.72];
+        bounds(ratio, minWidth, maxWidth);
+        const [low, high] = [[18, 19], [18, 19], [16.5, 17.5], [14.5, 15.5]][i - 1];
+        bounds(base, low, high);
+        bounds(pad / base, 0.75, 0.84);
+        const extents = [distance(d.base, d.pip), distance(d.pip, d.dip), distance(d.dip, d.cap)];
+        console.log(`${label} ${i + 1}번 뿌리·끝마디 ${base.toFixed(2)}/${pad.toFixed(2)}mm · 화면 첫마디/흰건반 ${ratio.toFixed(3)} · 보이는 세 마디(mm) ${extents.map(x => (x * 1000).toFixed(1)).join('/')}`);
+        const bones = hand.digits[i].map(position);
+        bounds(extents[0] / bones[0].distanceTo(bones[1]), 0.90, 1.18);
+        assert.ok(extents[1] < 0.80 * extents[0] && extents[2] < 0.90 * extents[1]);
+      }
       const screenIndex = distance(outlines[1].dorsal, outlines[1].cap);
       const wristRatio = distance(outlines[0].back, outlines[0].cap) / screenIndex;
-      const gapRatio = distance(openings[0], outlines[0].cap) / screenIndex;
+      const gapRatio = distance(thumbOpening(footprint, outlines[0], outlines[1]), outlines[0].cap) / screenIndex;
       bounds(wristRatio, 0.01, 0.80);
       bounds(gapRatio, 0.01, 0.80);
 
@@ -221,7 +297,7 @@ test('CH 15에서 쉬는 양손의 피부 경계와 위에서 보이는 다섯 �
       const reach = cmc.clone().sub(mcp).dot(forward) + projected(cmc, cap);
       const fraction = reach / pip.sub(mcp).dot(forward);
       bounds(fraction, 0, 0.5);
-      console.log(`${label} 손등 경계→손끝(mm) ${lengths.map(x => (1000 * x).toFixed(2)).join(' / ')} · 모은 엄지 ${(100 * fraction).toFixed(1)}% · 엄지/검지(손목 쪽 분기, 배경 틈) ${wristRatio.toFixed(3)}, ${gapRatio.toFixed(3)} · MCP에서 틈까지(손가락 폭) ${openings.slice(1).map(p => p.offset.toFixed(3)).join(' / ')}`);
+      console.log(`${label} 손등 경계→손끝(mm) ${lengths.map(x => (1000 * x).toFixed(2)).join(' / ')} · 모은 엄지 ${(100 * fraction).toFixed(1)}% · 엄지/검지(손목 쪽 분기, 배경 틈) ${wristRatio.toFixed(3)}, ${gapRatio.toFixed(3)}`);
     }
   } finally {
     man.dispose();
