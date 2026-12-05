@@ -4,6 +4,7 @@
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
 import { hillY } from './district';
+import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
@@ -794,12 +795,13 @@ export class Crowd {
     this.pose();
   }
 
-  /** 52번가 카드룸에서 탈락한 사람. 기존 사람의 부위 모양에 구겨진 양복과 손에 남은 칩을 입힌다. */
+  /** 52번가 카드룸에서 탈락한 사람. 가까이 가면 얼굴·옷·손끝까지 그린다. */
   bustedPlayer() {
-    const group = new THREE.Group();
+    const group = new THREE.Group(), distant = new THREE.Group();
     group.name = 'busted-player';
     group.position.set(15.18, 0, -13.77);
-    group.rotation.y = 1.89;
+    group.rotation.y = 2.16;
+    group.add(distant);
     const pose = crouchedPose();
     const cloth = (color: string) => stylize(new THREE.MeshStandardMaterial({ color, roughness: .85 }), 'busted-cloth', .08);
     const navy = cloth('#36425b'), fold = cloth('#515b73'), white = cloth('#e3d8ce'), red = cloth('#b43e49');
@@ -821,12 +823,12 @@ export class Crowd {
       return m;
     };
     for (const leg of pose.legs) {
-      bone(group, 'thigh', navy, leg.hip, leg.knee, THIGH);
-      bone(group, 'shin', navy, leg.knee, leg.ankle, SHIN);
-      mesh(group, this.parts.shoe.geometry, shoe).position.copy(leg.ankle);
-      mesh(group, this.parts.sole.geometry, fold).position.copy(leg.ankle);
+      bone(distant, 'thigh', navy, leg.hip, leg.knee, THIGH);
+      bone(distant, 'shin', navy, leg.knee, leg.ankle, SHIN);
+      mesh(distant, this.parts.shoe.geometry, shoe).position.copy(leg.ankle);
+      mesh(distant, this.parts.sole.geometry, fold).position.copy(leg.ankle);
     }
-    const chest = mesh(group, this.parts.torso.geometry, navy);
+    const chest = mesh(distant, this.parts.torso.geometry, navy);
     chest.position.copy(pose.hip);
     const head = mesh(chest, this.parts.head.geometry, face);
     head.position.set(0, NECK_Y, -.012);
@@ -871,7 +873,22 @@ export class Crowd {
     shadow.position.set(0, .018, -.06);
     shadow.scale.set(.76, 1, .64);
     shadow.layers.set(1);
-    return { group, update(t: number) {
+    // 경계에서 한 걸음 오갈 때마다 모형이 바뀌지 않도록 10m에서 들어와 11m에서 나간다.
+    let detailed: ReturnType<typeof detailedCardPlayer> | undefined;
+    return { group, update(t: number, camera: THREE.Vector3) {
+      const distance = group.position.distanceToSquared(camera);
+      if (distant.parent && distance < 10 * 10) {
+        if (!detailed) {
+          const paint = stylize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }), 'card-close', .27);
+          const face = stylize(new THREE.MeshStandardMaterial({ roughness: .85 }), 'card-face', .28);
+          detailed = detailedCardPlayer(paint, face);
+        }
+        group.remove(distant).add(detailed.group);
+      } else if (detailed?.group.parent && distance >= 11 * 11) {
+        group.remove(detailed.group).add(distant);
+      }
+      if (detailed?.group.parent) return detailed.update(t);
+
       chest.rotation.x = -.48 + .014 * Math.sin(t * 1.8);
       const rub = .019 * Math.max(0, Math.sin(t * .47)) ** 8 * Math.sin(t * 5);
       hands[0].position.x = pose.arms[0].wrist.x + rub;

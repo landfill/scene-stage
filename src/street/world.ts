@@ -667,7 +667,7 @@ export class StreetWorld {
   // ── 매 프레임 ─────────────────────────────────────────────
   update(t: number, dt: number) {
     if (this.motion) this.time.value = t;
-    if (this.busted?.group.visible) this.busted.update(this.motion ? t : 0);
+    if (this.busted?.group.visible) this.busted.update(this.motion ? t : 0, this.camera.position);
     this.ghost?.update(this.camera, this.motion);
     const k = Math.min(1, dt * 7);
     for (const [slug, s] of this.posterGlow) {
