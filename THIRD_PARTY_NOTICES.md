@@ -2,7 +2,7 @@
 
 ## WebXR generic-hand
 
-`@webxr-input-profiles/assets` **1.0.20**의 왼손과 오른손 메시를 연주자의 기존 뼈대에 맞춰 베이크했다. [원본 GLB와 프로필](https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/) · [패키지 라이선스](https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/LICENSE.md)
+`@webxr-input-profiles/assets` **1.0.20**의 왼손과 오른손 메시를 원본 크기로 회전해 연주자의 손목에 배치하고, 원본 관절 위치·길이·방향을 함께 베이크했다. [원본 GLB와 프로필](https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/) · [패키지 라이선스](https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/LICENSE.md)
 
 MIT License
 

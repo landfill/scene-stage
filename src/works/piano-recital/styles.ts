@@ -35,8 +35,8 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
   switch (kind) {
     case 'handSkin': {
       Object.assign(p, {
-        flatShading: false, roughness: 0.82, normalScale: new THREE.Vector2(0.55, 0.55),
-        aoMapIntensity: 0.45, sheen: 0.35, sheenRoughness: 0.65, sheenColor: new THREE.Color('#ffd4bc'),
+        color: new THREE.Color('#d0e6fa'), flatShading: false, roughness: 0.72, normalScale: new THREE.Vector2(0.9, 0.9),
+        aoMapIntensity: 0.72, sheen: 0.12, sheenRoughness: 0.65, sheenColor: new THREE.Color('#ffd4bc'),
       });
       if (typeof document !== 'undefined') {
         const loader = new THREE.TextureLoader();
@@ -48,6 +48,10 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
         };
         p.map = texture(new URL('./data/hands/Skin2-Albedo.webp', import.meta.url).href);
         p.map.colorSpace = THREE.SRGBColorSpace;
+        // 주황 스포트의 그늘에서도 Skin 2의 손톱 색과 손등 무늬가 남도록 같은 알베도를 약하게 더한다.
+        p.emissiveMap = p.map;
+        p.emissive = new THREE.Color('#c8e5ff');
+        p.emissiveIntensity = 0.42;
         p.normalMap = texture(new URL('./data/hands/Skin2-Normal.webp', import.meta.url).href);
         p.roughnessMap = texture(new URL('./data/hands/Skin2-Roughness.webp', import.meta.url).href);
         p.aoMap = texture(new URL('./data/hands/Skin2-AmbientOcclusion.webp', import.meta.url).href);

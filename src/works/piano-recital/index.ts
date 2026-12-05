@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
-import { buildBench, buildPiano, keyX } from './piano';
+import { autoKeyPressure, buildBench, buildPiano, keyX } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
 import { dynName, keyPressure, PEDAL_CHANGE, readPiece, type RawPiece } from './piece';
@@ -163,7 +163,7 @@ export function recital(slug: string): Mount {
         const k = n.midi - 21;
         if (k < 0 || k > 87) continue;
         if (W.P.reviewed) W.press[k] = Math.max(W.press[k], keyPressure(n, m));
-        else if (m >= n.t - 0.03 && m < n.up + 0.04) W.press[k] = Math.max(W.press[k], ss(m, n.t - 0.03, n.t + 0.004) * (1 - ss(m, n.up - 0.01, n.up + 0.04)));
+        else if (m >= n.t - 0.03 && m < n.up + 0.04) W.press[k] = Math.max(W.press[k], autoKeyPressure(n, m));
         if (m >= n.t && m < n.ring) W.glow[k] = Math.max(W.glow[k], n.v * Math.exp(-(m - n.t) / 0.6));
         if (n.t > W.prevM && n.t <= m) hit += n.v;
       }
