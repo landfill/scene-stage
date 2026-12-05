@@ -277,7 +277,7 @@ export class Pianist {
     this.buildBody(bind, high);
     this.flushSkinned();
     this.buildHead(high);
-    if (piece.reviewed) this.paths = [new HandPath(piece.notes, 0), new HandPath(piece.notes, 1)];
+    if (piece.reviewed) this.paths = ([0, 1] as const).map(hand => new HandPath(piece.notes, hand, piece.whiteThumbOffset));
     else this.planHands();
     for (const side of [-1, 1] as const) this.hands.push({ side, wrist: V(side * 0.16, KEY_TOP + 0.05, 0.1), smoothX: side * 0.16, smoothZ: 0.1, f: V(0, 0, -1), u: V(0, 1, 0), l: V(1, 0, 0) });
   }

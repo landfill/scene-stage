@@ -1,6 +1,7 @@
 // 한 곡의 연주 데이터: Clairkeys 음표(음높이·시작·길이·손)와 악보의 마디·셈여림을 읽어
 // 소리(세기·페달)와 연주자의 몸(손 위치·손가락·건반)이 같은 판단을 쓰도록 미리 풀어 둔다.
 import { eveningChoraleFingering } from './data/evening-chorale-fingering';
+import { windowLightFingering } from './data/window-light-fingering';
 
 export interface RawPiece {
   id: number;
@@ -40,6 +41,8 @@ export interface Note {
 export interface Piece {
   title: string;
   reviewed: boolean;
+  /** 흰 건반 중심에서 엄지 끝을 새끼 쪽으로 옮길 거리(m). */
+  whiteThumbOffset?: number;
   /** 음악 길이(초, 첫 음 = 0) */
   length: number;
   bars: number[];
@@ -59,9 +62,19 @@ function rng(seed: number) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-const reviewedFingerings: Partial<Record<number, number[][][]>> = { 107: eveningChoraleFingering };
+interface ReviewedFingering {
+  fingering: number[][][];
+  whiteThumbOffset?: number;
+}
 
-export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id]): Piece {
+const reviewedFingerings: Partial<Record<number, ReviewedFingering>> = {
+  107: { fingering: eveningChoraleFingering },
+  110: { fingering: windowLightFingering, whiteThumbOffset: 0 },
+};
+
+export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piece {
+  const review = reviewedFingerings[raw.id];
+  const fingering = fingeringOverride ?? review?.fingering;
   const bars = raw.bars;
   const barAt = (t: number) => {
     let lo = 0,
@@ -165,7 +178,9 @@ export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id])
       n.ring = Math.max(end, Math.min(nxt ?? length + 3, end + 4));
     }
   }
-  return { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
+  const piece: Piece = { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
+  if (review?.whiteThumbOffset !== undefined) piece.whiteThumbOffset = review.whiteThumbOffset;
+  return piece;
 }
 
 function applyFingering(notes: Note[], bars: number[], fingering: number[][][]) {

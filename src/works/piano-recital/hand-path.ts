@@ -7,7 +7,7 @@ const neutralX = [-0.059, -0.024, -0.005, 0.014, 0.034];
 type Tip = { x: number; z: number; note?: Note };
 type Frame = { t: number; tips: Tip[]; wrist: Vector3 };
 
-function frameAt(t: number, chord: Note[], side: number, positions: Map<Note, Tip>): Frame {
+function frameAt(t: number, chord: Note[], side: number, positions: Map<Note, Tip>, whiteThumbOffset: number): Frame {
   const blackThumb = chord.some((n) => n.finger === 0 && isBlack(n.midi));
   const pressed = chord.map((n) => {
     const finger = n.finger;
@@ -22,7 +22,7 @@ function frameAt(t: number, chord: Note[], side: number, positions: Map<Note, Ti
         if (isBlack(n.midi - 1)) x = Math.max(x, keyX(n.midi - 1) + 0.015);
         if (isBlack(n.midi + 1)) x = Math.min(x, keyX(n.midi + 1) - 0.015);
       } else if (!black) {
-        x += (finger === 0 ? 0.004 : finger === 4 ? -0.004 : 0) * side;
+        x += (finger === 0 ? whiteThumbOffset : finger === 4 ? -0.004 : 0) * side;
       }
       position = { x, z, note: n };
       positions.set(n, position);
@@ -65,12 +65,12 @@ function height(tip: Tip, t: number) {
 /** 검토한 운지의 손 전체를 같은 두 자세 사이에서 움직여, 쉬는 손가락도 이웃 손가락을 따라간다. */
 export class HandPath {
   private frames: Frame[] = [];
-  constructor(notes: Note[], hand: 0 | 1) {
+  constructor(notes: Note[], hand: 0 | 1, whiteThumbOffset = 0.004) {
     const hs = notes.filter((n) => n.hand === hand);
     const positions = new Map<Note, Tip>();
     for (const t of new Set(hs.map((n) => n.t))) {
       const chord = hs.filter((n) => n.t <= t && n.up > t);
-      this.frames.push(frameAt(t, chord, hand ? 1 : -1, positions));
+      this.frames.push(frameAt(t, chord, hand ? 1 : -1, positions, whiteThumbOffset));
     }
   }
 
