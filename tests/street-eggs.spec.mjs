@@ -56,6 +56,33 @@ for (const query of ['&shot=cafe', '&npc=0']) {
   });
 }
 
+test('8m 밖에서는 웅크린 귀신의 첫 프레임에 머문다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, '&egg=ghost');
+  // 영상은 DOM에 붙이지 않고 텍스처로만 쓰므로 생성될 때 참조를 받는다.
+  const videos = await page.evaluateHandle(() => {
+    const created = [];
+    const create = document.createElement.bind(document);
+    document.createElement = (...args) => {
+      const element = create(...args);
+      if (element instanceof HTMLVideoElement) created.push(element);
+      return element;
+    };
+    return created;
+  });
+
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(() => street(page).getAttribute('data-x').then(Number), { intervals: [40], timeout: 30_000 }).toBeLessThan(-7.2);
+  await page.keyboard.up('ArrowUp');
+  await expect(street(page)).toHaveAttribute('data-ghost', 'crouched', { timeout: 15_000 });
+  const frame = await videos.evaluate(items => {
+    const clip = items.find(v => v.src.endsWith('/ghosts/crouched.mp4'));
+    return { paused: clip.paused, time: clip.currentTime };
+  });
+  expect(frame.paused).toBe(true);
+  expect(frame.time).toBeLessThanOrEqual(0.05);
+});
+
 for (const reduced of [false, true]) {
   test('구석에 가까워졌다가 돌아본다 · 동작 줄이기 ' + (reduced ? '켬' : '끔'), async ({ page }) => {
     const errors = [], films = [];

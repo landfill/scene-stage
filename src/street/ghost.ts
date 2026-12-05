@@ -140,24 +140,24 @@ export class HillGhost {
       this.direction.set(dx, dz).normalize();
     }
     const video = this.select(this.phase === 'approach' ? 'approach' : 'crouched');
+    if (video.seeking) return;
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
       // 일부 모바일 브라우저는 preload를 생략해 play()를 불러야 첫 프레임을 푼다.
       this.play(video);
       this.group.visible = false;
       return;
     }
-    if (video.seeking) return;
     this.group.visible = true;
     this.group.rotation.y = Math.atan2(dx, dz);
-    if (!motion) {
-      video.pause();
-      this.nextPlay = 0;
-      if (video.currentTime > .05) video.currentTime = 0;
-      return;
-    }
-    if (this.phase === 'crouched' && distance <= 8) {
+    if (motion && this.phase === 'crouched' && distance <= 8) {
       this.phase = 'watching';
       video.currentTime = 2.5;
+    }
+    if (this.phase === 'crouched') {
+      video.pause();
+      this.nextPlay = 0;
+      if (video.currentTime > 0) video.currentTime = 0;
+      return;
     }
     if (this.phase === 'away' || (this.phase === 'watching' && video.currentTime >= 6.5)) {
       video.pause();
