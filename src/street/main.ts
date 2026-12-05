@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works, type Work } from '../catalog';
 import { loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, newest, onFacade, reach, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -145,25 +145,23 @@ async function boot() {
   world.setMotion(!reduced());
   resize();
   Object.assign(rig, startPose());
-  // 주소에서 시작 위치를 읽는다: ?at=hall&work=kenny-g
-  const q = new URLSearchParams(location.search);
-  if (q.has('in')) {
-    q.delete('in');
-    history.replaceState({}, '', '/street' + (q.size ? '?' + q : ''));
-  }
-  const v = venueById(q.get('at'));
-  const shot = SHOTS[q.get('shot') ?? ''];
+  // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
+  const place = readPlace(location.pathname, location.search);
+  const named = bySlug(place.work) ?? null;
+  const v = named ? venueById(workVenue(named))! : place.venue;
+  // 감상 주소(…/play)로 들어오면 건물 앞에 선다: 작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있다.
+  // 옛 주소(/street?at=&work=)나 남은 쿼리는 지금 주소로 고쳐 쓴다
+  const here = placeUrl(v, named?.slug) + options();
+  if (location.pathname + location.search !== here) history.replaceState({}, '', here);
+  const shot = SHOTS[new URLSearchParams(location.search).get('shot') ?? ''];
   if (shot) {
     // 기준 화면: 고정 시점, 조작·안내 숨김, 흔들림 멈춤(scripts/shots.mjs)
     Object.assign(rig, shot);
     root.classList.add('shot');
     world.setMotion(false, true);
     setMode('street');
-  } else if (v) {
-    const w = bySlug(q.get('work'));
-    const named = !!w && workVenue(w) === v.id;
-    arrive(v, named ? w : (worksAt(v.id)[0] ?? null), named);
-  } else setMode('street');
+  } else if (v) arrive(v, named ?? worksAt(v.id)[0] ?? null, !!named);
+  else setMode('street');
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   frame(performance.now());
   start();
@@ -529,7 +527,15 @@ function inspect(v: Venue, w: Work): Pose {
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
 }
-const frontUrl = (v: Venue, w: Work | null) => `/street?at=${v.id}${w ? `&work=${w.slug}` : ''}`;
+/** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
+const OPTIONS = ['q', 'shot', 'npc'];
+function options() {
+  const now = new URLSearchParams(location.search),
+    keep = new URLSearchParams();
+  for (const k of OPTIONS) if (now.has(k)) keep.set(k, now.get(k)!);
+  return keep.size ? '?' + keep : '';
+}
+const frontUrl = (v: Venue, w: Work | null, inside = false) => placeUrl(v, w?.slug, inside) + options();
 
 /** 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일 */
 function go(id: VenueId, slug?: string, push = true, then?: () => void) {
@@ -537,7 +543,8 @@ function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   if (mode === 'travel' || mode === 'venue') return;
   sound.wake();
   const w = bySlug(slug) ?? (at === v ? chosen : null) ?? worksAt(v.id)[0] ?? null;
-  if (push) history.pushState({ street: 'front' }, '', frontUrl(v, w));
+  // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
+  if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
   at = v;
   select(w, false);
@@ -680,7 +687,7 @@ function leaveFront(back: boolean) {
   if (history.state?.street === 'front') {
     leaving = true;
     history.back();
-  } else history.replaceState({}, '', '/street');
+  } else history.replaceState({}, '', placeUrl(null) + options());
   at = null;
   delete root.dataset.at;
   world.setSelected(null);
@@ -705,7 +712,7 @@ function enter() {
   sound.wake();
   sound.door();
   setMode('venue');
-  history.pushState({ street: 'venue' }, '', frontUrl(v, w) + '&in=1');
+  history.pushState({ street: 'venue' }, '', frontUrl(v, w, true));
   // 문이 열리고 한 걸음 들어선다. 감상실은 제스처 안에서 바로 연다(작품 소리·녹음 재생 잠금 해제)
   world.setDoorOpen(v.id);
   const d = world.doorInfo(v.id);
@@ -794,14 +801,15 @@ addEventListener('popstate', () => {
     leaving = false;
     return;
   }
-  const q = new URLSearchParams(location.search);
   if (mode === 'venue') {
     leaveVenue(true);
     return;
   }
-  const v = venueById(q.get('at'));
+  const p = readPlace(location.pathname, location.search);
+  const w = bySlug(p.work);
+  const v = w ? venueById(workVenue(w))! : p.venue;
   if (!v && (mode === 'front' || mode === 'travel')) leaveFront(true);
-  else if (v && mode === 'street') go(v.id, q.get('work') ?? undefined, false);
+  else if (v && mode === 'street') go(v.id, w?.slug, false);
 });
 
 // ── 장면 위 버튼 맞추기 ──────────────────────────────────────

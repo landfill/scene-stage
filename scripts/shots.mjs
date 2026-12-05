@@ -16,7 +16,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 for (const name of SHOTS) {
-  await page.goto(`${base}/street?shot=${name}&q=${q}`);
+  await page.goto(`${base}/?shot=${name}&q=${q}`);
   await page.waitForFunction(() => document.querySelector('#street')?.dataset.shot === 'ready', null, { timeout: 180_000 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${out}/${name}-${q}.png` });

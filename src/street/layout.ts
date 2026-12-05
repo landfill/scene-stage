@@ -7,6 +7,7 @@
 // 그 맞은편, 광장 서쪽 화단 너머의 톱니 지붕 벽돌 건물은 고치에서 뽑은 실을 실패에 감던 권사실(捲絲室)이었고,
 // 재즈바 THE WINDING ROOM(와인딩 룸)이 됐다. 고치홀은 피아노 독주회만, 그 밖의 음악(재즈·색소폰·발라드)은 와인딩 룸에서 한다.
 // 안내판(표지판)이 다섯 건물과 거기 걸린 작품을 알려 준다. 길 들머리, 건물마다 하나, 광장에 하나.
+// 이 파일은 빌드 스크립트(scripts/detail-pages.mjs)도 Node로 바로 읽는다: 다른 모듈을 가져오지 않는다.
 
 export type VenueId = 'hall' | 'bar' | 'cinema' | 'gallery' | 'cafe';
 
@@ -22,6 +23,8 @@ export interface Slot {
 
 export interface Venue {
   id: VenueId;
+  /** 건물 앞 주소(/piano-hall). 간판 이름이 바뀌어도 그대로 둔다 */
+  path: string;
   name: string;
   /** 간판의 영문 이름 */
   en: string;
@@ -97,6 +100,7 @@ export const BAR = { wallTop: 6.2, peak: 8.7, teeth: 3, window: { u: 5.75, w: 2.
 export const VENUES: Venue[] = [
   {
     id: 'hall',
+    path: 'piano-hall',
     name: '고치홀',
     en: 'COCOON HALL',
     kind: '공연',
@@ -118,6 +122,7 @@ export const VENUES: Venue[] = [
   {
     // 광장 서쪽 화단을 끊은 앞마당 끝. 카페와 마주 본다
     id: 'bar',
+    path: 'jazz-bar',
     name: '와인딩 룸',
     en: 'THE WINDING ROOM',
     kind: '재즈',
@@ -141,6 +146,7 @@ export const VENUES: Venue[] = [
   },
   {
     id: 'cinema',
+    path: 'cinema',
     name: '3번창고 극장',
     en: 'WAREHOUSE No.3 CINEMA',
     kind: '영화',
@@ -166,6 +172,7 @@ export const VENUES: Venue[] = [
   {
     // 사무동 1층 유리 진열창 안쪽(유리에서 0.4m 안)에 전시벽을 세우고 작품을 건다. 바닥은 테라스 높이(0.45m)
     id: 'gallery',
+    path: 'gallery',
     name: '사무동 갤러리',
     en: 'MILL OFFICE GALLERY',
     kind: '전시',
@@ -192,6 +199,7 @@ export const VENUES: Venue[] = [
   {
     // 광장 동쪽 화단 뒤. 화단을 끊은 길로 문까지 간다. 포스터 대신 진열창 너머로 카드 테이블이 보인다
     id: 'cafe',
+    path: 'card-room',
     name: '홀덤카페',
     // 옛 보일러(증기)와 카드(스페이드)
     en: 'STEAM & SPADES',
@@ -221,6 +229,38 @@ export const venueOf = (w: { category: string; venue?: string | null }): VenueId
   const v = venueById(w.venue);
   return v && !v.game ? v.id : w.category === 'scene' ? 'cinema' : 'bar';
 };
+// ── 주소 ─────────────────────────────────────────────────────
+/**
+ * 거리의 주소: 들머리 /, 건물 앞 /{path}, 작품 /works/{slug}, 들어가서 감상 …/play.
+ * 작품 주소에는 건물을 넣지 않는다: 작품이 다른 건물로 옮겨 가도 퍼진 링크(유튜브 설명란 등)가 그대로 맞는다.
+ * 작품이 없는 건물(홀덤카페)은 건물 주소에 /play를 붙인다
+ */
+export const placeUrl = (v: Venue | null, work?: string | null, inside = false) => {
+  const base = work ? `/works/${work}` : v ? `/${v.path}` : '/';
+  return inside && base !== '/' ? base + '/play' : base;
+};
+export interface Place {
+  /** 건물 주소로 왔을 때의 건물(작품 주소면 작품의 건물을 부르는 쪽이 찾는다) */
+  venue: Venue | null;
+  work: string | null;
+  inside: boolean;
+  /** 옛 주소(/street?at=&work=&in=1)나 모르는 경로: 지금 주소로 고쳐 써야 한다 */
+  legacy: boolean;
+}
+export function readPlace(pathname: string, search: string): Place {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/') return { venue: null, work: null, inside: false, legacy: false };
+  if (path === '/street') {
+    const q = new URLSearchParams(search);
+    return { venue: venueById(q.get('at')) ?? null, work: q.get('work'), inside: q.has('in'), legacy: true };
+  }
+  const w = path.match(/^\/works\/([a-z0-9-]+)(\/play)?$/);
+  if (w) return { venue: null, work: w[1], inside: !!w[2], legacy: false };
+  const m = path.match(/^\/([a-z0-9-]+)(\/play)?$/);
+  const v = m ? VENUES.find((x) => x.path === m[1]) : undefined;
+  if (v) return { venue: v, work: null, inside: !!m![2], legacy: false };
+  return { venue: null, work: null, inside: false, legacy: true };
+}
 /** 이름 뒤 조사 '(으)로' */
 export function ro(word: string) {
   const c = word.charCodeAt(word.length - 1);

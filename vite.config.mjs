@@ -1,15 +1,31 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import works from './src/data/works.json' with { type: 'json' };
+import { VENUES } from './src/street/layout.ts';
 
-// 미리보기 서버도 정적 호스팅처럼 /works/{slug}, /works/{slug}/play 에 작품별 HTML을 돌려준다
-const routes = new Set(works.flatMap((w) => ['/works/' + w.slug, '/works/' + w.slug + '/play']));
-// 문화예술 거리(시제품)는 별도 진입점이다: /street → street/index.html
-const pages = new Set(['/street']);
-const rewrite = (req, _res, next) => {
+// 거리(첫 화면, index.html)의 주소: 들머리 /, 건물 앞 /{path}, 작품 /works/{slug}와 …/play, 옛 /street.
+// 비디오 가게(video/index.html)의 주소: /video, /video/works/{slug}와 …/play
+const street = new Set([
+  '/street',
+  ...VENUES.flatMap((v) => (v.game ? ['/' + v.path, '/' + v.path + '/play'] : ['/' + v.path])),
+  ...works.flatMap((w) => ['/works/' + w.slug, '/works/' + w.slug + '/play']),
+]);
+const video = new Set(['/video', ...works.flatMap((w) => ['/video/works/' + w.slug, '/video/works/' + w.slug + '/play'])]);
+const pathOf = (req) => {
   const url = new URL(req.url, 'http://localhost');
-  const path = url.pathname.replace(/\/$/, '');
-  if (routes.has(path) || pages.has(path)) req.url = path + '/index.html' + url.search;
+  return { url, path: url.pathname.replace(/\/$/, '') };
+};
+// 미리보기 서버: 빌드가 경로마다 만든 HTML(scripts/detail-pages.mjs)을 정적 호스팅처럼 돌려준다
+const preview = (req, _res, next) => {
+  const { url, path } = pathOf(req);
+  if (street.has(path) || video.has(path)) req.url = path + '/index.html' + url.search;
+  next();
+};
+// 개발 서버: 경로별 HTML이 없으니 거리 주소는 index.html로, 비디오 가게 주소는 video/index.html로
+const dev = (req, _res, next) => {
+  const { url, path } = pathOf(req);
+  if (street.has(path)) req.url = '/index.html' + url.search;
+  else if (video.has(path)) req.url = '/video/index.html' + url.search;
   next();
 };
 export default defineConfig({
@@ -20,7 +36,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
-        street: fileURLToPath(new URL('./street/index.html', import.meta.url)),
+        video: fileURLToPath(new URL('./video/index.html', import.meta.url)),
       },
       output: { manualChunks: (id) => (id.includes('node_modules/three/') ? 'three' : undefined) },
     },
@@ -29,17 +45,10 @@ export default defineConfig({
     {
       name: 'static-work-routes',
       configurePreviewServer(server) {
-        server.middlewares.use(rewrite);
+        server.middlewares.use(preview);
       },
       configureServer(server) {
-        // 개발 서버: /works/... 는 SPA 진입점으로, /street 는 거리 진입점으로
-        server.middlewares.use((req, _res, next) => {
-          const url = new URL(req.url, 'http://localhost');
-          const path = url.pathname.replace(/\/$/, '');
-          if (routes.has(path)) req.url = '/index.html';
-          else if (pages.has(path)) req.url = path + '/index.html' + url.search;
-          next();
-        });
+        server.middlewares.use(dev);
       },
     },
   ],

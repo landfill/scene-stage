@@ -6,6 +6,7 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import './style.css';
 import {
+  BASE,
   bySlug,
   detailUrl,
   playUrl,
@@ -414,7 +415,7 @@ document.addEventListener('click', (ev) => {
     ev.preventDefault();
     if (busy) return;
     const fromRoom = current.name === 'room';
-    history.pushState({ from: fromRoom ? 'room' : current.name }, '', a.pathname === '/' ? roomUrl(shelf.query, selected.slug) : a.pathname);
+    history.pushState({ from: fromRoom ? 'room' : current.name }, '', a.pathname === BASE ? roomUrl(shelf.query, selected.slug) : a.pathname);
     void apply(readRoute());
     return;
   }

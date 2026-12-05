@@ -1,14 +1,30 @@
-// 작품별 정적 HTML: 공유 제목·소개·표지를 첫 응답에 담는다 (/works/{slug}, /works/{slug}/play)
+// 경로별 정적 HTML: 공유 제목·소개·표지(og)와 정식 주소(canonical)를 첫 응답에 담는다.
+// 거리(첫 화면): /, 건물 앞 /{path}, 작품 /works/{slug}와 …/play, 옛 /street.
+// 비디오 가게: /video, /video/works/{slug}와 …/play
 import { readFile, mkdir, writeFile, access } from 'node:fs/promises';
+// layout.ts는 다른 모듈을 가져오지 않아 Node가 타입만 지우고 바로 읽는다(Node 22.18 이상)
+import { VENUES, placeUrl, venueOf } from '../src/street/layout.ts';
 
 const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
-const template = await readFile('dist/index.html', 'utf8');
+const streetTpl = await readFile('dist/index.html', 'utf8');
+const videoTpl = await readFile('dist/video/index.html', 'utf8');
 const escape = (s) =>
   s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]);
-const origin = process.env.SITE_ORIGIN;
+// 정식 주소의 출처. 미리보기 배포에서도 정식 주소는 서비스 도메인을 가리킨다
+const origin = process.env.SITE_ORIGIN || 'https://artstreet.life';
+const abs = (path) => new URL(path, origin).href;
 const ids = new Set(works.map((work) => work.id));
 if (ids.size !== works.length || new Set(works.map((w) => w.slug)).size !== works.length)
   throw Error('중복 작품 ID 또는 slug');
+// 건물 경로는 최상위 폴더와 겹치면 안 된다
+const reserved = new Set(['works', 'video', 'street', 'covers', 'media', 'assets']);
+// 옛 주소(/street?at={id})의 영구 리다이렉트(vercel.json)가 건물 경로와 맞는지
+const { redirects } = JSON.parse(await readFile('vercel.json', 'utf8'));
+for (const v of VENUES) {
+  if (!/^[a-z0-9-]+$/.test(v.path) || reserved.has(v.path)) throw Error('건물 경로 확인: ' + v.path);
+  const legacy = redirects.find((r) => r.source === '/street' && r.has?.some((h) => h.key === 'at' && h.value === v.id));
+  if (legacy?.destination !== placeUrl(v)) throw Error('vercel.json 옛 주소 확인: at=' + v.id);
+}
 
 for (const work of works) {
   if (
@@ -23,21 +39,75 @@ for (const work of works) {
   )
     throw Error('작품 데이터 확인: ' + work.slug);
   await access('dist' + work.cover);
+}
+
+/** 템플릿의 제목·소개·표지를 바꾸고(준 것만) 정식 주소를 단다 */
+function page(tpl, { title, desc, img, url }) {
+  let html = tpl
+    .replace(/\s*<link rel="canonical"[^>]*>/, '')
+    .replace(/\s*<meta property="og:url"[^>]*>/, '');
+  if (title)
+    html = html
+      .replace(/<title>.*?<\/title>/, () => '<title>' + escape(title) + '</title>')
+      .replace(/(property="og:title"\s+content=")[^"]*/, (_, prefix) => prefix + escape(title));
+  if (desc)
+    html = html
+      .replace(/(name="description"\s+content=")[^"]*/, (_, prefix) => prefix + escape(desc))
+      .replace(/(property="og:description"\s+content=")[^"]*/, (_, prefix) => prefix + escape(desc));
+  // 공유 미리보기는 절대 주소 이미지만 읽는다
+  html = html.replace(/(property="og:image"\s+content=")([^"]*)/, (_, prefix, src) => prefix + escape(abs(img ?? src)));
+  return html.replace('</head>', `  <link rel="canonical" href="${escape(url)}" />\n    <meta property="og:url" content="${escape(url)}" />\n  </head>`);
+}
+async function put(path, html) {
+  const dir = 'dist' + (path === '/' ? '' : path);
+  await mkdir(dir, { recursive: true });
+  await writeFile(dir + '/index.html', html);
+}
+
+// ── 거리 ──
+const site = streetTpl.match(/<title>(.*?)<\/title>/)[1].split(' · ')[0];
+const home = page(streetTpl, { url: abs('/') });
+await put('/', home);
+// 옛 주소(/street?at=&work=): 배포에서는 vercel.json이 영구 리다이렉트하고, 그 밖에서는 거리가 열려 주소를 고쳐 쓴다
+await put('/street', home);
+const newestFirst = [...works].sort((a, b) => b.featuredOrder - a.featuredOrder);
+for (const v of VENUES) {
+  const here = newestFirst.filter((w) => venueOf(w) === v.id);
+  const html = page(streetTpl, {
+    title: `${v.name} · ${site}`,
+    desc: here.length ? `${v.name}(${v.kind}): ${here.map((w) => w.title).join(', ')}` : undefined,
+    img: here[0]?.cover,
+    url: abs(placeUrl(v)),
+  });
+  await put(placeUrl(v), html);
+  // 작품이 없는 건물(홀덤카페)은 건물 주소에 /play를 붙여 들어간다
+  if (v.game) await put(placeUrl(v, null, true), html);
+}
+for (const work of works) {
+  const v = VENUES.find((x) => x.id === venueOf(work));
+  for (const inside of [false, true]) {
+    const html = page(streetTpl, {
+      title: `${work.title}${inside ? ' 감상' : ''} · ${v.name}`,
+      desc: work.description,
+      img: work.cover,
+      // 감상 주소도 정식 주소는 작품 주소 하나로
+      url: abs(placeUrl(null, work.slug)),
+    });
+    await put(placeUrl(null, work.slug, inside), html);
+  }
+}
+
+// ── 비디오 가게 ──
+await put('/video', page(videoTpl, { url: abs('/video') }));
+for (const work of works) {
   for (const [suffix, label] of [
     ['', ''],
     ['/play', ' 감상'],
   ]) {
-    const dir = 'dist/works/' + work.slug + suffix;
-    await mkdir(dir, { recursive: true });
-    const title = escape(work.title + label + ' · 오늘의 장면과 오늘의 무대');
-    const desc = escape(work.description);
-    const img = escape(origin ? new URL(work.cover, origin).href : work.cover);
-    const html = template
-      .replace(/<title>.*?<\/title>/, () => '<title>' + title + '</title>')
-      .replace(/(name="description"\s+content=")[^"]*/, (_, prefix) => prefix + desc)
-      .replace(/(property="og:title"\s+content=")[^"]*/, (_, prefix) => prefix + title)
-      .replace(/(property="og:description"\s+content=")[^"]*/, (_, prefix) => prefix + desc)
-      .replace(/(property="og:image"\s+content=")[^"]*/, (_, prefix) => prefix + img);
-    await writeFile(dir + '/index.html', html);
+    const path = '/video/works/' + work.slug + suffix;
+    await put(
+      path,
+      page(videoTpl, { title: work.title + label + ' · 오늘의 장면과 오늘의 무대', desc: work.description, img: work.cover, url: abs(path) }),
+    );
   }
 }
