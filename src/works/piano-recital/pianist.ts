@@ -396,7 +396,9 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
     const thick = 0.018 - 0.006 * ss(depth, -0.006, 0.073);
     const row = coords.map((tip, k) => {
       const a = k * Math.PI * 2 / n, sin = Math.sin(a);
-      const x = lerp(Math.cos(a) * width, tip.x, progress);
+      const outer = lerp(Math.cos(a) * width, tip.x, progress);
+      const thumbSide = ss(-side * outer, 0.014, 0.032) * bell((depth - 0.061) / 0.031);
+      const x = outer + side * 0.005 * thumbSide;
       const z = depth + progress * (tip.z - (PALM + 0.009));
       // 힘줄은 손목에서는 모이고 손허리뼈를 따라 퍼져 네 마디에서 솟는다.
       let ridge = 0;
@@ -427,7 +429,7 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
   rows.push(rim);
   skin.bridge([skin.vertex(w.clone().addScaledVector(f, -0.025), fore)], rows[0]);
   // 손목과 검지 MCP 사이의 옆면을 열어 엄지 손허리뼈를 감싼다. 첫 물갈퀴와 두덩은 벌림에 따라 함께 움직인다.
-  const lo = 4, hi = 7, span = 5;
+  const lo = 4, hi = 6, span = 6;
   for (let j = 0; j < rows.length - 1; j++) for (let k = 0; k < n; k++) {
     if (j >= lo && j < hi && wrap(k - radial + span) < 2 * span) continue;
     const next = wrap(k + 1);
@@ -449,16 +451,22 @@ function palmSkin(skin: HandSurface, wrist: BoneFrame, side: number, fore: numbe
   const distances = [0];
   hole.forEach((i, k) => distances.push(distances[k] + skin.points[i].distanceTo(skin.points[hole[(k + 1) % hole.length]])));
   const perimeter = distances.map((d) => d / distances[hole.length]);
-  const webCenter = thumbCenter.clone().lerp(holeCenter, 0.48);
-  const web = hole.map((i, k) => {
-    const t = perimeter[k] * thumbRim.length, j = Math.floor(t);
-    const p = skin.points[thumbRim[j]].clone().lerp(skin.points[thumbRim[(j + 1) % thumbRim.length]], t - j);
-    p.lerp(skin.points[i], 0.48);
-    const normal = p.clone().sub(webCenter).normalize();
-    return skin.vertex(p.addScaledVector(normal, 0.002), hand, thumbBone, 0.67);
-  });
-  skin.bridge(hole, web);
-  skin.bridge(web, thumbRim, perimeter);
+  // 엄지를 벌릴 때 손바닥 쪽에서 바깥 고리로 갈수록 엄지 뼈의 회전을 더 따른다.
+  let edge = hole;
+  for (const blend of [0.25, 0.54, 0.79]) {
+    const center = holeCenter.clone().lerp(thumbCenter, blend);
+    const web = hole.map((v, k) => {
+      const t = perimeter[k] * thumbRim.length, j = Math.floor(t);
+      const rim = skin.points[thumbRim[j]].clone().lerp(skin.points[thumbRim[(j + 1) % thumbRim.length]], t - j);
+      const p = skin.points[v].clone().lerp(rim, blend);
+      const normal = p.clone().sub(center).normalize();
+      p.addScaledVector(normal, 0.0025 * Math.sin(Math.PI * blend));
+      return skin.vertex(p, hand, thumbBone, ss(blend, 0, 1));
+    });
+    skin.bridge(edge, web);
+    edge = web;
+  }
+  skin.bridge(edge, thumbRim, perimeter);
 }
 
 // 관절 범위 안에서 손끝의 높이와 옆자리를 먼저 맞춘다. 건반의 길이 방향에는
