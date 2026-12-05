@@ -77,6 +77,7 @@ export class StreetWorld {
   /** 거리의 사람들(?npc=0이면 없다) */
   private crowd: Crowd | null = null;
   private peopleOn: boolean;
+  private busted: ReturnType<Crowd['bustedPlayer']> | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean }) {
     this.dpr = opts.dpr;
@@ -437,6 +438,19 @@ export class StreetWorld {
     progress(1);
   }
 
+  setBustedPlayer(show: boolean) {
+    if (show && this.crowd && !this.busted) {
+      this.busted = this.crowd.bustedPlayer();
+      this.scene.add(this.busted.group);
+    }
+    if (this.busted) this.busted.group.visible = show;
+    return !!this.busted?.group.visible;
+  }
+  get nearBustedPlayer() {
+    if (!this.busted?.group.visible) return false;
+    return this.busted.group.position.distanceToSquared(this.camera.position) < 20;
+  }
+
   private transomAspect(id: VenueId) {
     return id === 'cinema' ? 4.2 / 0.38 : id === 'bar' ? 1.5 / 0.42 : id === 'gallery' || id === 'cafe' ? 2.2 / 0.62 : 2.8 / 0.62;
   }
@@ -640,6 +654,7 @@ export class StreetWorld {
   // ── 매 프레임 ─────────────────────────────────────────────
   update(t: number, dt: number) {
     if (this.motion) this.time.value = t;
+    if (this.busted?.group.visible) this.busted.update(this.motion ? t : 0);
     const k = Math.min(1, dt * 7);
     for (const [slug, s] of this.posterGlow) {
       const want = Math.max(s.hover, s.sel * 0.8);

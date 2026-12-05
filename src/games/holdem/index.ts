@@ -12,10 +12,11 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './table.css';
 import markup from './markup.html?raw';
-import { createHoldem, type HoldemSave } from './table.js';
+import { createHoldem } from './table.js';
+import { HOLDEM_SAVE_KEY, readHoldemSave } from './save';
 
 export { HOLDEM } from './meta';
-const KEY = 'scene-stage:holdem-table';
+
 
 export interface GameInstance {
   /** 게임이 Esc를 쓰는 중인가(용어집이 열려 있으면 Esc는 서랍을 닫는다) */
@@ -29,12 +30,7 @@ export function mountGame(host: HTMLElement, ctx: { audio: AudioContext; output:
   root.innerHTML = markup;
   root.querySelector('h1')!.prepend('아트스트리트 · ');
   host.append(root);
-  let saved: HoldemSave | null = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-  } catch {
-    saved = null;
-  }
+  const saved = readHoldemSave();
   const table = createHoldem(root, { audio: ctx.audio, output: ctx.output, reducedMotion: ctx.reducedMotion, saved });
   let gone = false;
   return {
@@ -43,7 +39,7 @@ export function mountGame(host: HTMLElement, ctx: { audio: AudioContext; output:
       if (gone) return;
       gone = true;
       try {
-        localStorage.setItem(KEY, JSON.stringify(table.snapshot()));
+        localStorage.setItem(HOLDEM_SAVE_KEY, JSON.stringify(table.snapshot()));
       } catch {
         /* 저장할 수 없으면 다음에 새 토너먼트로 */
       }
