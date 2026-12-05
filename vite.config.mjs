@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import works from './src/data/works.json' with { type: 'json' };
-import { VENUES } from './src/street/layout.ts';
+import { CABINET_PATH, CABINET_PLAY_PATH, VENUES } from './src/street/layout.ts';
 
 // 거리(첫 화면, index.html)의 주소: 들머리 /, 건물 앞 /{path}, 작품 /works/{slug}와 …/play, 옛 /street.
 // 비디오 가게(video/index.html)의 주소: /video, /video/works/{slug}와 …/play
 const street = new Set([
   '/street',
+  CABINET_PATH,
+  CABINET_PLAY_PATH,
   ...VENUES.flatMap((v) => (v.game ? ['/' + v.path, '/' + v.path + '/play'] : ['/' + v.path])),
   ...works.flatMap((w) => ['/works/' + w.slug, '/works/' + w.slug + '/play']),
 ]);

@@ -457,6 +457,21 @@ export const BAR_BOARD_POSE = {
   yaw: yawToward(-1.7, -0.61),
   pitch: -0.44,
 };
+/** 광장 서쪽 남쪽 화단 안쪽. 화면은 광장을 향해 조금 북쪽으로 돌려 둔다. */
+export const CABINET = { x: -12.55, z: -6.2, yaw: 1.8, width: 0.82, height: 1.84 };
+const cabinetFace = { x: Math.sin(CABINET.yaw), z: Math.cos(CABINET.yaw) };
+export const CABINET_POSE = {
+  x: CABINET.x + cabinetFace.x * 2.85,
+  z: CABINET.z + cabinetFace.z * 2.85,
+  yaw: CABINET.yaw,
+  pitch: -0.25,
+};
+export const CABINET_PATH = '/games/stepchase';
+export const CABINET_PLAY_PATH = CABINET_PATH + '/play';
+export const isCabinetPath = (path: string) => {
+  const clean = path.replace(/\/$/, '');
+  return clean === CABINET_PATH || clean === CABINET_PLAY_PATH;
+};
 export const OBSTACLES: Circle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
   { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
@@ -471,6 +486,7 @@ export const OBSTACLES: Circle[] = [
   { x: BIKES.x, z: BIKES.z, r: 0.95 },
   { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
   { x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.45 },
+  { x: CABINET.x, z: CABINET.z, r: 0.8 },
   ...HALL_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
   ...BAR_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
 ];
@@ -542,6 +558,7 @@ function blocked(ax: number, az: number, bx: number, bz: number) {
 const WAYPOINTS = [
   { x: 0, z: 2 },
   { x: -0.4, z: 14 },
+  { x: -8.65, z: -5.25 }, // 광장 서쪽 나무의 열린 쪽
   { x: -6.8, z: -11 },
   { x: 6.8, z: -11 },
   { x: 0, z: -4.5 },
