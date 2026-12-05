@@ -37,14 +37,14 @@ export function speechLines(works: Work[], displayed: Set<string>, featured: Set
       weight: 1,
     };
   });
-  const action = { hall: '들어 보세요', bar: '들어 보세요', cinema: '보고 가세요', gallery: '만나 보세요', cafe: '해 보세요' };
+  const action = { hall: '들어 보세요', bar: '들어 보세요', cinema: '보고 가세요', gallery: '만나 보세요', cafe: '앉아 보세요' };
   const recommend = (venue: Venue, title: string, work?: Work): SpeechLine => {
-    const object = particle(title, 'object');
+    const suffix = venue.game ? '에' : particle(title, 'object');
     return {
       kind: 'recommendation',
-      before: object ? `${venue.name}에서 ` : '',
+      before: suffix ? `${venue.name}에서 ` : '',
       name: `〈${title}〉`,
-      after: object ? `${object} ${action[venue.id]}.` : `, ${venue.name}에서 ${action[venue.id]}.`,
+      after: suffix ? `${suffix} ${action[venue.id]}.` : `, ${venue.name}에서 ${action[venue.id]}.`,
       venue,
       work,
       weight: work && featured.has(work.slug) ? 4 : 1,
