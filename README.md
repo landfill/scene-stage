@@ -54,7 +54,7 @@ Scene-Stage는 Clairkeys에 올린 곡의 음표 데이터와 악보(셈여림·
 다섯째 곡 〈느린 오후의 왈츠〉는 Clairkeys를 거치지 않았습니다.
 새로 지은 곡의 LilyPond 악보와 MIDI 파일을 그대로 받아, 음표·마디는 MIDI에서, 셈여림은 악보에서 옮겼습니다.
 
-여섯째 곡 〈기억의 거리〉(La rue des souvenirs, 작곡 ByoungKwangKim)도 같은 길로 왔습니다.
+여섯째 곡 〈기억의 거리〉(La rue des souvenirs, 작곡 Surroundyou)도 같은 길로 왔습니다.
 악보에 적힌 프랑스어 제목과 한국어 제목을 함께 쓰고, 〈볕이 접힌 편지〉의 연주자(물결 머리·턱시도)가 칩니다.
 이 곡은 MIDI에 서스테인 페달이 들어 있어, 페달 갈이를 추측하지 않고 MIDI의 페달을 그대로 따릅니다.
 
