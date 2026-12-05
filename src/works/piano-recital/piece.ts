@@ -1,6 +1,7 @@
 // 한 곡의 연주 데이터: Clairkeys 음표(음높이·시작·길이·손)와 악보의 마디·셈여림을 읽어
 // 소리(세기·페달)와 연주자의 몸(손 위치·손가락·건반)이 같은 판단을 쓰도록 미리 풀어 둔다.
 import { eveningChoraleFingering } from './data/evening-chorale-fingering';
+import { laLampeFingering } from './data/la-lampe-fingering';
 import { sunlightInTheFoldFingering } from './data/sunlight-in-the-fold-fingering';
 import { windowLightFingering } from './data/window-light-fingering';
 
@@ -27,6 +28,8 @@ export interface Note {
   t: number;
   scoreT?: number;
   d: number;
+  /** 같은 시각·건반의 여러 성부를 한 번에 칠 때의 원래 보표와 각 기보 길이. */
+  unison?: { staff: 1 | 2; d: number }[];
   /** 0 왼손, 1 오른손 */
   hand: 0 | 1;
   /** 세기 0…1.3 */
@@ -70,6 +73,7 @@ interface ReviewedFingering {
 
 const reviewedFingerings: Partial<Record<number, ReviewedFingering>> = {
   107: { fingering: eveningChoraleFingering },
+  108: { fingering: laLampeFingering, whiteThumbOffset: 0 },
   109: { fingering: sunlightInTheFoldFingering, whiteThumbOffset: 0 },
   110: { fingering: windowLightFingering, whiteThumbOffset: 0 },
 };
@@ -120,7 +124,7 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
     return stepAt(t);
   };
 
-  const notes: Note[] = raw.notes.map(([midi, t, d, h]) => ({ midi, t, d: Math.max(0.06, d), hand: h ? 1 : 0, v: 0.6, finger: 2, up: t + Math.max(0.06, d), ring: t + d }));
+  let notes: Note[] = raw.notes.map(([midi, t, d, h]) => ({ midi, t, d: Math.max(0.06, d), hand: h ? 1 : 0, v: 0.6, finger: 2, up: t + Math.max(0.06, d), ring: t + d }));
   notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
 
   // ── 세기: 셈여림 × 성부(오른손 맨 윗음이 선율) × 프레이즈 안의 숨 ────────────
@@ -165,7 +169,7 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
   }
   const length = Math.max(raw.duration, ...notes.map((n) => n.t + n.d));
   if (fingering) {
-    applyFingering(notes, bars, fingering);
+    notes = applyFingering(notes, bars, fingering);
     planReleases(notes);
     planPedal(notes, lifts, length);
   } else {
@@ -186,19 +190,37 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
 }
 
 function applyFingering(notes: Note[], bars: number[], fingering: number[][][]) {
+  const mergedVoices = new Set<Note>();
   if (fingering.length !== bars.length) throw Error('운지와 악보의 마디 수가 다릅니다');
   for (const [bar, start] of bars.entries()) {
     const groups = groupsOf(notes.filter((n) => n.t >= start && n.t < (bars[bar + 1] ?? Infinity)), 1e-6);
     if (groups.length !== fingering[bar]?.length) throw Error(`운지와 악보의 박 수가 다릅니다: ${bar + 1}마디`);
-    groups.forEach((group, beat) => {
+    groups.forEach((written, beat) => {
       const digits = fingering[bar][beat];
-      if (digits.length !== group.length) throw Error(`운지와 악보의 음 수가 다릅니다: ${bar + 1}마디`);
-      group.forEach((n, i) => {
+      if (digits.length !== written.length) throw Error(`운지와 악보의 음 수가 다릅니다: ${bar + 1}마디`);
+      const group: Note[] = [];
+      for (let i = 0; i < written.length; ) {
+        const n = written[i];
         const digit = digits[i];
         if (!Number.isInteger(digit) || !digit || Math.abs(digit) > 5) throw Error('운지 번호 오류');
+        let end = i + 1;
+        while (end < written.length && written[end].t === n.t && written[end].midi === n.midi) {
+          mergedVoices.add(written[end]);
+          end++;
+        }
+        if (end > i + 1) {
+          const voices = written.slice(i, end);
+          if (digits.slice(i, end).some(d => d !== digit)) throw Error(`동시 유니슨의 운지가 다릅니다: ${bar + 1}마디`);
+          n.unison = voices.map(v => ({ staff: v.hand ? 1 : 2, d: v.d }));
+          n.d = Math.max(...voices.map(v => v.d));
+          n.up = n.t + n.d;
+          n.v = Math.max(...voices.map(v => v.v));
+        }
         n.hand = digit > 0 ? 1 : 0;
         n.finger = Math.abs(digit) - 1;
-      });
+        group.push(n);
+        i = end;
+      }
       // 어느 쪽 손으로 내성을 옮겨도 양손 폭을 지킬 수 없는 화음만 저음부터 굴린다.
       if (!group.some((_, split) => withinHandSpan(group.slice(0, split)) && withinHandSpan(group.slice(split)))) {
         const bass = group[0];
@@ -211,7 +233,7 @@ function applyFingering(notes: Note[], bars: number[], fingering: number[][][]) 
       }
     });
   }
-  notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  return notes.filter(n => !mergedVoices.has(n)).sort((a, b) => a.t - b.t || a.midi - b.midi);
 }
 
 function withinHandSpan(chord: Note[]) {
