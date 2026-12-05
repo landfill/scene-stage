@@ -1,14 +1,12 @@
 // 곡마다의 연출표: 같은 로우폴리 공연장, 곡마다 빛의 색과 연주자가 다르다.
 import type { Look } from './pianist';
 import type { Mood } from './sets';
-import { eveningChoraleFingering } from './data/evening-chorale-fingering';
 
 export type ShotId = 'hero' | 'hands' | 'profile' | 'lid';
 
 export interface Staging {
   /** Clairkeys 악보 번호(Clairkeys에 올리지 않고 악보 파일로 받은 곡은 없다) */
   sheet?: number;
-  fingering?: number[][][];
   title: string;
   en: string;
   /** en 제목의 언어(기본 영어) */
@@ -72,7 +70,6 @@ export const STAGING: Record<string, Staging> = {
   },
   'evening-chorale': {
     sheet: 107,
-    fingering: eveningChoraleFingering,
     title: '저녁 종소리',
     en: 'Evening Chorale',
     by: CLAIRKEYS,

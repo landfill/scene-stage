@@ -90,7 +90,7 @@ export function recital(slug: string): Mount {
     // ── 장면 짓기(데이터를 받은 뒤) ──────────────────
     let world: ReturnType<typeof build> | null = null;
     function build(raw: RawPiece) {
-      const P = readPiece(raw, S.fingering);
+      const P = readPiece(raw);
       duration = LEAD + P.length + TAIL;
       const pn = buildPiano(high, mats);
       scene.add(pn.group);

@@ -11,7 +11,7 @@ import { BW, WW, isBlack, keySurface, keyX } from '../src/works/piano-recital/pi
 
 const raw = JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/evening-chorale.json', import.meta.url)));
 const staging = STAGING['evening-chorale'];
-const piece = readPiece(raw, staging.fingering);
+const piece = readPiece(raw);
 const scoreTime = (n) => n.scoreT ?? n.t;
 const label = (n) => `m${piece.barAt(scoreTime(n)) + 1} ${n.t}s MIDI ${n.midi}`;
 

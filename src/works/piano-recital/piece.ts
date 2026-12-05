@@ -1,5 +1,6 @@
 // 한 곡의 연주 데이터: Clairkeys 음표(음높이·시작·길이·손)와 악보의 마디·셈여림을 읽어
 // 소리(세기·페달)와 연주자의 몸(손 위치·손가락·건반)이 같은 판단을 쓰도록 미리 풀어 둔다.
+import { eveningChoraleFingering } from './data/evening-chorale-fingering';
 
 export interface RawPiece {
   id: number;
@@ -58,7 +59,9 @@ function rng(seed: number) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-export function readPiece(raw: RawPiece, fingering?: number[][][]): Piece {
+const reviewedFingerings: Partial<Record<number, number[][][]>> = { 107: eveningChoraleFingering };
+
+export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id]): Piece {
   const bars = raw.bars;
   const barAt = (t: number) => {
     let lo = 0,
