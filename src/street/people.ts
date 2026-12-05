@@ -446,7 +446,7 @@ function stays(): Stay[] {
     lobB = { x: -0.95, z: -29.1 };
   const westA = { x: -8.9, z: -6.9 },
     westB = { x: -8.3, z: -7.42 };
-  // 와인딩 룸: 정면 좌표(u, w)의 자리. 안쪽을 보는 고개
+  // 12번가 재즈바: 정면 좌표(u, w)의 자리. 안쪽을 보는 고개
   const inBar = (u: number, w: number) => onFacade(BAR_V, u, w);
   const intoBar = yawToward(-BAR_V.nx, -BAR_V.nz);
   const barA = { x: -14.35, z: -15.45 },
@@ -471,26 +471,26 @@ function stays(): Stay[] {
     // 갤러리 테라스에서 진열창 너머를 보는 사람(포스터 사이), 계단 끝에 앉은 사람
     { x: -6.0, z: 14.3, yaw: yawToward(-1, 0.5), act: 'pocket', floor: 0.45, lo: true },
     { x: -5.0, z: 19.4, yaw: yawToward(1, 0), act: 'sitPhone', seat: 0.3, floor: 0.15 },
-    // 고치홀 로비 안(유리 너머)과 앞에서 누군가를 기다리는 사람
+    // 88번가 피아노홀 로비 안(유리 너머)과 앞에서 누군가를 기다리는 사람
     { ...lobA, yaw: toward(lobA, lobB), act: 'talk' },
     { ...lobB, yaw: toward(lobB, lobA), act: 'listen' },
     { x: 2.4, z: -29.8, yaw: 0.3, act: 'pocket' },
     // 문 오른쪽 앞은 입간판 자리라 왼쪽(문과 안내판 사이)에서 기다린다
     { x: -1.95, z: -23.4, yaw: Math.PI * 0.92, act: 'phone', lo: true },
-    // 와인딩 룸: 바 카운터의 손님 둘(남쪽 아치 창 너머), 무대 마이크 앞 가수(북쪽 아치 창 너머), 앞마당에서 이야기하는 둘
+    // 12번가 재즈바: 바 카운터의 손님 둘(남쪽 아치 창 너머), 무대 마이크 앞 가수(북쪽 아치 창 너머), 앞마당에서 이야기하는 둘
     { ...inBar(-BAR.window.u - 0.95, -2.25), yaw: intoBar, act: 'table', seat: 0.79, floor: 0.01, lo: true },
     { ...inBar(-BAR.window.u + 0.05, -2.25), yaw: intoBar, act: 'table', seat: 0.79, floor: 0.01 },
     { ...inBar(BAR.window.u - 0.6, -2.4), yaw: yawToward(BAR_V.nx, BAR_V.nz), act: 'clasp', floor: 0.42, lo: true },
     { ...barA, yaw: toward(barA, barB), act: 'talk' },
     { ...barB, yaw: toward(barB, barA), act: 'listen' },
-    // 위층 창 너머: 극장 영사실의 영사 기사(안쪽 영사기를 본다), 극장 사무실에서 창밖을 내다보는 사람, 홀덤카페 주인의 방
+    // 위층 창 너머: 극장 영사실의 영사 기사(안쪽 영사기를 본다), 극장 사무실에서 창밖을 내다보는 사람, 52번가 카드룸 주인의 방
     { ...onFacade(CINEMA, -7.5, -3.0), yaw: yawToward(-CINEMA.nx, -CINEMA.nz), act: 'clasp', floor: 4.3 },
     { ...onFacade(CINEMA, 7.3, -1.7), yaw: yawToward(CINEMA.nx, CINEMA.nz) + 0.3, act: 'phone', floor: 4.3 },
     { ...onFacade(CAFE, 4.4, -1.5), yaw: yawToward(CAFE.nx, CAFE.nz) - 0.25, act: 'pocket', floor: 4.4 },
     // 광장 서쪽 화분 옆
     { ...westA, yaw: toward(westA, westB), act: 'talk' },
     { ...westB, yaw: toward(westB, westA), act: 'listen' },
-    // 홀덤카페 카드 테이블(진열창 너머)
+    // 52번가 카드룸 카드 테이블(진열창 너머)
     card(-3.7, -1.25, 0),
     card(-3.7, 1.25, 0, true),
     card(-3.7, -0.6, -0.72),
@@ -556,13 +556,13 @@ function spots(): Spot[] {
     { x: -3.75, z: 6.3, yaw: yawToward(-1, 0), acts: ['stand', 'pocket'], venue: 'gallery' },
     { x: -3.75, z: 15.7, yaw: yawToward(-1, 0), acts: ['stand', 'phone'], venue: 'gallery' },
     at(13.2, -12.8, { x: 14.05, z: -13.35 }, ['stand', 'pocket'], 'cafe'),
-    // 와인딩 룸 포스터 앞
+    // 12번가 재즈바 포스터 앞
     at(-15.9, -9.6, onFacade(BAR_V, -2.15, 0), ['stand', 'pocket'], 'bar'),
     at(-15.7, -14.5, onFacade(BAR_V, 2.15, 0), ['stand', 'phone'], 'bar'),
   ];
 }
 
-/** 발이 닿는 높이: 갤러리 테라스·계단, 고치홀 앞 단, 언덕 길 */
+/** 발이 닿는 높이: 갤러리 테라스·계단, 88번가 피아노홀 앞 단, 언덕 길 */
 function groundAt(x: number, z: number) {
   if (z > 2 && z < 20 && x < -4.3 && x > -7.6) return x < -5.2 ? 0.45 : x < -4.75 ? 0.3 : 0.15;
   if (z < -24.8 && z > -26 && Math.abs(x) < 9) return 0.16;

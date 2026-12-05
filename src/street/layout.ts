@@ -1,11 +1,5 @@
-// 실공장 예술마을의 평면도. 단위는 미터, y는 위.
-// 옛 제사공장(실공장) 터를 고친 예술마을이라는 설정이다. 이름은 옛 건물의 내력에서 왔다:
-// 붉은 벽돌 3번 창고는 극장(3번창고 극장), 고치를 쪄 실을 뽑던 자리의 강판 상자는 공연장(고치홀),
-// 노출 콘크리트 사무동은 갤러리(사무동 갤러리). 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다.
-// 길 왼쪽이 사무동 갤러리, 오른쪽이 3번창고 극장, 길이 끝나면 광장과 청동 조각, 광장 끝에 고치홀. 그 너머는 언덕.
-// 광장 동쪽 화단 너머, 공장에 증기를 대던 붉은 벽돌 건물은 홀덤카페 STEAM & SPADES가 됐다. 작품 대신 카드 테이블이 있다.
-// 그 맞은편, 광장 서쪽 화단 너머의 톱니 지붕 벽돌 건물은 고치에서 뽑은 실을 실패에 감던 권사실(捲絲室)이었고,
-// 재즈바 THE WINDING ROOM(와인딩 룸)이 됐다. 고치홀은 피아노 독주회만, 그 밖의 음악(재즈·색소폰·발라드)은 와인딩 룸에서 한다.
+// 아트스트리트의 평면도. 단위는 미터, y는 위. 남쪽 입구 길에서 북쪽 광장으로 들어선다.
+// 광장에 다섯 거리가 모인다. 건물마다 자기 장르의 번지수를 단다.
 // 안내판(표지판)이 다섯 건물과 거기 걸린 작품을 알려 준다. 길 들머리, 건물마다 하나, 광장에 하나.
 // 이 파일은 빌드 스크립트(scripts/detail-pages.mjs)도 Node로 바로 읽는다: 다른 모듈을 가져오지 않는다.
 
@@ -25,6 +19,7 @@ export interface Venue {
   id: VenueId;
   /** 건물 앞 주소(/piano-hall). 간판 이름이 바뀌어도 그대로 둔다 */
   path: string;
+  number: string;
   name: string;
   /** 간판의 영문 이름 */
   en: string;
@@ -47,25 +42,25 @@ export interface Venue {
   stand: number;
   /** 문(과 문 위 안내)이 정면에서 바깥쪽으로 떨어진 거리 */
   doorInset: number;
-  /** 작품 대신 들어가서 하는 게임(홀덤카페) */
+  /** 작품 대신 들어가서 하는 게임(52번가 카드룸) */
   game?: 'holdem';
 }
 
 export const EYE = 1.62;
 /**
- * 3번창고 극장 문 위 차양(글판 상자). y는 밑면 높이, d는 벽에서 내민 길이.
+ * 24번가 극장 문 위 차양(글판 상자). y는 밑면 높이, d는 벽에서 내민 길이.
  * 밑면을 문 양옆 포스터 틀(윗변 3.45m)보다 높이 걸어, 포스터 앞에 다가가 올려다봐도 차양이 포스터를 가리지 않게 한다.
  */
 export const MARQUEE = { y: 3.5, h: 1.0, w: 4.4, d: 1.4 };
 /**
- * 3번창고 극장 차양 위 벽의 큰 포스터 둘(상영작 가운데 가장 최근에 오른 두 편, 왼쪽이 더 최근).
+ * 24번가 극장 차양 위 벽의 큰 포스터 둘(상영작 가운데 가장 최근에 오른 두 편, 왼쪽이 더 최근).
  * 길 들머리에서 걸어오며 멀리서도 보인다. u는 가운데, y는 가운데 높이
  */
 export const BILLBOARD = { u: [-1.5, 1.5], y: 6.85, w: 2.6, h: 3.9 };
-/** 가장 최근에 오른 작품 n편(featuredOrder가 큰 순): 고치홀 입간판, 극장 차양 위 큰 포스터 */
+/** 가장 최근에 오른 작품 n편(featuredOrder가 큰 순): 88번가 피아노홀 입간판, 극장 차양 위 큰 포스터 */
 export const newest = <T extends { featuredOrder: number }>(list: T[], n: number) => [...list].sort((a, b) => b.featuredOrder - a.featuredOrder).slice(0, n);
 /**
- * 고치홀 포스터 벽: 유리 로비 양옆 강판 벽에 두 줄 격자로 모은다(정면에 서면 한 화면에 든다).
+ * 88번가 피아노홀 포스터 벽: 유리 로비 양옆 강판 벽에 두 줄 격자로 모은다(정면에 서면 한 화면에 든다).
  * 로비에 가까운 열부터, 열마다 아랫줄·윗줄, 왼쪽·오른쪽 번갈아 채운다. 한쪽에 네 열, 모두 열여섯 자리
  */
 export const HALL_WALL = {
@@ -82,7 +77,7 @@ export const HALL_WALL = {
   label: { w: 1.06, h: 0.7 },
 };
 /**
- * 고치홀 앞 입간판: 가장 최근에 오른 곡 둘(featuredOrder가 큰 순)을 유리문 오른쪽 앞에 세운다(왼쪽에는 안내판).
+ * 88번가 피아노홀 앞 입간판: 가장 최근에 오른 곡 둘(featuredOrder가 큰 순)을 유리문 오른쪽 앞에 세운다(왼쪽에는 안내판).
  * 문 가까이 둬서, 건물 앞 전체를 보는 자리에서 포스터 벽(첫 열 4.92m부터)을 가리지 않는다. face는 판이 바라보는 쪽
  */
 export const HALL_STANDS = [
@@ -92,7 +87,7 @@ export const HALL_STANDS = [
 /** 입간판 크기: 포스터(2:3)와 그 위 머리띠, 바닥에서 띄운 높이 */
 export const STAND = { w: 0.74, h: 1.11, head: 0.2, bottom: 0.56 };
 /**
- * 와인딩 룸 정면: 문 양옆에 포스터 둘씩(앞마당 안), 그 바깥은 아치 창(화단 너머로 무대와 바가 보인다).
+ * 12번가 재즈바 정면: 문 양옆에 포스터 둘씩(앞마당 안), 그 바깥은 아치 창(화단 너머로 무대와 바가 보인다).
  * 지붕은 톱니 셋(5m마다, 북쪽을 보는 가파른 쪽이 유리). 벽 위 끝 높이와 톱니 꼭대기 높이
  */
 export const BAR = { wallTop: 6.2, peak: 8.7, teeth: 3, window: { u: 5.75, w: 2.5, sill: 0.75, top: 4.1 } };
@@ -101,10 +96,11 @@ export const VENUES: Venue[] = [
   {
     id: 'hall',
     path: 'piano-hall',
-    name: '고치홀',
-    en: 'COCOON HALL',
+    number: '88',
+    name: '88번가 피아노홀',
+    en: '88th St. Piano Hall',
     kind: '공연',
-    sign: '공연장',
+    sign: '피아노홀',
     x: 0,
     z: -26,
     nx: 0,
@@ -123,8 +119,9 @@ export const VENUES: Venue[] = [
     // 광장 서쪽 화단을 끊은 앞마당 끝. 카페와 마주 본다
     id: 'bar',
     path: 'jazz-bar',
-    name: '와인딩 룸',
-    en: 'THE WINDING ROOM',
+    number: '12',
+    name: '12번가 재즈바',
+    en: 'Twelve Bar',
     kind: '재즈',
     sign: '재즈바',
     x: -18.2,
@@ -147,8 +144,9 @@ export const VENUES: Venue[] = [
   {
     id: 'cinema',
     path: 'cinema',
-    name: '3번창고 극장',
-    en: 'WAREHOUSE No.3 CINEMA',
+    number: '24',
+    name: '24번가 극장',
+    en: 'Cinema 24',
     kind: '영화',
     sign: '극장',
     x: 5.4,
@@ -173,8 +171,9 @@ export const VENUES: Venue[] = [
     // 사무동 1층 유리 진열창 안쪽(유리에서 0.4m 안)에 전시벽을 세우고 작품을 건다. 바닥은 테라스 높이(0.45m)
     id: 'gallery',
     path: 'gallery',
-    name: '사무동 갤러리',
-    en: 'MILL OFFICE GALLERY',
+    number: '1',
+    name: '1번가 갤러리',
+    en: 'One of One',
     kind: '전시',
     sign: '갤러리',
     x: -6.92,
@@ -200,11 +199,11 @@ export const VENUES: Venue[] = [
     // 광장 동쪽 화단 뒤. 화단을 끊은 길로 문까지 간다. 포스터 대신 진열창 너머로 카드 테이블이 보인다
     id: 'cafe',
     path: 'card-room',
-    name: '홀덤카페',
-    // 옛 보일러(증기)와 카드(스페이드)
-    en: 'STEAM & SPADES',
+    number: '52',
+    name: '52번가 카드룸',
+    en: 'Fifty-Two',
     kind: '게임',
-    sign: '홀덤카페',
+    sign: '카드룸',
     x: 18.2,
     z: -12,
     nx: -1,
@@ -223,7 +222,7 @@ export const VENUES: Venue[] = [
 export const venueById = (id: string | null | undefined) => VENUES.find((v) => v.id === id);
 /**
  * 작품 → 건물: 작품 데이터의 venue(피아노 독주 hall, 그 밖의 음악 bar, 영화 장면 cinema, 시 gallery).
- * 적지 않았으면 분류를 따른다(scene = 극장, 그 밖은 와인딩 룸). 홀덤카페는 작품을 걸지 않는다
+ * 적지 않았으면 분류를 따른다(scene = 극장, 그 밖은 12번가 재즈바). 52번가 카드룸은 작품을 걸지 않는다
  */
 export const venueOf = (w: { category: string; venue?: string | null }): VenueId => {
   const v = venueById(w.venue);
@@ -233,7 +232,7 @@ export const venueOf = (w: { category: string; venue?: string | null }): VenueId
 /**
  * 거리의 주소: 들머리 /, 건물 앞 /{path}, 작품 /works/{slug}, 들어가서 감상 …/play.
  * 작품 주소에는 건물을 넣지 않는다: 작품이 다른 건물로 옮겨 가도 퍼진 링크(유튜브 설명란 등)가 그대로 맞는다.
- * 작품이 없는 건물(홀덤카페)은 건물 주소에 /play를 붙인다
+ * 작품이 없는 건물(52번가 카드룸)은 건물 주소에 /play를 붙인다
  */
 export const placeUrl = (v: Venue | null, work?: string | null, inside = false) => {
   const base = work ? `/works/${work}` : v ? `/${v.path}` : '/';
@@ -296,9 +295,9 @@ export const WALK: Rect[] = [
   { x0: -13.4, x1: 13.4, z0: -24.9, z1: -1.2 },
   // 광장 북서쪽 모퉁이(언덕 길 들머리)
   { x0: -17.6, x1: -13.4, z0: -24.9, z1: -21.2 },
-  // 광장 동쪽: 화단 사이 길로 홀덤카페 문 앞까지
+  // 광장 동쪽: 화단 사이 길로 52번가 카드룸 문 앞까지
   { x0: 13.4, x1: 17.7, z0: -13.8, z1: -10.2 },
-  // 광장 서쪽: 화단을 넓게 끊은 와인딩 룸 앞마당(포스터 넷과 문이 다 든다)
+  // 광장 서쪽: 화단을 넓게 끊은 12번가 재즈바 앞마당(포스터 넷과 문이 다 든다)
   { x0: -17.7, x1: -13.4, z0: -16.4, z1: -7.6 },
 ];
 export interface Circle {
@@ -307,7 +306,7 @@ export interface Circle {
   r: number;
 }
 export const SCULPTURE = { x: 0, z: -11, plinth: 2.05 };
-/** 화단(쌓은 돌 벽): 들머리 길 양쪽, 광장 동·서쪽. 동쪽은 홀덤카페 길에서, 서쪽은 와인딩 룸 앞마당에서 끊긴다 */
+/** 화단(쌓은 돌 벽): 들머리 길 양쪽, 광장 동·서쪽. 동쪽은 52번가 카드룸 길에서, 서쪽은 12번가 재즈바 앞마당에서 끊긴다 */
 export interface Bed {
   x0: number;
   x1: number;
@@ -324,7 +323,7 @@ export const BEDS: Bed[] = [
 ];
 // ── 안내판(표지판) ────────────────────────────────────────────
 // 같은 판을 길 들머리, 건물마다 하나, 광장에 세운다. 판에는 마을 전체(건물·작품)와 '지금 여기', 그 자리에서 본 방향·거리, 작은 지도.
-// 건물 앞에 섰을 때 포스터·명판·문을 가리지 않는 자리, 홀덤카페 진열창으로 가는 시선을 막지 않는 자리에 둔다.
+// 건물 앞에 섰을 때 포스터·명판·문을 가리지 않는 자리, 52번가 카드룸 진열창으로 가는 시선을 막지 않는 자리에 둔다.
 export interface Sign {
   id: string;
   x: number;
@@ -342,18 +341,18 @@ export interface Sign {
 export const SIGN = { w: 1.55, h: 2.7, bottom: 0.32 };
 export const SIGNS: Sign[] = [
   { id: 'entry', x: -2.75, z: 22.6, face: { x: 0.3, z: 29 }, here: '남쪽 들머리', ahead: { x: 0, z: -1 } },
-  // 광장 남동쪽, 길에서 들어서는 사람을 본다(조각과 고치홀로 가는 시선 오른쪽)
+  // 광장 남동쪽, 길에서 들어서는 사람을 본다(조각과 88번가 피아노홀로 가는 시선 오른쪽)
   { id: 'plaza', x: 5.0, z: -4.2, face: { x: -0.5, z: 2.0 }, here: '광장' },
-  // 고치홀 유리 로비 왼쪽 앞: 문과 포스터 벽 사이(정면에서 포스터를 가리지 않는다)
-  { id: 'hall', x: -2.9, z: -24.5, face: { x: -1.3, z: -14 }, here: '고치홀 앞', venue: 'hall', ahead: { x: 0, z: -1 } },
+  // 88번가 피아노홀 유리 로비 왼쪽 앞: 문과 포스터 벽 사이(정면에서 포스터를 가리지 않는다)
+  { id: 'hall', x: -2.9, z: -24.5, face: { x: -1.3, z: -14 }, here: '88번가 피아노홀 앞', venue: 'hall', ahead: { x: 0, z: -1 } },
   // 극장 남쪽 데크 끝, 들머리에서 오는 사람을 본다
-  { id: 'cinema', x: 2.8, z: 16.6, face: { x: -1.5, z: 20.5 }, here: '3번창고 극장 앞', venue: 'cinema' },
+  { id: 'cinema', x: 2.8, z: 16.6, face: { x: -1.5, z: 20.5 }, here: '24번가 극장 앞', venue: 'cinema' },
   // 갤러리 계단 남쪽 끝(광장 쪽)
-  { id: 'gallery', x: -3.7, z: 2.6, face: { x: 0.5, z: 6.5 }, here: '사무동 갤러리 앞', venue: 'gallery' },
+  { id: 'gallery', x: -3.7, z: 2.6, face: { x: 0.5, z: 6.5 }, here: '1번가 갤러리 앞', venue: 'gallery' },
   // 카페 길 어귀 남쪽, 큰 나무 옆(광장에서 카페 진열창으로 가는 시선 밖)
-  { id: 'cafe', x: 12.2, z: -15.0, face: { x: 8, z: -11 }, here: '홀덤카페 앞', venue: 'cafe' },
-  // 와인딩 룸 앞마당 북쪽 어귀(정면을 보는 자리에서는 시야 밖), 광장에서 오는 사람을 본다
-  { id: 'bar', x: -12.2, z: -17.4, face: { x: -8, z: -13 }, here: '와인딩 룸 앞', venue: 'bar' },
+  { id: 'cafe', x: 12.2, z: -15.0, face: { x: 8, z: -11 }, here: '52번가 카드룸 앞', venue: 'cafe' },
+  // 12번가 재즈바 앞마당 북쪽 어귀(정면을 보는 자리에서는 시야 밖), 광장에서 오는 사람을 본다
+  { id: 'bar', x: -12.2, z: -17.4, face: { x: -8, z: -13 }, here: '12번가 재즈바 앞', venue: 'bar' },
 ];
 /** 판이 바라보는 쪽(단위 벡터) */
 export function signNormal(s: Sign) {
@@ -388,16 +387,16 @@ export const LAMPS: { x: number; z: number; arm: number; banner?: number; shadow
   { x: -12.75, z: -21.5, arm: 1 },
   { x: 12.75, z: -4.6, arm: -1 },
 ];
-/** 광장 남쪽 벤치(조각과 고치홀을 바라본다)와 그 옆 휴지통 */
+/** 광장 남쪽 벤치(조각과 88번가 피아노홀을 바라본다)와 그 옆 휴지통 */
 export const BENCHES = [
   { x: -7, z: -2.4, bin: -8.6 },
   { x: 7, z: -2.4, bin: 8.6 },
 ];
 /** 갤러리 쪽 길가 자전거 거치대 */
 export const BIKES = { x: -3.72, z: 15.3 };
-/** 홀덤카페 길 어귀의 입간판 */
+/** 52번가 카드룸 길 어귀의 입간판 */
 export const AFRAME = { x: 14.05, z: -13.35 };
-/** 와인딩 룸 앞마당 남쪽 어귀의 입간판(오늘의 연주 순서). 가로등 옆, 정면을 보는 자리의 시선 밖 */
+/** 12번가 재즈바 앞마당 남쪽 어귀의 입간판(오늘의 연주 순서). 가로등 옆, 정면을 보는 자리의 시선 밖 */
 export const BAR_AFRAME = { x: -13.95, z: -8.15 };
 export const OBSTACLES: Circle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },

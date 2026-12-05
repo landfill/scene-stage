@@ -1,9 +1,9 @@
 // 거리의 물건과 때: 현실감과 공간감은 '있을 자리에 있는 것'에서 나온다(MengTo의 방법: 실제 등기구 자리의 빛,
-// 반복 부재의 마모, 물 흐름). 가로등(깃발·공기 속 빛·그림자), 길 위 줄전구, 극장 차양 전구, 홀덤카페의 포커 칩 간판과
+// 반복 부재의 마모, 물 흐름). 가로등(깃발·공기 속 빛·그림자), 길 위 줄전구, 극장 차양 전구, 52번가 카드룸의 포커 칩 간판과
 // 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
 import * as THREE from 'three';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
-import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, signNormal } from './layout';
+import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
 import type { Place } from './district';
 
 const WARM = new THREE.Color('#ffc078');
@@ -13,12 +13,12 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export interface PropTex {
   banners: THREE.Texture[];
   chalk: THREE.Texture;
-  /** 와인딩 룸 입간판(오늘의 연주) */
+  /** 12번가 재즈바 입간판(오늘의 연주) */
   setList: THREE.Texture;
   chipFace: THREE.Texture;
   chipEdge: THREE.Texture;
-  plates: THREE.Texture[];
-  /** 고치홀 벽의 공연 깃발 둘 */
+  plates: Map<VenueId, THREE.Texture>;
+  /** 88번가 피아노홀 벽의 공연 깃발 둘 */
   concert: THREE.Texture[];
   /** 갤러리 기획전 현수막 */
   exhibition: THREE.Texture;
@@ -51,7 +51,8 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     for (const s of [-1, 1]) {
       const m = base.clone().multiply(new THREE.Matrix4().setPosition(0, 0.95, 0)).multiply(new THREE.Matrix4().makeRotationX(s * 0.2)).multiply(new THREE.Matrix4().setPosition(0, -0.49, 0));
       b.put('wood', box(0.64, 0.98, 0.03, [1, 1]), m);
-      if (s < 0) {
+      // 광장을 보는 다리의 바깥 면에 칠판을 붙인다.
+      if (s > 0) {
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.82), new THREE.MeshBasicMaterial({ map: board, color: new THREE.Color(0.7, 0.7, 0.7) }));
         mesh.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.017)));
         scene.add(mesh);
@@ -160,10 +161,10 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     b.put('steel', box(w + 0.16, 0.045, 0.045), P.m(u, yTop + 0.03, 0.1));
     for (const s of [-1, 1]) b.put('steel', box(0.04, 0.04, 0.1), P.m(u + s * (w / 2 + 0.04), yTop + 0.03, 0.05));
   };
-  // 고치홀: 유리 로비 양옆 강판 벽에 길게 드리운 공연 깃발(건반·LIVE)
+  // 88번가 피아노홀: 유리 로비 양옆 강판 벽에 길게 드리운 공연 깃발(건반·LIVE)
   hang(places.hall, -12.3, 10.4, 1.3, 4.2, tex.concert[0]);
   hang(places.hall, 12.3, 10.4, 1.3, 4.2, tex.concert[1 % tex.concert.length]);
-  // 3번창고 극장: 세로 간판 두 면 둘레의 전구(옛 극장식)
+  // 24번가 극장: 세로 간판 두 면 둘레의 전구(옛 극장식)
   {
     const P = places.cinema;
     for (const s of [-1, 1]) {
@@ -182,7 +183,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
         }
     }
   }
-  // 사무동 갤러리: 위층 콘크리트 벽의 기획전 현수막과 그 위 그림 조명, 문 옆 유리의 흰 글자
+  // 1번가 갤러리: 위층 콘크리트 벽의 기획전 현수막과 그 위 그림 조명, 문 옆 유리의 흰 글자
   {
     const P = places.gallery;
     hang(P, -1.6, 9.25, 2.1, 4.2, tex.exhibition, 0.78);
@@ -200,7 +201,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     scene.add(vm);
   }
 
-  // ── 홀덤카페: 벽에서 내민 포커 칩 간판, 네온이 벽돌에 번진 붉은빛, 입간판 ────
+  // ── 52번가 카드룸: 벽에서 내민 포커 칩 간판, 네온이 벽돌에 번진 붉은빛, 입간판 ────
   {
     const P = places.cafe;
     const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 64, 1), [
@@ -222,7 +223,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     // 입간판: 광장 쪽(-x)으로 조금 비스듬히
     aFrame(AFRAME.x, AFRAME.z, Math.atan2(-1, 0.25), tex.chalk);
   }
-  // 와인딩 룸 입간판: 칠판이 광장 쪽(+x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
+  // 12번가 재즈바 입간판: 칠판이 광장 쪽(+x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
   aFrame(BAR_AFRAME.x, BAR_AFRAME.z, Math.atan2(0.34, -0.94), tex.setList);
 
   // ── 광장 벤치와 휴지통 ───────────────────────────────────
@@ -268,16 +269,16 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   }
 
   // ── 주소 판(파란 법랑) ────────────────────────────────────
-  const plate = (P: Place, u: number, i: number) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshBasicMaterial({ map: tex.plates[i], color: new THREE.Color(0.55, 0.55, 0.55) }));
-    m.applyMatrix4(P.m(u, 2.7, 0.02));
+  const plate = (P: Place, u: number, id: VenueId, y = 2.7) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshBasicMaterial({ map: tex.plates.get(id)!, color: new THREE.Color(0.55, 0.55, 0.55) }));
+    m.applyMatrix4(P.m(u, y, 0.02));
     scene.add(m);
   };
-  plate(places.hall, -13.4, 0);
-  plate(places.cinema, 8.55, 1);
-  plate(places.gallery, -8.5, 2);
-  plate(places.cafe, 6.0, 3);
-  plate(places.bar, -7.2, 4);
+  plate(places.hall, -13.4, 'hall');
+  plate(places.cinema, 8.55, 'cinema');
+  plate(places.gallery, -8.5, 'gallery');
+  plate(places.cafe, 6.0, 'cafe');
+  plate(places.bar, -7.2, 'bar', 2.4);
 
   // ── 접지 그림자: 벽·단·화단 밑동, 물건 아래 ─────────────────
   {
@@ -320,7 +321,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   {
     const { hall, bar, cinema, gallery, cafe } = places;
     for (const u of [-6.9, 6.9]) b.put('streak', wallStrip(cinema, u - 1.45, u + 1.45, 2.9, 1.6));
-    // 와인딩 룸: 처마 띠 아래와 아치 창 둘레
+    // 12번가 재즈바: 처마 띠 아래와 아치 창 둘레
     for (const [u0, u1] of [
       [-7.3, -5.9],
       [-2.9, -1.6],

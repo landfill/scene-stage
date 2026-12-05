@@ -625,7 +625,7 @@ export function drawLobby(g: Ctx, w: number, h: number) {
     g.fillRect(0, 0, w, h);
   }
 }
-/** 홀덤카페 안: 짙은 나무 벽, 바 선반의 병, 초록 펠트 테이블 위로 떨어지는 갓등 빛 */
+/** 52번가 카드룸 안: 짙은 나무 벽, 바 선반의 병, 초록 펠트 테이블 위로 떨어지는 갓등 빛 */
 export function drawCardRoom(g: Ctx, w: number, h: number) {
   const r = rng(13);
   const wall = g.createLinearGradient(0, 0, 0, h);
@@ -707,7 +707,7 @@ export function drawCardRoom(g: Ctx, w: number, h: number) {
   }
 }
 /**
- * 와인딩 룸 1층 안쪽 벽(정면 u -7.2..7.2, 바닥에서 4.4m). 왼쪽 아치 창 너머는 바(병 선반과 바텐더),
+ * 12번가 재즈바 1층 안쪽 벽(정면 u -7.2..7.2, 바닥에서 4.4m). 왼쪽 아치 창 너머는 바(병 선반과 바텐더),
  * 가운데 문 너머는 붉은 벨벳 휘장, 오른쪽 아치 창 너머는 무대(그랜드 피아노·콘트라베이스·드럼, 위에서 떨어지는 핀 조명)
  */
 export function drawJazzRoom(g: Ctx, w: number, h: number) {
@@ -946,11 +946,11 @@ export function drawJazzRoom(g: Ctx, w: number, h: number) {
 }
 
 // ── 위층 방(창 너머, 3.6m 남짓한 방의 안쪽 벽) ─────────────────
-type Upper = 'booth' | 'office' | 'boiler' | 'den';
+type Upper = 'booth' | 'office' | 'library' | 'den';
 /**
  * 위층 방 안쪽 벽: booth 극장 영사·필름 보관실(필름 통 선반, 영사기, 되감기 탁자), office 극장 사무실(상영 시간표,
- * 옛 포스터 액자, 녹색 갓 탁상등), boiler 홀덤카페 옛 보일러실(리벳 박은 보일러 통, 배관, 압력계),
- * den 홀덤카페 주인의 방(핀으로 꽂은 핸드 차트, 트로피·칩 상자 선반, 낡은 가죽 의자). 아래쪽은 창턱에 가려 거의 안 보인다
+ * 옛 포스터 액자, 녹색 갓 탁상등), library 52번가 카드룸 서재(책장과 독서등),
+ * den 52번가 카드룸 주인의 방(핀으로 꽂은 핸드 차트, 트로피·칩 상자 선반, 낡은 가죽 의자). 아래쪽은 창턱에 가려 거의 안 보인다
  */
 export function drawUpper(kind: Upper) {
   return (g: Ctx, w: number, h: number) => {
@@ -1070,56 +1070,24 @@ export function drawUpper(kind: Upper) {
         g.fillStyle = 'rgba(0,0,0,0.12)';
         g.fillRect(0, h * (0.05 + k * 0.05), w, h * 0.018);
       }
-    } else if (kind === 'boiler') {
-      wallOf('#241a14', '#130d0a');
-      // 리벳 박은 보일러 통(가운데, 둥근 옆면)
-      const bx = w * 0.5,
-        by = h * 0.58;
-      const body = g.createLinearGradient(bx - w * 0.3, 0, bx + w * 0.3, 0);
-      body.addColorStop(0, '#2a1a12');
-      body.addColorStop(0.45, '#7a4a2c');
-      body.addColorStop(1, '#1e130d');
-      g.fillStyle = body;
-      g.beginPath();
-      g.roundRect(bx - w * 0.3, by - h * 0.34, w * 0.6, h * 0.6, w * 0.08);
-      g.fill();
-      g.fillStyle = 'rgba(255,210,160,0.5)';
-      for (let k = 0; k < 4; k++) for (let x = bx - w * 0.27; x < bx + w * 0.28; x += w * 0.035) g.fillRect(x, by - h * 0.3 + k * h * 0.17, 3, 3);
-      // 아궁이 문틈의 불빛
-      glow(bx, by + h * 0.16, w * 0.18, 0.7, '255,140,60');
-      g.fillStyle = '#120a06';
-      g.fillRect(bx - w * 0.08, by + h * 0.08, w * 0.16, h * 0.12);
-      g.fillStyle = 'rgba(255,150,70,0.85)';
-      g.fillRect(bx - w * 0.07, by + h * 0.185, w * 0.14, 4);
-      // 배관과 밸브 바퀴, 압력계
-      g.strokeStyle = '#5a4030';
-      g.lineWidth = 14;
-      g.beginPath();
-      g.moveTo(bx - w * 0.2, by - h * 0.34);
-      g.lineTo(bx - w * 0.2, h * 0.08);
-      g.lineTo(w * 0.02, h * 0.08);
-      g.moveTo(bx + w * 0.15, by - h * 0.34);
-      g.lineTo(bx + w * 0.15, h * 0.16);
-      g.lineTo(w * 0.98, h * 0.16);
-      g.stroke();
-      g.strokeStyle = '#b0402a';
-      g.lineWidth = 5;
-      g.beginPath();
-      g.arc(w * 0.85, h * 0.16, w * 0.04, 0, Math.PI * 2);
-      g.stroke();
-      for (const x of [0.12, 0.84]) {
-        g.fillStyle = '#ece2cc';
-        g.beginPath();
-        g.arc(w * x, h * 0.42, w * 0.045, 0, Math.PI * 2);
-        g.fill();
-        g.strokeStyle = '#1a1410';
-        g.lineWidth = 3;
-        g.beginPath();
-        g.moveTo(w * x, h * 0.42);
-        g.lineTo(w * x + w * 0.03 * Math.cos(-0.6 - r()), h * 0.42 + w * 0.03 * Math.sin(-0.6 - r()));
-        g.stroke();
+    } else if (kind === 'library') {
+      wallOf('#433225', '#241b17');
+      const spines = ['#944837', '#48665a', '#b58a54', '#526881', '#ceba91'];
+      for (const shelf of [0.36, 0.68]) {
+        let x = w * 0.09;
+        for (let k = 0; k < 15; k++) {
+          const bw = w * (0.033 + r() * 0.017);
+          const bh = h * (0.13 + r() * 0.12);
+          g.fillStyle = spines[Math.floor(r() * spines.length)];
+          g.fillRect(x, h * shelf - bh, bw, bh);
+          g.fillStyle = '#d2b58a';
+          g.fillRect(x + 2, h * shelf - bh * 0.75, bw - 4, 3);
+          x += bw + 2;
+        }
+        g.fillStyle = '#916346';
+        g.fillRect(w * 0.06, h * shelf, w * 0.88, h * 0.026);
       }
-      glow(w * 0.5, h * 0.05, w * 0.4, 0.25);
+      glow(w * 0.38, h * 0.15, w * 0.58, 0.36);
     } else {
       wallOf('#2a1414', '#160b0a');
       // 코르크판에 꽂은 핸드 차트(13×13 격자에 색칸)

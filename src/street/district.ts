@@ -1,4 +1,4 @@
-// 거리를 짓는다: 바닥, 공연장(내후성 강판), 재즈바(톱니 지붕 옛 권사실), 극장(붉은 벽돌 창고), 갤러리(노출 콘크리트), 홀덤카페(옛 벽돌 보일러 건물), 광장의 조각·벤치·화단·볼라드,
+// 거리를 짓는다: 바닥, 공연장(내후성 강판), 재즈바(톱니 지붕), 극장(붉은 벽돌 창고), 갤러리(노출 콘크리트), 52번가 카드룸(벽돌 건물), 광장의 조각·벤치·화단·볼라드,
 // 안내판, 뒤편 건물과 언덕 길, 언덕. 고정된 것은 재질별로 묶어 한 번에 그리고, 움직이거나 빛이 바뀌는 것
 // (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
@@ -55,7 +55,7 @@ export interface PosterOut {
   linkQuad: Quad;
   venue: VenueId;
 }
-/** 벽 포스터 말고 따로 내건 것: 고치홀 앞 입간판(stand), 극장 차양 위 큰 포스터(bill). 누르면 그 작품 */
+/** 벽 포스터 말고 따로 내건 것: 88번가 피아노홀 앞 입간판(stand), 극장 차양 위 큰 포스터(bill). 누르면 그 작품 */
 export interface FeatureIn {
   key: string;
   slug: string;
@@ -81,6 +81,7 @@ export interface DoorOut {
   inward: THREE.Vector3;
 }
 export interface DistrictOut {
+  channel: Quad;
   posters: Map<string, PosterOut>;
   features: FeatureOut[];
   doors: Map<VenueId, DoorOut>;
@@ -367,7 +368,7 @@ function gallery(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   return P;
 }
 
-// ── 홀덤카페 STEAM & SPADES: 옛 붉은 벽돌 보일러 건물, 쇠 창틀 너머 카드 테이블, 굴뚝 ───────
+// ── 52번가 카드룸 Fifty-Two: 붉은 벽돌 건물, 쇠 창틀 너머 카드 테이블, 굴뚝 ───────
 // 1층 진열창 뒤로 깊이 3.3m의 방을 둔다(바닥·천장·옆벽·안쪽 벽 그림). 그 안에 초록 펠트 테이블과 갓등
 function cafe(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   const P = new Place(v);
@@ -386,13 +387,13 @@ function cafe(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
     { x: W - 3.3, y: 5.0, w: 1.7, h: 2.3 },
   ];
   b.put('brick', wall(W, H, [...win, door, ...upper], TILE.brick, 0.3), P.m(-W / 2, 0, 0));
-  // 방 위와 뒤의 몸체, 방 양옆 벽. 위층 창 뒤로 방을 파낸다: 왼쪽은 옛 보일러실, 오른쪽은 주인의 방
+  // 방 위와 뒤의 몸체, 방 양옆 벽. 위층 창 뒤로 방을 파낸다: 왼쪽은 서재, 오른쪽은 주인의 방
   const rooms: Cut[] = upper.map((o) => {
     const u = o.x - W / 2 + o.w / 2;
     return { u0: u - 1.35, u1: u + 1.35, y0: 4.4, y1: 7.95, back: -3.3 };
   });
   carved(b, P, 'brick', TILE.brick, -W / 2, W / 2, RH, H, -0.3, -R, rooms);
-  upperRoom(b, P, rooms[0], -0.3, 'upperBoiler');
+  upperRoom(b, P, rooms[0], -0.3, 'upperLibrary');
   upperRoom(b, P, rooms[1], -0.3, 'upperDen');
   b.put('brick', box(W, H, D - R, TILE.brick), P.m(0, H / 2, -R - (D - R) / 2));
   for (const s of [-1, 1]) b.put('brick', box(0.3, RH, R - 0.3, TILE.brick), P.m(s * (W / 2 - 0.15), RH / 2, -0.3 - (R - 0.3) / 2));
@@ -453,9 +454,9 @@ function cafe(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   return P;
 }
 
-// ── 재즈바 THE WINDING ROOM: 옛 권사실. 톱니 지붕 박공이 그대로 드러난 붉은 벽돌 정면 ─────────────
+// ── 재즈바 Twelve Bar: 톱니 지붕 박공이 그대로 드러난 붉은 벽돌 정면 ─────────────
 // 가운데 아치 문(위는 부채꼴 채광창, 거기 지금 하는 곡), 양옆 포스터 넷, 그 바깥 아치 창 너머로 바와 무대.
-// 박공마다 둥근 창, 처마 높이에 벽돌 띠. 문 위에 실패 네온, 남쪽에 JAZZ 세로 간판
+// 박공마다 둥근 창, 처마 높이에 벽돌 띠. 문 위에 음표 네온, 남쪽에 JAZZ 세로 간판
 function bar(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   const P = new Place(v);
   const W = v.width,
@@ -903,7 +904,7 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
     // 문 위 안내(고른 작품)
     const tw = d.w,
       th = 0.62;
-    // 극장은 차양 앞면 아래 띠, 와인딩 룸은 아치 문 위 부채꼴 채광창 안, 공연장은 유리문 위(멀리언 앞)
+    // 극장은 차양 앞면 아래 띠, 12번가 재즈바는 아치 문 위 부채꼴 채광창 안, 공연장은 유리문 위(멀리언 앞)
     const cin = v.id === 'cinema',
       arch = v.id === 'bar';
     const [pw, ph] = cin ? [4.2, 0.38] : arch ? [1.5, 0.42] : [tw, th];
@@ -937,16 +938,19 @@ export function buildDistrict(
     signs: THREE.Texture[];
     transoms: Map<VenueId, THREE.Texture>;
     hallName: THREE.Texture;
+    channel: THREE.Texture;
+    cinemaNumber: THREE.Texture;
+    chimney: THREE.Texture;
     marquee: THREE.Texture;
     blade: THREE.Texture;
     plaque: THREE.Texture;
     neon: THREE.Texture;
     ghost: THREE.Texture;
-    /** 와인딩 룸: 실패 네온, JAZZ 세로 간판, 벽돌에 바랜 옛 이름 */
+    /** 12번가 재즈바: 음표 네온, JAZZ 세로 간판, 벽돌에 바랜 옛 이름 */
     barNeon: THREE.Texture;
     barBlade: THREE.Texture;
     barGhost: THREE.Texture;
-    /** 고치홀 입간판·극장 큰 포스터의 그림(key: stand:0, stand:1, bill:0, bill:1) */
+    /** 88번가 피아노홀 입간판·극장 큰 포스터의 그림(key: stand:0, stand:1, bill:0, bill:1) */
     features: FeatureIn[];
     props: PropTex;
   },
@@ -978,7 +982,7 @@ export function buildDistrict(
   for (let z = 30; z >= 1; z -= 4.2) if (Math.abs(z - PYLON.z) > 1.6) bl.push([-4.12, z]);
   for (let z = 30.5; z >= 17.5; z -= 4.2) bl.push([3.38, z]);
   for (let z = -2.5; z >= -24; z -= 4.3) {
-    if (Math.abs(z + 12) > 4.6) bl.push([-13.2, z]); // 와인딩 룸 앞마당 어귀는 비운다
+    if (Math.abs(z + 12) > 4.6) bl.push([-13.2, z]); // 12번가 재즈바 앞마당 어귀는 비운다
     if (Math.abs(z + 12) > 2.2) bl.push([13.2, z]); // 카페로 가는 길은 비운다
   }
   for (const x of [-11, -7.5, 7.5, 11]) bl.push([x, -24.6]);
@@ -996,11 +1000,20 @@ export function buildDistrict(
   const ds = doors(b, scene, places, tex.transoms);
   // 이름들
   const hp = places.get('hall')!;
-  b.put('pool', glowQuad(13, 3.2, WARM, 0.2, false), hp.m(0, 9.0, 0.04)); // 오려 낸 글자 뒤로 번지는 빛
-  const name = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.6), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
+  b.put('pool', glowQuad(14.6, 3.2, WARM, 0.2, false), hp.m(0, 9.0, 0.04)); // 오려 낸 글자 뒤로 번지는 빛
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 2.6), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
   name.applyMatrix4(hp.m(0, 9.0, 0.08));
   scene.add(name);
+  const plaqueW = 1.32, plaqueH = 0.44, u = 2.18, y = 2.55;
+  const channel = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), signMat(tex.channel));
+  channel.applyMatrix4(hp.m(u, y, 0.09));
+  scene.add(channel);
+  const channelQuad = hp.quad(u - plaqueW / 2, u + plaqueW / 2, y - plaqueH / 2, y + plaqueH / 2, 0.09);
   const cp = places.get('cinema')!;
+  const paint = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 1 });
+  const number = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.1), paint(tex.cinemaNumber));
+  number.applyMatrix4(cp.m(4.1, 8.32, 0.025));
+  scene.add(number);
   const mq = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.5), signMat(tex.marquee, 0.82));
   mq.applyMatrix4(cp.m(0, MARQUEE.y + 0.73, MARQUEE.d + 0.03));
   scene.add(mq);
@@ -1014,8 +1027,11 @@ export function buildDistrict(
   const pq = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: tex.plaque, transparent: true, toneMapped: true }));
   pq.applyMatrix4(G.m(5.2, 9.3, 0.02));
   scene.add(pq);
-  // 홀덤카페: 차양 위 붉은 네온(영문 이름), 위층 벽돌에 칠한 '홀덤카페'
+  // 52번가 카드룸: 차양 위 붉은 네온(영문 이름), 위층 벽돌에 칠한 '52번가 카드룸'
   const fp = places.get('cafe')!;
+  const chimney = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 6.2), paint(tex.chimney));
+  chimney.applyMatrix4(fp.m(3.6, 14.4, -7.69));
+  scene.add(chimney);
   const neon = new THREE.Mesh(
     new THREE.PlaneGeometry(4.8, 1.0),
     new THREE.MeshBasicMaterial({ map: tex.neon, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.1, 1.1, 1.1), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
@@ -1029,7 +1045,7 @@ export function buildDistrict(
   );
   ghost.applyMatrix4(fp.m(0, 6.15, 0.02));
   scene.add(ghost);
-  // 따로 내건 것: 고치홀 문 오른쪽 앞 입간판 둘, 극장 차양 위 큰 포스터 둘
+  // 따로 내건 것: 88번가 피아노홀 문 오른쪽 앞 입간판 둘, 극장 차양 위 큰 포스터 둘
   const features: FeatureOut[] = [];
   for (const f of tex.features) {
     const [kind, n] = f.key.split(':');
@@ -1061,7 +1077,7 @@ export function buildDistrict(
       features.push({ ...f, mesh: mesh as FeatureOut['mesh'], quad: P.quad(u - w / 2, u + w / 2, y - h / 2, y + h / 2, 0.145), base: 1 });
     }
   }
-  // 와인딩 룸: 문 위 실패 네온, 남쪽 JAZZ 세로 간판, 처마 띠 아래 바랜 옛 이름(권사실)
+  // 12번가 재즈바: 문 위 음표 네온, 남쪽 JAZZ 세로 간판, 처마 띠 아래 바랜 음반점 간판
   const bp = places.get('bar')!;
   const bn = new THREE.Mesh(
     new THREE.PlaneGeometry(4.6, 1.15),
@@ -1091,11 +1107,11 @@ export function buildDistrict(
     { x: -4.5, y: 1, z: 11, k: 2 },
     { x: SCULPTURE.x, y: 0.5, z: SCULPTURE.z, k: 1.4 },
     { x: 16.6, y: 1.6, z: -12, k: 2.2 },
-    // 와인딩 룸 앞마당과 아치 창(화단 너머)
+    // 12번가 재즈바 앞마당과 아치 창(화단 너머)
     { x: -16.4, y: 2.4, z: -12, k: 2 },
     ...[-1, 1].map((s) => ({ x: -17.6, y: 1.8, z: -12 - s * BAR.window.u, k: 1.6 })),
   ];
   const props = buildProps(b, scene, { hall: hp, bar: bp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
   plantLights.push(...props.plantLights);
-  return { posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
+  return { channel: channelQuad, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
 }

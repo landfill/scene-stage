@@ -32,7 +32,7 @@ for (const work of works) {
   if (
     !/^[a-z0-9-]+$/.test(work.slug) ||
     !['music', 'scene'].includes(work.category) ||
-    // 거리 모드의 건물(src/street/layout.ts의 VenueId): 피아노 독주는 고치홀, 그 밖의 음악은 와인딩 룸
+    // 거리 모드의 건물(src/street/layout.ts의 VenueId): 피아노 독주는 88번가 피아노홀, 그 밖의 음악은 12번가 재즈바
     !['hall', 'bar', 'cinema', 'gallery'].includes(work.venue) ||
     work.experienceType !== 'embedded' ||
     new URL(work.originalUrl).protocol !== 'https:' ||
@@ -82,14 +82,14 @@ for (const v of VENUES) {
     url: abs(placeUrl(v)),
   });
   await put(placeUrl(v), html);
-  // 작품이 없는 건물(홀덤카페)은 건물 주소에 /play를 붙여 들어간다
+  // 작품이 없는 건물(52번가 카드룸)은 건물 주소에 /play를 붙여 들어간다
   if (v.game) await put(placeUrl(v, null, true), html);
 }
 for (const work of works) {
   const v = VENUES.find((x) => x.id === venueOf(work));
   for (const inside of [false, true]) {
     const html = page(streetTpl, {
-      title: `${work.title}${inside ? ' 감상' : ''} · ${v.name}`,
+      title: `${work.title}${inside ? ' 감상' : ''} · ${v.name} · ${site}`,
       desc: work.description,
       img: work.cover,
       // 감상 주소도 정식 주소는 작품 주소 하나로
