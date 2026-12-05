@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import { hillY } from './district';
 import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
-import { FACES, FACE_GAIN, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
+import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { SPEECH_STAYS, type Speaker } from './speech';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
 const HIP = 0.93; // 엉덩관절 높이(바로 섰을 때)
@@ -420,6 +421,7 @@ interface Stay {
   look?: number;
   /** 낮음에서도 둔다 */
   lo?: boolean;
+  speech?: Speaker;
 }
 const CAFE = VENUES.find((v) => v.id === 'cafe')!;
 const BAR_V = VENUES.find((v) => v.id === 'bar')!;
@@ -455,11 +457,11 @@ function stays(): Stay[] {
     barB = { x: -13.85, z: -15.95 };
   return [
     // 광장 남쪽 벤치(북쪽을 본다): 둘이 앉아 이야기, 맞은편에는 휴대폰을 보는 사람
-    { x: B0.x - 0.47, z: B0.z + 0.08, yaw: 0, act: 'sitTalk', seat: 0.45, look: -0.55, lo: true },
+    { ...SPEECH_STAYS.guide, yaw: 0, act: 'sitTalk', seat: 0.45, look: -0.55, lo: true, speech: 'guide' },
     { x: B0.x + 0.45, z: B0.z + 0.08, yaw: 0, act: 'sitTalk', seat: 0.45, look: 0.6 },
     { x: B1.x + 0.35, z: B1.z + 0.08, yaw: 0, act: 'sitPhone', seat: 0.45, lo: true },
     // 조각을 찍는 사람
-    { x: -3.1, z: -6.7, yaw: yawToward(SCULPTURE.x + 3.1, SCULPTURE.z + 6.7), act: 'photo', lo: true },
+    { ...SPEECH_STAYS.recommendation, yaw: yawToward(SCULPTURE.x + 3.1, SCULPTURE.z + 6.7), act: 'photo', lo: true, speech: 'recommendation' },
     // 큰 나무 둘레 벤치: 광장 쪽을 보고 앉는다
     tree(0.86 * Math.PI, 'sitPhone', true),
     tree(0.58 * Math.PI, 'sit'),
@@ -695,6 +697,9 @@ export class Crowd {
   private dirty = true;
   private people: Person[] = [];
   private walkers: Walker[] = [];
+  private speakers: { p: Person; kind: Speaker }[] = [];
+  private headMatrix = new THREE.Matrix4();
+  private otherHead = new THREE.Vector3();
   private portals = portals();
   private spots = spots();
   private r = rng(4242);
@@ -781,6 +786,7 @@ export class Crowd {
       p.seat = s.seat ?? null;
       p.y = s.floor ?? groundAt(s.x, s.z);
       p.lookAt = s.look ?? 0;
+      if (s.speech) this.speakers.push({ p, kind: s.speech });
       // 앉은 사람의 가방은 내려놓았다
       if (p.seat !== null) p.look.bagKind = 0;
       this.paint(p);
@@ -790,6 +796,7 @@ export class Crowd {
       const w: Walker = { p, state: 'gone', goal: null, plan: [], legs: [], li: 0, from: null, speed: 1.15 + r() * 0.3, v: 0, phase: r() * 6, blend: 0, timer: 0, best: Infinity, stuck: 0, tries: 0, act: 'stand', face: 0, retry: false };
       p.walker = w;
       this.walkers.push(w);
+      if (i < (opts.high ? 2 : 1)) this.speakers.push({ p, kind: 'walker' });
       this.place(w);
     }
     this.pose();
@@ -875,7 +882,10 @@ export class Crowd {
     shadow.layers.set(1);
     // 경계에서 한 걸음 오갈 때마다 모형이 바뀌지 않도록 10m에서 들어와 11m에서 나간다.
     let detailed: ReturnType<typeof detailedCardPlayer> | undefined;
-    return { group, update(t: number, camera: THREE.Vector3) {
+    return { group, head(out: THREE.Vector3, top = false) {
+      const anchor = detailed?.group.parent ? detailed.head : head;
+      return anchor.localToWorld(out.set(0, HEAD.cy + (top ? HEAD.ry + 0.04 : 0), 0));
+    }, update(t: number, camera: THREE.Vector3) {
       const distance = group.position.distanceToSquared(camera);
       if (distant.parent && distance < 10 * 10) {
         if (!detailed) {
@@ -894,6 +904,36 @@ export class Crowd {
       hands[0].position.x = pose.arms[0].wrist.x + rub;
       chip.rotation.x = .65 * Math.max(0, Math.sin(t * .38)) ** 6 * Math.sin(t * 4.2);
     } };
+  }
+
+  nearbySpeakers(camera: THREE.Vector3, radius: number) {
+    return this.speakers.flatMap(({ p, kind }) => {
+      if (!p.on || (p.walker && p.walker.legs[p.walker.li]?.free)) return [];
+      const distance = Math.hypot(p.x - camera.x, p.z - camera.z);
+      return distance <= radius ? [{ id: p.i, kind, distance }] : [];
+    });
+  }
+
+  speechHead(id: number, out: THREE.Vector3, top = false) {
+    this.parts.head.getMatrixAt(id, this.headMatrix);
+    return out.set(0, HEAD.cy + (top ? HEAD.ry + 0.04 : 0), 0).applyMatrix4(this.headMatrix);
+  }
+
+  /** 머리로 향하는 시선을 다른 사람의 몸이나 머리가 가리는가 */
+  coversSpeaker(id: number, eye: THREE.Vector3, head: THREE.Vector3) {
+    const dx = head.x - eye.x, dz = head.z - eye.z;
+    const length2 = dx * dx + dz * dz;
+    for (const p of this.people) {
+      if (!p.on || p.i === id) continue;
+      const t = ((p.x - eye.x) * dx + (p.z - eye.z) * dz) / length2;
+      if (t <= 0 || t >= 0.96) continue;
+      const x = eye.x + t * dx, y = eye.y + t * (head.y - eye.y), z = eye.z + t * dz;
+      if (Math.hypot(p.x - x, p.z - z) > 0.35) continue;
+      const center = this.speechHead(p.i, this.otherHead);
+      const radius = y > center.y - 0.19 ? 0.14 : 0.24;
+      if (y > (p.seat ?? p.y) && y < center.y + 0.13 && Math.hypot(center.x - x, center.z - z) < radius) return true;
+    }
+    return false;
   }
 
   private person(look: Look): Person {

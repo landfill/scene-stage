@@ -11,6 +11,8 @@ import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
+import { SPEECH_DISTANCE, type SpeechVisitor } from './speech';
+import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, jazzBlade, marquee, neonSign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
@@ -80,10 +82,13 @@ export class StreetWorld {
   private peopleOn: boolean;
   ghost: HillGhost | null = null;
   private busted: ReturnType<Crowd['bustedPlayer']> | null = null;
+  private speechVisibility: SpeechVisibility | null;
+  private speakerHead = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean }) {
+  constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean; speech?: boolean }) {
     this.dpr = opts.dpr;
     this.peopleOn = opts.people !== false;
+    this.speechVisibility = opts.speech ? new SpeechVisibility() : null;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
     const gl = this.renderer.getContext();
@@ -415,7 +420,15 @@ export class StreetWorld {
     const ups = buildNature(batch, this.scene, this.district.plantLights, this.time, this.high ? 1 : 0.6);
     // 언덕 길 첫 볼라드의 발광면과 바닥 빛을 함께 끌 수 있게 따로 묶는다.
     Object.assign(mats, { hillLampHot: mats.lampHot, hillPool: mats.pool });
-    const built = batch.build(this.scene);
+    const visibility = this.speechVisibility;
+    // 합쳐 그리는 거리 물체의 작은 원본 기하를 보존한다. 기존 그리기 배치는 그대로 쓴다.
+    if (visibility) this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) visibility.add(o);
+    });
+    const built = batch.build(this.scene, visibility ? (g, mat) => {
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox!.max.y >= 0.6 && g.boundingBox!.min.y <= 2.2) visibility.add(new THREE.Mesh(g, mat));
+    } : undefined);
     buildHills(this.scene, this.high ? 1 : 0.55);
     const flat = new Set(['pavers', 'ring', 'pool', 'hillPool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
     if (this.high) {
@@ -491,6 +504,37 @@ export class StreetWorld {
   get nearBustedPlayer() {
     if (!this.busted?.group.visible) return false;
     return this.busted.group.position.distanceToSquared(this.camera.position) < 20;
+  }
+
+  speechVisitors(W: number, H: number): SpeechVisitor[] {
+    const eye = this.camera.position;
+    const visitors: SpeechVisitor[] = (this.crowd?.nearbySpeakers(eye, SPEECH_DISTANCE) ?? []).map((item) => ({
+      ...item,
+      point: () => this.speakerPoint(item.id, W, H),
+    }));
+    const busted = this.busted;
+    if (busted?.group.visible) {
+      const distance = Math.hypot(busted.group.position.x - eye.x, busted.group.position.z - eye.z);
+      if (distance <= SPEECH_DISTANCE) visitors.unshift({
+        id: -1,
+        kind: 'cards',
+        distance,
+        point: () => this.speakerPoint(-1, W, H),
+      });
+    }
+    return visitors;
+  }
+
+  private speakerPoint(id: number, W: number, H: number) {
+    const head = id < 0 ? this.busted!.head(this.speakerHead) : this.crowd!.speechHead(id, this.speakerHead);
+    const p = this.v.copy(head).project(this.camera);
+    if (Math.abs(p.x) >= 1 || Math.abs(p.y) >= 1 || p.z < -1 || p.z > 1) return null;
+    const eye = this.camera.position;
+    if (this.speechVisibility?.blocked(eye, head) || this.crowd?.coversSpeaker(id, eye, head)) return null;
+    if (id < 0) this.busted!.head(head, true);
+    else this.crowd!.speechHead(id, head, true);
+    p.copy(head).project(this.camera);
+    return { x: THREE.MathUtils.clamp((p.x + 1) * W / 2, 0, W), y: THREE.MathUtils.clamp((1 - p.y) * H / 2, 0, H) };
   }
 
   private transomAspect(id: VenueId) {

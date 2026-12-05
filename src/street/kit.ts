@@ -187,11 +187,12 @@ export class Batch {
     this.parts.set(key, list);
   }
   /** 조립해서 장면에 넣는다 */
-  build(scene: THREE.Object3D) {
+  build(scene: THREE.Object3D, eachPart?: (geometry: THREE.BufferGeometry, material: THREE.Material) => void) {
     const out: THREE.Mesh[] = [];
     for (const [key, list] of this.parts) {
       const mat = this.mats[key];
       if (!mat) throw new Error('재질 없음: ' + key);
+      if (eachPart && !mat.transparent) for (const part of list) eachPart(part, mat);
       const hasColor = list.some((g) => g.attributes.color);
       if (hasColor) for (const g of list) if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
       const g = mergeGeometries(list)!;
