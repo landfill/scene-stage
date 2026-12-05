@@ -502,10 +502,6 @@ export class StreetWorld {
     this.motion = on;
     this.crowd?.setMode(on ? 'live' : photo ? 'photo' : 'still');
   }
-  /** 건물 앞에 섰다: 걷는 사람이 그 앞을 비운다 */
-  setFocus(id: VenueId | null) {
-    this.crowd?.setFocus(id);
-  }
   /** 서 있는 사람 밖으로 민다(나는 사람을 지나 걷지 않는다) */
   repel(x: number, z: number) {
     return this.crowd ? this.crowd.repel(x, z) : { x, z };
@@ -695,7 +691,7 @@ export class StreetWorld {
   }
 
   // ── 매 프레임 ─────────────────────────────────────────────
-  update(t: number, dt: number) {
+  update(t: number, dt: number, focus: VenueId | null) {
     if (this.motion) this.time.value = t;
     if (this.busted?.group.visible) this.busted.update(this.motion ? t : 0, this.camera.position);
     this.ghost?.update(this.camera, this.motion);
@@ -709,7 +705,7 @@ export class StreetWorld {
       p.label.material.emissiveIntensity = 0.1 + Math.max(s.cur, s.sel) * 0.14;
     }
     for (const f of this.district.features) f.mesh.material.color.setScalar(f.base + (this.posterGlow.get(f.slug)?.cur ?? 0) * 0.4);
-    this.crowd?.update(dt, t, this.camera, (id) => this.doorState.get(id)!.cur);
+    this.crowd?.update(dt, t, this.camera, focus, (id) => this.doorState.get(id)!.cur);
     for (const [id, s] of this.doorState) {
       // 내가 들어가거나, 걷는 사람이 드나들 때 문이 열린다
       const want = Math.max(s.open, this.crowd?.wantsDoor(id) ? 1 : 0);
