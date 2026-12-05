@@ -464,7 +464,7 @@ export const CABINETS = [
   CABINET,
   { x: -8.5, z: -20.5, yaw: 0, width: 0.82, height: 1.84, venue: 'hall' as VenueId },
   { x: 0.3, z: 14.5, yaw: -Math.PI / 2, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
-  { x: 13.8, z: -10.5, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
+  { x: 10.3, z: -5.0, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
   { x: 2.0, z: 3.0, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
 ];
 export const CABINET_POSES = Object.fromEntries(CABINETS.map((c) => {
