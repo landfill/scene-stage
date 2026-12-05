@@ -1123,8 +1123,13 @@ export function jazzBlade(word: string, sub: string) {
   g.shadowBlur = 0;
   return texOf(c);
 }
-/** 12번가 재즈바 입간판 칠판: 오늘의 연주 순서(시간과 곡), 술 한 줄, 분필로 그린 음표 */
-export function setList(name: string, sets: string[]) {
+/** 12번가 재즈바 셋 리스트 칠판의 i번째 줄 텍스처 좌표(0..1) */
+export function chalkRow(i: number): UV {
+  const top = 222 + i * 106;
+  return { u0: 28 / 512, u1: 484 / 512, v0: top / 768, v1: (top + 98) / 768 };
+}
+/** 12번가 재즈바 입간판 칠판: 넘친 곡이 없으면 오늘의 연주 순서(시간과 곡), 있으면 벽 밖 곡 셋 리스트 */
+export function setList(name: string, sets: string[], archived = false) {
   const W = 512,
     H = 768;
   const c = canvas(W, H);
@@ -1148,7 +1153,29 @@ export function setList(name: string, sets: string[]) {
   g.font = `italic 500 46px ${SCRIPT}`;
   g.fillText(name, W / 2, 84);
   g.font = `700 50px ${SERIF}`;
-  g.fillText('오늘의 연주', W / 2, 168);
+  g.fillText(archived ? '셋 리스트' : '오늘의 연주', W / 2, 168);
+  if (archived) {
+    g.font = `400 26px ${SANS}`;
+    g.fillStyle = '#bfd2c4';
+    g.fillText('포스터 밖의 곡 · 눌러서 선택', W / 2, 208);
+    g.textAlign = 'left';
+    sets.forEach((title, i) => {
+      const top = chalkRow(i).v0 * H;
+      g.fillStyle = '#8f9e90';
+      g.fillRect(32, top + 3, W - 64, 2);
+      g.font = `600 29px ${CAPS}`;
+      g.fillStyle = '#edc88b';
+      g.fillText(String(i + 1).padStart(2, '0'), 36, top + 60);
+      g.fillStyle = chalk;
+      fit(g, title, (px) => `600 ${px}px ${SANS}`, 38, 362);
+      g.fillText(title, 80, top + 60, 362);
+      g.fillText('›', W - 54, top + 60);
+    });
+    g.fillStyle = '#dbbe90';
+    g.font = `600 27px ${CAPS}`;
+    spaced(g, 'TWELVE BAR   /   ARCHIVE', 36, 687, 2);
+    return texOf(c);
+  }
   g.textAlign = 'left';
   const times = ['20:00', '21:00', '22:00', '23:00'];
   let y = 248;

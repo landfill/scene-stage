@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
-// src/street/layout.ts의 venueOf와 같다: 작품의 venue를 따르고, 없으면 영화는 극장·나머지 음악은 재즈바
+// src/street/layout.ts의 venueOf·directoryEntries와 같다
 const ROOMS = ['hall', 'bar', 'cinema', 'gallery'];
 const venueOf = (w) => (ROOMS.includes(w.venue) ? w.venue : w.category === 'scene' ? 'cinema' : 'bar');
 const sign = { hall: '88번가 피아노홀', bar: '12번가 재즈바', cinema: '24번가 극장', gallery: '1번가 갤러리', cafe: '52번가 카드룸' };
@@ -10,6 +10,35 @@ const sign = { hall: '88번가 피아노홀', bar: '12번가 재즈바', cinema:
 const GAME = '홀덤 복기 테이블';
 /** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
 const plate = (w) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
+/** 안내판 줄 접기: 5곡 이상인 건물만 최신 3곡 + '외 n곡' */
+function directoryLinesFor(id, list = works) {
+  if (id === 'cafe') return [{ label: `${GAME} — ${sign.cafe}에서 하기` }];
+  const here = list.filter((w) => venueOf(w) === id);
+  if (here.length >= 5) {
+    const top = [...here].sort((a, b) => b.featuredOrder - a.featuredOrder).slice(0, 3);
+    return [
+      ...top.map((w) => ({ slug: w.slug, label: `${plate(w)} — ${sign[id]}에서 보기` })),
+      { more: here.length - 3, label: `외 ${here.length - 3}곡 — ${sign[id]} 앞으로 가기` },
+    ];
+  }
+  return here.map((w) => ({ slug: w.slug, label: `${plate(w)} — ${sign[id]}에서 보기` }));
+}
+/** 넘침 테스트용 재즈바 추가 곡 생성 */
+function makeExtraBarWorks(count) {
+  const base = works.find((w) => venueOf(w) === 'bar');
+  const maxOrder = Math.max(...works.map((w) => w.featuredOrder));
+  const titles = ['Amber Hour', 'Blue Window', 'Last Tram'];
+  return titles.slice(0, count).map((title, i) => ({
+    ...base,
+    id: `test-extra-${i + 1}`,
+    slug: `test-extra-${i + 1}`,
+    title,
+    spine: title,
+    subtitle: 'Twelve Bar Sessions',
+    artist: 'Twelve Bar Trio',
+    featuredOrder: maxOrder + i + 1,
+  }));
+}
 
 function collectErrors(page) {
   const errors = [];
@@ -42,10 +71,10 @@ test('첫 화면은 거리와 표지판이다(머리·바닥글 없이)', async 
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
   await expect(street(page)).toHaveAttribute('data-render', 'on');
   const nav = page.getByRole('navigation', { name: '표지판' });
-  await expect(nav.getByRole('button')).toHaveCount(Object.keys(sign).length + works.length + 1);
+  const lines = Object.keys(sign).flatMap((id) => directoryLinesFor(id));
+  await expect(nav.getByRole('button')).toHaveCount(Object.keys(sign).length + lines.length);
   for (const name of Object.values(sign)) await expect(nav.getByRole('button', { name: new RegExp(`^${name}\\(`) })).toBeVisible();
-  for (const w of works) await expect(nav.getByRole('button', { name: `${plate(w)} — ${sign[venueOf(w)]}에서 보기`, exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: `${GAME} — ${sign.cafe}에서 하기`, exact: true })).toBeVisible();
+  for (const line of lines) await expect(nav.getByRole('button', { name: line.label, exact: true })).toBeVisible();
   await expect(page.locator('header, footer')).toHaveCount(0);
   // 건물 앞이 아니면 포스터·문 버튼은 없다. 화면 위 카드도 없다
   await expect(page.locator('#enter')).toBeHidden();
@@ -83,13 +112,24 @@ test('바라보는 쪽으로 걷고, 돌고, 끌어서 둘러본다', async ({ p
 });
 
 for (const work of works) {
-  test(`${work.title}: 표지판 → ${sign[venueOf(work)]} 앞 → 입장 → 감상 → 나오기`, async ({ page }) => {
+  const id = venueOf(work);
+  const directOnSign = directoryLinesFor(id).some((line) => line.slug === work.slug);
+  test(`${work.title}: 표지판 → ${sign[id]} 앞 → 입장 → 감상 → 나오기`, async ({ page }) => {
     const errors = collectErrors(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page);
-    await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: `${plate(work)} — ${sign[venueOf(work)]}에서 보기`, exact: true }).click();
+    const nav = page.getByRole('navigation', { name: '표지판' });
+    if (directOnSign) {
+      await nav.getByRole('button', { name: `${plate(work)} — ${sign[id]}에서 보기`, exact: true }).click();
+    } else {
+      const more = directoryLinesFor(id).find((line) => line.more);
+      await nav.getByRole('button', { name: more.label, exact: true }).click();
+      await expect(street(page)).toHaveAttribute('data-mode', 'front');
+      await expect(street(page)).toHaveAttribute('data-at', id);
+      await page.locator(`.poster[data-work="${work.slug}"]`).click();
+    }
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
-    await expect(street(page)).toHaveAttribute('data-at', venueOf(work));
+    await expect(street(page)).toHaveAttribute('data-at', id);
     await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
     // 작품 설명은 장면 속 명판에 있고, 화면 낭독기에는 같은 글이 간다. 원본 링크는 명판 위에 겹친다
     const bill = page.locator('#bill');
@@ -228,11 +268,13 @@ test('벽면 포스터를 누르면 건물 앞에서 작품을 고르고 입장 
 
 for (const [id, path, kind, label] of [
   ['hall', '/piano-hall', 'stand', '입간판'],
+  ['bar', '/jazz-bar', 'bar-stand', '입간판'],
   ['cinema', '/cinema', 'bill', '차양 위 큰 포스터'],
 ]) {
   const featured = works.filter((w) => venueOf(w) === id).sort((a, b) => b.featuredOrder - a.featuredOrder);
   for (const [i, work] of featured.slice(0, 2).entries()) {
     test(`${sign[id]} ${label} ${i + 1}에서 ${work.title} 감상실로 바로 입장한다`, async ({ page, isMobile }) => {
+      test.skip(isMobile && id === 'bar', '모바일 좁은 시야에서는 재즈바 정면 가장자리 입간판이 화면 밖에 선다');
       await page.emulateMedia({ reducedMotion: i === 0 ? 'reduce' : 'no-preference' });
       if (i === 0) {
         await open(page);
@@ -411,4 +453,94 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
     const box = await page.locator('#enter').boundingBox();
     expect(box && box.y + box.height <= h && box.x >= 0 && box.x + box.width <= w, `${w}px 입장 버튼`).toBeTruthy();
   }
+});
+
+test('안내판 줄 접기: 5곡 이상 건물만 최신 3곡과 외 n곡으로 접히고, 누르면 그 건물 앞으로 간다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 실제 데이터: 피아노홀(6곡)은 접히고, 재즈바(4곡)는 그대로
+  await open(page);
+  const nav = page.getByRole('navigation', { name: '표지판' });
+  await expect(nav.getByRole('button', { name: '외 3곡 — 88번가 피아노홀 앞으로 가기', exact: true })).toBeVisible();
+  await expect(nav.locator('[data-line="more-bar"]')).toHaveCount(0);
+  await nav.getByRole('button', { name: '외 3곡 — 88번가 피아노홀 앞으로 가기', exact: true }).click();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'hall');
+  await expect(page).toHaveURL(/\/piano-hall$/);
+  expect(errors).toEqual([]);
+});
+
+test('재즈바 넘침(+3곡): 벽은 최신 4곡, 칠판은 나머지 3곡, 벽 밖 주소·방향키·안내판 접기가 규칙대로 동작한다', async ({ page }) => {
+  const errors = collectErrors(page);
+  const extra = makeExtraBarWorks(3);
+  await page.addInitScript((items) => {
+    window.__sceneStageExtraWorks = items;
+  }, extra);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  // 1) 들머리 안내판: 재즈바(7곡)도 최신 3곡 + 외 4곡으로 접힌다
+  await open(page);
+  const nav = page.getByRole('navigation', { name: '표지판' });
+  await expect(nav.getByRole('button', { name: '외 4곡 — 12번가 재즈바 앞으로 가기', exact: true })).toBeVisible();
+  await nav.getByRole('button', { name: '외 4곡 — 12번가 재즈바 앞으로 가기', exact: true }).click();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'bar');
+  await expect(page).toHaveURL(/\/jazz-bar$/);
+
+  // 2) 벽 4자리(최신 4곡)와 칠판 3자리(나머지 3곡) 배정 확인
+  const allBar = [...works.filter((w) => venueOf(w) === 'bar'), ...extra].sort((a, b) => b.featuredOrder - a.featuredOrder);
+  const wallSlugs = allBar.slice(0, 4).map((w) => w.slug);
+  const chalkSlugs = allBar.slice(4).map((w) => w.slug);
+  const wallDom = await page.locator('.poster[data-venue="bar"]').evaluateAll((els) => els.map((el) => el.dataset.work));
+  const chalkDom = await page.locator('.chalk-line[data-venue="bar"]').evaluateAll((els) => els.map((el) => el.dataset.work));
+  expect(wallDom).toEqual(wallSlugs);
+  expect(chalkDom).toEqual(chalkSlugs);
+
+  // 3) 정면의 '셋 리스트 · 3곡 ↗' 버튼으로 칠판 앞으로 이동
+  const jump = page.locator('#set-list-jump');
+  await expect(jump).toBeVisible();
+  await expect(jump).toContainText('셋 리스트 · 3곡');
+  await jump.click();
+  await expect(page.locator(`.chalk-line[data-work="${chalkSlugs[0]}"]`)).toBeVisible();
+  await expect(page.locator(`.chalk-line[data-work="${chalkSlugs[0]}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator(`.chalk-line[data-work="${chalkSlugs[0]}"]`)).toBeFocused();
+  await expect(jump).toBeHidden();
+
+  // 4) 벽 밖 곡 주소(/works/kenny-g)로 직접 진입 → 칠판 앞 선택·입장·복귀
+  await open(page, '/works/kenny-g');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'bar');
+  await expect(page.locator('#bill h3')).toHaveText('Kenny G');
+  await expect(page.locator('.chalk-line[data-work="kenny-g"]')).toBeVisible();
+  await expect(page.locator('.chalk-line[data-work="kenny-g"]')).toHaveAttribute('aria-pressed', 'true');
+  const kenny = works.find((w) => w.slug === 'kenny-g');
+  await expect(page.locator('#origin')).toBeVisible();
+  await expect(page.locator('#origin')).toHaveAttribute('href', kenny.originalUrl);
+  await expect(page.locator('#origin')).toHaveAccessibleName(`원본 서비스 ↗ ${kenny.title}`);
+  await expect(page.locator('#enter')).toBeVisible();
+
+  // 칠판에서 다른 곡(Who Gets the Last Word?) 선택 후 실제 감상실 입장 및 복귀
+  await page.locator('.chalk-line[data-work="small-hours"]').click();
+  await expect(page.locator('#bill h3')).toHaveText('Who Gets the Last Word?');
+  await expect(page).toHaveURL(/\/works\/small-hours$/);
+  await page.locator('#enter').click();
+  const venue = page.locator('#venue');
+  await expect(venue).toBeVisible();
+  await expect(venue).toHaveAttribute('data-venue', 'bar');
+  await expect(page).toHaveURL(/\/works\/small-hours\/play$/);
+  await expect(street(page)).toHaveAttribute('data-render', 'room');
+  await page.keyboard.press('Escape');
+  await expect(venue).toBeHidden();
+  await expect(page.locator('.chalk-line[data-work="small-hours"]')).toBeFocused();
+
+  // 5) 방향키는 벽 포스터 4장만 순회한다(칠판에서 →를 누르면 벽 맨 왼쪽으로 복귀)
+  const visited = [];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('ArrowRight');
+    const m = page.url().match(/\/works\/([a-z0-9-]+)$/);
+    visited.push(m?.[1]);
+  }
+  expect(new Set(visited)).toEqual(new Set(wallSlugs));
+  expect(visited.every((s) => !chalkSlugs.includes(s))).toBe(true);
+  expect(errors).toEqual([]);
 });

@@ -3,7 +3,7 @@
 // 비디오 가게: /video, /video/works/{slug}와 …/play
 import { readFile, mkdir, writeFile, access } from 'node:fs/promises';
 // layout.ts는 다른 모듈을 가져오지 않아 Node가 타입만 지우고 바로 읽는다(Node 22.18 이상)
-import { VENUES, placeUrl, venueOf } from '../src/street/layout.ts';
+import { BAR_CHALK_CAPACITY, VENUES, assignVenueWorks, placeUrl, venueOf } from '../src/street/layout.ts';
 
 const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
 const streetTpl = await readFile('dist/index.html', 'utf8');
@@ -21,8 +21,19 @@ const reserved = new Set(['works', 'video', 'street', 'covers', 'media', 'assets
 // 옛 주소(/street?at={id})의 영구 리다이렉트(vercel.json)가 건물 경로와 맞는지
 const { redirects } = JSON.parse(await readFile('vercel.json', 'utf8'));
 for (const v of VENUES) {
-  const count = works.filter((w) => venueOf(w) === v.id).length;
-  if (count > v.posters.length) throw Error(`${v.name} 포스터 자리 초과: 작품/자리 ${count}/${v.posters.length}`);
+  const here = works.filter((w) => venueOf(w) === v.id);
+  if (v.id === 'bar') {
+    const { wall, chalk } = assignVenueWorks(v, here);
+    if (wall.length > v.posters.length) throw Error(`${v.name} 벽 포스터 자리 초과: 작품/자리 ${wall.length}/${v.posters.length}`);
+    if (chalk.length > BAR_CHALK_CAPACITY) throw Error(`${v.name} 칠판 수용량 초과: 작품/자리 ${chalk.length}/${BAR_CHALK_CAPACITY}`);
+    const assigned = [...wall, ...chalk].map((w) => w.slug);
+    const assignedSet = new Set(assigned);
+    if (assigned.length !== here.length || assignedSet.size !== here.length || here.some((w) => !assignedSet.has(w.slug))) {
+      throw Error(`${v.name} 벽·칠판 배정 불일치: 전체 ${here.length}곡 중 배정 ${assignedSet.size}곡`);
+    }
+  } else if (here.length > v.posters.length) {
+    throw Error(`${v.name} 포스터 자리 초과: 작품/자리 ${here.length}/${v.posters.length}`);
+  }
   if (!/^[a-z0-9-]+$/.test(v.path) || reserved.has(v.path)) throw Error('건물 경로 확인: ' + v.path);
   const legacy = redirects.find((r) => r.source === '/street' && r.has?.some((h) => h.key === 'at' && h.value === v.id));
   if (legacy?.destination !== placeUrl(v)) throw Error('vercel.json 옛 주소 확인: at=' + v.id);

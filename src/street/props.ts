@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
 import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
-import type { Place } from './district';
+import type { UV } from './labels';
+import type { Place, Quad } from './district';
 
 const WARM = new THREE.Color('#ffc078');
 const NEON_RED = new THREE.Color('#ff3355');
@@ -13,8 +14,10 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export interface PropTex {
   banners: THREE.Texture[];
   chalk: THREE.Texture;
-  /** 12번가 재즈바 입간판(오늘의 연주) */
+  /** 12번가 재즈바 입간판(오늘의 연주 또는 벽 밖 곡 셋 리스트) */
   setList: THREE.Texture;
+  /** 12번가 재즈바 셋 리스트 칠판의 선택 가능한 줄(넘친 곡이 있을 때만) */
+  chalkRows: { slug: string; uv: UV }[];
   chipFace: THREE.Texture;
   chipEdge: THREE.Texture;
   plates: Map<VenueId, THREE.Texture>;
@@ -45,9 +48,11 @@ function wallStrip(P: Place, u0: number, u1: number, y0: number, h: number, w = 
 
 export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bollards: [number, number][], tex: PropTex, high: boolean) {
   const lights: THREE.SpotLight[] = [];
+  const chalkLines = new Map<string, Quad>();
   /** 입간판: 경첩에서 앞뒤로 기댄 두 판, 앞면(face 쪽)에 칠판 */
-  const aFrame = (x: number, z: number, face: number, board: THREE.Texture) => {
+  const aFrame = (x: number, z: number, face: number, board: THREE.Texture, rows: PropTex['chalkRows'] = []) => {
     const base = new THREE.Matrix4().makeRotationY(face + Math.PI / 2).setPosition(x, 0, z);
+    if (rows.length) base.scale(V(1.65, 1.65, 1.65));
     for (const s of [-1, 1]) {
       const m = base.clone().multiply(new THREE.Matrix4().setPosition(0, 0.95, 0)).multiply(new THREE.Matrix4().makeRotationX(s * 0.2)).multiply(new THREE.Matrix4().setPosition(0, -0.49, 0));
       b.put('wood', box(0.64, 0.98, 0.03, [1, 1]), m);
@@ -56,6 +61,10 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.82), new THREE.MeshBasicMaterial({ map: board, color: new THREE.Color(0.7, 0.7, 0.7) }));
         mesh.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -0.017)));
         scene.add(mesh);
+        const point = (u: number, v: number) => V((u - 0.5) * 0.54, (0.5 - v) * 0.82, 0).applyMatrix4(mesh.matrix);
+        for (const { slug, uv } of rows) {
+          chalkLines.set(slug, [point(uv.u0, uv.v1), point(uv.u1, uv.v1), point(uv.u1, uv.v0), point(uv.u0, uv.v0)]);
+        }
       }
     }
     b.put('aoBlob', groundBlob(x, z, 1.0, 0.8, face));
@@ -224,7 +233,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     aFrame(AFRAME.x, AFRAME.z, Math.atan2(-1, 0.25), tex.chalk);
   }
   // 12번가 재즈바 입간판: 칠판이 광장 쪽(+x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
-  aFrame(BAR_AFRAME.x, BAR_AFRAME.z, Math.atan2(0.34, -0.94), tex.setList);
+  aFrame(BAR_AFRAME.x, BAR_AFRAME.z, Math.atan2(0.34, -0.94), tex.setList, tex.chalkRows);
 
   // ── 광장 벤치와 휴지통 ───────────────────────────────────
   for (const B of BENCHES) {
@@ -346,7 +355,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   bm.computeBoundingSphere();
   bm.name = 'bulbs';
   scene.add(bm);
-  return { lights, plantLights };
+  return { lights, plantLights, chalkLines };
 }
 
 /** 자전거: 바퀴 둘, 다이아몬드 뼈대, 핸들, 안장. (x,z)가 가운데, ry로 방향, lean만큼 거치대 쪽으로 기운다 */

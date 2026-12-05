@@ -3,7 +3,7 @@
 // (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
 import { Batch, box, panel, quadGeo, rod, shapeWall, wall, glowQuad, type Tile } from './kit';
-import { BAR, BEDS, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Venue, type VenueId } from './layout';
+import { BAR, BAR_STANDS, BEDS, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Slot, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
 
 export const TILE: Record<string, Tile> = {
@@ -43,6 +43,7 @@ export class Place {
 export interface PosterIn {
   slug: string;
   venue: VenueId;
+  slot: Slot | undefined;
   cover: THREE.Texture;
   label: THREE.Texture;
   link: { u0: number; v0: number; u1: number; v1: number };
@@ -82,6 +83,7 @@ export interface DoorOut {
 }
 export interface DistrictOut {
   channel: Quad;
+  chalkLines: Map<string, Quad>;
   posters: Map<string, PosterOut>;
   features: FeatureOut[];
   doors: Map<VenueId, DoorOut>;
@@ -815,8 +817,8 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
     const P = places.get(v.id)!;
     list
       .filter((p) => p.venue === v.id)
-      .forEach((p, i) => {
-        const s = v.posters[i];
+      .forEach((p) => {
+        const s = p.slot;
         if (!s) return;
         if (v.id === 'gallery') {
           // 진열창 안 전시벽(흰 벽), 그 위 그림 조명
@@ -1050,8 +1052,8 @@ export function buildDistrict(
   for (const f of tex.features) {
     const [kind, n] = f.key.split(':');
     const i = Number(n);
-    if (kind === 'stand' && HALL_STANDS[i]) {
-      const s = HALL_STANDS[i];
+    const s = kind === 'bar-stand' ? BAR_STANDS[i] : kind === 'stand' ? HALL_STANDS[i] : undefined;
+    if (s) {
       const L = Math.hypot(s.face.x, s.face.z);
       const SP = new Place({ x: s.x, z: s.z, nx: s.face.x / L, nz: s.face.z / L });
       const { w, h, head, bottom } = STAND;
@@ -1113,5 +1115,5 @@ export function buildDistrict(
   ];
   const props = buildProps(b, scene, { hall: hp, bar: bp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
   plantLights.push(...props.plantLights);
-  return { channel: channelQuad, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
+  return { channel: channelQuad, chalkLines: props.chalkLines, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
 }

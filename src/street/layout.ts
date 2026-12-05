@@ -84,6 +84,13 @@ export const HALL_STANDS = [
   { x: 1.95, z: -23.25, face: { x: -0.22, z: 1 } },
   { x: 3.08, z: -23.4, face: { x: -0.3, z: 1 } },
 ];
+/** 12번가 재즈바 앞마당 입간판: 가장 최근에 오른 곡 둘(featuredOrder가 큰 순)을 문 양옆 앞마당 가장자리에 세운다 */
+export const BAR_STANDS = [
+  { x: -15.8, z: -8.2, face: { x: 1, z: -0.18 } },
+  { x: -15.8, z: -15.8, face: { x: 1, z: 0.18 } },
+];
+/** 12번가 재즈바 셋 리스트 칠판에 올릴 수 있는 벽 밖 작품 최대 수 */
+export const BAR_CHALK_CAPACITY = 4;
 /** 입간판 크기: 포스터(2:3)와 그 위 머리띠, 바닥에서 띄운 높이 */
 export const STAND = { w: 0.74, h: 1.11, head: 0.2, bottom: 0.56 };
 /**
@@ -228,6 +235,35 @@ export const venueOf = (w: { category: string; venue?: string | null }): VenueId
   const v = venueById(w.venue);
   return v && !v.game ? v.id : w.category === 'scene' ? 'cinema' : 'bar';
 };
+/**
+ * 건물별 벽 포스터·칠판 배정(빌드 검사와 브라우저가 같은 규칙을 쓴다).
+ * 12번가 재즈바는 최신(featuredOrder 큰 순) 네 곡만 벽에 걸고 나머지는 앞마당 셋 리스트 칠판으로 보낸다.
+ * 다른 건물은 주어진 순서대로 벽 포스터 자리에 배정한다.
+ */
+export function assignVenueWorks<T extends { slug: string; featuredOrder: number }>(venue: Venue, list: T[]) {
+  if (venue.id === 'bar') {
+    const ordered = [...list].sort((a, b) => b.featuredOrder - a.featuredOrder);
+    return { wall: ordered.slice(0, venue.posters.length), chalk: ordered.slice(venue.posters.length) };
+  }
+  return { wall: list.slice(0, venue.posters.length), chalk: [] as T[] };
+}
+/** 안내판 줄 접기: 5곡 이상인 건물만 최신 3곡 + '외 n곡' 한 줄로 접는다 */
+export const DIRECTORY_COLLAPSE_MIN = 5;
+export const DIRECTORY_KEEP = 3;
+export interface DirectoryEntry<T> {
+  key: string;
+  work?: T;
+  more?: number;
+}
+export function directoryEntries<T extends { slug: string; featuredOrder: number }>(venue: Venue, list: T[]): DirectoryEntry<T>[] {
+  if (list.length >= DIRECTORY_COLLAPSE_MIN) {
+    return [
+      ...newest(list, DIRECTORY_KEEP).map((work) => ({ key: work.slug, work })),
+      { key: `more-${venue.id}`, more: list.length - DIRECTORY_KEEP },
+    ];
+  }
+  return list.map((work) => ({ key: work.slug, work }));
+}
 // ── 주소 ─────────────────────────────────────────────────────
 /**
  * 거리의 주소: 들머리 /, 건물 앞 /{path}, 작품 /works/{slug}, 들어가서 감상 …/play.
@@ -398,6 +434,15 @@ export const BIKES = { x: -3.72, z: 15.3 };
 export const AFRAME = { x: 14.05, z: -13.35 };
 /** 12번가 재즈바 앞마당 남쪽 어귀의 입간판(오늘의 연주 순서). 가로등 옆, 정면을 보는 자리의 시선 밖 */
 export const BAR_AFRAME = { x: -13.95, z: -8.15 };
+/** 12번가 재즈바 칠판 앞면 쪽에 서 있는지(앞면 법선 (0.94, 0.34)) */
+export const inFrontOfBarBoard = (x: number, z: number) => (x - BAR_AFRAME.x) * 0.94 + (z - BAR_AFRAME.z) * 0.34 > 0;
+/** 12번가 재즈바 칠판을 가까이서 읽는 자리 */
+export const BAR_BOARD_POSE = {
+  x: BAR_AFRAME.x + 1.7,
+  z: BAR_AFRAME.z + 0.61,
+  yaw: yawToward(-1.7, -0.61),
+  pitch: -0.44,
+};
 export const OBSTACLES: Circle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
   { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
@@ -413,6 +458,7 @@ export const OBSTACLES: Circle[] = [
   { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
   { x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.45 },
   ...HALL_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
+  ...BAR_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
 ];
 export const START = { x: 0.3, z: 29, yaw: 0, pitch: 0.02 };
 
