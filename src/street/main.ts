@@ -486,7 +486,8 @@ function curtainFlash(mid: () => void) {
   curtain.classList.add('on');
   setTimeout(() => {
     mid();
-    requestAnimationFrame(() => curtain.classList.remove('on'));
+    // 가자마자 들어갔으면(홀덤카페 문) 막은 감상실이 걷는다
+    requestAnimationFrame(() => mode !== 'venue' && curtain.classList.remove('on'));
   }, 160);
 }
 
@@ -515,8 +516,8 @@ function inspect(v: Venue, w: Work): Pose {
 }
 const frontUrl = (v: Venue, w: Work | null) => `/street?at=${v.id}${w ? `&work=${w.slug}` : ''}`;
 
-/** 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로) */
-function go(id: VenueId, slug?: string, push = true) {
+/** 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일 */
+function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   const v = venueById(id)!;
   if (mode === 'travel' || mode === 'venue') return;
   sound.wake();
@@ -528,6 +529,7 @@ function go(id: VenueId, slug?: string, push = true) {
   goTo(slug && w ? inspect(v, w) : overview(v), () => {
     setMode('front');
     showFront(true);
+    then?.();
   });
 }
 /** 주소로 바로 들어왔을 때: 그 포스터 앞에 선다 */
@@ -628,7 +630,7 @@ root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
 for (const [sel, on, off] of [
   ['.poster', (b: HTMLElement) => world.setHover(b.dataset.work!), () => world.setHover(null)],
   ['#enter', () => world.setDoorHover(at?.id ?? null), () => world.setDoorHover(null)],
-  ['#door-spot', () => world.setDoorHover(at?.id ?? null), () => world.setDoorHover(null)],
+  ['#door-spot', () => world.setDoorHover((at ?? doorNear)?.id ?? null), () => world.setDoorHover(null)],
 ] as const) {
   root.querySelectorAll<HTMLElement>(sel).forEach((b) => {
     b.addEventListener('pointerenter', () => on(b));
@@ -646,7 +648,15 @@ root.querySelectorAll<HTMLElement>('#sign button').forEach((b) => {
   b.addEventListener('blur', () => world.setSignHover(null));
 });
 door.onclick = () => enter();
-doorSpot.onclick = () => enter();
+doorSpot.onclick = () => {
+  if (at) return enter();
+  // 안내판을 거치지 않고 걸어서 다가온 건물의 문: 그 앞으로 걸어가 선다.
+  // 홀덤카페는 고를 작품이 없으니 그대로 테이블에 앉는다(누른 순간 깨운 소리를 게임이 함께 쓴다)
+  const v = doorNear;
+  if (!v) return;
+  if (mode === 'travel') cancelTravel();
+  go(v.id, undefined, true, v.game ? enter : undefined);
+};
 $('#back').onclick = () => leaveFront(true);
 /** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다 */
 function leaveFront(back: boolean) {
@@ -869,13 +879,31 @@ function place() {
     }
   });
   const v = at;
-  const doorQ = v ? A.doors.get(v.id) : null;
-  const dr = v && doorQ && (mode === 'front' || mode === 'travel') ? world.project(doorQ, W, H) : null;
+  // 건물 앞에 서지 않고 걸어서 다가왔으면 마주 본 건물의 문도 누를 수 있다. 정면 버튼은 13m 안에서 사라지고
+  // 홀덤카페에는 포스터가 없어서, 이것이 없으면 문 앞에 서도 누를 것이 없었다
+  doorNear = !v && (mode === 'street' || mode === 'travel') ? nearDoor(A.facades) : null;
+  const dv = v ?? doorNear;
+  const doorQ = dv ? A.doors.get(dv.id) : null;
+  const dr = doorQ && (mode === 'front' || mode === 'travel' || mode === 'street') ? world.project(doorQ, W, H) : null;
   // 입장 버튼은 건물 앞에 서 있으면 늘 화면 아래 가운데에. 장면 속 문은 투명한 버튼으로 겹쳐 눌러도 들어간다
   door.hidden = !(v && mode === 'front' && (chosen || v.game));
   put(doorSpot, dr, 4);
   const linkQ = chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
   put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
+}
+let doorNear: Venue | null = null;
+/** 정면 앞쪽 13m 안에서 바라보고 있는 건물(여럿이면 문이 가장 가까운 것) */
+function nearDoor(facades: Map<VenueId, Quad>) {
+  let best: Venue | null = null,
+    bd = Infinity;
+  for (const u of VENUES) {
+    const ahead = (rig.x - u.x) * u.nx + (rig.z - u.z) * u.nz;
+    if (ahead < 0.5 || !near(facades.get(u.id)!, 13) || !facing(u)) continue;
+    const p = onFacade(u, u.door.u);
+    const d = Math.hypot(p.x - rig.x, p.z - rig.z);
+    if (d < bd) [best, bd] = [u, d];
+  }
+  return best;
 }
 /** 그 건물 정면을 대체로 바라보고 있는가 */
 function facing(v: Venue) {
