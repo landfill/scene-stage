@@ -87,8 +87,9 @@ test('both animated hands touch the moving key surfaces through all 16 bars', ()
   const pads = fingertipPads(man);
   assert.equal(pads.size, 10);
   const dt = 1 / 120;
-  let previous = [];
+  let previous = [], minGap = Infinity, maxGap = -Infinity, frames = 0;
   for (let frame = 0; frame <= piece.length / dt; frame++) {
+    frames++;
     const t = frame * dt;
     man.update(t, dt, 0, 1);
     man.root.updateMatrixWorld(true);
@@ -111,8 +112,11 @@ test('both animated hands touch the moving key surfaces through all 16 bars', ()
           isBlack(m) && Math.abs(p.x - keyX(m)) < BW / 2)) continue;
         gap = Math.min(gap, p.y - keySurface(n.midi, p.z, keyPressure(n, t)));
       }
-      assert.ok(Math.abs(gap) < 0.001, `${label(n)} at ${t}s: ${gap * 1000} mm`);
+      minGap = Math.min(minGap, gap);
+      maxGap = Math.max(maxGap, gap);
+      assert.ok(gap >= -0.00016 && gap <= 0.00039, `${label(n)} at ${t}s: ${gap * 1000} mm`);
     }
   }
+  console.log(`CH 13 · 120Hz · ${frames}프레임 · 접촉 ${(1000 * minGap).toFixed(3)}~${(1000 * maxGap).toFixed(3)}mm`);
   man.dispose();
 });
