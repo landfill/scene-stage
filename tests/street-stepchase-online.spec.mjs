@@ -70,7 +70,7 @@ async function trackConnections(context) {
   });
 }
 
-test('STUN 대전에서 각 승패에 맞게 보상하고 나가면 연결을 정리한다', async ({ browser, baseURL, isMobile }) => {
+test('STUN 대전에서 원본 보상 메시지를 쓰고 나가면 연결을 정리한다', async ({ browser, baseURL, isMobile }) => {
   test.skip(isMobile, '독립 브라우저 컨텍스트 두 개로 검증');
   test.setTimeout(120_000);
   const relay = localRelay();
@@ -127,15 +127,20 @@ test('STUN 대전에서 각 승패에 맞게 보상하고 나가면 연결을 �
     // 방장의 P1을 하단 몹이 따라잡으면 참가한 P2가 이긴다.
     await expect(host.locator('.result-status')).toHaveText(/대전 패배/, { timeout: 20_000 });
     await expect(guest.locator('.result-status')).toHaveText(/대전 승리/, { timeout: 20_000 });
-    const { baseGold, baseStone } = stages.find(({ id }) => id === 1).rewards;
+    const { baseGold } = stages.find(({ id }) => id === 1).rewards;
     const money = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stepchase_save_v1')));
-    expect(await money(host)).toMatchObject({ gold: 150 + Math.round(baseGold * 0.45), stones: 4 });
-    expect(await money(guest)).toMatchObject({ gold: 150 + Math.round(baseGold * 1.15), stones: 3 + Math.max(2, baseStone) });
+    // 원본 참가자는 자신의 승리 표시와 별개로 방장이 전송한 패배 보상을 저장한다.
+    const hostReward = { gold: 150 + Math.round(baseGold * 0.45), stones: 4 };
+    expect(await money(host)).toMatchObject(hostReward);
+    expect(await money(guest)).toMatchObject(hostReward);
 
     await guest.getByRole('button', { name: '거리로 나가기' }).click();
     await expect(guest.locator('#street')).toHaveAttribute('data-render', 'on');
-    await expect(host.locator('.lobby-notice')).toHaveText('상대 플레이어의 연결이 끊어졌습니다.', { timeout: 15_000 });
     await expect.poll(() => trace(guest)).toMatchObject({ pending: 0, openChannels: 0 });
+    await expect.poll(() => trace(host)).toMatchObject({ connected: 0, openChannels: 0 });
+    await expect(host.locator('.result-status')).toHaveText(/대전 패배/);
+    await host.getByRole('button', { name: '공개 로비로 돌아가기' }).click();
+    await expect(host.locator('.lobby-notice')).toHaveText('상대 플레이어의 연결이 끊어졌습니다.');
     await host.getByRole('button', { name: '거리로 나가기' }).click();
     await expect.poll(() => trace(host)).toMatchObject({ pending: 0, openChannels: 0 });
     expect(errors).toEqual([]);

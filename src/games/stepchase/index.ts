@@ -37,8 +37,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
     if (network) networkClosed = network.dispose();
     network = null;
   };
-  const returnToMenu = () => {
-    void network?.leaveMatch();
+  const showMenu = () => {
     engine?.startShowcase(ui.getSelectedStage());
     ui.showMenu();
   };
@@ -63,7 +62,8 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
           onStateSnapshot: (snapshot) => engine?.applyNetSnapshot(snapshot),
           onRemoteMatchEnd: (summary) => engine?.finishRemoteMatch(summary),
           onOpponentDisconnected: (reason) => {
-            returnToMenu();
+            void network?.leaveMatch();
+            if (engine?.isRunning() && engine.getOnlineContext()) showMenu();
             ui.showLobbyNotice(reason, 'warn');
           },
           onPingUpdate: (ms) => engine?.setOnlinePing(ms),
@@ -132,7 +132,10 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
     onTogglePause: () => {
       if (engine?.isRunning()) engine.setPaused(!engine.isPaused());
     },
-    onReturnMenu: returnToMenu,
+    onReturnMenu: () => {
+      void network?.leaveMatch();
+      showMenu();
+    },
     onCreateOnlineRoom: (name, stageId, role) => { void network?.createPublicRoom(name, stageId, role); },
     onCancelOnlineRoom: () => { void network?.cancelHostedRoom(); },
     onJoinOnlineRoom: (room, name) => { void network?.joinPublicRoom(room, name); },
@@ -181,7 +184,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
   }
 
   root.addEventListener('keydown', (event) => {
-    if (!engine?.isRunning() || engine.isPaused() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.repeat || !engine?.isRunning() || engine.isPaused() || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     // 스페이스는 버튼에 초점이 있으면 그 버튼을 누른다. Tab은 게임 안의 버튼을 순회한다.
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;

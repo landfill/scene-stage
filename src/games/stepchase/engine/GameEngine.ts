@@ -7,7 +7,6 @@ import {
   NetStateSnapshot,
   OnlineMatchContext,
   RemoteActionPayload,
-  StageRewards,
   GameMode,
   HudSnapshot,
   ItemType,
@@ -74,15 +73,6 @@ export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onMatchEnd: (summary: MatchSummary) => void;
   onNetStateEmit?: (snapshot: NetStateSnapshot) => void;
-}
-
-function onlineRewards(rewards: StageRewards, won: boolean, kills: number) {
-  const killBonusGold = kills * rewards.perKillGold;
-  return {
-    goldEarned: Math.round(rewards.baseGold * (won ? 1.15 : 0.45)) + killBonusGold,
-    stonesEarned: won ? Math.max(2, rewards.baseStone) : 1,
-    killBonusGold,
-  };
 }
 
 export class GameEngine {
@@ -408,7 +398,7 @@ export class GameEngine {
   }
 
   finishRemoteMatch(summary: MatchSummary): void {
-    if (!this.running || !this.stage || !this.onlineCtx || this.onlineCtx.isHost) return;
+    if (!this.running || !this.onlineCtx || this.onlineCtx.isHost) return;
     this.running = false;
     this.paused = false;
 
@@ -416,9 +406,9 @@ export class GameEngine {
     if (won) this.sound.playVictory();
     else this.sound.playDefeat();
 
+    // 공유 로비의 원본 클라이언트와 같이 방장이 보낸 지급액을 사용한다.
     const localized: MatchSummary = {
       ...summary,
-      ...onlineRewards(this.stage.rewards, won, summary.kills),
       won,
       mode: 'online_p2p',
     };
@@ -971,7 +961,7 @@ export class GameEngine {
       player.character.triggerStumble(penalty);
       if (this.isLocalFeedbackPlayer(player)) {
         this.sound.playStumble();
-        this.addCameraShake(0.35);
+        this.addCameraShake(player.role, 0.35);
       }
       this.particles?.spawnBurst(
         new THREE.Vector3(player.character.worldPos.x, player.character.worldPos.y + 0.5, player.character.worldPos.z),
@@ -1044,7 +1034,7 @@ export class GameEngine {
           0.9
         );
         if (!player.isAI) {
-          this.addCameraShake(0.25);
+          this.addCameraShake(player.role, 0.25);
           this.showBanner('빙판 함정! 이동 속도 둔화!', 'warn', 1.8);
         }
         this.removeEntity(trap.mesh);
@@ -1102,7 +1092,7 @@ export class GameEngine {
 
     if (this.isLocalFeedbackPlayer(player)) {
       this.sound.playShoot(isPiercing);
-      this.addCameraShake(isPiercing ? 0.2 : 0.08);
+      this.addCameraShake(player.role, isPiercing ? 0.2 : 0.08);
     }
   }
 
@@ -1131,7 +1121,7 @@ export class GameEngine {
       this.scene.add(boulder.mesh);
       this.boulders.push(boulder);
       this.sound.playBoulder();
-      this.addCameraShake(0.25);
+      this.addCameraShake(player.role, 0.25);
       if (!player.isAI) this.showBanner('굴러가는 바위 투척!', 'info', 1.4);
     } else if (type === 'ice_trap') {
       // Enforce max active traps for this owner
@@ -1188,8 +1178,10 @@ export class GameEngine {
     this.bannerTimer = duration;
   }
 
-  private addCameraShake(amount: number): void {
-    this.shake1 = Math.max(this.shake1, amount);
+  private addCameraShake(role: PlayerRole, amount: number): void {
+    if (!this.onlineCtx || role === this.onlineCtx.localRole) {
+      this.shake1 = Math.max(this.shake1, amount);
+    }
   }
 
   // ==================== Main Loop ====================
@@ -1355,7 +1347,8 @@ export class GameEngine {
       this.enrageTriggered = true;
       this.enrageTimer = this.stage.chaser.enrageDuration;
       this.sound.playEnrage();
-      this.addCameraShake(0.45);
+      this.addCameraShake('p1', 0.45);
+      this.addCameraShake('p2', 0.45);
       this.showBanner('경고! 하단 추격 몹 광폭화 가속!', 'danger', 3.0);
     }
     if (this.enrageTimer > 0) {
@@ -1447,7 +1440,7 @@ export class GameEngine {
         this.scene.add(boss.root);
         this.descenders.push(boss);
         this.sound.playEnrage();
-        this.addCameraShake(0.5);
+        this.addCameraShake('p2', 0.5);
         this.showBanner('보스 출현! 천공 수호자 아크론 — 방어막 파괴 후 요격!', 'danger', 3.5);
       }
     }
@@ -1493,7 +1486,7 @@ export class GameEngine {
         this.p2.character.startStepTo(new THREE.Vector3(kn.x, kn.y, kn.z), kn.yaw, 0.18);
         this.p2.character.triggerHit();
         this.sound.playStumble();
-        this.addCameraShake(0.55);
+        this.addCameraShake('p2', 0.55);
         this.particles?.spawnBurst(this.tmpPos.clone().add(new THREE.Vector3(0, 1, 0)), '#f43f5e', 16, 5.2, 1.0);
 
         if (!dm.isBoss) {
@@ -1649,7 +1642,7 @@ export class GameEngine {
         targetPlayer.character.startStepTo(new THREE.Vector3(kn.x, kn.y, kn.z), kn.yaw, 0.22);
         targetPlayer.character.triggerHit();
         this.sound.playBoulder();
-        this.addCameraShake(0.5);
+        this.addCameraShake(targetPlayer.role, 0.5);
         this.particles?.spawnBurst(this.tmpPos.clone().add(new THREE.Vector3(0, 0.8, 0)), '#fb923c', 16, 5.2, 0.9);
         if (!targetPlayer.isAI) {
           this.showBanner(`굴러가는 바위 피격! (-${knock}칸 넉백)`, 'danger', 1.8);
@@ -1692,7 +1685,7 @@ export class GameEngine {
     if (this.hudEmitAccum >= 0.05) {
       this.hudEmitAccum = 0;
       this.emitHud();
-      if (this.onlineCtx?.isHost) this.callbacks.onNetStateEmit?.(this.buildNetSnapshot());
+      if (this.onlineCtx?.isHost && this.running) this.callbacks.onNetStateEmit?.(this.buildNetSnapshot());
     }
   }
 
@@ -1760,7 +1753,8 @@ export class GameEngine {
     const side: -1 | 1 = fallenPlayer.role === 'p2' ? 1 : -1;
     fallenPlayer.character.startFall(side);
     this.sound.playFall();
-    this.addCameraShake(0.7);
+    this.addCameraShake('p1', 0.7);
+    this.addCameraShake('p2', 0.7);
     this.particles?.spawnBurst(
       fallenPlayer.character.worldPos.clone().add(new THREE.Vector3(0, 1.0, 0)),
       '#ef4444',
@@ -1865,14 +1859,16 @@ export class GameEngine {
     let killBonusGold = 0;
     let timeBonusGold = 0;
 
-    if (this.onlineCtx) {
-      ({ goldEarned, stonesEarned, killBonusGold } = onlineRewards(rewards, won, this.kills));
-    } else if (won) {
+    if (won && this.mode !== 'online_p2p') {
       distanceBonusGold = winner === 'p2' ? gapSteps * 8 : Math.max(0, targetSteps - this.p2.step) * 5;
       killBonusGold = this.kills * rewards.perKillGold;
       timeBonusGold = this.elapsedSec <= rewards.parTimeSec ? Math.round((rewards.parTimeSec - this.elapsedSec) * 4) : 0;
       goldEarned = rewards.baseGold + distanceBonusGold + killBonusGold + timeBonusGold;
       stonesEarned = rewards.baseStone + Math.floor(this.kills / 3);
+    } else if (this.mode === 'online_p2p') {
+      killBonusGold = this.kills * rewards.perKillGold;
+      goldEarned = Math.round(rewards.baseGold * (won ? 1.15 : 0.45)) + killBonusGold;
+      stonesEarned = won ? Math.max(2, rewards.baseStone) : 1;
     } else {
       // Consolation reward on defeat so upgrade loop always progresses
       killBonusGold = this.kills * Math.round(rewards.perKillGold * 0.5);
@@ -2109,8 +2105,6 @@ export class GameEngine {
     this.pickups = [];
     this.onlineCtx = null;
     this.onlinePingMs = null;
-    this.netIds = new WeakMap();
-    this.nextNetId = 1;
     this.guestChasers.clear();
     this.guestDescenders.clear();
     this.guestProjectiles.clear();

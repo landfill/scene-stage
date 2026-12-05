@@ -847,7 +847,7 @@ export class UIManager {
         ${smokeOverlay}
         <div class="hud-top">
           <div class="hud-pill-group">
-            ${h.onlineInfo ? `<div class="hud-pill">🌐 ${escapeHtml(h.onlineInfo.opponentName)}${h.onlineInfo.pingMs === null ? '' : ` · ${h.onlineInfo.pingMs}ms`}</div>` : ''}
+            ${h.onlineInfo ? `<div class="hud-pill">🌐 ${userRole === 'p2' ? '🚀 선두' : '🔥 추격자'} vs ${escapeHtml(h.onlineInfo.opponentName)}${h.onlineInfo.pingMs === null ? '' : ` · ${h.onlineInfo.pingMs}ms`}</div>` : ''}
             <div class="hud-pill">${this.isMobile ? `ST ${h.stage.id}` : `${h.stage.phaseTag} · ${h.stage.name}`}</div>
             <div class="hud-pill">🏔️ ${this.isMobile ? '' : '고도 '}<span class="num">${userStep}/${h.stage.targetSteps}</span></div>
             <div class="hud-pill combo-pill">⚡ <span class="num">${userCombo}</span></div>
