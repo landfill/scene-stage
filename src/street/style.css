@@ -54,6 +54,27 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
   border-radius: 2px; transform-origin: 0 0; will-change: transform; cursor: pointer; touch-action: none;
 }
 .spot[hidden] { display: none; }
+
+/* 사람의 머리 위 한 줄. 말풍선 안의 건물·작품 이름만 누를 수 있다. */
+.street-speech {
+  position: absolute; inset: 0 auto auto 0; z-index: 1; width: max-content; max-width: min(295px, calc(100vw - 16px));
+  pointer-events: none; color: var(--ink); font-size: 15px; line-height: 1.45;
+}
+.street-speech p {
+  margin: 0; padding: 8px 13px; border-radius: 12px; background: var(--paper);
+  box-shadow: 0 3px 16px #04060f70; animation: speech-rise 180ms var(--ease) both;
+}
+.street-speech::after {
+  content: ''; position: absolute; left: 0; top: calc(100% - 1px); width: 100%; height: 14px; background: var(--paper);
+  --base: clamp(12px, var(--tail-x), calc(100% - 12px));
+  clip-path: polygon(calc(var(--base) - 7px) 0, calc(var(--base) + 7px) 0, var(--tail-x) 100%);
+}
+.street-speech[data-above='false']::after { top: auto; bottom: calc(100% - 1px); transform: scaleY(-1); }
+.street-speech a { pointer-events: auto; color: #503a21; font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.street-speech a:focus-visible { outline-color: #75512a; }
+@keyframes speech-rise { from { opacity: 0; transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .street-speech p { animation: none; } }
+
 .spot:focus-visible { outline: 2px solid rgba(255, 214, 160, 0.9); outline-offset: 3px; }
 .street:not([data-mode='street']) .facade { visibility: hidden; }
 .street[data-mode='venue'] .spots, .street[data-mode='venue'] .front { visibility: hidden; }
