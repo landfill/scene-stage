@@ -143,7 +143,8 @@ export class Piano {
     this.wall0 = this.ac.currentTime + 0.05;
     this.playing = true;
     // 이미 눌린 채 울리는 음(1.5초 안에 시작한 것)은 그 지점부터 이어서
-    this.next = this.piece.notes.findIndex((n) => n.t + this.lead >= t - 1.5);
+    this.next = this.piece.notes.findIndex((n) =>
+      this.piece.reviewed ? n.ring + this.lead > t : n.t + this.lead >= t - 1.5);
     if (this.next < 0) this.next = this.piece.notes.length;
     this.pump();
   }
@@ -194,7 +195,7 @@ export class Piano {
     lp.Q.value = 0.4;
     const amp = ac.createGain();
     const g = GAIN * Math.pow(Math.min(1.3, v), 1.6) * (n.midi < 40 ? 0.85 : 1);
-    const keyUp = this.wallOf(L + n.t + n.d);
+    const keyUp = this.wallOf(L + (this.piece.reviewed ? n.up : n.t + n.d));
     const ringEnd = this.wallOf(L + n.ring);
     const dmp = damper(n.midi);
     amp.gain.setValueAtTime(g, startAt);

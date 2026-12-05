@@ -18,7 +18,7 @@ import { Piano } from './audio';
 import { buildBench, buildPiano, keyX } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
-import { dynName, readPiece, type RawPiece } from './piece';
+import { dynName, keyPressure, PEDAL_CHANGE, readPiece, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
 import { buildHall, hallEnvironment } from './sets';
 import { Materials, makePost } from './styles';
@@ -90,7 +90,7 @@ export function recital(slug: string): Mount {
     // ── 장면 짓기(데이터를 받은 뒤) ──────────────────
     let world: ReturnType<typeof build> | null = null;
     function build(raw: RawPiece) {
-      const P = readPiece(raw);
+      const P = readPiece(raw, S.fingering);
       duration = LEAD + P.length + TAIL;
       const pn = buildPiano(high, mats);
       scene.add(pn.group);
@@ -162,7 +162,8 @@ export function recital(slug: string): Mount {
         if (n.t > m + 0.05) break;
         const k = n.midi - 21;
         if (k < 0 || k > 87) continue;
-        if (m >= n.t - 0.03 && m < n.up + 0.04) W.press[k] = Math.max(W.press[k], ss(m, n.t - 0.03, n.t + 0.004) * (1 - ss(m, n.up - 0.01, n.up + 0.04)));
+        if (W.P.reviewed) W.press[k] = Math.max(W.press[k], keyPressure(n, m));
+        else if (m >= n.t - 0.03 && m < n.up + 0.04) W.press[k] = Math.max(W.press[k], ss(m, n.t - 0.03, n.t + 0.004) * (1 - ss(m, n.up - 0.01, n.up + 0.04)));
         if (m >= n.t && m < n.ring) W.glow[k] = Math.max(W.glow[k], n.v * Math.exp(-(m - n.t) / 0.6));
         if (n.t > W.prevM && n.t <= m) hit += n.v;
       }
@@ -172,7 +173,7 @@ export function recital(slug: string): Mount {
       // 페달: 갈이 직후 잠깐 뗀다
       let pedal = m > 0 && m < W.lastNote + 1.5 ? 1 : 0;
       for (const l of W.P.lifts)
-        if (m > l - 0.06 && m < l + 0.09) {
+        if (W.P.reviewed ? m >= l && m < l + PEDAL_CHANGE : m > l - 0.06 && m < l + 0.09) {
           pedal = 0;
           break;
         }
