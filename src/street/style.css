@@ -371,3 +371,16 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .curtain, .v-house, .v-host, .v-drape, .v-bar { animation: none !important; transition: none !important; }
   .v-leader { display: none; }
 }
+
+.score-actions {
+  position: absolute; left: 50%; bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
+  transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px;
+  width: max-content; max-width: calc(100% - 24px); pointer-events: auto;
+}
+.score-actions[hidden], .street:not([data-mode='front']) .score-actions { display: none; }
+.score-actions a {
+  display: inline-flex; align-items: center; padding: 0 10px; min-height: 40px; border-radius: 20px;
+  border: 1px solid rgba(255, 210, 154, 0.45); background: rgba(12, 10, 20, 0.92);
+  color: #ffe2b4; font-size: 13px; text-decoration: none;
+}
+.score-actions a:hover, .score-actions a:focus-visible { border-color: #ffe2b4; }

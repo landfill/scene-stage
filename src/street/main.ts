@@ -104,6 +104,10 @@ document.querySelector('#app')!.innerHTML = `
     <a class="spot link" id="hall-channel" href="https://www.youtube.com/@88thStPianoHall" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
     <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
+    <div class="score-actions" id="score-actions" hidden>
+      <a href="/scores/evening-chorale.pdf" download>PDF 악보 다운로드</a>
+      <a href="https://clairkeys.vercel.app/sheet/107" target="_blank" rel="noopener noreferrer">ClairKeys에서 연습하기</a>
+    </div>
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
@@ -726,6 +730,7 @@ function stepPoster(dir: 1 | -1) {
 }
 function renderBill() {
   const w = chosen;
+  $('#score-actions').hidden = w?.slug !== 'evening-chorale';
   if (!w && at?.game) {
     bill.innerHTML = `<p>${e(at.name)} · <span lang="en">${e(at.en)}</span></p><h3>${e(HOLDEM.title)}</h3><p>${e(HOLDEM.about)}</p>`;
     return;
