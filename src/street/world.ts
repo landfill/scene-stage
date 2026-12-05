@@ -13,9 +13,9 @@ import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, jazzBlade, marquee, neonSign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
+import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, jazzBlade, marquee, neonSign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
-import { SCULPTURE, SIGN, SIGNS, STAND, VENUES, WALK, newest, onFacade, route, signFront, signNormal, walkable, type VenueId } from './layout';
+import { BAR_STANDS, SCULPTURE, SIGN, SIGNS, STAND, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, walkable, type Slot, type VenueId } from './layout';
 
 export interface WorkSpec {
   work: Work;
@@ -232,9 +232,17 @@ export class StreetWorld {
       galV = VENUES.find((v) => v.id === 'gallery')!,
       cafeV = VENUES.find((v) => v.id === 'cafe')!,
       barV = VENUES.find((v) => v.id === 'bar')!;
-    // 52번가 카드룸은 작품 대신 게임 한 줄
+    // 52번가 카드룸은 작품 대신 게임 한 줄. 5곡 이상인 건물은 최신 3곡 + '외 n곡' 한 줄로 접는다
     const linesOf = (v: (typeof VENUES)[number]) =>
-      v.game ? [{ slug: HOLDEM.slug, label: `${HOLDEM.title} · ${HOLDEM.line}` }] : byVenue(v.id).map((s) => ({ slug: s.work.slug, label: s.label }));
+      v.game
+        ? [{ slug: HOLDEM.slug, label: `${HOLDEM.title} · ${HOLDEM.line}` }]
+        : directoryEntries(
+            v,
+            byVenue(v.id).map((s) => ({ slug: s.work.slug, featuredOrder: s.work.featuredOrder, label: s.label })),
+          ).map((entry) => ({
+            slug: entry.key,
+            label: entry.work ? entry.work.label : `외 ${entry.more}곡`,
+          }));
     // 문 앞의 걸을 수 있는 자리(거리를 잴 끝)
     const doorFront = (v: (typeof VENUES)[number]) => {
       let d = 1.2,
@@ -297,25 +305,45 @@ export class StreetWorld {
       ),
     );
     progress(0.72);
+    const slotBySlug = new Map<string, Slot>();
+    const wallByVenue = new Map<VenueId, WorkSpec[]>();
+    let barChalk: WorkSpec[] = [];
+    for (const v of VENUES) {
+      const { wall, chalk } = assignVenueWorks(
+        v,
+        byVenue(v.id).map((s) => ({ ...s, slug: s.work.slug, featuredOrder: s.work.featuredOrder })),
+      );
+      wallByVenue.set(v.id, wall);
+      wall.forEach((s, i) => {
+        if (v.posters[i]) slotBySlug.set(s.slug, v.posters[i]);
+      });
+      if (v.id === 'bar') barChalk = chalk;
+    }
     const list = specs.map((s, i) => {
       const v = VENUES.find((x) => x.id === s.venue)!;
       const lab = wallLabel(s.work, v, v.label.w / v.label.h);
-      return { slug: s.work.slug, venue: s.venue, cover: covers[i], label: lab.texture, link: lab.link };
+      return { slug: s.work.slug, venue: s.venue, slot: slotBySlug.get(s.work.slug), cover: covers[i], label: lab.texture, link: lab.link };
     });
     specs.forEach((s, i) => this.coverOf.set(s.work.slug, covers[i]));
     const transoms = new Map<VenueId, THREE.Texture>();
-    for (const v of VENUES) transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (byVenue(v.id)[0]?.work.title ?? ''), this.transomAspect(v.id)));
+    for (const v of VENUES) {
+      const first = (wallByVenue.get(v.id) ?? [])[0]?.work ?? byVenue(v.id)[0]?.work;
+      transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (first?.title ?? ''), this.transomAspect(v.id)));
+    }
     const films = byVenue('cinema').map((s) => s.work.title);
-    // 따로 내건 것: 88번가 피아노홀 입간판(머리띠를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
+    // 따로 내건 것: 88번가 피아노홀·12번가 재즈바 입간판(머리띠를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
     const imgOf = (slug: string) => (this.coverOf.get(slug)?.image as HTMLImageElement | undefined) ?? null;
-    const latest = (id: VenueId) => newest(byVenue(id).map((s) => ({ ...s, featuredOrder: s.work.featuredOrder })), 2);
-    const features = [
-      ...latest('hall').map((s, i) => ({
-        key: `stand:${i}`,
+    const latest = (id: VenueId, n = 2) => newest(byVenue(id).map((s) => ({ ...s, featuredOrder: s.work.featuredOrder })), n);
+    const stands = (v: typeof hallV, kind: string, n: number) =>
+      latest(v.id, n).map((s, i) => ({
+        key: `${kind}:${i}`,
         slug: s.work.slug,
-        venue: 'hall' as VenueId,
-        map: standBoard(imgOf(s.work.slug), i === 0 ? '방금 오른 곡' : '새로 오른 곡', hallV.name, STAND.w / (STAND.h + STAND.head)),
-      })),
+        venue: v.id,
+        map: standBoard(imgOf(s.work.slug), i === 0 ? '방금 오른 곡' : '새로 오른 곡', v.name, STAND.w / (STAND.h + STAND.head)),
+      }));
+    const features = [
+      ...stands(hallV, 'stand', 2),
+      ...stands(barV, 'bar-stand', BAR_STANDS.length),
       ...latest('cinema').map((s, i) => ({ key: `bill:${i}`, slug: s.work.slug, venue: 'cinema' as VenueId, map: this.coverOf.get(s.work.slug)! })),
     ];
     await nextFrame();
@@ -345,7 +373,8 @@ export class StreetWorld {
         props: {
           banners: [banner('아트스트리트', '가을 밤 프로그램', '#7a2a2a'), banner(hallV.name, '오늘의 공연', '#33395f'), banner(galV.name, '이별하는 돌', '#2f4f45')],
           chalk: chalkboard(cafeV.en),
-          setList: setList(barV.en, byVenue('bar').map((s) => s.work.title)),
+          setList: setList(barV.en, barChalk.length ? barChalk.map((s) => s.work.title) : byVenue('bar').map((s) => s.work.title), barChalk.length > 0),
+          chalkRows: barChalk.map((s, i) => ({ slug: s.work.slug, uv: chalkRow(i) })),
           chipFace: chipFace(cafeV.en),
           chipEdge: chipEdge(),
           plates: new Map(VENUES.map((v) => [v.id, addressPlate('아트스트리트', v.number)])),
@@ -566,6 +595,7 @@ export class StreetWorld {
     const d = this.district;
     return {
       channel: d.channel,
+      chalkLines: d.chalkLines,
       posters: new Map([...d.posters].map(([k, v]) => [k, v.quad])),
       labels: new Map([...d.posters].map(([k, v]) => [k, v.labelQuad])),
       links: new Map([...d.posters].map(([k, v]) => [k, v.linkQuad])),

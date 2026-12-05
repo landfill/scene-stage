@@ -3,10 +3,10 @@
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 화면 위에 띄우는 카드나 버튼은 두지 않는다.
 // 글꼴·스타일과 불 켜는 막은 진입점(entry.ts)이 먼저 받아 띄운다.
-import { escape as e, runtimeText, works, type Work } from '../catalog';
-import { loadWork } from '../works';
+import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
+import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, BAR_STANDS, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -25,12 +25,25 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// 테스트 전용 작품 주입(넘침 규칙 검증). 일반 방문에서는 빈 배열이다.
+const extraWorks = (window as unknown as { __sceneStageExtraWorks?: Work[] }).__sceneStageExtraWorks ?? [];
+const works = extraWorks.length ? [...catalogWorks, ...extraWorks] : catalogWorks;
+
 const workVenue = (w: Work): VenueId => venueOf(w);
 const worksAt = (id: VenueId) => works.filter((w) => workVenue(w) === id);
 const bySlug = (slug: string | null | undefined) => works.find((w) => w.slug === slug);
-/** 따로 내건 것(world.ts와 같은 규칙): 88번가 피아노홀 앞 입간판 둘, 극장 차양 위 큰 포스터 둘. 가장 최근에 오른 작품부터 */
+const venueAssignment = new Map(VENUES.map((v) => [v.id, assignVenueWorks(v, worksAt(v.id))]));
+const barChalk = venueAssignment.get('bar')!.chalk;
+const barChalkSet = new Set(barChalk.map((w) => w.slug));
+const posterSlot = (v: Venue, w: Work) => {
+  const i = venueAssignment.get(v.id)!.wall.indexOf(w);
+  return i >= 0 ? v.posters[i] : undefined;
+};
+const defaultWork = (v: Venue) => venueAssignment.get(v.id)!.wall[0] ?? worksAt(v.id)[0] ?? null;
+/** 따로 내건 것(world.ts와 같은 규칙): 88번가 피아노홀·12번가 재즈바 입간판 둘씩, 극장 차양 위 큰 포스터 둘. 가장 최근에 오른 작품부터 */
 const FEATURES = [
   ...newest(worksAt('hall'), 2).map((w, i) => ({ key: `stand:${i}`, w, v: 'hall' as VenueId })),
+  ...newest(worksAt('bar'), BAR_STANDS.length).map((w, i) => ({ key: `bar-stand:${i}`, w, v: 'bar' as VenueId })),
   ...newest(worksAt('cinema'), 2).map((w, i) => ({ key: `bill:${i}`, w, v: 'cinema' as VenueId })),
 ];
 /** 안내판 작품 줄의 이름: 아티스트가 있으면 '아티스트 · 곡', 없으면 옆면 제목 */
@@ -51,19 +64,31 @@ document.querySelector('#app')!.innerHTML = `
     <ul>${VENUES.map(
       (v) => `<li>
         <button class="spot head" data-go="${v.id}"><span class="sr">${v.name}(${v.kind})${ro(v.kind)} 가기</span></button>
-        <ul>${worksAt(v.id)
-          .map((w) => `<li><button class="spot line" data-go="${v.id}" data-work="${w.slug}"><span class="sr">${e(plateLabel(w))} — ${v.name}에서 보기</span></button></li>`)
-          .join('')}${v.game ? `<li><button class="spot line" data-go="${v.id}" data-work="${HOLDEM.slug}"><span class="sr">${HOLDEM.title} — ${v.name}에서 하기</span></button></li>` : ''}</ul>
+        <ul>${v.game
+          ? `<li><button class="spot line" data-go="${v.id}" data-line="${HOLDEM.slug}" data-work="${HOLDEM.slug}"><span class="sr">${HOLDEM.title} — ${v.name}에서 하기</span></button></li>`
+          : directoryEntries(v, worksAt(v.id))
+              .map((entry) =>
+                entry.work
+                  ? `<li><button class="spot line" data-go="${v.id}" data-line="${entry.key}" data-work="${entry.work.slug}"><span class="sr">${e(plateLabel(entry.work))} — ${v.name}에서 보기</span></button></li>`
+                  : `<li><button class="spot line" data-go="${v.id}" data-line="${entry.key}"><span class="sr">외 ${entry.more}곡 — ${v.name} 앞으로 가기</span></button></li>`,
+              )
+              .join('')}</ul>
       </li>`,
     ).join('')}</ul>
   </nav>
   <section class="front" id="front" aria-labelledby="front-title">
     <h2 class="sr" id="front-title"></h2>
     <div class="spots" id="poster-spots" role="group" aria-label="포스터">
-      ${works
+      ${VENUES.flatMap((v) => venueAssignment.get(v.id)!.wall)
         .map(
           (w) =>
             `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-label" aria-hidden="true">${e(w.title)}</span></button>`,
+        )
+        .join('')}
+      ${barChalk
+        .map(
+          (w) =>
+            `<button class="spot chalk-line" data-work="${w.slug}" data-venue="bar" aria-pressed="false" hidden><span class="sr">셋 리스트: ${e(w.title)}, ${venueById('bar')!.kind}, ${runtimeText(w.runtime)}</span></button>`,
         )
         .join('')}
       ${FEATURES.map(
@@ -71,6 +96,7 @@ document.querySelector('#app')!.innerHTML = `
           `<button class="spot feature" data-work="${f.w.slug}" data-venue="${f.v}" data-feature="${f.key}" aria-label="${e(f.w.title)} 감상실 입장" hidden></button>`,
       ).join('')}
     </div>
+    ${barChalk.length ? `<button class="set-list-jump" id="set-list-jump" hidden>셋 리스트 · ${barChalk.length}곡 ↗</button>` : ''}
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span></a>
     <a class="spot link" id="hall-channel" href="https://www.youtube.com/@88thStPianoHall" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
@@ -175,7 +201,7 @@ async function boot() {
     root.classList.add('shot');
     world.setMotion(false, true);
     setMode('street');
-  } else if (v) arrive(v, named ?? worksAt(v.id)[0] ?? null, !!named);
+  } else if (v) arrive(v, named ?? defaultWork(v), !!named);
   else setMode('street');
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   frame(performance.now());
@@ -188,6 +214,15 @@ async function boot() {
 
 /** 기준 화면(?shot=이름): 고친 전후를 같은 크롭으로 비교한다 */
 const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }> = {
+  'jazz-front':
+    innerWidth / innerHeight < 0.8
+      ? { x: -0.6, z: -13.6, yaw: yawToward(-17.6, 1.6), pitch: 0.12 }
+      : { x: -7.8, z: -12, yaw: Math.PI / 2, pitch: 0.15 },
+  'jazz-yard':
+    innerWidth / innerHeight < 0.8
+      ? { x: 2, z: -16.7, yaw: yawToward(-17.8, 4.7), pitch: 0.015 }
+      : { x: -7.8, z: -14.8, yaw: yawToward(-8, 2.8), pitch: 0.015 },
+  'jazz-list': BAR_BOARD_POSE,
   entry: { x: START.x, z: START.z, yaw: 0, pitch: 0.02 },
   road: { x: 0.2, z: 15, yaw: 0, pitch: 0.03 },
   plaza: { x: 0, z: -2, yaw: 0, pitch: 0.07 },
@@ -530,10 +565,10 @@ function overview(v: Venue): Pose {
   const p = onFacade(v, 0, v.stand);
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2((v.id === 'hall' ? 4.4 : 3.2) - EYE, v.stand) };
 }
-/** 포스터와 명판을 읽는 자리 */
+/** 포스터와 명판을 읽는 자리(12번가 재즈바 칠판 곡은 칠판 앞) */
 function inspect(v: Venue, w: Work): Pose {
-  const i = worksAt(v.id).indexOf(w);
-  const s = v.posters[i];
+  if (v.id === 'bar' && barChalkSet.has(w.slug)) return BAR_BOARD_POSE;
+  const s = posterSlot(v, w);
   if (!s) return overview(v);
   const cam = world.camera;
   const tv = Math.tan((cam.fov * Math.PI) / 360),
@@ -570,7 +605,7 @@ function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   const v = venueById(id)!;
   if (mode === 'travel' || mode === 'venue') return;
   sound.wake();
-  const w = bySlug(slug) ?? (at === v ? chosen : null) ?? worksAt(v.id)[0] ?? null;
+  const w = bySlug(slug) ?? (at === v ? chosen : null) ?? defaultWork(v);
   // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
   if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
@@ -591,18 +626,22 @@ function arrive(v: Venue, w: Work | null, fromUrl = false) {
 function showFront(focus: boolean) {
   if (!at) return;
   renderBill();
-  if (chosen) void loadWork(chosen.slug).catch(() => {});
+  if (chosen && hasPlayer(chosen.slug)) void loadWork(chosen.slug).catch(() => {});
   else if (at.game) preloadGame();
   if (root.dataset.ready) showHint(at.game ? 'cafe' : 'front');
   // 새 자리에서 한 장 그려 버튼 자리를 맞춘 뒤 초점을 준다
   if (focus) frame(performance.now());
-  if (focus) (root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
+  if (focus) focusSelection();
   announce(`${at.name} 앞입니다. ${chosen ? chosen.title + ' 앞에 섰습니다.' : at.game ? `불 켜진 문으로 들어가면 ${HOLDEM.title}에 앉습니다.` : ''}`);
 }
-function select(w: Work | null, move = true) {
+function focusSelection() {
+  const selector = chosen && barChalkSet.has(chosen.slug) ? '.chalk-line' : '.poster';
+  (root.querySelector<HTMLButtonElement>(`${selector}[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
+}
+function select(w: Work | null, move = true, done?: () => void) {
   chosen = w;
   world.setSelected(w?.slug ?? null);
-  root.querySelectorAll<HTMLButtonElement>('.poster').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
+  root.querySelectorAll<HTMLButtonElement>('.poster, .chalk-line').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
   // 52번가 카드룸: 고를 작품 없이 문만
   if (!w && at?.game) {
     door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${HOLDEM.title} 하기`;
@@ -619,25 +658,33 @@ function select(w: Work | null, move = true) {
   origin.href = w.originalUrl;
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
-  void loadWork(w.slug).catch(() => {});
+  if (hasPlayer(w.slug)) void loadWork(w.slug).catch(() => {});
   if (move && mode === 'front') history.replaceState(history.state, '', frontUrl(at, w));
   if (move && (mode === 'front' || mode === 'street')) {
     const v = at;
-    goTo(inspect(v, w), () => setMode('front'));
+    goTo(inspect(v, w), () => {
+      setMode('front');
+      done?.();
+    });
   }
 }
 function stepPoster(dir: 1 | -1) {
   if (!at || !chosen) return;
-  const slots = at.posters;
-  // 화면 왼쪽에서 오른쪽 순서(정면의 u), 같은 열이면 위에서 아래로
-  const order = worksAt(at.id)
-    .flatMap((work, i) => slots[i] ? [{ work, slot: slots[i] }] : [])
+  const venue = at;
+  // 화면 왼쪽에서 오른쪽 순서(정면의 u), 같은 열이면 위에서 아래로(벽 포스터만 순회)
+  const order = venueAssignment
+    .get(venue.id)!
+    .wall.flatMap((work, i) => (venue.posters[i] ? [{ work, slot: venue.posters[i] }] : []))
     .sort((a, b) => a.slot.u - b.slot.u || b.slot.y - a.slot.y);
   const i = order.findIndex(({ work }) => work === chosen);
   const next = order[i + dir] ?? (dir === 1 ? order[0] : order[order.length - 1]);
   if (!next) return;
-  select(next.work);
-  root.querySelector<HTMLButtonElement>(`.poster[data-work="${next.work.slug}"]`)?.focus({ preventScroll: true });
+  select(next.work, true, () => {
+    frame(performance.now());
+    focusSelection();
+  });
+  const btn = root.querySelector<HTMLButtonElement>(`.poster[data-work="${next.work.slug}"]`);
+  if (btn && !btn.hidden) btn.focus({ preventScroll: true });
 }
 function renderBill() {
   const w = chosen;
@@ -696,13 +743,22 @@ for (const [sel, on, off] of [
   });
 }
 root.querySelectorAll<HTMLElement>('#sign button').forEach((b) => {
-  const key = b.dataset.work ?? b.dataset.go!;
+  const key = b.dataset.line ?? b.dataset.go!;
   const on = () => world.setSignHover(world.signUV(key));
   b.addEventListener('pointerenter', on);
   b.addEventListener('focus', on);
   b.addEventListener('pointerleave', () => world.setSignHover(null));
   b.addEventListener('blur', () => world.setSignHover(null));
 });
+if (barChalk.length) {
+  $('#set-list-jump').onclick = () => {
+    if (mode !== 'front' || at?.id !== 'bar') return;
+    select(barChalk[0], true, () => {
+      frame(performance.now());
+      focusSelection();
+    });
+  };
+}
 door.onclick = () => enter();
 doorSpot.onclick = () => {
   if (at) return enter();
@@ -835,7 +891,7 @@ function leaveVenue(fromHistory = false) {
   if (!fromHistory && history.state?.street === 'venue') history.back();
   else if (!fromHistory && at) history.replaceState({ street: 'front' }, '', frontUrl(at, chosen));
   frame(performance.now());
-  (root.querySelector<HTMLButtonElement>(`.poster[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
+  focusSelection();
 }
 addEventListener('popstate', () => {
   if (leaving) {
@@ -914,7 +970,7 @@ function place() {
   world.setActiveSign(signAt);
   const S = signAt >= 0 ? world.signAnchors(signAt) : null;
   root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => putQuad(b, S ? S.heads.get(b.dataset.go!)! : null));
-  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => putQuad(b, S ? S.lines.get(b.dataset.work!)! : null));
+  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => putQuad(b, S ? S.lines.get(b.dataset.line!)! : null));
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
   root.querySelectorAll<HTMLElement>('.facade').forEach((b) => {
     const id = b.dataset.go as VenueId;
@@ -942,11 +998,21 @@ function place() {
       put(b, r, 4);
     }
   });
+  if (barChalk.length) {
+    const jump = $<HTMLButtonElement>('#set-list-jump');
+    jump.hidden = mode !== 'front' || at?.id !== 'bar' || !!(chosen && barChalkSet.has(chosen.slug));
+    root.querySelectorAll<HTMLButtonElement>('.chalk-line').forEach((b) => {
+      const q = A.chalkLines.get(b.dataset.work!);
+      const visible = !!q && live && near(q, 6) && inFrontOfBarBoard(rig.x, rig.z);
+      putQuad(b, visible ? q : null);
+    });
+  }
   // 입간판과 차양 위 큰 포스터: 그 건물을 바라보고 가까우면(큰 포스터는 멀리서도) 눌러서 그 작품으로
   root.querySelectorAll<HTMLElement>('.feature').forEach((b) => {
     const q = A.features.get(b.dataset.feature!);
     const fv = venueById(b.dataset.venue)!;
-    const show = q && live && near(q, b.dataset.feature!.startsWith('bill') ? 30 : 16) && facing(fv);
+    const distance = fv.id === 'cinema' ? 30 : fv.id === 'bar' ? 19 : 16;
+    const show = q && live && near(q, distance) && facing(fv);
     put(b, show ? world.project(q, W, H) : null, 4);
   });
   const v = at;
