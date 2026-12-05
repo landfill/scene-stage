@@ -43,6 +43,15 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .street.dragging .view, .street.dragging .spot { cursor: grabbing; }
 .street[data-mode='travel'] .view { cursor: default; }
+.arcade { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden; background: #0b162c; }
+.arcade[hidden] { display: none; }
+.arcade-top {
+  display: flex; justify-content: flex-end; align-items: center; min-height: 48px;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0;
+  background: #101c30; border-bottom: 1px solid #30415b;
+}
+.arcade-top button { min-height: 44px; padding: 0 12px; background: transparent; border: 0; border-radius: 4px; }
+.arcade-screen { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
 
 /* ── 장면 위에 겹친 투명한 버튼 ───────────────────────
    보이는 것은 장면 속 물건(안내판의 줄, 포스터, 문)이다. 버튼은 그 위에 겹쳐 누름과 초점만 받고,

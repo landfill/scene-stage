@@ -8,6 +8,7 @@ import type { Work } from '../catalog';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
+import { buildCabinet } from './cabinet';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
@@ -47,6 +48,7 @@ export class StreetWorld {
   private bloom!: UnrealBloomPass;
   private time = { value: 0 };
   private district!: DistrictOut;
+  cabinet!: Quad;
   /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
   private dirs: Directory[] = [];
   /** 안내판마다 판 전체·건물 이름·작품 줄이 세계에 놓인 자리(움직이지 않으므로 한 번만 셈) */
@@ -409,6 +411,7 @@ export class StreetWorld {
       list,
       this.high,
     );
+    this.cabinet = buildCabinet(batch, this.scene);
     // 가로등 그림자: 움직이지 않는 것들이라 짓고 나서 한 번만 그린다(높음에서만)
     if (this.high) {
       this.renderer.shadowMap.enabled = true;

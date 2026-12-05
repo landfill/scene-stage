@@ -16,13 +16,14 @@
 | 피아노 독주회 · 느린 오후의 왈츠 | [LilyPond 악보](sources/windowsill-afternoon/window_afternoon.ly) · [MIDI](sources/windowsill-afternoon/window_afternoon.midi) · [PDF 악보](sources/windowsill-afternoon/window_afternoon.pdf) · 2026-12-04 받음 | 새로 지은 피아노 독주곡(3/8, 내림가장조, Andante dolce, 86마디, 약 2분 10초). 받은 악보의 제목은 '창가에 머문 오후(A Windowsill Afternoon)'였고, 다른 피아노곡과 겹치지 않게 이 서비스에서는 '느린 오후의 왈츠(Slow Afternoon Waltz)'로 부릅니다(받은 파일은 고치지 않음). LilyPond 2.24 원본과 그 원본이 만든 MIDI·PDF. 함께 받은 MP3(General MIDI 음원으로 렌더링한 녹음)는 쓰지 않았습니다 | `src/works/piano-recital/data/slow-afternoon-waltz.json`. 음표(음높이·시작·길이·손)와 마디 시각은 MIDI의 템포 변화(리타르단도·페르마타 포함)를 따라 초 단위로 풀었고, 손은 MIDI 트랙(오른손·왼손)으로 나눴습니다. 셈여림(pp~mf)과 크레셴도·디미누엔도는 `.ly`에서 마디·박 위치를 읽어 옮겼습니다. 무대와 소리는 다른 네 곡과 같은 공연장·표본 피아노이고, 곡에 맞춘 빛(오후의 꿀빛)과 연주자 차림만 더했습니다. |
 | 피아노 독주회 · 기억의 거리(La rue des souvenirs) | [MIDI](sources/la-rue-des-souvenirs/la_rue_des_souvenirs.mid) · [PDF 악보](sources/la-rue-des-souvenirs/la_rue_des_souvenirs.pdf) · 2026-12-04 받음 | Surroundyou가 지은 피아노 독주곡(3/4, 가단조, Andante nostalgico ♩=64, 52마디, 약 2분 32초). 악보의 제목 'La rue des souvenirs'와 한국어 제목 '기억의 거리'를 함께 씁니다. LilyPond 2.24가 만든 PDF와 MIDI(오른손·왼손 두 트랙, 서스테인 페달 포함). 함께 받은 MP3(같은 MIDI를 피아노 표본으로 렌더링한 녹음)는 쓰지 않았습니다 | `src/works/piano-recital/data/la-rue-des-souvenirs.json`. 음표·마디 시각은 MIDI의 템포 변화를 따라 초 단위로 풀고, 손은 트랙으로 나눴습니다. 페달 갈이는 추측하지 않고 MIDI의 페달(CC64)을 떼는 시각을 그대로 담았습니다. 셈여림(pp~f)과 크레셴도·디미누엔도(끝의 morendo 포함)는 PDF 악보에서 마디·박 위치를 읽어 옮겼습니다. 연주자는 〈볕이 접힌 편지〉와 같은 사람(물결 머리·턱시도)이고, 빛(저녁 골목의 살구빛)만 곡에 맞췄습니다. |
 
-## 거리의 게임: 홀덤 복기 테이블
+## 거리의 게임
 
-홀덤카페 STEAM & SPADES(거리 `/card-room`)에 놓은 게임입니다. 비디오 가게의 테이프가 아니어서 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
+홀덤카페 STEAM & SPADES(`/card-room`)와 광장 서쪽의 오락기(`/games/stepchase`)에서 합니다. 거리 게임은 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
 
 | 게임 | 보관 파일과 출처 | 실행 환경과 자산 | 이식 |
 | --- | --- | --- | --- |
 | 홀덤 복기 테이블 | [원본 HTML](sources/holdem-table.html.gz) · [공개 Artifact](https://claude.ai/artifact/11cd5MiBS7hYTxDSrqCyhw) | HTML 한 장(65KB): 텍사스 홀덤 6·9인 토너먼트(봇 5·8명, 8판마다 블라인드 인상), 승률(몬테카를로)·팟 오즈 채점, 169칸 프리플랍 승률 표, 용어집, Web Audio 합성 효과음, 구글 글꼴(Do Hyeon, IBM Plex Sans KR, IBM Plex Mono). 이미지·오디오 파일 없음 | `src/games/holdem/`. `table.js`는 원본 `<script>`를 함수 하나로 감싸고 표시한 줄만 바꿨습니다(문서 대신 뿌리 안에서 찾고 듣기, 자체 AudioContext 대신 공유 컨텍스트와 공통 출력단, Artifact hot 저장 대신 `snapshot`/`saved`, 나갈 때 모두 놓는 `dispose`). `table.css`는 원본 스타일의 모든 선택자를 `.whd` 안으로 가뒀고, `markup.html`은 원본 `<body>` 그대로입니다. 글꼴은 `@fontsource`로 담았습니다. |
+| StepChase | [원본 묶음](sources/stepchase.tar.gz) · [landfill/StepChase 기준 커밋](https://github.com/landfill/StepChase/tree/7f555bfd3718e9658ae792c2c5ee2e4c7a83756c) · [공개 사이트](https://step-chase.vercel.app/) | TypeScript, Three.js 0.172, Web Audio 합성. 계단·구름·캐릭터·효과음을 코드로 만듭니다. 묶음은 기준 커밋의 `git archive`입니다. | `src/games/stepchase/`에 선두(P2)·추격자(P1) 캠페인과 훈련·저장을 옮겼습니다. Three.js는 거리의 0.178을 쓰고, CSS와 입력을 게임 화면에 가뒀습니다. 화면 크기를 관찰해 렌더러를 맞추고 공유 출력단으로 소리를 냅니다. 분할 대전과 온라인 대전은 원본 묶음에 보관되어 있습니다. [출처와 글꼴 라이선스](../public/THIRD_PARTY_NOTICES.md) |
 
 후보였던 다른 홀덤 페이지(`riverroom-holdem.surroundyou.chatgpt.site`)는 이 작업 환경에서 이름 해석이 되지 않아 내용을 확인하지 못했습니다. 코드를 직접 읽고 검증할 수 있는 위 Artifact를 골랐습니다.
 

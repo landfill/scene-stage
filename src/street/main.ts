@@ -6,12 +6,13 @@
 import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, BAR_STANDS, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, BAR_STANDS, CABINET, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
 import { eliminatedAtTable } from '../games/holdem/save';
 import { StreetSound } from './sound';
+import { wake } from '../room/sound';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
 import { StreetSpeech, speechLines, speechPreview } from './speech';
@@ -61,6 +62,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="spots" id="venues">
     ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
+  <div class="spots"><button class="spot" id="cabinet" hidden><span class="sr">StepChase 오락기에서 게임하기</span></button></div>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -115,9 +117,12 @@ document.querySelector('#app')!.innerHTML = `
   <div class="curtain" id="curtain" aria-hidden="true"></div>
   <p class="sr" id="announce" aria-live="polite" aria-atomic="true"></p>
 </main>
-<section class="venue" id="venue" hidden></section>`;
+<section class="venue" id="venue" hidden></section>
+<section class="arcade" id="arcade" role="dialog" aria-modal="true" aria-label="StepChase" tabindex="-1" hidden></section>`;
 
 const root = $('#street');
+const cabinet = $<HTMLButtonElement>('#cabinet');
+const arcade = $('#arcade');
 // 거리와 감상실 층은 스크롤되지 않는다: 화면 밖에 걸친 버튼에 초점이 가거나 눌릴 때 브라우저가 층을 밀면
 // 캔버스와 그 위에 겹친 버튼·작품 화면이 어긋난다(overflow: clip이 없는 브라우저를 위한 되돌림)
 for (const el of [root, $('#venue')])
@@ -138,12 +143,12 @@ const announce = (t: string) => {
   announceEl.textContent = '';
   requestAnimationFrame(() => (announceEl.textContent = t));
 };
-type Mode = 'loading' | 'street' | 'travel' | 'front' | 'venue';
+type Mode = 'loading' | 'street' | 'travel' | 'front' | 'venue' | 'arcade';
 let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
   root.dataset.mode = m;
-  if (m === 'front' || m === 'venue') speech?.clear(performance.now() / 1000);
+  if (m === 'front' || m === 'venue' || m === 'arcade') speech?.clear(performance.now() / 1000);
 };
 let world!: StreetWorld;
 const sound = new StreetSound();
@@ -209,11 +214,12 @@ async function boot() {
   else if (speechAllowed && speechKind && !forcedEgg) Object.assign(rig, speechPreview(speechKind));
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
+  const atCabinet = isCabinetPath(location.pathname);
   const named = bySlug(place.work) ?? null;
   const v = named ? venueById(workVenue(named))! : place.venue;
   // 감상 주소(…/play)로 들어오면 건물 앞에 선다: 작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있다.
   // 옛 주소(/street?at=&work=)나 남은 쿼리는 지금 주소로 고쳐 쓴다
-  const here = placeUrl(v, named?.slug) + options();
+  const here = (atCabinet ? CABINET_PATH : placeUrl(v, named?.slug)) + options();
   if (location.pathname + location.search !== here) history.replaceState({}, '', here);
   const shot = SHOTS[new URLSearchParams(location.search).get('shot') ?? ''];
   if (shot) {
@@ -223,7 +229,10 @@ async function boot() {
     world.setMotion(false, true);
     setMode('street');
   } else if (v) arrive(v, named ?? defaultWork(v), !!named);
-  else setMode('street');
+  else {
+    if (atCabinet) Object.assign(rig, CABINET_POSE);
+    setMode('street');
+  }
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   frame(performance.now());
   start();
@@ -248,6 +257,7 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   entry: { x: START.x, z: START.z, yaw: 0, pitch: 0.02 },
   road: { x: 0.2, z: 15, yaw: 0, pitch: 0.03 },
   plaza: { x: 0, z: -2, yaw: 0, pitch: 0.07 },
+  'cabinet-plaza': { x: -5.6, z: -12.7, yaw: 2.20, pitch: 0.0 },
   cafe: { x: 7, z: -7.5, yaw: yawToward(11.2, -4.5), pitch: 0.06 },
   bar: { x: -7, z: -7.5, yaw: yawToward(-11.2, -4.5), pitch: 0.06 },
   // 극장 위층(차양 위 큰 포스터와 양 끝 위층 방)을 길 건너에서 올려다본다, 88번가 피아노홀 앞 입간판
@@ -270,7 +280,7 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
 let raf = 0;
 let last = 0;
 function start() {
-  if (raf || mode === 'venue') return;
+  if (raf || mode === 'venue' || mode === 'arcade') return;
   last = performance.now();
   root.dataset.render = 'on';
   const step = (now: number) => {
@@ -288,6 +298,7 @@ function stop() {
 document.addEventListener('visibilitychange', () => (document.hidden ? stop() : ((mode !== 'venue' || world?.inRoom) && mode !== 'loading' && start())));
 
 function frame(now: number) {
+  if (mode === 'arcade') return;
   const raw = (now - last) / 1000 || 0;
   const dt = Math.min(0.05, raw);
   last = now;
@@ -391,7 +402,7 @@ function stepSound(v: number, dt: number) {
 let wheelV = 0;
 let yawFling = 0;
 addEventListener('keydown', (ev) => {
-  if (mode === 'venue' || mode === 'loading') return;
+  if (mode === 'venue' || mode === 'arcade' || mode === 'loading' || ev.defaultPrevented) return;
   sound.wake();
   const k = ev.key;
   const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'W', 'A', 'S', 'D', 'Q', 'E', 'Shift'];
@@ -929,12 +940,90 @@ addEventListener('popstate', () => {
     leaveVenue(true);
     return;
   }
+  if (mode === 'arcade') leaveArcade(true);
+  if (isCabinetPath(location.pathname)) {
+    if (at) {
+      at = null;
+      delete root.dataset.at;
+      world.setSelected(null);
+    }
+    if (mode === 'travel') travel = null;
+    history.replaceState({}, '', CABINET_PATH + options());
+    if (!params.has('shot')) Object.assign(rig, CABINET_POSE);
+    setMode('street');
+    frame(performance.now());
+    return;
+  }
   const p = readPlace(location.pathname, location.search);
   const w = bySlug(p.work);
   const v = w ? venueById(workVenue(w))! : p.venue;
   if (!v && (mode === 'front' || mode === 'travel')) leaveFront(true);
   else if (v && (mode === 'street' || (mode === 'front' && at !== v))) go(v.id, w?.slug, false);
 });
+
+// ── 거리의 오락기 ────────────────────────────────────────────
+let arcadeSession: AbortController | null = null;
+let stepChase: ReturnType<typeof import('../games/stepchase').mountStepChase> | null = null;
+cabinet.onclick = () => {
+  if (mode !== 'street' || cabinet.hidden) return;
+  sound.wake();
+  if (Math.hypot(rig.x - CABINET.x, rig.z - CABINET.z) <= 3.5) enterArcade();
+  else goTo(CABINET_POSE, enterArcade, true);
+};
+
+function enterArcade() {
+  clearTimeout(flashTimer);
+  curtain.classList.remove('on');
+  keys.clear();
+  rig.vx = rig.vz = rig.turn = rig.bob = 0;
+  wheelV = yawFling = 0;
+  const bus = wake();
+  sound.pause(true);
+  stop();
+  setMode('arcade');
+  root.inert = true;
+  history.pushState({ street: 'arcade' }, '', CABINET_PLAY_PATH + options());
+  arcade.hidden = false;
+  arcade.innerHTML = `
+    <header class="arcade-top"><button type="button">거리로 나가기</button></header>
+    <div class="arcade-screen"><p role="status">오락기를 켜는 중</p></div>`;
+  const session = (arcadeSession = new AbortController());
+  const { signal } = session;
+  const screen = arcade.querySelector<HTMLElement>('.arcade-screen')!;
+  arcade.querySelector('button')!.addEventListener('click', () => leaveArcade(), { signal });
+  arcade.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    leaveArcade();
+  }, { signal });
+  arcade.focus({ preventScroll: true });
+  void import('../games/stepchase').then(({ mountStepChase }) => {
+    if (signal.aborted) return;
+    screen.replaceChildren();
+    stepChase = mountStepChase(screen, { audio: bus.ctx, output: bus.work, high: world.high });
+    if (document.activeElement === arcade) screen.querySelector<HTMLElement>('.stepchase')?.focus({ preventScroll: true });
+  }).catch(() => {
+    if (!signal.aborted) screen.innerHTML = '<p role="status">오락기를 켜지 못했습니다.</p>';
+  });
+}
+
+function leaveArcade(fromHistory = false) {
+  if (mode !== 'arcade') return;
+  arcadeSession?.abort();
+  arcadeSession = null;
+  stepChase?.dispose();
+  stepChase = null;
+  arcade.hidden = true;
+  arcade.replaceChildren();
+  root.inert = false;
+  sound.pause(false);
+  setMode('street');
+  if (!document.hidden) start();
+  frame(performance.now());
+  cabinet.focus({ preventScroll: true });
+  if (!fromHistory) history.back();
+}
 
 // ── 장면 위 버튼 맞추기 ──────────────────────────────────────
 function put(el: HTMLElement, r: ScreenRect | null, pad = 0) {
@@ -992,6 +1081,10 @@ function place() {
     H = innerHeight;
   const A = world.anchors;
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
+  const dx = rig.x - CABINET.x, dz = rig.z - CABINET.z;
+  const cabinetVisible = mode === 'street' && !params.has('shot') && Math.hypot(dx, dz) < 13
+    && dx * Math.sin(CABINET.yaw) + dz * Math.cos(CABINET.yaw) > 0.45;
+  putQuad(cabinet, cabinetVisible ? world.cabinet : null);
   // 안내판: 가까이 마주 선 판 하나에만 버튼을 겹친다(모든 판의 줄 짜임이 같다)
   signAt = live ? pickSign() : -1;
   world.setActiveSign(signAt);
