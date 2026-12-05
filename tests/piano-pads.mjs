@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 
 // 스킨과 손톱에서 끝마디에 고정된 정점을 실제 바인드 행렬로 뼈 좌표에 옮긴다.
 export function fingertipPads(man, depth = 0.010) {
-  const lengths = [0.026, 0.021, 0.022, 0.021, 0.019];
+  const lengths = [0.016, 0.021, 0.022, 0.021, 0.019];
   const pads = new Map();
   for (const mesh of man.root.children.filter((c) => c.isSkinnedMesh)) {
     const { skinIndex, skinWeight, position } = mesh.geometry.attributes;

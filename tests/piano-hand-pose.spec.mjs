@@ -8,9 +8,10 @@ import { BW, KEY_TOP, isBlack, keySurface, keyX } from '../src/works/piano-recit
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import { fingertipPads } from './piano-pads.mjs';
+import { webOpenings } from './piano-hand-outline.mjs';
 
 const pieces = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'la-rue-des-souvenirs'];
-const distal = [0.026, 0.021, 0.022, 0.021, 0.019];
+const distal = [0.016, 0.021, 0.022, 0.021, 0.019];
 const spread = [0, 0.40, 0.30, 0.36, 0.50];
 const rad = Math.PI / 180;
 const direction = (bone, column = 1) => new Vector3().setFromMatrixColumn(bone.matrixWorld, column).normalize();
@@ -130,6 +131,103 @@ for (const [index, slug] of pieces.entries()) {
     assert.equal(violations, 0, firstViolation);
   });
 }
+
+test('CH 15에서 쉬는 양손의 피부 경계와 위에서 보이는 다섯 손가락 길이를 잰다', () => {
+  const slug = 'la-rue-des-souvenirs', t = 152.5;
+  const piece = readPiece(JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url))));
+  assert.ok(piece.notes.every(n => n.up < t || n.t > t));
+  const materials = new Materials(), man = new Pianist(STAGING[slug].look, materials, piece, true);
+  man.root.position.set(-0.03, 0, 0.44);
+  try {
+    for (let step = 30; step >= 0; step--) man.update(t - step / 60, 1 / 60, 0, 1);
+    man.root.updateMatrixWorld(true);
+    const skin = man.root.children.find(mesh => mesh.isSkinnedMesh && mesh.material.sheen && mesh.material.vertexColors);
+    const { position: vertices, skinIndex, skinWeight } = skin.geometry.attributes;
+    const { bones, boneInverses } = skin.skeleton;
+    const primary = i => bones[skinIndex.getX(i)].name;
+    const local = i => new Vector3().fromBufferAttribute(vertices, i).applyMatrix4(boneInverses[skinIndex.getX(i)]);
+    const world = i => skin.localToWorld(skin.getVertexPosition(i, new Vector3()));
+    const projected = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const bounds = (value, min, max) => assert.ok(value >= min && value <= max, `${value} (허용 ${min}~${max})`);
+
+    // 손바닥 삼각형과 직접 이어진 첫 고리에서 손등·손바닥 쪽 경계를 각각 찾는다.
+    const seams = new Map(), caps = new Map(), indices = skin.geometry.index.array;
+    for (let i = 0; i < indices.length; i += 3) {
+      const triangle = [indices[i], indices[i + 1], indices[i + 2]];
+      if (!triangle.some(v => /^hand[LR]$/.test(primary(v)))) continue;
+      for (const v of triangle) {
+        const name = primary(v);
+        if (!/^(?:t0|f[1-4]0)[LR]$/.test(name)) continue;
+        if (!seams.has(name)) seams.set(name, new Set());
+        seams.get(name).add(v);
+      }
+    }
+    for (let i = 0; i < vertices.count; i++) {
+      const name = primary(i);
+      if (!/^(?:t2|f[1-4]2)[LR]$/.test(name) || skinWeight.getX(i) < 0.999) continue;
+      if (!caps.has(name) || local(i).y > local(caps.get(name)).y) caps.set(name, i);
+    }
+    for (const label of ['L', 'R']) {
+      const hand = readHand(man.root, label);
+      // 1920×1080 전후 사진을 찍은 CH 15 152.5초 따라 치기 카메라의 광학 중심.
+      // 렌즈에서 0.8m 떨어진 평면에 투영하면 사진과 같은 원근 비율로 잴 수 있다.
+      const screen = p => {
+        const scale = 0.8 / (1.537362760275213 - p.y);
+        return { x: hand.side * (p.x + 0.047) * scale, y: -(p.z + 0.140625) * scale };
+      };
+      const projectedSkin = Array.from({ length: vertices.count }, (_, i) => screen(world(i)));
+      const footprint = [];
+      for (let j = 0; j < indices.length; j += 3) {
+        if (primary(indices[j]).endsWith(label)) footprint.push([projectedSkin[indices[j]], projectedSkin[indices[j + 1]], projectedSkin[indices[j + 2]]]);
+      }
+      const outlines = [];
+      const lengths = hand.digits.map(([base, second, end], i) => {
+        const ring = [...seams.get(base.name)].sort((a, b) => local(b).z - local(a).z);
+        assert.equal(ring.length, 16);
+        if (i) {
+          const proximal = position(base).distanceTo(position(second));
+          bounds(local(ring[0]).y / proximal, 0, 0.05);
+          bounds(local(ring.at(-1)).y / proximal, 0.29, 0.35);
+        }
+        const border = ring.map(vertex => projectedSkin[vertex]);
+        const xs = border.map(p => p.x);
+        outlines.push({
+          base: screen(position(base)), cap: projectedSkin[caps.get(end.name)],
+          back: border.reduce((a, b) => a.y < b.y ? a : b), dorsal: projectedSkin[ring[0]],
+          width: Math.max(...xs) - Math.min(...xs),
+        });
+        return projected(world(ring[0]), world(caps.get(end.name)));
+      });
+      const [thumb, index, middle, ring, pinky] = lengths;
+      bounds(index / middle, 0.88, 0.92);
+      bounds(ring / middle, 0.94, 0.96);
+      bounds(pinky / middle, 0.75, 0.80);
+      bounds(thumb / index, 0.01, 0.80);
+      const openings = webOpenings(footprint, outlines);
+      for (const opening of openings.slice(1)) bounds(opening.offset, -0.5, 0.5);
+      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const screenIndex = distance(outlines[1].dorsal, outlines[1].cap);
+      const wristRatio = distance(outlines[0].back, outlines[0].cap) / screenIndex;
+      const gapRatio = distance(openings[0], outlines[0].cap) / screenIndex;
+      bounds(wristRatio, 0.01, 0.80);
+      bounds(gapRatio, 0.01, 0.80);
+
+      // 굽힘은 그대로 두고 엄지의 수평 벌림만 닫아 검지 첫마디 위에 투영한다.
+      const forward = direction(hand.wrist);
+      forward.y = 0;
+      forward.normalize();
+      const cmc = position(hand.digits[0][0]), cap = world(caps.get(hand.digits[0][2].name));
+      const [mcp, pip] = hand.digits[1].map(position);
+      const reach = cmc.clone().sub(mcp).dot(forward) + projected(cmc, cap);
+      const fraction = reach / pip.sub(mcp).dot(forward);
+      bounds(fraction, 0, 0.5);
+      console.log(`${label} 손등 경계→손끝(mm) ${lengths.map(x => (1000 * x).toFixed(2)).join(' / ')} · 모은 엄지 ${(100 * fraction).toFixed(1)}% · 엄지/검지(손목 쪽 분기, 배경 틈) ${wristRatio.toFixed(3)}, ${gapRatio.toFixed(3)} · MCP에서 틈까지(손가락 폭) ${openings.slice(1).map(p => p.offset.toFixed(3)).join(' / ')}`);
+    }
+  } finally {
+    man.dispose();
+    materials.dispose();
+  }
+});
 
 test('CH 15의 왼손 검지가 C4를 누를 때 옆 C♯4를 파고들지 않는다', () => {
   const slug = 'la-rue-des-souvenirs', t = 24.28;
