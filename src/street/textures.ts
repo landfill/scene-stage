@@ -706,6 +706,483 @@ export function drawCardRoom(g: Ctx, w: number, h: number) {
     g.fillRect(cx - 1, 0, 2, h * 0.48);
   }
 }
+/**
+ * 와인딩 룸 1층 안쪽 벽(정면 u -7.2..7.2, 바닥에서 4.4m). 왼쪽 아치 창 너머는 바(병 선반과 바텐더),
+ * 가운데 문 너머는 붉은 벨벳 휘장, 오른쪽 아치 창 너머는 무대(그랜드 피아노·콘트라베이스·드럼, 위에서 떨어지는 핀 조명)
+ */
+export function drawJazzRoom(g: Ctx, w: number, h: number) {
+  const r = rng(29);
+  const X = (u: number) => ((u + 7.2) / 14.4) * w,
+    Y = (y: number) => (1 - y / 4.4) * h;
+  const wall = g.createLinearGradient(0, 0, 0, h);
+  wall.addColorStop(0, '#140b09');
+  wall.addColorStop(0.45, '#3a1c14');
+  wall.addColorStop(1, '#1a0d09');
+  g.fillStyle = wall;
+  g.fillRect(0, 0, w, h);
+  // 드러낸 벽돌 줄눈(희미하게)
+  g.fillStyle = 'rgba(0,0,0,0.18)';
+  for (let y = 0; y < h; y += h / 58) g.fillRect(0, y, w, 1.2);
+  // 아래 나무 징두리 벽
+  g.fillStyle = '#21120b';
+  g.fillRect(0, Y(1.0), w, h - Y(1.0));
+  g.fillStyle = 'rgba(255,190,120,0.12)';
+  g.fillRect(0, Y(1.0), w, 2);
+  for (let x = 0; x < w; x += w / 48) {
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(x, Y(1.0) + 6, 2, h - Y(1.0) - 6);
+  }
+  const glow = (x: number, y: number, rad: number, a: number, c = '255,186,110') => {
+    const rg = g.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0, `rgba(${c},${a})`);
+    rg.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = rg;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  };
+  const shadowMan = (x: number, yBase: number, s: number, seated = false) => {
+    g.fillStyle = 'rgba(8,4,3,0.92)';
+    const sh = s * (seated ? 0.62 : 1);
+    g.beginPath();
+    g.ellipse(x, yBase - sh * 0.38, s * 0.2, sh * 0.42, 0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(x, yBase - sh * 0.86 - s * 0.1, s * 0.11, 0, Math.PI * 2);
+    g.fill();
+  };
+
+  // ── 왼쪽: 바(거울 선반, 병, 바텐더, 카운터) ──
+  const b0 = X(-7.2),
+    b1 = X(-3.0);
+  const mirror = g.createLinearGradient(0, Y(3.3), 0, Y(1.5));
+  mirror.addColorStop(0, '#2a1810');
+  mirror.addColorStop(0.5, '#6a4024');
+  mirror.addColorStop(1, '#2a1810');
+  g.fillStyle = mirror;
+  g.fillRect(b0, Y(3.3), b1 - b0, Y(1.5) - Y(3.3));
+  glow((b0 + b1) / 2, Y(2.5), (b1 - b0) * 0.6, 0.35);
+  for (const sy of [2.95, 2.45, 1.95]) {
+    g.fillStyle = '#8a5a30';
+    g.fillRect(b0, Y(sy), b1 - b0, 3);
+    for (let x = b0 + 6; x < b1 - 8; x += 10 + r() * 12) {
+      const bh = (Y(0) - Y(0.34)) * (0.6 + r() * 0.5);
+      const bw = 6 + r() * 4;
+      g.fillStyle = ['#7a2a1c', '#2c4a2a', '#c08a3a', '#e0cc9a', '#3a2a40', '#a85a20'][Math.floor(r() * 6)];
+      g.globalAlpha = 0.9;
+      g.fillRect(x, Y(sy) - bh, bw, bh);
+      g.fillRect(x + bw * 0.3, Y(sy) - bh - bh * 0.25, bw * 0.4, bh * 0.25);
+      g.fillStyle = 'rgba(255,232,190,0.6)';
+      g.fillRect(x + 1.5, Y(sy) - bh + 3, 1.5, bh * 0.6);
+      g.globalAlpha = 1;
+    }
+  }
+  // 바텐더(셔츠 깃이 조금 밝다)와 카운터, 놋쇠 난간, 등 돌린 손님 둘
+  shadowMan(X(-5.0), Y(1.15), Y(0) - Y(1.75));
+  g.fillStyle = 'rgba(230,220,200,0.5)';
+  g.fillRect(X(-5.0) - 5, Y(1.15) - (Y(0) - Y(1.75)) * 0.78, 10, 6);
+  g.fillStyle = '#2c170c';
+  g.fillRect(b0, Y(1.15), b1 - b0, Y(0) - Y(1.15));
+  g.fillStyle = '#7a4a26';
+  g.fillRect(b0, Y(1.15), b1 - b0, 5);
+  g.fillStyle = 'rgba(255,200,120,0.7)';
+  g.fillRect(b0, Y(0.25), b1 - b0, 3);
+  for (const u of [-6.3, -4.0]) shadowMan(X(u), Y(0.75), Y(0) - Y(1.7), true);
+
+  // ── 가운데: 붉은 벨벳 휘장(문 너머), 위에 작은 등 ──
+  const c0 = X(-1.25),
+    c1 = X(1.25);
+  for (let x = c0; x < c1; x += 6) {
+    const k = 0.55 + 0.45 * Math.sin((x - c0) * 0.16);
+    g.fillStyle = `rgb(${Math.round(70 + 80 * k)},${Math.round(10 + 14 * k)},${Math.round(14 + 14 * k)})`;
+    g.fillRect(x, Y(3.25), 6, Y(0) - Y(3.25));
+  }
+  g.fillStyle = '#b08a4a';
+  g.fillRect(c0 - 10, Y(3.3), c1 - c0 + 20, 6);
+  glow((c0 + c1) / 2, Y(3.55), (c1 - c0) * 0.55, 0.5);
+  // 휘장 틈의 빛
+  const slit = g.createLinearGradient(X(-0.08), 0, X(0.08), 0);
+  slit.addColorStop(0, 'rgba(255,190,120,0)');
+  slit.addColorStop(0.5, 'rgba(255,200,130,0.65)');
+  slit.addColorStop(1, 'rgba(255,190,120,0)');
+  g.fillStyle = slit;
+  g.fillRect(X(-0.1), Y(2.9), X(0.1) - X(-0.1), Y(0) - Y(2.9));
+
+  // ── 사이 벽: 흑백 사진 액자와 벽등, 촛불 켠 작은 테이블 ──
+  for (const [u, y, fw, fh] of [
+    [-2.4, 2.55, 0.55, 0.7],
+    [-1.9, 1.9, 0.4, 0.5],
+    [1.8, 2.45, 0.6, 0.45],
+    [2.5, 1.85, 0.45, 0.6],
+  ]) {
+    const x = X(u),
+      yy = Y(y),
+      pw = X(fw) - X(0),
+      ph = Y(0) - Y(fh);
+    g.fillStyle = '#0c0806';
+    g.fillRect(x - pw / 2 - 4, yy - ph / 2 - 4, pw + 8, ph + 8);
+    const gr = g.createLinearGradient(0, yy - ph / 2, 0, yy + ph / 2);
+    gr.addColorStop(0, '#8a8478');
+    gr.addColorStop(1, '#3a3630');
+    g.fillStyle = gr;
+    g.fillRect(x - pw / 2, yy - ph / 2, pw, ph);
+    // 연주자 실루엣(색소폰을 든 사람이 비스듬히)
+    g.fillStyle = 'rgba(16,14,12,0.85)';
+    g.beginPath();
+    g.ellipse(x, yy + ph * 0.15, pw * 0.22, ph * 0.32, 0.2, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(x - pw * 0.05, yy - ph * 0.25, pw * 0.11, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (const u of [-3.4, 3.4]) {
+    glow(X(u), Y(3.0), (X(1.2) - X(0)) * 1, 0.55);
+    g.fillStyle = '#ffd9a0';
+    g.fillRect(X(u) - 6, Y(3.0) - 4, 12, 8);
+  }
+  for (const u of [-2.3, 2.2]) {
+    const x = X(u),
+      y = Y(0.72);
+    glow(x, y - 10, 46, 0.6, '255,170,90');
+    g.fillStyle = '#120a06';
+    g.beginPath();
+    g.ellipse(x, y, 34, 7, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(x - 2, y, 4, Y(0) - y);
+    g.fillStyle = '#ffe2a8';
+    g.fillRect(x - 2, y - 12, 4, 8);
+  }
+
+  // ── 오른쪽: 무대(낮은 단, 짙은 청록 주름 막, 핀 조명, 피아노·베이스·드럼, 마이크) ──
+  const s0 = X(3.3),
+    s1 = X(7.2);
+  for (let x = s0; x < s1; x += 7) {
+    const k = 0.5 + 0.5 * Math.sin((x - s0) * 0.13);
+    g.fillStyle = `rgb(${Math.round(8 + 14 * k)},${Math.round(28 + 34 * k)},${Math.round(36 + 40 * k)})`;
+    g.fillRect(x, Y(4.2), 7, Y(0.42) - Y(4.2));
+  }
+  // 핀 조명 두 줄기
+  for (const [u, a] of [
+    [4.6, 0.32],
+    [6.1, 0.42],
+  ]) {
+    const x = X(u);
+    const cone = g.createLinearGradient(0, 0, 0, Y(0.42));
+    cone.addColorStop(0, 'rgba(255,226,170,0.05)');
+    cone.addColorStop(1, `rgba(255,226,170,${a})`);
+    g.fillStyle = cone;
+    g.beginPath();
+    g.moveTo(x - 10, 0);
+    g.lineTo(x + 10, 0);
+    g.lineTo(x + (X(0.9) - X(0)), Y(0.42));
+    g.lineTo(x - (X(0.9) - X(0)), Y(0.42));
+    g.fill();
+    glow(x, Y(0.5), X(1.0) - X(0), a + 0.2, '255,226,170');
+  }
+  // 단(앞 모서리가 빛난다)
+  g.fillStyle = '#1a0f09';
+  g.fillRect(s0, Y(0.42), s1 - s0, Y(0) - Y(0.42));
+  g.fillStyle = 'rgba(255,210,140,0.75)';
+  g.fillRect(s0, Y(0.42), s1 - s0, 3);
+  // 그랜드 피아노(옆모습, 뚜껑을 연)
+  const px = X(4.2),
+    py = Y(0.42);
+  const m = X(1) - X(0); // 1m
+  g.fillStyle = '#050403';
+  g.beginPath();
+  g.moveTo(px - m * 0.9, py - m * 0.72);
+  g.lineTo(px + m * 0.75, py - m * 0.72);
+  g.quadraticCurveTo(px + m * 0.95, py - m * 0.85, px + m * 0.8, py - m * 0.95);
+  g.lineTo(px - m * 0.9, py - m * 0.95);
+  g.fill();
+  g.beginPath();
+  g.moveTo(px - m * 0.85, py - m * 0.95);
+  g.lineTo(px + m * 0.55, py - m * 1.55);
+  g.lineTo(px + m * 0.6, py - m * 1.5);
+  g.lineTo(px - m * 0.6, py - m * 0.95);
+  g.fill();
+  for (const dx of [-0.8, 0.65]) g.fillRect(px + dx * m, py - m * 0.72, m * 0.07, m * 0.72);
+  g.fillStyle = 'rgba(255,230,190,0.55)';
+  g.fillRect(px - m * 0.9, py - m * 0.95, m * 1.65, 2);
+  // 드럼(심벌 둘과 북)
+  const dx0 = X(5.3);
+  g.fillStyle = '#070505';
+  g.beginPath();
+  g.ellipse(dx0, py - m * 0.32, m * 0.32, m * 0.3, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(214,170,90,0.85)';
+  for (const [ox, oy] of [
+    [-0.35, 1.15],
+    [0.42, 1.25],
+  ]) {
+    g.beginPath();
+    g.ellipse(dx0 + ox * m, py - oy * m, m * 0.24, m * 0.035, 0.05, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(dx0 + ox * m - 1, py - oy * m, 2, oy * m);
+  }
+  // 콘트라베이스(세워 둔)
+  const bx = X(6.55);
+  g.fillStyle = '#3a1a0a';
+  g.beginPath();
+  g.ellipse(bx, py - m * 0.42, m * 0.3, m * 0.36, 0, 0, Math.PI * 2);
+  g.ellipse(bx, py - m * 0.92, m * 0.23, m * 0.26, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#120805';
+  g.fillRect(bx - 3, py - m * 1.85, 6, m * 0.75);
+  g.fillStyle = 'rgba(255,200,130,0.35)';
+  g.beginPath();
+  g.ellipse(bx - m * 0.1, py - m * 0.5, m * 0.08, m * 0.2, 0, 0, Math.PI * 2);
+  g.fill();
+  // 마이크 스탠드
+  g.fillStyle = '#0a0a0a';
+  g.fillRect(X(5.85) - 1.5, py - m * 1.5, 3, m * 1.5);
+  g.beginPath();
+  g.arc(X(5.85), py - m * 1.52, 5, 0, Math.PI * 2);
+  g.fill();
+  // 천장 가까이 어둠
+  const top = g.createLinearGradient(0, 0, 0, h * 0.25);
+  top.addColorStop(0, 'rgba(6,3,2,0.85)');
+  top.addColorStop(1, 'rgba(6,3,2,0)');
+  g.fillStyle = top;
+  g.fillRect(0, 0, w, h * 0.25);
+}
+
+// ── 위층 방(창 너머, 3.6m 남짓한 방의 안쪽 벽) ─────────────────
+type Upper = 'booth' | 'office' | 'boiler' | 'den';
+/**
+ * 위층 방 안쪽 벽: booth 극장 영사·필름 보관실(필름 통 선반, 영사기, 되감기 탁자), office 극장 사무실(상영 시간표,
+ * 옛 포스터 액자, 녹색 갓 탁상등), boiler 홀덤카페 옛 보일러실(리벳 박은 보일러 통, 배관, 압력계),
+ * den 홀덤카페 주인의 방(핀으로 꽂은 핸드 차트, 트로피·칩 상자 선반, 낡은 가죽 의자). 아래쪽은 창턱에 가려 거의 안 보인다
+ */
+export function drawUpper(kind: Upper) {
+  return (g: Ctx, w: number, h: number) => {
+    const r = rng(kind.length * 31 + 7);
+    const glow = (x: number, y: number, rad: number, a: number, c = '255,196,120') => {
+      const rg = g.createRadialGradient(x, y, 0, x, y, rad);
+      rg.addColorStop(0, `rgba(${c},${a})`);
+      rg.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = rg;
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    };
+    const wallOf = (top: string, bot: string) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, top);
+      gr.addColorStop(1, bot);
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    };
+    const frame = (x: number, y: number, fw: number, fh: number, pal: string[]) => {
+      g.fillStyle = '#0d0907';
+      g.fillRect(x - 5, y - 5, fw + 10, fh + 10);
+      g.fillStyle = pal[0];
+      g.fillRect(x, y, fw, fh);
+      for (let k = 0; k < 7; k++) {
+        g.fillStyle = pal[1 + Math.floor(r() * (pal.length - 1))];
+        g.globalAlpha = 0.5 + r() * 0.4;
+        g.fillRect(x + r() * fw * 0.7, y + r() * fh * 0.7, fw * (0.1 + r() * 0.3), fh * (0.08 + r() * 0.25));
+      }
+      g.globalAlpha = 1;
+    };
+    if (kind === 'booth') {
+      wallOf('#1b1d1c', '#2b2a24');
+      // 철제 선반에 쌓인 필름 통(은빛 원반), 통마다 붙인 흰 딱지
+      for (const sx of [0.04, 0.68]) {
+        for (let k = 0; k < 4; k++) {
+          const y = h * (0.22 + k * 0.17);
+          g.fillStyle = '#4a4a44';
+          g.fillRect(w * sx, y, w * 0.28, 5);
+          for (let x = w * sx + 6; x < w * (sx + 0.27); x += 22 + r() * 4) {
+            const ch = h * (0.035 + r() * 0.02);
+            for (let j = 0; j < 3; j++) {
+              g.fillStyle = `rgb(${150 + r() * 40},${150 + r() * 40},${150 + r() * 36})`;
+              g.fillRect(x, y - ch * (j + 1) - j * 2, 20, ch);
+            }
+            g.fillStyle = 'rgba(240,235,220,0.8)';
+            g.fillRect(x + 6, y - ch * 0.7, 8, ch * 0.4);
+          }
+        }
+      }
+      // 가운데 영사기: 받침대, 몸통, 위아래 두 릴, 렌즈
+      const cx = w * 0.48,
+        base = h * 0.84;
+      g.fillStyle = '#0c0c0d';
+      g.fillRect(cx - w * 0.06, base - h * 0.3, w * 0.12, h * 0.3);
+      g.fillRect(cx - w * 0.1, base - h * 0.42, w * 0.2, h * 0.14);
+      g.strokeStyle = '#141416';
+      g.lineWidth = 10;
+      for (const [dx, dy, rr] of [
+        [-0.05, -0.62, 0.1],
+        [0.06, -0.5, 0.08],
+      ]) {
+        g.beginPath();
+        g.arc(cx + dx * w, base + dy * h, rr * w, 0, Math.PI * 2);
+        g.stroke();
+        g.fillStyle = 'rgba(200,200,190,0.25)';
+        g.beginPath();
+        g.arc(cx + dx * w, base + dy * h, rr * w * 0.25, 0, Math.PI * 2);
+        g.fill();
+      }
+      glow(cx + w * 0.12, base - h * 0.36, w * 0.08, 0.9, '255,240,210');
+      // 벽의 작업등과 '영사실' 표지
+      glow(w * 0.5, h * 0.08, w * 0.45, 0.4);
+      g.fillStyle = '#d8cfbc';
+      g.fillRect(w * 0.4, h * 0.06, w * 0.2, h * 0.06);
+      g.fillStyle = '#2a2620';
+      g.font = `700 ${Math.round(h * 0.035)}px sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('PROJECTION', w * 0.5, h * 0.09);
+    } else if (kind === 'office') {
+      wallOf('#3a2a1e', '#22170f');
+      // 벽지 세로 줄
+      for (let x = 0; x < w; x += 18) {
+        g.fillStyle = 'rgba(255,220,170,0.05)';
+        g.fillRect(x, 0, 6, h);
+      }
+      // 옛 포스터 액자 셋과 상영 시간표(흰 판에 검은 줄)
+      frame(w * 0.06, h * 0.18, w * 0.18, h * 0.3, ['#c9a060', '#7a2a1c', '#1c2a3a', '#e8dcc0']);
+      frame(w * 0.3, h * 0.2, w * 0.16, h * 0.26, ['#2c3e4a', '#d8b070', '#8a3a2a', '#e0d6c4']);
+      g.fillStyle = '#efe8da';
+      g.fillRect(w * 0.56, h * 0.16, w * 0.3, h * 0.34);
+      g.fillStyle = '#2a241c';
+      for (let k = 0; k < 7; k++) g.fillRect(w * 0.59, h * (0.21 + k * 0.04), w * (0.12 + r() * 0.12), 4);
+      g.fillStyle = '#9a2a20';
+      g.fillRect(w * 0.59, h * 0.18, w * 0.1, 5);
+      // 벽시계
+      g.fillStyle = '#f0e8d8';
+      g.beginPath();
+      g.arc(w * 0.92, h * 0.12, w * 0.04, 0, Math.PI * 2);
+      g.fill();
+      // 책상과 녹색 갓 탁상등(빛이 책상과 벽에 고인다)
+      glow(w * 0.42, h * 0.62, w * 0.3, 0.55, '255,214,150');
+      g.fillStyle = '#2a170c';
+      g.fillRect(w * 0.18, h * 0.68, w * 0.6, h * 0.05);
+      g.fillRect(w * 0.2, h * 0.73, w * 0.05, h * 0.27);
+      g.fillRect(w * 0.7, h * 0.73, w * 0.05, h * 0.27);
+      g.fillStyle = '#1f6a48';
+      g.beginPath();
+      g.ellipse(w * 0.42, h * 0.6, w * 0.06, h * 0.025, 0, Math.PI, 0);
+      g.fill();
+      g.fillStyle = '#ffe2a8';
+      g.fillRect(w * 0.37, h * 0.6, w * 0.1, 3);
+      g.fillStyle = '#b08a4a';
+      g.fillRect(w * 0.415, h * 0.6, 6, h * 0.08);
+      // 블라인드 그림자(창에서 비스듬히)
+      for (let k = 0; k < 10; k++) {
+        g.fillStyle = 'rgba(0,0,0,0.12)';
+        g.fillRect(0, h * (0.05 + k * 0.05), w, h * 0.018);
+      }
+    } else if (kind === 'boiler') {
+      wallOf('#241a14', '#130d0a');
+      // 리벳 박은 보일러 통(가운데, 둥근 옆면)
+      const bx = w * 0.5,
+        by = h * 0.58;
+      const body = g.createLinearGradient(bx - w * 0.3, 0, bx + w * 0.3, 0);
+      body.addColorStop(0, '#2a1a12');
+      body.addColorStop(0.45, '#7a4a2c');
+      body.addColorStop(1, '#1e130d');
+      g.fillStyle = body;
+      g.beginPath();
+      g.roundRect(bx - w * 0.3, by - h * 0.34, w * 0.6, h * 0.6, w * 0.08);
+      g.fill();
+      g.fillStyle = 'rgba(255,210,160,0.5)';
+      for (let k = 0; k < 4; k++) for (let x = bx - w * 0.27; x < bx + w * 0.28; x += w * 0.035) g.fillRect(x, by - h * 0.3 + k * h * 0.17, 3, 3);
+      // 아궁이 문틈의 불빛
+      glow(bx, by + h * 0.16, w * 0.18, 0.7, '255,140,60');
+      g.fillStyle = '#120a06';
+      g.fillRect(bx - w * 0.08, by + h * 0.08, w * 0.16, h * 0.12);
+      g.fillStyle = 'rgba(255,150,70,0.85)';
+      g.fillRect(bx - w * 0.07, by + h * 0.185, w * 0.14, 4);
+      // 배관과 밸브 바퀴, 압력계
+      g.strokeStyle = '#5a4030';
+      g.lineWidth = 14;
+      g.beginPath();
+      g.moveTo(bx - w * 0.2, by - h * 0.34);
+      g.lineTo(bx - w * 0.2, h * 0.08);
+      g.lineTo(w * 0.02, h * 0.08);
+      g.moveTo(bx + w * 0.15, by - h * 0.34);
+      g.lineTo(bx + w * 0.15, h * 0.16);
+      g.lineTo(w * 0.98, h * 0.16);
+      g.stroke();
+      g.strokeStyle = '#b0402a';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(w * 0.85, h * 0.16, w * 0.04, 0, Math.PI * 2);
+      g.stroke();
+      for (const x of [0.12, 0.84]) {
+        g.fillStyle = '#ece2cc';
+        g.beginPath();
+        g.arc(w * x, h * 0.42, w * 0.045, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = '#1a1410';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(w * x, h * 0.42);
+        g.lineTo(w * x + w * 0.03 * Math.cos(-0.6 - r()), h * 0.42 + w * 0.03 * Math.sin(-0.6 - r()));
+        g.stroke();
+      }
+      glow(w * 0.5, h * 0.05, w * 0.4, 0.25);
+    } else {
+      wallOf('#2a1414', '#160b0a');
+      // 코르크판에 꽂은 핸드 차트(13×13 격자에 색칸)
+      const px = w * 0.08,
+        py = h * 0.16,
+        ps = w * 0.3;
+      g.fillStyle = '#8a6a44';
+      g.fillRect(px - 8, py - 8, ps + 16, ps + 16);
+      for (let i = 0; i < 13; i++)
+        for (let j = 0; j < 13; j++) {
+          const strong = i + j < 7 || i === j;
+          g.fillStyle = strong ? (i === j ? '#c8463a' : '#d8a040') : r() < 0.3 ? '#4a7a5a' : '#e8e0d0';
+          g.fillRect(px + (i * ps) / 13 + 1, py + (j * ps) / 13 + 1, ps / 13 - 2, ps / 13 - 2);
+        }
+      // 액자 사진, 선반의 트로피와 칩 상자
+      frame(w * 0.46, h * 0.18, w * 0.14, h * 0.18, ['#6a5a4a', '#2a2420', '#d8c8a8']);
+      g.fillStyle = '#4a2a18';
+      g.fillRect(w * 0.64, h * 0.42, w * 0.32, 6);
+      for (const [x, c] of [
+        [0.67, '#d8a840'],
+        [0.75, '#c0c0c0'],
+      ] as const) {
+        g.fillStyle = c;
+        g.beginPath();
+        g.moveTo(w * x, h * 0.42);
+        g.lineTo(w * x + w * 0.02, h * 0.36);
+        g.lineTo(w * x - w * 0.01, h * 0.31);
+        g.lineTo(w * x + w * 0.05, h * 0.31);
+        g.lineTo(w * x + w * 0.02, h * 0.36);
+        g.lineTo(w * x + w * 0.04, h * 0.42);
+        g.fill();
+      }
+      g.fillStyle = '#1a1a1c';
+      g.fillRect(w * 0.82, h * 0.35, w * 0.12, h * 0.07);
+      for (let k = 0; k < 5; k++) {
+        g.fillStyle = ['#9e1b28', '#f3ece0', '#1d3f7a', '#2a6a3a', '#9e1b28'][k];
+        g.fillRect(w * 0.83 + k * w * 0.02, h * 0.36, w * 0.014, h * 0.05);
+      }
+      // 낡은 가죽 의자와 스탠드 빛
+      glow(w * 0.62, h * 0.55, w * 0.32, 0.5);
+      g.fillStyle = '#3a1a10';
+      g.beginPath();
+      g.roundRect(w * 0.5, h * 0.6, w * 0.26, h * 0.3, 18);
+      g.fill();
+      g.fillStyle = '#0e0806';
+      g.fillRect(w * 0.86, h * 0.48, 4, h * 0.45);
+      g.fillStyle = '#e8c890';
+      g.beginPath();
+      g.moveTo(w * 0.82, h * 0.48);
+      g.lineTo(w * 0.92, h * 0.48);
+      g.lineTo(w * 0.9, h * 0.42);
+      g.lineTo(w * 0.84, h * 0.42);
+      g.fill();
+    }
+    // 천장 가까이 어둠
+    const top = g.createLinearGradient(0, 0, 0, h * 0.18);
+    top.addColorStop(0, 'rgba(0,0,0,0.6)');
+    top.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = top;
+    g.fillRect(0, 0, w, h * 0.18);
+  };
+}
+
 export function imageTex(draw: (g: Ctx, w: number, h: number) => void, w: number, h: number) {
   const c = canvas(w, h);
   draw(c.getContext('2d')!, w, h);

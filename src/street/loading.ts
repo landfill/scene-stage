@@ -1,4 +1,4 @@
-// 거리에 들어올 때의 막: 밤의 실공장 마을 실루엣(고치홀·톱니 지붕 공장과 굴뚝·3번창고 극장·사무동 갤러리·홀덤카페)에
+// 거리에 들어올 때의 막: 밤의 실공장 마을 실루엣(고치홀·톱니 지붕 공장(재즈바)과 굴뚝·3번창고 극장·사무동 갤러리·홀덤카페)에
 // 불이 하나씩 켜진다. 가로등 사이 줄전구가 왼쪽부터 켜지며 진행을 보이고, 창과 가로등이 그 물결을 따라 켜진다.
 // 마지막에 간판(고치홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
 // 큰 번들(three.js와 거리)을 받기 전에 뜨는 작은 모듈이다(entry.ts). three.js를 쓰지 않고 SVG와 CSS로만 그린다.
@@ -119,6 +119,10 @@ function town() {
     main.push(`<path d="${q}" fill="${glass}"/>`, lit(near(x), `<path d="${q}" fill="#ffd08c"/><path d="M${x + 4} 262L${x + 13} 228L${x + 36} 240L${x + 30} 262Z" fill="#ffc77e" opacity=".12"/>`));
   }
   for (let k = 0; k < 7; k++) main.push(arch(394 + k * 55, 290, 27, 50));
+  // 지금은 재즈바 THE WINDING ROOM: 아치 창 위 호박빛 필기체 네온
+  const barSign = (on: boolean) =>
+    `<text x="${T0 + 120}" y="284" font-family="'Cormorant Garamond', serif" font-style="italic" font-weight="500" font-size="17" text-anchor="middle" fill="${on ? '#ffe2b0' : '#22253c'}"${on ? ' stroke="#ffab4a" stroke-opacity=".5" stroke-width="4" paint-order="stroke"' : ''}>The Winding Room</text>`;
+  main.push(barSign(false), lit(0.95, barSign(true), 'sign'));
 
   // ── 3번창고 극장: 박공지붕에 칠한 3, 세로 간판 '극장'(전구 테두리), 차양 아래 문 ──
   main.push(

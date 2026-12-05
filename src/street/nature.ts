@@ -1,8 +1,7 @@
 // 나무·화단 식물·언덕·하늘. 잎과 풀은 카드(알파 잘라내기)를 인스턴스로 흩뿌리고,
 // 밤의 빛(아래에서 올려 비춘 나무, 볼라드 둘레)은 인스턴스 색에 미리 구워 둔다.
 import * as THREE from 'three';
-import { TREES, rng } from './layout';
-import { BEDS } from './district';
+import { BEDS, TREES, rng } from './layout';
 import { fbm, flowerCard, forestRidge, grassCard, leafCard } from './textures';
 import { sway, Batch } from './kit';
 import { hillY } from './district';

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { hillY } from './district';
 import { FACES, FACE_GAIN, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
-import { BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
 const HIP = 0.93; // 엉덩관절 높이(바로 섰을 때)
@@ -420,6 +420,8 @@ interface Stay {
   lo?: boolean;
 }
 const CAFE = VENUES.find((v) => v.id === 'cafe')!;
+const BAR_V = VENUES.find((v) => v.id === 'bar')!;
+const CINEMA = VENUES.find((v) => v.id === 'cinema')!;
 function stays(): Stay[] {
   const [B0, B1] = BENCHES;
   const T0 = TREES[0];
@@ -444,6 +446,11 @@ function stays(): Stay[] {
     lobB = { x: -0.95, z: -29.1 };
   const westA = { x: -8.9, z: -6.9 },
     westB = { x: -8.3, z: -7.42 };
+  // 와인딩 룸: 정면 좌표(u, w)의 자리. 안쪽을 보는 고개
+  const inBar = (u: number, w: number) => onFacade(BAR_V, u, w);
+  const intoBar = yawToward(-BAR_V.nx, -BAR_V.nz);
+  const barA = { x: -14.35, z: -15.45 },
+    barB = { x: -13.85, z: -15.95 };
   return [
     // 광장 남쪽 벤치(북쪽을 본다): 둘이 앉아 이야기, 맞은편에는 휴대폰을 보는 사람
     { x: B0.x - 0.47, z: B0.z + 0.08, yaw: 0, act: 'sitTalk', seat: 0.45, look: -0.55, lo: true },
@@ -468,7 +475,18 @@ function stays(): Stay[] {
     { ...lobA, yaw: toward(lobA, lobB), act: 'talk' },
     { ...lobB, yaw: toward(lobB, lobA), act: 'listen' },
     { x: 2.4, z: -29.8, yaw: 0.3, act: 'pocket' },
-    { x: 2.7, z: -23.9, yaw: Math.PI, act: 'phone', lo: true },
+    // 문 오른쪽 앞은 입간판 자리라 왼쪽(문과 안내판 사이)에서 기다린다
+    { x: -1.95, z: -23.4, yaw: Math.PI * 0.92, act: 'phone', lo: true },
+    // 와인딩 룸: 바 카운터의 손님 둘(남쪽 아치 창 너머), 무대 마이크 앞 가수(북쪽 아치 창 너머), 앞마당에서 이야기하는 둘
+    { ...inBar(-BAR.window.u - 0.95, -2.25), yaw: intoBar, act: 'table', seat: 0.79, floor: 0.01, lo: true },
+    { ...inBar(-BAR.window.u + 0.05, -2.25), yaw: intoBar, act: 'table', seat: 0.79, floor: 0.01 },
+    { ...inBar(BAR.window.u - 0.6, -2.4), yaw: yawToward(BAR_V.nx, BAR_V.nz), act: 'clasp', floor: 0.42, lo: true },
+    { ...barA, yaw: toward(barA, barB), act: 'talk' },
+    { ...barB, yaw: toward(barB, barA), act: 'listen' },
+    // 위층 창 너머: 극장 영사실의 영사 기사(안쪽 영사기를 본다), 극장 사무실에서 창밖을 내다보는 사람, 홀덤카페 주인의 방
+    { ...onFacade(CINEMA, -7.5, -3.0), yaw: yawToward(-CINEMA.nx, -CINEMA.nz), act: 'clasp', floor: 4.3 },
+    { ...onFacade(CINEMA, 7.3, -1.7), yaw: yawToward(CINEMA.nx, CINEMA.nz) + 0.3, act: 'phone', floor: 4.3 },
+    { ...onFacade(CAFE, 4.4, -1.5), yaw: yawToward(CAFE.nx, CAFE.nz) - 0.25, act: 'pocket', floor: 4.4 },
     // 광장 서쪽 화분 옆
     { ...westA, yaw: toward(westA, westB), act: 'talk' },
     { ...westB, yaw: toward(westB, westA), act: 'listen' },
@@ -513,6 +531,7 @@ function portals(): Portal[] {
     // 광장 북서쪽 언덕 길
     { id: 'hill', out: { x: -15.3, z: -23.0 }, in: { x: -17.4, z: -41 } },
     via(V('hall'), 2.2, -2.4),
+    via(V('bar'), 1.2, -1.3),
     via(V('cinema'), 1.1, -0.75),
     // 갤러리 문 앞 계단 아래에는 가로등이 있어 조금 비켜 내려온다
     { ...via(V('gallery'), 2.85, -0.6), out: { x: -3.85, z: 12.1 } },
@@ -537,6 +556,9 @@ function spots(): Spot[] {
     { x: -3.75, z: 6.3, yaw: yawToward(-1, 0), acts: ['stand', 'pocket'], venue: 'gallery' },
     { x: -3.75, z: 15.7, yaw: yawToward(-1, 0), acts: ['stand', 'phone'], venue: 'gallery' },
     at(13.2, -12.8, { x: 14.05, z: -13.35 }, ['stand', 'pocket'], 'cafe'),
+    // 와인딩 룸 포스터 앞
+    at(-15.9, -9.6, onFacade(BAR_V, -2.15, 0), ['stand', 'pocket'], 'bar'),
+    at(-15.7, -14.5, onFacade(BAR_V, 2.15, 0), ['stand', 'phone'], 'bar'),
   ];
 }
 

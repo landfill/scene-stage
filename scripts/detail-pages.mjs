@@ -14,6 +14,8 @@ for (const work of works) {
   if (
     !/^[a-z0-9-]+$/.test(work.slug) ||
     !['music', 'scene'].includes(work.category) ||
+    // 거리 모드의 건물(src/street/layout.ts의 VenueId): 피아노 독주는 고치홀, 그 밖의 음악은 와인딩 룸
+    !['hall', 'bar', 'cinema', 'gallery'].includes(work.venue) ||
     work.experienceType !== 'embedded' ||
     new URL(work.originalUrl).protocol !== 'https:' ||
     !(work.runtime > 0) ||

@@ -4,9 +4,11 @@
 // 노출 콘크리트 사무동은 갤러리(사무동 갤러리). 남쪽 입구 길에서 북쪽(-z)을 바라보며 들어선다.
 // 길 왼쪽이 사무동 갤러리, 오른쪽이 3번창고 극장, 길이 끝나면 광장과 청동 조각, 광장 끝에 고치홀. 그 너머는 언덕.
 // 광장 동쪽 화단 너머, 공장에 증기를 대던 붉은 벽돌 건물은 홀덤카페 STEAM & SPADES가 됐다. 작품 대신 카드 테이블이 있다.
-// 안내판(표지판)이 네 건물과 거기 걸린 작품을 알려 준다. 길 들머리, 건물마다 하나, 광장에 하나.
+// 그 맞은편, 광장 서쪽 화단 너머의 톱니 지붕 벽돌 건물은 고치에서 뽑은 실을 실패에 감던 권사실(捲絲室)이었고,
+// 재즈바 THE WINDING ROOM(와인딩 룸)이 됐다. 고치홀은 피아노 독주회만, 그 밖의 음악(재즈·색소폰·발라드)은 와인딩 룸에서 한다.
+// 안내판(표지판)이 다섯 건물과 거기 걸린 작품을 알려 준다. 길 들머리, 건물마다 하나, 광장에 하나.
 
-export type VenueId = 'hall' | 'cinema' | 'gallery' | 'cafe';
+export type VenueId = 'hall' | 'bar' | 'cinema' | 'gallery' | 'cafe';
 
 /** 정면 위의 한 자리. u는 정면을 바라볼 때 오른쪽으로 잰 거리, y는 높이(가운데) */
 export interface Slot {
@@ -53,6 +55,13 @@ export const EYE = 1.62;
  */
 export const MARQUEE = { y: 3.5, h: 1.0, w: 4.4, d: 1.4 };
 /**
+ * 3번창고 극장 차양 위 벽의 큰 포스터 둘(상영작 가운데 가장 최근에 오른 두 편, 왼쪽이 더 최근).
+ * 길 들머리에서 걸어오며 멀리서도 보인다. u는 가운데, y는 가운데 높이
+ */
+export const BILLBOARD = { u: [-1.5, 1.5], y: 6.85, w: 2.6, h: 3.9 };
+/** 가장 최근에 오른 작품 n편(featuredOrder가 큰 순): 고치홀 입간판, 극장 차양 위 큰 포스터 */
+export const newest = <T extends { featuredOrder: number }>(list: T[], n: number) => [...list].sort((a, b) => b.featuredOrder - a.featuredOrder).slice(0, n);
+/**
  * 고치홀 포스터 벽: 유리 로비 양옆 강판 벽에 두 줄 격자로 모은다(정면에 서면 한 화면에 든다).
  * 로비에 가까운 열부터, 열마다 아랫줄·윗줄, 왼쪽·오른쪽 번갈아 채운다. 한쪽에 네 열, 모두 열여섯 자리
  */
@@ -69,6 +78,21 @@ export const HALL_WALL = {
   h: 1.5,
   label: { w: 1.06, h: 0.7 },
 };
+/**
+ * 고치홀 앞 입간판: 가장 최근에 오른 곡 둘(featuredOrder가 큰 순)을 유리문 오른쪽 앞에 세운다(왼쪽에는 안내판).
+ * 문 가까이 둬서, 건물 앞 전체를 보는 자리에서 포스터 벽(첫 열 4.92m부터)을 가리지 않는다. face는 판이 바라보는 쪽
+ */
+export const HALL_STANDS = [
+  { x: 1.95, z: -23.25, face: { x: -0.22, z: 1 } },
+  { x: 3.08, z: -23.4, face: { x: -0.3, z: 1 } },
+];
+/** 입간판 크기: 포스터(2:3)와 그 위 머리띠, 바닥에서 띄운 높이 */
+export const STAND = { w: 0.74, h: 1.11, head: 0.2, bottom: 0.56 };
+/**
+ * 와인딩 룸 정면: 문 양옆에 포스터 둘씩(앞마당 안), 그 바깥은 아치 창(화단 너머로 무대와 바가 보인다).
+ * 지붕은 톱니 셋(5m마다, 북쪽을 보는 가파른 쪽이 유리). 벽 위 끝 높이와 톱니 꼭대기 높이
+ */
+export const BAR = { wallTop: 6.2, peak: 8.7, teeth: 3, window: { u: 5.75, w: 2.5, sill: 0.75, top: 4.1 } };
 
 export const VENUES: Venue[] = [
   {
@@ -90,6 +114,30 @@ export const VENUES: Venue[] = [
     label: { y: HALL_WALL.rows[0].ly, ...HALL_WALL.label },
     stand: 12.6,
     doorInset: 0.03,
+  },
+  {
+    // 광장 서쪽 화단을 끊은 앞마당 끝. 카페와 마주 본다
+    id: 'bar',
+    name: '와인딩 룸',
+    en: 'THE WINDING ROOM',
+    kind: '재즈',
+    sign: '재즈바',
+    x: -18.2,
+    z: -12,
+    nx: 1,
+    nz: 0,
+    width: 15,
+    height: BAR.peak,
+    door: { u: 0, y: 1.4, w: 2.0, h: 2.8 },
+    posters: [
+      { u: -2.15, y: 2.32, w: 1.0, h: 1.5 },
+      { u: 2.15, y: 2.32, w: 1.0, h: 1.5 },
+      { u: -3.5, y: 2.32, w: 1.0, h: 1.5 },
+      { u: 3.5, y: 2.32, w: 1.0, h: 1.5 },
+    ],
+    label: { y: 1.06, w: 1.0, h: 0.66 },
+    stand: 8.4,
+    doorInset: -0.16,
   },
   {
     id: 'cinema',
@@ -165,10 +213,14 @@ export const VENUES: Venue[] = [
 ];
 
 export const venueById = (id: string | null | undefined) => VENUES.find((v) => v.id === id);
-/** 공연도 영화도 아닌 작품: 사무동 갤러리에 건다(시) */
-const PLACE: Record<string, VenueId> = { 'parting-stone': 'gallery' };
-/** 작품 → 건물: 따로 정한 것이 아니면 분류(scene = 영화)를 따른다 */
-export const venueOf = (w: { slug: string; category: string }): VenueId => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
+/**
+ * 작품 → 건물: 작품 데이터의 venue(피아노 독주 hall, 그 밖의 음악 bar, 영화 장면 cinema, 시 gallery).
+ * 적지 않았으면 분류를 따른다(scene = 극장, 그 밖은 와인딩 룸). 홀덤카페는 작품을 걸지 않는다
+ */
+export const venueOf = (w: { category: string; venue?: string | null }): VenueId => {
+  const v = venueById(w.venue);
+  return v && !v.game ? v.id : w.category === 'scene' ? 'cinema' : 'bar';
+};
 /** 이름 뒤 조사 '(으)로' */
 export function ro(word: string) {
   const c = word.charCodeAt(word.length - 1);
@@ -206,6 +258,8 @@ export const WALK: Rect[] = [
   { x0: -17.6, x1: -13.4, z0: -24.9, z1: -21.2 },
   // 광장 동쪽: 화단 사이 길로 홀덤카페 문 앞까지
   { x0: 13.4, x1: 17.7, z0: -13.8, z1: -10.2 },
+  // 광장 서쪽: 화단을 넓게 끊은 와인딩 룸 앞마당(포스터 넷과 문이 다 든다)
+  { x0: -17.7, x1: -13.4, z0: -16.4, z1: -7.6 },
 ];
 export interface Circle {
   x: number;
@@ -213,6 +267,21 @@ export interface Circle {
   r: number;
 }
 export const SCULPTURE = { x: 0, z: -11, plinth: 2.05 };
+/** 화단(쌓은 돌 벽): 들머리 길 양쪽, 광장 동·서쪽. 동쪽은 홀덤카페 길에서, 서쪽은 와인딩 룸 앞마당에서 끊긴다 */
+export interface Bed {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+export const BEDS: Bed[] = [
+  { x0: -9.4, x1: -4.45, z0: 20.6, z1: 32 },
+  { x0: 3.6, x1: 8.6, z0: 17.2, z1: 32 },
+  { x0: -18, x1: -13.55, z0: -20.6, z1: -16.8 },
+  { x0: -18, x1: -13.55, z0: -7.2, z1: -1.4 },
+  { x0: 13.55, x1: 18, z0: -24.6, z1: -14.2 },
+  { x0: 13.55, x1: 18, z0: -9.8, z1: -1.4 },
+];
 // ── 안내판(표지판) ────────────────────────────────────────────
 // 같은 판을 길 들머리, 건물마다 하나, 광장에 세운다. 판에는 마을 전체(건물·작품)와 '지금 여기', 그 자리에서 본 방향·거리, 작은 지도.
 // 건물 앞에 섰을 때 포스터·명판·문을 가리지 않는 자리, 홀덤카페 진열창으로 가는 시선을 막지 않는 자리에 둔다.
@@ -243,6 +312,8 @@ export const SIGNS: Sign[] = [
   { id: 'gallery', x: -3.7, z: 2.6, face: { x: 0.5, z: 6.5 }, here: '사무동 갤러리 앞', venue: 'gallery' },
   // 카페 길 어귀 남쪽, 큰 나무 옆(광장에서 카페 진열창으로 가는 시선 밖)
   { id: 'cafe', x: 12.2, z: -15.0, face: { x: 8, z: -11 }, here: '홀덤카페 앞', venue: 'cafe' },
+  // 와인딩 룸 앞마당 북쪽 어귀(정면을 보는 자리에서는 시야 밖), 광장에서 오는 사람을 본다
+  { id: 'bar', x: -12.2, z: -17.4, face: { x: -8, z: -13 }, here: '와인딩 룸 앞', venue: 'bar' },
 ];
 /** 판이 바라보는 쪽(단위 벡터) */
 export function signNormal(s: Sign) {
@@ -261,7 +332,7 @@ export const PYLON = { x: SIGNS[0].x, z: SIGNS[0].z, ...SIGN };
 export const TREES = [
   { x: 9.6, z: -16.5, size: 1, bench: true, seed: 3 },
   { x: -10.6, z: -5.2, size: 0.72, bench: false, seed: 11 },
-  { x: -15.4, z: -16.5, size: 0.62, bench: false, seed: 19 },
+  { x: -15.7, z: -19.0, size: 0.62, bench: false, seed: 19 },
   { x: 15.2, z: -5, size: 0.55, bench: false, seed: 23 },
   { x: -5.6, z: 28.6, size: 0.48, bench: false, seed: 31 },
   { x: 5.2, z: 23.5, size: 0.42, bench: false, seed: 37 },
@@ -286,6 +357,8 @@ export const BENCHES = [
 export const BIKES = { x: -3.72, z: 15.3 };
 /** 홀덤카페 길 어귀의 입간판 */
 export const AFRAME = { x: 14.05, z: -13.35 };
+/** 와인딩 룸 앞마당 남쪽 어귀의 입간판(오늘의 연주 순서). 가로등 옆, 정면을 보는 자리의 시선 밖 */
+export const BAR_AFRAME = { x: -13.95, z: -8.15 };
 export const OBSTACLES: Circle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
   { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
@@ -299,6 +372,8 @@ export const OBSTACLES: Circle[] = [
   ]),
   { x: BIKES.x, z: BIKES.z, r: 0.95 },
   { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
+  { x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.45 },
+  ...HALL_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
 ];
 export const START = { x: 0.3, z: 29, yaw: 0, pitch: 0.02 };
 
@@ -374,6 +449,7 @@ const WAYPOINTS = [
   { x: 0, z: -18.5 },
   { x: 2.4, z: 7 },
   { x: 11.5, z: -12 },
+  { x: -11.5, z: -12 },
 ];
 /** a에서 b까지 걸어갈 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 한두 개 고른다 */
 export function route(ax: number, az: number, bx: number, bz: number) {

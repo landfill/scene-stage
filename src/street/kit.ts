@@ -66,9 +66,9 @@ export function wall(w: number, h: number, holes: Hole[], tile: Tile, reveal = 0
   // 문설주: 구멍 네 변을 따라 안쪽으로 들어가는 얇은 면
   for (const o of holes) {
     const sides: [number, number, number, number, number][] = [
-      // x, y, 길이, 회전(어느 쪽을 보는가), 방향(0 가로 1 세로)
-      [o.x + o.w / 2, o.y + o.h, o.w, -Math.PI / 2, 0],
-      [o.x + o.w / 2, o.y, o.w, Math.PI / 2, 0],
+      // x, y, 길이, 회전(어느 쪽을 보는가: 위 변은 아래를, 창턱은 위를), 방향(0 가로 1 세로)
+      [o.x + o.w / 2, o.y + o.h, o.w, Math.PI / 2, 0],
+      [o.x + o.w / 2, o.y, o.w, -Math.PI / 2, 0],
       [o.x, o.y + o.h / 2, o.h, Math.PI / 2, 1],
       [o.x + o.w, o.y + o.h / 2, o.h, -Math.PI / 2, 1],
     ];
@@ -79,6 +79,94 @@ export function wall(w: number, h: number, holes: Hole[], tile: Tile, reveal = 0
       else p.rotateX(rot);
       p.translate(x, y, -reveal / 2);
       parts.push(p.toNonIndexed());
+    }
+  }
+  return mergeGeometries(parts)!;
+}
+
+/** 벽의 구멍: 사각(기본), 위가 반원인 아치(arch, h는 아치 꼭대기까지), 둥근 창(round, 지름 w) */
+export interface Opening extends Hole {
+  arch?: boolean;
+  round?: boolean;
+}
+/**
+ * 둘레(outline, 왼쪽 아래부터 시계 반대)가 자유로운 벽(xy 평면, +z를 본다). 사각·아치·둥근 구멍을 뚫고 둘레에 문설주를 붙인다.
+ * 톱니 지붕 박공처럼 위 끝이 꺾인 벽, 옛 공장의 아치 창에 쓴다
+ */
+export function shapeWall(outline: [number, number][], holes: Opening[], tile: Tile, reveal = 0.22) {
+  const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  const arcs: { cx: number; cy: number; r: number; a0: number; a1: number }[] = [];
+  for (const o of holes) {
+    const p = new THREE.Path();
+    if (o.round) {
+      const r = o.w / 2;
+      p.absarc(o.x + r, o.y + r, r, 0, Math.PI * 2, false);
+      arcs.push({ cx: o.x + r, cy: o.y + r, r, a0: 0, a1: Math.PI * 2 });
+    } else if (o.arch) {
+      const r = o.w / 2,
+        sy = o.y + o.h - r;
+      p.moveTo(o.x, o.y);
+      p.lineTo(o.x, sy);
+      p.absarc(o.x + r, sy, r, Math.PI, 0, true);
+      p.lineTo(o.x + o.w, o.y);
+      p.lineTo(o.x, o.y);
+      arcs.push({ cx: o.x + r, cy: sy, r, a0: 0, a1: Math.PI });
+    } else {
+      p.moveTo(o.x, o.y);
+      p.lineTo(o.x, o.y + o.h);
+      p.lineTo(o.x + o.w, o.y + o.h);
+      p.lineTo(o.x + o.w, o.y);
+      p.lineTo(o.x, o.y);
+    }
+    s.holes.push(p);
+  }
+  const g = new THREE.ShapeGeometry(s, 24);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / tile[0], pos.getY(i) / tile[1]);
+  const parts: THREE.BufferGeometry[] = [g.toNonIndexed()];
+  // 곧은 문설주(사각 구멍의 네 변, 아치의 두 기둥과 창턱)
+  for (const o of holes) {
+    if (o.round) continue;
+    const top = o.arch ? o.y + o.h - o.w / 2 : o.y + o.h;
+    const sides: [number, number, number, number, number][] = [
+      [o.x + o.w / 2, o.y, o.w, -Math.PI / 2, 0],
+      [o.x, (o.y + top) / 2, top - o.y, Math.PI / 2, 1],
+      [o.x + o.w, (o.y + top) / 2, top - o.y, -Math.PI / 2, 1],
+    ];
+    if (!o.arch) sides.push([o.x + o.w / 2, o.y + o.h, o.w, Math.PI / 2, 0]);
+    for (const [x, y, len, rot, vert] of sides) {
+      if (vert === 0 && y === o.y && o.y < 0.01) continue;
+      const p = panel(vert ? reveal : len, vert ? len : reveal, tile);
+      if (vert) p.rotateY(rot);
+      else p.rotateX(rot);
+      p.translate(x, y, -reveal / 2);
+      parts.push(p.toNonIndexed());
+    }
+  }
+  // 굽은 문설주: 호를 잘게 나눈 판(안쪽, 곧 둥근 가운데를 본다)
+  const Z = new THREE.Vector3(0, 0, 1);
+  for (const a of arcs) {
+    const n = Math.max(8, Math.round(((a.a1 - a.a0) * a.r) / 0.12));
+    for (let i = 0; i < n; i++) {
+      const t0 = a.a0 + ((a.a1 - a.a0) * i) / n,
+        t1 = a.a0 + ((a.a1 - a.a0) * (i + 1)) / n;
+      const p0 = new THREE.Vector3(a.cx + a.r * Math.cos(t0), a.cy + a.r * Math.sin(t0), 0),
+        p1 = new THREE.Vector3(a.cx + a.r * Math.cos(t1), a.cy + a.r * Math.sin(t1), 0);
+      const d = new THREE.Vector3().subVectors(p1, p0);
+      const len = d.length();
+      d.normalize();
+      const nrm = new THREE.Vector3().crossVectors(d, Z);
+      // 호의 가운데를 보게(바깥을 보면 뒤집는다)
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      if (nrm.dot(new THREE.Vector3(a.cx - mid.x, a.cy - mid.y, 0)) < 0) {
+        d.negate();
+        nrm.negate();
+      }
+      const y = new THREE.Vector3().crossVectors(nrm, d);
+      const q = panel(len + 0.004, reveal, tile);
+      q.applyMatrix4(new THREE.Matrix4().makeBasis(d, y, nrm).setPosition(mid.x, mid.y, -reveal / 2));
+      parts.push(q.toNonIndexed());
     }
   }
   return mergeGeometries(parts)!;

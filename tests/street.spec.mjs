@@ -2,10 +2,10 @@
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
-// src/street/layout.ts의 venueOf와 같다: 공연도 영화도 아닌 작품은 사무동 갤러리
-const PLACE = { 'parting-stone': 'gallery' };
-const venueOf = (w) => PLACE[w.slug] ?? (w.category === 'scene' ? 'cinema' : 'hall');
-const sign = { hall: '고치홀', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '홀덤카페' };
+// src/street/layout.ts의 venueOf와 같다: 작품의 venue를 따르고, 없으면 영화는 극장·나머지 음악은 재즈바
+const ROOMS = ['hall', 'bar', 'cinema', 'gallery'];
+const venueOf = (w) => (ROOMS.includes(w.venue) ? w.venue : w.category === 'scene' ? 'cinema' : 'bar');
+const sign = { hall: '고치홀', bar: '와인딩 룸', cinema: '3번창고 극장', gallery: '사무동 갤러리', cafe: '홀덤카페' };
 // 홀덤카페는 작품 대신 게임 한 줄(src/games/holdem/meta.ts)
 const GAME = '홀덤 복기 테이블';
 /** 표지판 작품 판의 이름(src/street/main.ts의 plateLabel과 같다) */
@@ -219,10 +219,28 @@ test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }
   await expect(page.locator('#bill h3')).not.toHaveText(hall[1].title);
 });
 
+test('고치홀 앞 입간판은 가장 새로 오른 두 곡이고, 누르면 그 곡을 고른다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '좁은 화면에서는 입간판이 화면 밖에 선다');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/street?at=hall');
+  const fresh = works.filter((w) => venueOf(w) === 'hall').sort((a, b) => b.featuredOrder - a.featuredOrder);
+  const stands = page.locator('.spot.feature[data-venue="hall"]');
+  await expect(stands).toHaveCount(2);
+  for (let i = 0; i < 2; i++) await expect(page.locator(`.spot.feature[data-feature="stand:${i}"]`)).toHaveAttribute('data-work', fresh[i].slug);
+  await page.locator('.spot.feature[data-feature="stand:1"]').click();
+  await expect(page.locator('#bill h3')).toHaveText(fresh[1].title);
+  await expect(page).toHaveURL(new RegExp(`at=hall&work=${fresh[1].slug}$`));
+  // 극장 차양 위에는 상영작 가운데 가장 새로운 두 편이 크게 걸린다
+  const films = works.filter((w) => venueOf(w) === 'cinema').sort((a, b) => b.featuredOrder - a.featuredOrder);
+  for (let i = 0; i < 2; i++) await expect(page.locator(`.spot.feature[data-feature="bill:${i}"]`)).toHaveAttribute('data-work', films[i].slug);
+  expect(errors).toEqual([]);
+});
+
 test('작품 조작의 눌림 표시는 누른 그 순간에 바뀌고, 탐색과 재생을 따라간다(Small Hours 구간)', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/street?at=hall&work=small-hours');
+  await open(page, '/street?at=bar&work=small-hours');
   await page.locator('#enter').click();
   await expectPlaying(page);
   const ctrls = page.getByRole('group', { name: '작품 조작' });
