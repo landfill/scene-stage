@@ -1,7 +1,7 @@
 // 아트스트리트: 안내판(들머리·건물 앞·광장) → 걸어서 둘러보기 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기.
 // 거리는 three.js 장면이다. 끌면 둘러보고, 짧게 누른 바닥으로 걸어가고, 방향키로 바라보는 쪽을 걷는다.
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
-// 화면 낭독기와 키보드도 같은 길로 다닌다. 화면 위에 띄우는 카드나 버튼은 두지 않는다.
+// 화면 낭독기와 키보드도 같은 길로 다닌다. 사람의 말풍선도 거리 안 인물의 머리 위에 둔다.
 // 글꼴·스타일과 불 켜는 막은 진입점(entry.ts)이 먼저 받아 띄운다.
 import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
@@ -14,6 +14,7 @@ import { eliminatedAtTable } from '../games/holdem/save';
 import { StreetSound } from './sound';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
+import { StreetSpeech, speechLines, speechPreview } from './speech';
 import type { Quad } from './district';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -104,6 +105,8 @@ document.querySelector('#app')!.innerHTML = `
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
+  <div class="street-speech" id="street-speech" hidden><p></p></div>
+  <p class="sr" id="speech-live" aria-live="polite" aria-atomic="true"></p>
   <div class="hud">
     <span class="mark">아트스트리트 <i>·</i> 88번가의 밤</span>
     <button class="sound" id="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span class="sr">소리</span></button>
@@ -140,12 +143,28 @@ let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
   root.dataset.mode = m;
+  if (m === 'front' || m === 'venue') speech?.clear(performance.now() / 1000);
 };
 let world!: StreetWorld;
 const sound = new StreetSound();
 const params = new URLSearchParams(location.search);
 const eggsAllowed = !params.has('shot') && params.get('npc') !== '0';
 const forcedEgg = eggsAllowed ? params.get('egg') : null;
+const speechOption = params.get('speech');
+const speechKind = speechOption === 'guide' || speechOption === 'recommendation' ? speechOption : null;
+const speechAllowed = eggsAllowed && speechOption !== '0' && (!navigator.webdriver || speechOption === '1' || !!speechKind);
+const speech = speechAllowed ? new StreetSpeech(
+  $('#street-speech'),
+  $('#speech-live'),
+  speechLines(
+    works,
+    new Set([...venueAssignment.values()].flatMap(({ wall, chalk }) => [...wall, ...chalk].map((w) => w.slug))),
+    new Set([...FEATURES.map(({ w }) => w.slug), ...newest(venueAssignment.get('gallery')!.wall, 2).map((w) => w.slug)]),
+  ),
+  speechKind,
+  options,
+) : null;
+let speechStart = Infinity;
 function syncBustedPlayer() {
   const on = eggsAllowed && (forcedEgg === 'cards' || (!navigator.webdriver && eliminatedAtTable()));
   root.toggleAttribute('data-busted-player', world.setBustedPlayer(on));
@@ -172,6 +191,7 @@ async function boot() {
     quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto',
     small: small(),
     people: new URLSearchParams(location.search).get('npc') !== '0',
+    speech: speechAllowed,
   });
   root.dataset.quality = world.high ? 'high' : 'low';
   loading.set(0);
@@ -186,6 +206,7 @@ async function boot() {
   Object.assign(rig, startPose());
   if (forcedEgg === 'ghost') Object.assign(rig, { x: -5.7, z: -23.5, yaw: yawToward(CORNER.x + 5.7, CORNER.z + 23.5), pitch: -.12 });
   if (forcedEgg === 'cards') Object.assign(rig, { x: 12.55, z: -10.16, yaw: yawToward(2.63, -3.61), pitch: -.18 });
+  else if (speechAllowed && speechKind && !forcedEgg) Object.assign(rig, speechPreview(speechKind));
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
   const named = bySlug(place.work) ?? null;
@@ -209,6 +230,7 @@ async function boot() {
   if (shot) requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready')));
   else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
   loading.done(!!shot);
+  speechStart = performance.now() + 1200;
   root.dataset.ready = '1';
 }
 
@@ -285,6 +307,11 @@ function frame(now: number) {
   world.render();
   if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
   place();
+  if (speech && now >= speechStart) {
+    const walkingStreet = mode === 'street' || (mode === 'travel' && travel?.free);
+    if (walkingStreet && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
+    else speech.clear(now / 1000);
+  }
   sound.update(cam.position, rig.yaw, Math.hypot(rig.vx, rig.vz));
   if (world.nearBustedPlayer && !reduced()) sound.sigh(now / 1000);
   root.dataset.x = rig.x.toFixed(2);
@@ -583,7 +610,7 @@ function inspect(v: Venue, w: Work): Pose {
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
-const OPTIONS = ['q', 'shot', 'npc', 'egg'];
+const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech'];
 function options() {
   const now = new URLSearchParams(location.search),
     keep = new URLSearchParams();
@@ -603,6 +630,7 @@ function selectAt(v: Venue, w: Work | null) {
 function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   const v = venueById(id)!;
   if (mode === 'travel' || mode === 'venue') return;
+  speech?.clear(performance.now() / 1000);
   sound.wake();
   const w = bySlug(slug) ?? (at === v ? chosen : null) ?? defaultWork(v);
   // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
@@ -1056,9 +1084,26 @@ function facing(v: Venue) {
     fz = -Math.cos(rig.yaw);
   return fx * -v.nx + fz * -v.nz > 0.2;
 }
+/** 직접 걸어 다가와 포스터·명판·문을 보는 자리도 건물 앞으로 친다. */
+function readingFacade() {
+  for (const v of VENUES) {
+    const dx = rig.x - v.x, dz = rig.z - v.z;
+    const ahead = dx * v.nx + dz * v.nz;
+    const across = dx * v.nz - dz * v.nx;
+    if (ahead > 0 && ahead <= 4.8 && Math.abs(across) <= v.width / 2 && facing(v)) return true;
+    if (Math.abs(across) <= 1.2 && Math.abs(ahead - v.stand) <= 0.8 && facing(v)) return true;
+  }
+  return false;
+}
 root.addEventListener('click', (ev) => {
-  const b = (ev.target as Element).closest<HTMLButtonElement>('#sign button, .facade');
-  if (!b || (mode !== 'street' && mode !== 'front')) return;
+  const b = (ev.target as Element).closest<HTMLElement>('#sign button, .facade, #street-speech a');
+  if (!b) return;
+  if (b instanceof HTMLAnchorElement) {
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    if (mode === 'travel' && travel?.free) cancelTravel();
+  }
+  if (mode !== 'street' && mode !== 'front') return;
   if (mode === 'front') leaveFront(false);
   go(b.dataset.go as VenueId, b.dataset.work);
 });

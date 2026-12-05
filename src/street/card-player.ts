@@ -477,7 +477,7 @@ function headAndHand(chest: THREE.Group, paint: THREE.MeshStandardMaterial, face
   }
   const rubbingHand = hand.mount(head, paint);
   head.updateMatrix();
-  return { rubbingHand, wrist: vec(wrist).applyMatrix4(head.matrix) };
+  return { head, rubbingHand, wrist: vec(wrist).applyMatrix4(head.matrix) };
 }
 
 /** 손끝 바깥으로 나온 칩. 옆면의 상아색 조각이 앞뒷면의 띠까지 이어진다. */
@@ -559,7 +559,7 @@ export function detailedCardPlayer(paint: THREE.MeshStandardMaterial, faceMateri
   legs.mount(group, paint);
   const body = new PaintedParts();
   jacket(body);
-  const { rubbingHand, wrist } = headAndHand(chest, paint, faceMaterial);
+  const { head, rubbingHand, wrist } = headAndHand(chest, paint, faceMaterial);
   const chipWrist = new THREE.Vector3(0.16, 0.17, -0.34);
   for (const [i, arm] of pose.arms.entries()) {
     const end = i === 0 ? wrist : chipWrist;
@@ -615,6 +615,7 @@ export function detailedCardPlayer(paint: THREE.MeshStandardMaterial, faceMateri
   const rollChip = chipHand(chest, chipWrist, paint);
   return {
     group,
+    head,
     update(t: number) {
       chest.rotation.x = -0.32 + 0.014 * Math.sin(t * 1.8);
       rubbingHand.rotation.y = 0.067 * Math.max(0, Math.sin(t * 0.47)) ** 8 * Math.sin(t * 5);
