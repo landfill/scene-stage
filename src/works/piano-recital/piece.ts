@@ -1,6 +1,7 @@
 // 한 곡의 연주 데이터: Clairkeys 음표(음높이·시작·길이·손)와 악보의 마디·셈여림을 읽어
 // 소리(세기·페달)와 연주자의 몸(손 위치·손가락·건반)이 같은 판단을 쓰도록 미리 풀어 둔다.
 import { eveningChoraleFingering } from './data/evening-chorale-fingering';
+import { sunlightInTheFoldFingering } from './data/sunlight-in-the-fold-fingering';
 import { windowLightFingering } from './data/window-light-fingering';
 
 export interface RawPiece {
@@ -69,6 +70,7 @@ interface ReviewedFingering {
 
 const reviewedFingerings: Partial<Record<number, ReviewedFingering>> = {
   107: { fingering: eveningChoraleFingering },
+  109: { fingering: sunlightInTheFoldFingering, whiteThumbOffset: 0 },
   110: { fingering: windowLightFingering, whiteThumbOffset: 0 },
 };
 
