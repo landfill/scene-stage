@@ -281,8 +281,7 @@ function frame(now: number) {
   cam.position.set(rig.x, EYE + bob, rig.z);
   cam.rotation.set(rig.pitch, rig.yaw, 0, 'YXZ');
   cam.updateMatrixWorld();
-  world.setFocus(mode === 'front' ? (at?.id ?? null) : null);
-  world.update(now / 1000, dt);
+  world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : null);
   world.render();
   if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
   place();
