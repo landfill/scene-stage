@@ -147,6 +147,8 @@ void main(){
 export interface Post {
   composer: EffectComposer;
   setSize(w: number, h: number, dpr: number): void;
+  /** 따라 치기: 건반을 또렷하게(번짐과 어두운 가장자리를 줄인다) */
+  plain(on: boolean): void;
   dispose(): void;
 }
 
@@ -177,6 +179,10 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       composer.setSize(w, h);
       bloom.setSize((w * dpr) / 2, (h * dpr) / 2);
       (grade.uniforms.res.value as THREE.Vector2).set(w * dpr, h * dpr);
+    },
+    plain(on) {
+      bloom.strength = on ? 0.08 : 0.3;
+      grade.uniforms.vignette.value = on ? 0.12 : 0.62;
     },
     dispose() {
       grade.material.dispose();

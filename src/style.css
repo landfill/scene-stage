@@ -42,6 +42,8 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
+/* 터치: 두 번 눌러 확대하는 동작을 끈다(빠르게 누르는 데크 버튼·리모컨이 화면을 키우지 않게). 두 손가락 확대는 그대로 둔다 */
+*, *::before, *::after { touch-action: manipulation; }
 html { min-width: 300px; background: var(--night); }
 body { margin: 0; word-break: keep-all; overflow-wrap: break-word; overflow-x: hidden; }
 button, a, input { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
@@ -263,7 +265,7 @@ body::after {
 .rack-head h1 { margin: 2px 0 0; font-family: var(--display); font-weight: 400; font-size: clamp(20px, 1.7vw, 26px); line-height: 1.32; letter-spacing: -0.01em; }
 .rack-tools { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin: 14px 0 16px; }
 .ask { flex: 1 1 220px; min-width: 0; display: grid; }
-.ask input { width: 100%; height: 34px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--fg); font-family: var(--display); font-size: 15px; outline: none; transition: border-color 0.2s; }
+.ask input { width: 100%; height: 34px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--fg); font-family: var(--display); font-size: 16px; outline: none; transition: border-color 0.2s; }
 .ask input::placeholder { color: #5f574e; }
 .ask input:focus { border-bottom-color: var(--lamp); }
 .ask input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); }
@@ -472,11 +474,44 @@ kbd { display: inline-block; min-width: 24px; margin: 0 3px 0 0; padding: 0 6px;
 @keyframes vt-out { to { opacity: 0; transform: translateX(40px); } }
 @keyframes vt-in { from { opacity: 0; transform: translateX(40px); } }
 
-/* 전체 화면 */
-.screen:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; border-radius: 0; }
-.room.maxed .screen { position: fixed; inset: 0; z-index: 800; aspect-ratio: auto; border-radius: 0; }
-.room.maxed .deck { position: fixed; left: 0; right: 0; bottom: 0; z-index: 810; padding: 10px 16px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85) 40%); }
-.room.maxed .deck-left, .room.maxed .remote, .room.maxed .deck-status { display: none; }
+/* 감상 중 TV 화면을 두 손가락으로 잘못 짚어도 페이지가 커지지 않게(세로 스크롤은 된다) */
+.room[data-mode='play'] .screen { touch-action: pan-y; }
+
+/* 전체 화면(SCREEN, 또는 낮은 가로 화면에서 저절로): 작품 화면이 창을 채우고, 데크는 아래쪽에 얇게 떠서 손을 대면 나타났다 사라진다.
+   데크는 탐색 막대 한 줄 + 버튼(아이콘만)과 리모컨 한 줄로 줄인다. 넓으면 버튼과 리모컨을 나란히 */
+html:has(.room.maxed) { overflow: hidden; overscroll-behavior: none; }
+.room.maxed .screen { position: fixed; inset: 0; z-index: 800; aspect-ratio: auto; border-radius: 0; touch-action: none; }
+.room.maxed .deck {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 810; margin: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 22px; align-items: center;
+  padding: 30px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: linear-gradient(rgba(8, 6, 10, 0), rgba(8, 6, 10, 0.78) 30px, rgba(8, 6, 10, 0.9));
+  transition: opacity 0.3s, transform 0.3s var(--ease);
+}
+.room.maxed[data-ui='hide'] .deck { opacity: 0; transform: translateY(14px); }
+/* 터치로 다룰 때 숨은 데크는 눌리지 않는다(보이려고 누른 손가락이 안 보이는 버튼을 누르지 않게). 마우스는 움직이면 보인다 */
+html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: none; }
+.room.maxed[data-ui='hide'] { cursor: none; }
+.room.maxed .deck-face { display: block; padding: 0; background: none; box-shadow: none; }
+.room.maxed .deck-left, .room.maxed .vfd, .room.maxed .deck-status, .room.maxed #k-eject { display: none; }
+.room.maxed .deck-keys { gap: 6px; }
+.room.maxed .key { width: 44px; flex: none; }
+.room.maxed .key .cap { height: 32px; }
+.room.maxed .key small { display: none; }
+.room.maxed .key .led { top: -6px; }
+.room.maxed .track { grid-row: 1; margin: 0; gap: 12px; }
+.room.maxed .remote { margin: 0; padding: 0; border: 0; gap: 0 20px; }
+.room.maxed .rc-group { gap: 0 12px; }
+.room.maxed .rc { min-height: 34px; font-size: 13px; }
+#k-full[aria-pressed='true'] .cap { color: var(--lamp); }
+@media (min-width: 600px) {
+  .room.maxed .deck { grid-template-columns: auto minmax(0, 1fr); }
+  .room.maxed .track { grid-column: 1 / -1; }
+}
+@media (max-width: 599px) {
+  .room.maxed .deck-keys { justify-content: space-between; }
+  .room.maxed .key { flex: 1; width: auto; max-width: 64px; }
+}
 
 /* ── 좁은 화면 ─────────────────────────────────────────────── */
 @media (max-width: 960px) {
@@ -512,6 +547,7 @@ kbd { display: inline-block; min-width: 24px; margin: 0 3px 0 0; padding: 0 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .room.maxed[data-ui='hide'] .deck { transform: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .faceout:hover, .faceout.current { transform: rotateX(0deg); }
   .spine:hover, .spine.current { transform: none; }

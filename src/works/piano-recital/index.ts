@@ -1,10 +1,12 @@
 // 피아노 독주회 · 창작곡들
 // 원본: clairkeys.vercel.app 공개 악보(107~110)의 음표 데이터와 MusicXML 악보(landfill/ClairKeys @ 6acfe76의 서비스),
 // 그리고 악보 파일(LilyPond·MIDI)로 받은 느린 오후의 왈츠(integration/sources/windowsill-afternoon/, 받을 때 제목은 '창가에 머문 오후').
+// 기억의 거리(La rue des souvenirs, ByoungKwangKim)도 악보 PDF·MIDI로 받았다(integration/sources/la-rue-des-souvenirs/, 페달은 MIDI 그대로).
 // 원본에는 음악만 있다. 이 작품은 공연장에 맞게 피아니스트가 무대에서 연주하는 화면을 새로 지었다.
 // · 같은 연주 엔진: 음표마다 건반이 눌리고, 정해 둔 손가락이 그 건반을 누르며, 손목·팔·몸통·고개가 따라가고, 오른발이 페달을 간다.
 // · 모든 곡이 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
 //   곡마다 빛의 색과 연주자의 차림만 다르고, 카메라는 대부분 객석에서 본 넓은 장면에 머문다.
+// · 따라 치기(카메라): 건반을 바로 위에서 보고, 내려오는 음표와 손가락 번호·손 색으로 물든 건반을 함께 그린다(follow.ts). 빠르기로 늦출 수 있다.
 // · 소리는 Salamander 그랜드 피아노 표본으로 그 자리에서 연주한다(셈여림·페달·잔향). 녹음 파일은 없다.
 import '@fontsource/cormorant-garamond/500-italic.css';
 import '@fontsource/gowun-batang/400.css';
@@ -14,6 +16,7 @@ import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
 import { buildBench, buildPiano, keyX } from './piano';
+import { FollowView } from './follow';
 import { Pianist } from './pianist';
 import { dynName, readPiece, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
@@ -36,7 +39,7 @@ export function recital(slug: string): Mount {
     root.className = 'pr';
     root.innerHTML = `
       <canvas class="pr-canvas" aria-label="${S.title}: 무대 위 피아니스트의 연주 장면"></canvas>
-      <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${slug === 'la-lampe' ? 'fr' : 'en'}">${S.en}</p><p class="by"></p></div>`;
+      <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${S.lang ?? 'en'}">${S.en}</p><p class="by"></p></div>`;
     host.append(root);
     const canvas = root.querySelector<HTMLCanvasElement>('.pr-canvas')!;
     const titleEl = root.querySelector<HTMLElement>('.pr-title')!;
@@ -47,6 +50,8 @@ export function recital(slug: string): Mount {
     let dirty = true;
     let ended = false;
     let camMode = 'auto';
+    /** 빠르기(따라 치기를 위해 느리게): 피아노가 준비되기 전에 고르면 여기 두었다가 건넨다 */
+    let rate = 1;
     let piano: Piano | null = null;
     let duration = LEAD + 60 + TAIL;
     let frameT = performance.now();
@@ -76,6 +81,7 @@ export function recital(slug: string): Mount {
       post.setSize(w, h, dpr);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      world?.follow.resize(w, h);
       dirty = true;
     };
     const ro = new ResizeObserver(size);
@@ -100,8 +106,10 @@ export function recital(slug: string): Mount {
       const set = buildHall(scene, mats, high, S.mood, renderer);
       const press = new Float32Array(88),
         glow = new Float32Array(88);
-            const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
-      return { P, pn, man, set, press, glow, lastNote, hit: 0, prevM: -1, handX: 0 };
+      const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
+      const follow = new FollowView(P, ctx.reducedMotion);
+      root.insertBefore(follow.canvas, titleEl);
+      return { P, pn, man, set, press, glow, lastNote, follow, hit: 0, prevM: -1, handX: 0 };
     }
 
     // ── 카메라 ───────────────────────────────────
@@ -154,7 +162,7 @@ export function recital(slug: string): Mount {
         if (n.t > m + 0.05) break;
         const k = n.midi - 21;
         if (k < 0 || k > 87) continue;
-        if (m >= n.t - 0.03 && m < n.t + n.d + 0.04) W.press[k] = Math.max(W.press[k], ss(m, n.t - 0.03, n.t + 0.004) * (1 - ss(m, n.t + n.d - 0.01, n.t + n.d + 0.04)));
+        if (m >= n.t - 0.03 && m < n.up + 0.04) W.press[k] = Math.max(W.press[k], ss(m, n.t - 0.03, n.t + 0.004) * (1 - ss(m, n.up - 0.01, n.up + 0.04)));
         if (m >= n.t && m < n.ring) W.glow[k] = Math.max(W.glow[k], n.v * Math.exp(-(m - n.t) / 0.6));
         if (n.t > W.prevM && n.t <= m) hit += n.v;
       }
@@ -171,24 +179,36 @@ export function recital(slug: string): Mount {
       // 손: 시작 전과 끝난 뒤에는 무릎으로
       const rest = Math.max(1 - ss(m, -1.6, -0.25), ss(m, W.lastNote + 1.0, W.lastNote + 2.8));
       W.man.update(m, dt, rest, pedal);
+      // 따라 치기: 누르는 건반을 손 색으로
+      const follow = camMode === 'follow';
+      W.pn.mark(follow ? W.follow.paint(m) : null);
       W.pn.update(W.press, W.glow, pedal);
       const stage = ss(t, 0.2, LEAD - 0.6) * (1 - 0.4 * ss(m, W.lastNote + 1.5, W.P.length + TAIL));
       W.set.update({ t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, stage });
       // 카메라: 손 가운데를 부드럽게 따라간다
       const hx = (keyX(lowHandMidi(W.P, m, 0)) + keyX(lowHandMidi(W.P, m, 1))) / 2;
       W.handX += (hx - W.handX) * Math.min(1, dt * 2);
-      const sh = shotFor(m, W.P);
-      const c = shotAt(sh.id, Math.min(1, Math.max(0, sh.u)), W.handX);
-      camera.position.copy(c.p);
-      camera.lookAt(c.t);
-      if (camera.fov !== c.fov) {
-        camera.fov = c.fov;
-        camera.updateProjectionMatrix();
+      if (follow) W.follow.place(camera, m, dt);
+      else {
+        const sh = shotFor(m, W.P);
+        const c = shotAt(sh.id, Math.min(1, Math.max(0, sh.u)), W.handX);
+        camera.up.set(0, 1, 0);
+        camera.position.copy(c.p);
+        camera.lookAt(c.t);
+        if (camera.fov !== c.fov) {
+          camera.fov = c.fov;
+          camera.updateProjectionMatrix();
+        }
       }
+      W.follow.show(follow);
+      // 위에서 내려다본 흰 건반이 스포트라이트에 하얗게 뜨지 않게 조금 어둡게, 번짐 없이
+      post.plain(follow);
+      renderer.toneMappingExposure = S.exposure * (follow ? 0.72 : 1);
       // 제목: 처음 몇 초, 끝에 다시
       const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m, W.lastNote + 2.2, W.lastNote + 3.4));
       titleEl.style.opacity = String(titleK);
       post.composer.render(dt);
+      if (follow) W.follow.draw(m, camera, piano?.rate ?? rate);
     }
 
     const frame = () => {
@@ -234,6 +254,7 @@ export function recital(slug: string): Mount {
       world = build(raw);
       ctx.onProgress(0.3);
       piano = new Piano(ctx.audio, ctx.output, world.P, LEAD, (p) => ctx.onProgress(0.3 + p * 0.7));
+      piano.setRate(rate);
       size();
       renderer.compile(scene, camera);
       await piano.ready;
@@ -289,10 +310,29 @@ export function recital(slug: string): Mount {
             { value: 'auto', label: '연출' },
             { value: 'wide', label: '객석' },
             { value: 'hands', label: '건반' },
+            // 건반을 바로 위에서 내려다보며 손가락 번호가 적힌 음표를 따라 친다
+            { value: 'follow', label: '따라 치기' },
           ],
           value: () => camMode,
           set(v) {
             camMode = v;
+            dirty = true;
+          },
+        },
+        {
+          kind: 'choice',
+          id: 'speed',
+          label: '빠르기',
+          options: [
+            { value: '1', label: '100%' },
+            { value: '0.75', label: '75%' },
+            { value: '0.5', label: '50%' },
+          ],
+          value: () => String(rate),
+          set(v) {
+            rate = Number(v) || 1;
+            piano?.setRate(rate);
+            frameT = performance.now();
             dirty = true;
           },
         },
@@ -306,6 +346,7 @@ export function recital(slug: string): Mount {
         world?.set.dispose();
         world?.pn.dispose();
         world?.man.dispose();
+        world?.follow.dispose();
         disposeScene(scene);
         mats.dispose();
         post.dispose();

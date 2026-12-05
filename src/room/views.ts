@@ -134,7 +134,7 @@ export const shell = () => `
             <button class="key key-play" id="k-play" aria-label="재생" disabled><i class="led"></i><i class="cap">${icon('play')}</i><small>Play</small></button>
             <button class="key" id="k-ff" aria-label="10초 앞으로" disabled><i class="cap">${icon('ff')}</i><small>F.Fwd</small></button>
             <button class="key" id="k-mute" aria-label="작품 소리 끄기" aria-pressed="false" disabled><i class="led"></i><i class="cap">${icon('sound')}</i><small>Mute</small></button>
-            <button class="key" id="k-full" aria-label="전체 화면" disabled><i class="cap">${icon('full')}</i><small>Screen</small></button>
+            <button class="key" id="k-full" aria-label="전체 화면" aria-pressed="false" disabled><i class="cap">${icon('full')}</i><small>Screen</small></button>
           </div>
         </div>
         <div class="track" id="track" hidden>

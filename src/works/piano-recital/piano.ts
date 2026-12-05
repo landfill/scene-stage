@@ -6,9 +6,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Materials } from './styles';
 
 export const KEY_TOP = 0.72;
-const WW = 1.222 / 52; // 흰 건반 하나의 너비
-const WL = 0.15; // 흰 건반 길이(보이는 부분)
-const BW = 0.0128,
+export const WW = 1.222 / 52; // 흰 건반 하나의 너비
+export const WL = 0.15; // 흰 건반 길이(보이는 부분)
+export const BW = 0.0128,
   BL = 0.095;
 /** 케이스 너비·길이 */
 const CW = 1.5,
@@ -99,6 +99,8 @@ export interface PianoParts {
   group: THREE.Group;
   /** 매 프레임: 건반이 눌린 깊이(0…1, midi별)와 줄에 맺힌 빛(0…1) */
   update(press: Float32Array, glow: Float32Array, pedal: number): void;
+  /** 따라 치기: 누르는 건반 윗면을 손 색으로 칠한다(건반마다 RGB, 0이면 칠하지 않음). null이면 모두 지운다 */
+  mark(colors: Float32Array | null): void;
   /** 받침대·뚜껑이 빛을 받는 기준 위치 */
   lidTip: THREE.Vector3;
   dispose(): void;
@@ -368,6 +370,42 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   };
   whites.forEach((m, i) => placeKey(wKeys, i, m, 0));
   blacks.forEach((m, i) => placeKey(bKeys, i, m, 0));
+  // 따라 치기의 건반 칠: 건반 윗면에 얹은 얇은 판(건반과 함께 눌림). 칠하지 않는 건반은 크기 0
+  const markMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.82, depthWrite: false, toneMapped: false });
+  const markGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
+  const marks = new THREE.InstancedMesh(markGeo, markMat, 88);
+  marks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(88 * 3), 3);
+  marks.frustumCulled = false;
+  marks.renderOrder = 2;
+  marks.visible = false;
+  group.add(marks);
+  const zero = new THREE.Vector3(0, 0, 0),
+    msz = new THREE.Vector3(),
+    gcol = new THREE.Color();
+  let marking: Float32Array | null = null;
+  const placeMarks = (press: Float32Array) => {
+    if (!marking) return;
+    for (let i = 0; i < 88; i++) {
+      const m = 21 + i;
+      const on = marking[i * 3] + marking[i * 3 + 1] + marking[i * 3 + 2] > 0;
+      const ang = press[i] * 0.026;
+      q.setFromAxisAngle(X, ang);
+      const blk = isBlack(m);
+      // 흰 건반은 앞끝에서, 검은 건반은 그 앞끝(흰 건반 뒤쪽 BL)에서 시작하는 윗면
+      const z0 = blk ? -(WL - BL) - 0.004 : -0.004;
+      const len = blk ? BL - 0.012 : WL - 0.012;
+      const top = blk ? 0.0185 : 0.0006;
+      const arm = -PIVOT + z0;
+      pos.set(keyX(m), KEY_TOP + top - Math.sin(ang) * arm, PIVOT + Math.cos(ang) * arm);
+      if (on) msz.set(blk ? BW * 0.78 : WW * 0.8, 1, len);
+      else msz.copy(zero);
+      m4.compose(pos, q, msz);
+      marks.setMatrixAt(i, m4);
+      marks.setColorAt(i, gcol.setRGB(marking[i * 3], marking[i * 3 + 1], marking[i * 3 + 2]));
+    }
+    marks.instanceMatrix.needsUpdate = true;
+    marks.instanceColor!.needsUpdate = true;
+  };
 
   // ── 다리 셋(바퀴), 리라와 페달 셋 ─────────
   // 네모지고 아래로 가늘어지는 다리, 놋쇠 바퀴
@@ -412,13 +450,17 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   }
   group.add(lyre);
 
-  const gcol = new THREE.Color();
   return {
     group,
     lidTip,
+    mark(colors) {
+      marking = colors;
+      marks.visible = !!colors;
+    },
     update(press, gl, pedal) {
       whites.forEach((m, i) => placeKey(wKeys, i, m, press[m - 21]));
       blacks.forEach((m, i) => placeKey(bKeys, i, m, press[m - 21]));
+      placeMarks(press);
       wKeys.instanceMatrix.needsUpdate = bKeys.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < 88; i++) {
         const g = gl[i];
@@ -431,6 +473,8 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     },
     dispose() {
       sg.dispose();
+      markGeo.dispose();
+      markMat.dispose();
     },
   };
 }
