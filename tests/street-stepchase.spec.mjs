@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
-import { CABINET, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, VENUES, walkable } from '../src/street/layout.ts';
+import { CABINET, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, VENUES, walkable } from '../src/street/layout.ts';
 import { speechLines } from '../src/street/speech.ts';
 
 const options = '?q=low&npc=0';
@@ -206,6 +206,36 @@ test('공유 주소와 기준 화면은 거리에서 열리고 안내판·작품
   await expect(street(page)).toHaveAttribute('data-shot', 'ready');
   await expect(cabinet(page)).toBeHidden();
   await expect(page.locator('#street-speech')).toBeHidden();
+});
+
+test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀할 수 있다', () => {
+  expect(CABINETS.map(({ venue }) => venue).sort()).toEqual(['bar', 'cafe', 'cinema', 'gallery', 'hall']);
+  for (const c of CABINETS) {
+    expect(walkable(c.x, c.z), `${c.venue} 기계는 막혀 있어야 한다`).toBe(false);
+    expect(walkable(CABINET_POSES[c.venue].x, CABINET_POSES[c.venue].z), `${c.venue} 앞 플레이어 자리는 걸을 수 있어야 한다`).toBe(true);
+  }
+});
+
+test('다른 건물 앞 오락기도 키보드로 게임을 열고 나가면 같은 자리와 초점으로 돌아온다', async ({ page }) => {
+  for (const id of ['hall', 'cinema', 'cafe', 'gallery']) {
+    await open(page, `${CABINET_PATH}?at=${id}&q=low&npc=0`);
+    const button = page.locator(`.cabinet[data-at="${id}"]`);
+    await expect(button).toBeVisible();
+    for (const input of ['click', 'keyboard']) {
+      if (input === 'click') await button.click();
+      else {
+        await button.focus();
+        await page.keyboard.press('Enter');
+      }
+      await expect(arcade(page).locator('[data-action="start-match"]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(arcade(page)).toHaveCount(0);
+      await expect(button).toBeFocused();
+      const [x, z] = await pose(page);
+      expect(Math.hypot(Number(x) - CABINET_POSES[id].x, Number(z) - CABINET_POSES[id].z)).toBeLessThan(0.1);
+      await expect(page).toHaveURL(new RegExp(`${CABINET_PATH}\\?q=low&npc=0&at=${id}$`));
+    }
+  }
 });
 
 test('광장에서 발견한 오락기를 누르면 걸어가 게임을 연다', async ({ page, isMobile }) => {

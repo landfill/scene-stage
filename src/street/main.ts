@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, BAR_STANDS, CABINET, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, BAR_STANDS, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -62,7 +62,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="spots" id="venues">
     ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
-  <div class="spots"><button class="spot" id="cabinet" hidden><span class="sr">StepChase 오락기에서 게임하기</span></button></div>
+  <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -121,7 +121,7 @@ document.querySelector('#app')!.innerHTML = `
 <section class="arcade" id="arcade" role="dialog" aria-modal="true" aria-label="StepChase" tabindex="-1" hidden></section>`;
 
 const root = $('#street');
-const cabinet = $<HTMLButtonElement>('#cabinet');
+const cabinets = [...document.querySelectorAll<HTMLButtonElement>('.cabinet')];
 const arcade = $('#arcade');
 // 거리와 감상실 층은 스크롤되지 않는다: 화면 밖에 걸친 버튼에 초점이 가거나 눌릴 때 브라우저가 층을 밀면
 // 캔버스와 그 위에 겹친 버튼·작품 화면이 어긋난다(overflow: clip이 없는 브라우저를 위한 되돌림)
@@ -215,11 +215,12 @@ async function boot() {
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
   const atCabinet = isCabinetPath(location.pathname);
+  const cabinetVenue = (new URLSearchParams(location.search).get('at') as VenueId) || 'bar';
   const named = bySlug(place.work) ?? null;
-  const v = named ? venueById(workVenue(named))! : place.venue;
+  const v = atCabinet ? null : named ? venueById(workVenue(named))! : place.venue;
   // 감상 주소(…/play)로 들어오면 건물 앞에 선다: 작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있다.
   // 옛 주소(/street?at=&work=)나 남은 쿼리는 지금 주소로 고쳐 쓴다
-  const here = (atCabinet ? CABINET_PATH : placeUrl(v, named?.slug)) + options();
+  const here = atCabinet ? cabinetUrl(cabinetVenue) : placeUrl(v, named?.slug) + options();
   if (location.pathname + location.search !== here) history.replaceState({}, '', here);
   const shot = SHOTS[new URLSearchParams(location.search).get('shot') ?? ''];
   if (shot) {
@@ -230,7 +231,7 @@ async function boot() {
     setMode('street');
   } else if (v) arrive(v, named ?? defaultWork(v), !!named);
   else {
-    if (atCabinet) Object.assign(rig, CABINET_POSE);
+    if (atCabinet) Object.assign(rig, CABINET_POSES[cabinetVenue] ?? CABINET_POSE);
     setMode('street');
   }
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
@@ -629,6 +630,11 @@ function options() {
   return keep.size ? '?' + keep : '';
 }
 const frontUrl = (v: Venue, w: Work | null, inside = false) => placeUrl(v, w?.slug, inside) + options();
+const cabinetUrl = (id: VenueId, play = false) => {
+  const q = new URLSearchParams(options().slice(1));
+  if (id !== 'bar') q.set('at', id);
+  return (play ? CABINET_PLAY_PATH : CABINET_PATH) + (q.size ? `?${q}` : '');
+};
 
 function selectAt(v: Venue, w: Work | null) {
   at = v;
@@ -948,8 +954,9 @@ addEventListener('popstate', () => {
       world.setSelected(null);
     }
     if (mode === 'travel') travel = null;
-    history.replaceState({}, '', CABINET_PATH + options());
-    if (!params.has('shot')) Object.assign(rig, CABINET_POSE);
+    const id = ((new URLSearchParams(location.search).get('at') || 'bar') as VenueId);
+    history.replaceState({}, '', cabinetUrl(id));
+    if (!params.has('shot')) Object.assign(rig, CABINET_POSES[id] ?? CABINET_POSE);
     setMode('street');
     frame(performance.now());
     return;
@@ -963,13 +970,17 @@ addEventListener('popstate', () => {
 
 // ── 거리의 오락기 ────────────────────────────────────────────
 let arcadeSession: AbortController | null = null;
+let activeCabinet: VenueId = 'bar';
 let stepChase: ReturnType<typeof import('../games/stepchase').mountStepChase> | null = null;
-cabinet.onclick = () => {
-  if (mode !== 'street' || cabinet.hidden) return;
+cabinets.forEach((button) => button.onclick = () => {
+  if (mode !== 'street' || button.hidden) return;
+  const id = button.dataset.at as VenueId;
+  const cabinetSpec = CABINETS.find((c) => c.venue === id)!;
+  activeCabinet = id;
   sound.wake();
-  if (Math.hypot(rig.x - CABINET.x, rig.z - CABINET.z) <= 3.5) enterArcade();
-  else goTo(CABINET_POSE, enterArcade, true);
-};
+  if (Math.hypot(rig.x - cabinetSpec.x, rig.z - cabinetSpec.z) <= 3.5) enterArcade();
+  else goTo(CABINET_POSES[id], enterArcade, true);
+});
 
 function enterArcade() {
   clearTimeout(flashTimer);
@@ -982,7 +993,7 @@ function enterArcade() {
   stop();
   setMode('arcade');
   root.inert = true;
-  history.pushState({ street: 'arcade' }, '', CABINET_PLAY_PATH + options());
+  history.pushState({ street: 'arcade', at: activeCabinet }, '', cabinetUrl(activeCabinet, true));
   arcade.hidden = false;
   arcade.innerHTML = `
     <header class="arcade-top"><button type="button">거리로 나가기</button></header>
@@ -1021,7 +1032,7 @@ function leaveArcade(fromHistory = false) {
   setMode('street');
   if (!document.hidden) start();
   frame(performance.now());
-  cabinet.focus({ preventScroll: true });
+  cabinets.find((b) => b.dataset.at === activeCabinet)?.focus({ preventScroll: true });
   if (!fromHistory) history.back();
 }
 
@@ -1081,10 +1092,12 @@ function place() {
     H = innerHeight;
   const A = world.anchors;
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
-  const dx = rig.x - CABINET.x, dz = rig.z - CABINET.z;
-  const cabinetVisible = mode === 'street' && !params.has('shot') && Math.hypot(dx, dz) < 13
-    && dx * Math.sin(CABINET.yaw) + dz * Math.cos(CABINET.yaw) > 0.45;
-  putQuad(cabinet, cabinetVisible ? world.cabinet : null);
+  cabinets.forEach((button, i) => {
+    const c = CABINETS[i], dx = rig.x - c.x, dz = rig.z - c.z;
+    const visible = mode === 'street' && !params.has('shot') && Math.hypot(dx, dz) < 13
+      && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) > 0.45;
+    putQuad(button, visible ? world.cabinet[i] : null);
+  });
   // 안내판: 가까이 마주 선 판 하나에만 버튼을 겹친다(모든 판의 줄 짜임이 같다)
   signAt = live ? pickSign() : -1;
   world.setActiveSign(signAt);

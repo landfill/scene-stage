@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch, groundBlob } from './kit';
-import { CABINET } from './layout';
+import { CABINET, CABINETS } from './layout';
 import type { Quad } from './district';
 
 function attractScreen() {
@@ -30,28 +30,34 @@ function attractScreen() {
   return texture;
 }
 
+// 모든 기계의 같은 부품을 한 번에 합쳐 재질별 8회 그리기로 유지한다.
+const cabinetMaterials = {
+  enamel: new THREE.MeshStandardMaterial({ color: '#315e63', emissive: '#397179', emissiveIntensity: 0.25, roughness: 0.57, metalness: 0.3 }),
+  trim: new THREE.MeshStandardMaterial({ color: '#181e26', emissive: '#26343f', emissiveIntensity: 0.25, roughness: 0.55, metalness: 0.3 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#888079', emissive: '#6e6056', emissiveIntensity: 0.23, roughness: 0.46, metalness: 0.68 }),
+  decal: new THREE.MeshStandardMaterial({ color: '#c78b53', emissive: '#b86c35', emissiveIntensity: 0.24, roughness: 0.8 }),
+  red: new THREE.MeshStandardMaterial({ color: '#b54344', emissive: '#9f3539', emissiveIntensity: 0.28, roughness: 0.36 }),
+  amber: new THREE.MeshStandardMaterial({ color: '#d49b41', emissive: '#bb772b', emissiveIntensity: 0.28, roughness: 0.4 }),
+  led: new THREE.MeshBasicMaterial({ color: '#e69d58' }),
+  crt: new THREE.MeshBasicMaterial({ map: attractScreen() }),
+};
+let cabinetShell = new Batch(cabinetMaterials);
+export function finishCabinets(scene: THREE.Scene) {
+  cabinetShell.build(scene);
+  cabinetShell = new Batch(cabinetMaterials);
+}
+
 /** 측판, 브라운관, 조작판과 동전 투입구를 거리 안에 직접 짓는다. */
-export function buildCabinet(batch: Batch, scene: THREE.Scene): Quad {
-  const { x, z, yaw, width, height } = CABINET;
+export function buildCabinet(batch: Batch, scene: THREE.Scene, spec: (typeof CABINETS)[number] = CABINET): Quad {
+  const { x, z, yaw, width, height } = spec;
   const cabinet = new THREE.Group();
   cabinet.position.set(x, 0, z);
   cabinet.rotation.y = yaw;
-  scene.add(cabinet);
   batch.put('aoBlob', groundBlob(x, z, 1.27, 1.17, yaw));
-
-  const enamel = new THREE.MeshStandardMaterial({ color: '#315e63', emissive: '#397179', emissiveIntensity: 0.25, roughness: 0.57, metalness: 0.3 });
-  const trim = new THREE.MeshStandardMaterial({ color: '#181e26', emissive: '#26343f', emissiveIntensity: 0.25, roughness: 0.55, metalness: 0.3 });
-  const metal = new THREE.MeshStandardMaterial({ color: '#888079', emissive: '#6e6056', emissiveIntensity: 0.23, roughness: 0.46, metalness: 0.68 });
-  const decal = new THREE.MeshStandardMaterial({ color: '#c78b53', emissive: '#b86c35', emissiveIntensity: 0.24, roughness: 0.8 });
-  const red = new THREE.MeshStandardMaterial({ color: '#b54344', emissive: '#9f3539', emissiveIntensity: 0.28, roughness: 0.36 });
-  const amber = new THREE.MeshStandardMaterial({ color: '#d49b41', emissive: '#bb772b', emissiveIntensity: 0.28, roughness: 0.4 });
-  const led = new THREE.MeshBasicMaterial({ color: '#e69d58' });
-  const crt = new THREE.MeshBasicMaterial({ map: attractScreen() });
-  const parts = { enamel, trim, metal, decal, red, amber, led, crt };
-  const shell = new Batch(parts);
-  const add = (geometry: THREE.BufferGeometry, material: keyof typeof parts, x: number, y: number, z: number) =>
-    shell.put(material, geometry.translate(x, y, z));
-  const box = (w: number, h: number, d: number, material: keyof typeof parts, x: number, y: number, z: number, tilt = 0) =>
+  cabinet.updateMatrix();
+  const add = (geometry: THREE.BufferGeometry, material: keyof typeof cabinetMaterials, x: number, y: number, z: number) =>
+    cabinetShell.put(material, geometry.translate(x, y, z), cabinet.matrix);
+  const box = (w: number, h: number, d: number, material: keyof typeof cabinetMaterials, x: number, y: number, z: number, tilt = 0) =>
     add(new THREE.BoxGeometry(w, h, d).rotateX(tilt), material, x, y, z);
 
   const profile = new THREE.Shape();
@@ -84,8 +90,6 @@ export function buildCabinet(batch: Batch, scene: THREE.Scene): Quad {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 5; i++) box(0.004, 0.045, 0.098, 'decal', side * (width / 2 + 0.003), 0.67 + i * 0.087, 0.20 - i * 0.099);
   }
-  shell.build(cabinet);
-
   // 판 자체에 버튼을 겹칠 수 있도록 몸통 앞면 네 모서리를 넘긴다.
   cabinet.updateMatrixWorld(true);
   const point = (x: number, y: number) => cabinet.localToWorld(new THREE.Vector3(x, y, 0.32));
