@@ -11,6 +11,7 @@ import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
+import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, jazzBlade, marquee, neonSign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
@@ -77,6 +78,8 @@ export class StreetWorld {
   /** 거리의 사람들(?npc=0이면 없다) */
   private crowd: Crowd | null = null;
   private peopleOn: boolean;
+  ghost: HillGhost | null = null;
+  private busted: ReturnType<Crowd['bustedPlayer']> | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean }) {
     this.dpr = opts.dpr;
@@ -381,12 +384,14 @@ export class StreetWorld {
     progress(0.82);
     await nextFrame();
     const ups = buildNature(batch, this.scene, this.district.plantLights, this.time, this.high ? 1 : 0.6);
+    // 언덕 길 첫 볼라드의 발광면과 바닥 빛을 함께 끌 수 있게 따로 묶는다.
+    Object.assign(mats, { hillLampHot: mats.lampHot, hillPool: mats.pool });
     const built = batch.build(this.scene);
     buildHills(this.scene, this.high ? 1 : 0.55);
-    const flat = new Set(['pavers', 'ring', 'pool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
+    const flat = new Set(['pavers', 'ring', 'pool', 'hillPool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
     if (this.high) {
       // 그림자를 받는 것과 드리우는 것: 빛 무늬·그림자 판·유리·하늘은 빼고
-      const noCast = new Set([...flat, 'wash', 'down', 'streak', 'glass', 'lamp', 'lampHot']);
+      const noCast = new Set([...flat, 'wash', 'down', 'streak', 'glass', 'lamp', 'lampHot', 'hillLampHot']);
       this.scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh || o.name === 'terrain' || o.name === 'crowns') return;
@@ -435,6 +440,28 @@ export class StreetWorld {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     progress(1);
+  }
+
+  addHillGhost(forced: boolean) {
+    const lamp = ['hillLampHot', 'hillPool'].map(name => this.scene.getObjectByName(name)!);
+    this.ghost = new HillGhost(this.mats.aoBlob, forced, () => {
+      lamp.forEach(mesh => mesh.visible = false);
+      window.setTimeout(() => lamp.forEach(mesh => mesh.visible = true), 160);
+    });
+    this.scene.add(this.ghost.group);
+  }
+
+  setBustedPlayer(show: boolean) {
+    if (show && this.crowd && !this.busted) {
+      this.busted = this.crowd.bustedPlayer();
+      this.scene.add(this.busted.group);
+    }
+    if (this.busted) this.busted.group.visible = show;
+    return !!this.busted?.group.visible;
+  }
+  get nearBustedPlayer() {
+    if (!this.busted?.group.visible) return false;
+    return this.busted.group.position.distanceToSquared(this.camera.position) < 20;
   }
 
   private transomAspect(id: VenueId) {
@@ -640,6 +667,8 @@ export class StreetWorld {
   // ── 매 프레임 ─────────────────────────────────────────────
   update(t: number, dt: number) {
     if (this.motion) this.time.value = t;
+    if (this.busted?.group.visible) this.busted.update(this.motion ? t : 0, this.camera.position);
+    this.ghost?.update(this.camera, this.motion);
     const k = Math.min(1, dt * 7);
     for (const [slug, s] of this.posterGlow) {
       const want = Math.max(s.hover, s.sel * 0.8);

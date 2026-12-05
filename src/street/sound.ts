@@ -15,6 +15,7 @@ export class StreetSound {
   private barGain: GainNode | null = null;
   private barK = 0;
   private nextClink = 0;
+  private nextSigh = 0;
   private noise: AudioBuffer | null = null;
   private foot = 0;
   private inside = false;
@@ -156,6 +157,27 @@ export class StreetSound {
       o.start(at);
       o.stop(at + 0.4);
     }
+  }
+
+  /** 52번가 카드룸 앞, 곁에 섰을 때만 짧게 새는 숨. */
+  sigh(now: number) {
+    const b = current();
+    if (now < this.nextSigh || !b || !this.noise || !sfxEnabled() || b.ctx.state !== 'running') return;
+    this.nextSigh = now + 18 + Math.random() * 9;
+    const t = b.ctx.currentTime;
+    const breath = b.ctx.createBufferSource();
+    breath.buffer = this.noise;
+    const filter = b.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(890, t);
+    filter.frequency.exponentialRampToValueAtTime(470, t + .75);
+    const gain = b.ctx.createGain();
+    gain.gain.setValueAtTime(.0001, t);
+    gain.gain.exponentialRampToValueAtTime(.07, t + .19);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + .85);
+    breath.connect(filter).connect(gain).connect(b.sfx);
+    breath.start(t);
+    breath.stop(t + .86);
   }
 
   /** 걸음 하나: 젖은 돌 위의 짧은 발소리 */

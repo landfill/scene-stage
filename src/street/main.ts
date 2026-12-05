@@ -10,7 +10,9 @@ import { EYE, PYLON, SIGN, SIGNS, START, VENUES, facingYaw, newest, onFacade, pl
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
+import { eliminatedAtTable } from '../games/holdem/save';
 import { StreetSound } from './sound';
+import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
 import type { Quad } from './district';
 
@@ -115,6 +117,13 @@ const setMode = (m: Mode) => {
 };
 let world!: StreetWorld;
 const sound = new StreetSound();
+const params = new URLSearchParams(location.search);
+const eggsAllowed = !params.has('shot') && params.get('npc') !== '0';
+const forcedEgg = eggsAllowed ? params.get('egg') : null;
+function syncBustedPlayer() {
+  const on = eggsAllowed && (forcedEgg === 'cards' || (!navigator.webdriver && eliminatedAtTable()));
+  root.toggleAttribute('data-busted-player', world.setBustedPlayer(on));
+}
 const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue(), onPhase: (p) => world?.room?.setPhase(p) });
 
 // ── 카메라 받침 ──────────────────────────────────────────────
@@ -144,9 +153,13 @@ async function boot() {
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
     (p) => loading.set(p),
   );
+  syncBustedPlayer();
+  if (eggsAllowed && (forcedEgg === 'ghost' || (!navigator.webdriver && !ghostSeen()))) world.addHillGhost(forcedEgg === 'ghost');
   world.setMotion(!reduced());
   resize();
   Object.assign(rig, startPose());
+  if (forcedEgg === 'ghost') Object.assign(rig, { x: -5.7, z: -23.5, yaw: yawToward(CORNER.x + 5.7, CORNER.z + 23.5), pitch: -.12 });
+  if (forcedEgg === 'cards') Object.assign(rig, { x: 12.55, z: -10.16, yaw: yawToward(2.63, -3.61), pitch: -.18 });
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
   const named = bySlug(place.work) ?? null;
@@ -210,6 +223,7 @@ function start() {
   raf = requestAnimationFrame(step);
 }
 function stop() {
+  world?.ghost?.suspend();
   cancelAnimationFrame(raf);
   raf = 0;
   root.dataset.render = 'off';
@@ -235,8 +249,10 @@ function frame(now: number) {
   world.setFocus(mode === 'front' ? (at?.id ?? null) : null);
   world.update(now / 1000, dt);
   world.render();
+  if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
   place();
   sound.update(cam.position, rig.yaw, Math.hypot(rig.vx, rig.vz));
+  if (world.nearBustedPlayer && !reduced()) sound.sigh(now / 1000);
   root.dataset.x = rig.x.toFixed(2);
   root.dataset.z = rig.z.toFixed(2);
   root.dataset.yaw = rig.yaw.toFixed(3);
@@ -531,7 +547,7 @@ function inspect(v: Venue, w: Work): Pose {
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
-const OPTIONS = ['q', 'shot', 'npc'];
+const OPTIONS = ['q', 'shot', 'npc', 'egg'];
 function options() {
   const now = new URLSearchParams(location.search),
     keep = new URLSearchParams();
@@ -716,6 +732,7 @@ function enter() {
   travel = null;
   sound.wake();
   sound.door();
+  world.ghost?.suspend();
   setMode('venue');
   history.pushState({ street: 'venue' }, '', frontUrl(v, w, true));
   // 문이 열리고 한 걸음 들어선다. 감상실은 제스처 안에서 바로 연다(작품 소리·녹음 재생 잠금 해제)
@@ -787,6 +804,7 @@ function leaveVenue(fromHistory = false) {
     void curtain.offsetWidth;
   }
   room.close();
+  if (at?.game) syncBustedPlayer();
   world.leaveRoom();
   root.dataset.render = raf ? 'on' : 'off';
   sound.pause(false);

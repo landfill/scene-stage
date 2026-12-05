@@ -41,7 +41,7 @@ function faceUV(g: THREE.BufferGeometry, sideOf?: (i: number) => number) {
     uv.setXY(i, clamp(u, 0.005, 0.995), clamp(v, 0.005, 0.995));
   }
 }
-export function headGeometry(high: boolean) {
+export function headGeometry(high: boolean, neckTop = 0.07) {
   // 이음매는 뒤통수(+z)에 둔다: phiStart π/2
   const sph = new THREE.SphereGeometry(1, high ? 24 : 14, high ? 18 : 10, Math.PI / 2);
   const pos = sph.attributes.position as THREE.BufferAttribute;
@@ -98,7 +98,7 @@ export function headGeometry(high: boolean) {
     }
   }
   // 목
-  const neck = new THREE.CylinderGeometry(0.051, 0.058, 0.1, 8, 1, true).translate(0, 0.02, 0.004).toNonIndexed();
+  const neck = new THREE.CylinderGeometry(0.051, 0.058, neckTop + 0.03, 8, 1, true).translate(0, (neckTop - 0.03) / 2, 0.004).toNonIndexed();
   faceUV(neck);
   const nu = neck.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < nu.count; i++) nu.setY(i, 0.005);
@@ -176,6 +176,58 @@ function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
   soft(0, -0.057, mouthW * 0.9, 0.004, '190,90,86', 0.22);
   curve([-mouthW, -0.053], [0, -0.053 - smile * 2], [mouthW, -0.053], ink(0.38, '110,46,40'), lw(1.2));
 }
+/** 눈을 질끈 감고 입꼬리가 처진 얼굴. 같은 머리 UV에 이마와 턱의 수염 자국을 그린다. */
+export function tiredFace() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#d9ac91';
+  g.fillRect(0, 0, 256, 256);
+  const r = rng(52);
+  g.fillStyle = 'rgba(65,48,52,.27)';
+  for (let i = 0; i < 155; i++) {
+    const x = r() * 160 - 80;
+    const y = 159 + 61 * r() + .22 * Math.abs(x);
+    if (Math.hypot(x / 86, (y - 171) / 52) < 1) g.fillRect(128 + x, y, 1.6, 2.5);
+  }
+  g.strokeStyle = '#503937';
+  g.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(128 + s * 29, 102);
+    g.lineTo(128 + s * 61, 111);
+    g.stroke();
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(128 + s * 27, 122);
+    g.quadraticCurveTo(128 + s * 43, 130, 128 + s * 62, 118);
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(109, 187);
+  g.quadraticCurveTo(129, 172, 148, 187);
+  g.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 발목·무릎·골반은 지면 좌표, 팔은 앞으로 숙인 상체 좌표. 신발 밑창은 수평을 유지한다. */
+export function crouchedPose() {
+  const joint = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  return {
+    hip: joint(0, .29, .09),
+    legs: [-1, 1].map(s => ({
+      hip: joint(s * .085, .29, .09), knee: joint(s * .19, .52, -.24), ankle: joint(s * .16, .08, -.13),
+    })),
+    arms: [
+      { shoulder: joint(-.166, .445, 0), elbow: joint(-.22, .30, -.21), wrist: joint(-.065, .605, -.18) },
+      { shoulder: joint(.166, .445, 0), elbow: joint(.222, .195, -.14), wrist: joint(.115, .104, -.35) },
+    ],
+  };
+}
+
 export function faceAtlas(high: boolean) {
   const C = high ? 256 : 128,
     N = 4;

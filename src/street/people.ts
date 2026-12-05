@@ -4,6 +4,8 @@
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
 import { hillY } from './district';
+import { detailedCardPlayer } from './card-player';
+import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 
@@ -528,8 +530,7 @@ function portals(): Portal[] {
   return [
     // 남쪽 들머리: 뒤편 건물 사이 길로 나간다
     { id: 'south', out: { x: -0.4, z: 30.4 }, in: { x: -0.8, z: 47 } },
-    // 광장 북서쪽 언덕 길
-    { id: 'hill', out: { x: -15.3, z: -23.0 }, in: { x: -17.4, z: -41 } },
+    // 광장 북서쪽 언덕 길 들머리는 비워 둔다.
     via(V('hall'), 2.2, -2.4),
     via(V('bar'), 1.2, -1.3),
     via(V('cinema'), 1.1, -0.75),
@@ -792,6 +793,107 @@ export class Crowd {
       this.place(w);
     }
     this.pose();
+  }
+
+  /** 52번가 카드룸에서 탈락한 사람. 가까이 가면 얼굴·옷·손끝까지 그린다. */
+  bustedPlayer() {
+    const group = new THREE.Group(), distant = new THREE.Group();
+    group.name = 'busted-player';
+    group.position.set(15.18, 0, -13.77);
+    group.rotation.y = 2.16;
+    group.add(distant);
+    const pose = crouchedPose();
+    const cloth = (color: string) => stylize(new THREE.MeshStandardMaterial({ color, roughness: .85 }), 'busted-cloth', .08);
+    const navy = cloth('#36425b'), fold = cloth('#515b73'), white = cloth('#e3d8ce'), red = cloth('#b43e49');
+    const skin = cloth('#d9ac91'), shoe = cloth('#29282c'), hair = cloth('#211e23');
+    const face = cloth('#ffffff');
+    face.map = tiredFace();
+    const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material) => {
+      const m = new THREE.Mesh(geo, material);
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+    const bone = (parent: THREE.Object3D, part: Part, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, length: number) => {
+      const m = mesh(parent, this.parts[part].geometry, mat);
+      m.position.copy(a);
+      const direction = b.clone().sub(a);
+      m.scale.y = direction.length() / length;
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), direction.normalize());
+      return m;
+    };
+    for (const leg of pose.legs) {
+      bone(distant, 'thigh', navy, leg.hip, leg.knee, THIGH);
+      bone(distant, 'shin', navy, leg.knee, leg.ankle, SHIN);
+      mesh(distant, this.parts.shoe.geometry, shoe).position.copy(leg.ankle);
+      mesh(distant, this.parts.sole.geometry, fold).position.copy(leg.ankle);
+    }
+    const chest = mesh(distant, this.parts.torso.geometry, navy);
+    chest.position.copy(pose.hip);
+    const head = mesh(chest, this.parts.head.geometry, face);
+    head.position.set(0, NECK_Y, -.012);
+    head.rotation.x = -.24;
+    mesh(head, this.parts.hair6.geometry, hair);
+
+    // 셔츠의 열린 V, 재킷의 양쪽 접힌 깃과 넥타이를 가슴 곡면 바로 앞에 놓는다.
+    const patch = (mat: THREE.Material, pts: number[]) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      geo.setIndex(pts.length === 9 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]);
+      geo.computeVertexNormals();
+      mat.side = THREE.DoubleSide;
+      return mesh(chest, geo, mat);
+    };
+    patch(white, [-.069,.50,-.065, .069,.50,-.065, .025,.16,-.099, -.018,.16,-.099]);
+    for (const s of [-1, 1]) {
+      patch(fold, [s*.067,.50,-.071, s*.122,.425,-.085, s*.082,.399,-.099, s*.008,.20,-.113]);
+      patch(fold, [s*.096,.287,-.073, s*.14,.30,-.056, s*.103,.281,-.073]);
+    }
+    patch(red, [-.032,.43,-.104, .003,.415,-.108, -.003,.384,-.113, -.024,.382,-.113]);
+    patch(red, [-.022,.39,-.114, -.002,.39,-.114, .039,.19,-.122, .009,.164,-.122]);
+    for (const t of [.24, .49, .74]) {
+      const y = .38 - .19 * t, x = -.018 + .034 * t, z = -.117 - t * .009;
+      patch(white, [x,y,z, x+.021,y+.008,z, x+.022,y+.004,z, x+.001,y-.004,z]);
+    }
+    const hands = pose.arms.map((arm, i) => {
+      bone(chest, 'upper', navy, arm.shoulder, arm.elbow, UPPER);
+      bone(chest, 'fore', navy, arm.elbow, arm.wrist, FORE);
+      const hand = mesh(chest, this.parts.hand.geometry, skin);
+      hand.position.copy(arm.wrist);
+      hand.rotation.x = i === 0 ? -2.68 : .25;
+      return hand;
+    });
+    const chip = mesh(hands[1], new THREE.CylinderGeometry(.027, .027, .008, 16), red);
+    chip.position.set(.009, -.095, -.014);
+    chip.rotation.z = 1.1;
+    const rim = mesh(chip, new THREE.TorusGeometry(.019, .002, 4, 16), white);
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.y = .0045;
+    const shadow = mesh(group, this.parts.blob.geometry, this.blob.material as THREE.Material);
+    shadow.position.set(0, .018, -.06);
+    shadow.scale.set(.76, 1, .64);
+    shadow.layers.set(1);
+    // 경계에서 한 걸음 오갈 때마다 모형이 바뀌지 않도록 10m에서 들어와 11m에서 나간다.
+    let detailed: ReturnType<typeof detailedCardPlayer> | undefined;
+    return { group, update(t: number, camera: THREE.Vector3) {
+      const distance = group.position.distanceToSquared(camera);
+      if (distant.parent && distance < 10 * 10) {
+        if (!detailed) {
+          const paint = stylize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }), 'card-close', .27);
+          const face = stylize(new THREE.MeshStandardMaterial({ roughness: .85 }), 'card-face', .20);
+          detailed = detailedCardPlayer(paint, face);
+        }
+        group.remove(distant).add(detailed.group);
+      } else if (detailed?.group.parent && distance >= 11 * 11) {
+        group.remove(detailed.group).add(distant);
+      }
+      if (detailed?.group.parent) return detailed.update(t);
+
+      chest.rotation.x = -.48 + .014 * Math.sin(t * 1.8);
+      const rub = .019 * Math.max(0, Math.sin(t * .47)) ** 8 * Math.sin(t * 5);
+      hands[0].position.x = pose.arms[0].wrist.x + rub;
+      chip.rotation.x = .65 * Math.max(0, Math.sin(t * .38)) ** 6 * Math.sin(t * 4.2);
+    } };
   }
 
   private person(look: Look): Person {

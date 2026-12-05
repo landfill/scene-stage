@@ -636,7 +636,7 @@ function start(data){
 }
 start(opts.saved??{});
 return {
-  snapshot:()=>({n:G.players.length,stacks:G.players.map(p=>p.stack+p.total),dealer:G.dealer,handNo:G.handNo,stats:G.stats,log:G.log}),
+  snapshot:()=>({n:G.players.length,stacks:G.players.map(p=>G.handOver?p.stack:p.stack+p.total),eliminated:G.over==='lost',dealer:G.dealer,handNo:G.handNo,stats:G.stats,log:G.log}),
   glossOpen:()=>$('drawer').classList.contains('open'),
   dispose(){gone=true;clearTimeout(ui.timer);clearTimeout(rz);for(const [t,ty,fn,c] of offs)t.removeEventListener(ty,fn,c);try{snd.out?.disconnect();snd.master?.disconnect()}catch{}}
 };
