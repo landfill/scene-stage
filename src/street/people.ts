@@ -947,9 +947,12 @@ export class Crowd {
     this.mode = m;
   }
   /** 건물 앞에 선다: 걷는 사람은 그 앞(나와 정면 사이)을 비우고, 그 건물 문으로는 드나들지 않는다 */
-  setFocus(id: VenueId | null) {
+  private setFocus(id: VenueId | null) {
+    if (id === (this.focus?.id ?? null)) {
+      this.measure();
+      return;
+    }
     const v = id ? (VENUES.find((x) => x.id === id) ?? null) : null;
-    if (v === this.focus) return;
     this.focus = v;
     this.wedge = null;
     if (!v) return;
@@ -999,9 +1002,11 @@ export class Crowd {
     return { x, z };
   }
 
-  update(dt: number, t: number, camera: THREE.PerspectiveCamera, doorOpen: (id: VenueId) => number) {
+  update(dt: number, t: number, camera: THREE.PerspectiveCamera, focus: VenueId | null, doorOpen: (id: VenueId) => number) {
     this.doorOpen = doorOpen;
     this.cam.setFromMatrixPosition(camera.matrixWorld);
+    // 첫 배치와 경로 재계산 모두 이번 프레임의 카메라와 시야 영역을 쓴다.
+    this.setFocus(focus);
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
     if (!this.started) {
@@ -1012,7 +1017,6 @@ export class Crowd {
     }
     if (this.mode === 'live') {
       this.t = t;
-      this.measure();
       const h = Math.min(dt, 0.05);
       for (const w of this.walkers) this.step(w, h);
     }
@@ -1067,10 +1071,9 @@ export class Crowd {
   }
   /** (x,z)에서 그곳까지. 건물 앞에 선 나를 가로지르게 되면 내 옆·등 뒤로 돌아가고, 그것도 안 되면 null */
   private legsTo(x: number, z: number, tx: number, tz: number): Leg[] | null {
-    const legs: Leg[] = route(x, z, tx, tz);
     const v = this.focus,
       wd = this.wedge;
-    if (!v || !wd) return legs;
+    if (!v || !wd) return route(x, z, tx, tz);
     const rx = v.nz,
       rz = -v.nx;
     // 세모 안에서 출발하면 가까운 옆으로 먼저 빠져나간다(더 안쪽으로 들어가는 길을 고르지 않게)
@@ -1090,14 +1093,22 @@ export class Crowd {
       ];
       exits.sort((a, b) => Math.hypot(a.x - x, a.z - z) * a.k - Math.hypot(b.x - x, b.z - z) * b.k);
       for (const E of exits) {
-        if (!walkable(E.x, E.z)) continue;
-        const rest = this.legsTo(E.x, E.z, tx, tz);
-        if (rest) return [...route(x, z, E.x, E.z), ...rest];
+        if (!walkable(E.x, E.z) || this.inWedge(E.x, E.z)) continue;
+        const exit = route(x, z, E.x, E.z);
+        if (this.crosses(x, z, exit)) continue;
+        const rest = this.legsOutsideWedge(E.x, E.z, tx, tz, v, wd.cu);
+        if (rest) return [...exit, ...rest];
       }
-      return legs;
+      return null;
     }
+    return this.legsOutsideWedge(x, z, tx, tz, v, wd.cu);
+  }
+  /** 이미 시야 밖에 있다. 곧은 길과 카메라 뒤를 도는 길만 차례로 검사한다. */
+  private legsOutsideWedge(x: number, z: number, tx: number, tz: number, v: Venue, cu: number): Leg[] | null {
+    const legs = route(x, z, tx, tz);
     if (!this.crosses(x, z, legs)) return legs;
-    const side = Math.sign((x - v.x) * rx + (z - v.z) * rz - wd.cu) || 1;
+    const rx = v.nz, rz = -v.nx;
+    const side = Math.sign((x - v.x) * rx + (z - v.z) * rz - cu) || 1;
     for (const back of [1.2, 0.5])
       for (const off of [2.4, 1.7, 3.2]) {
         const at = (s: number) => ({ x: this.cam.x + rx * s * off + v.nx * back, z: this.cam.z + rz * s * off + v.nz * back });
