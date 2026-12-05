@@ -1,5 +1,6 @@
 // 한 곡의 연주 데이터: Clairkeys 음표(음높이·시작·길이·손)와 악보의 마디·셈여림을 읽어
 // 소리(세기·페달)와 연주자의 몸(손 위치·손가락·건반)이 같은 판단을 쓰도록 미리 풀어 둔다.
+import { eveningChoraleFingering } from './data/evening-chorale-fingering';
 
 export interface RawPiece {
   id: number;
@@ -20,7 +21,9 @@ export interface RawPiece {
 
 export interface Note {
   midi: number;
+  /** 실제 타건 시각. 굴려 치면 악보에 적힌 시각은 scoreT에 남긴다. */
   t: number;
+  scoreT?: number;
   d: number;
   /** 0 왼손, 1 오른손 */
   hand: 0 | 1;
@@ -36,6 +39,7 @@ export interface Note {
 
 export interface Piece {
   title: string;
+  reviewed: boolean;
   /** 음악 길이(초, 첫 음 = 0) */
   length: number;
   bars: number[];
@@ -55,7 +59,9 @@ function rng(seed: number) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-export function readPiece(raw: RawPiece): Piece {
+const reviewedFingerings: Partial<Record<number, number[][][]>> = { 107: eveningChoraleFingering };
+
+export function readPiece(raw: RawPiece, fingering = reviewedFingerings[raw.id]): Piece {
   const bars = raw.bars;
   const barAt = (t: number) => {
     let lo = 0,
@@ -142,22 +148,111 @@ export function readPiece(raw: RawPiece): Piece {
     }
     lastBass = n.midi;
   }
-  // 페달이 잡아 두는 끝: 다음 페달 갈이까지(최대 4초), 마지막 음들은 끝까지 울린다
   const length = Math.max(raw.duration, ...notes.map((n) => n.t + n.d));
-  for (const n of notes) {
-    const end = n.t + n.d;
-    const nxt = lifts.find((l) => l > end - 0.02 && l > n.t + 0.05);
-    n.ring = Math.max(end, Math.min(nxt ?? length + 3, end + 4));
+  if (fingering) {
+    applyFingering(notes, bars, fingering);
+    planReleases(notes);
+    planPedal(notes, lifts, length);
+  } else {
+    for (const hand of [0, 1] as const) {
+      const hs = notes.filter((n) => n.hand === hand);
+      assignFingers(hs, hand);
+      releaseForReach(hs, hand);
+    }
+    for (const n of notes) {
+      const end = n.t + n.d;
+      const nxt = lifts.find((l) => l > end - 0.02 && l > n.t + 0.05);
+      n.ring = Math.max(end, Math.min(nxt ?? length + 3, end + 4));
+    }
   }
+  return { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
+}
 
-  // ── 손가락: 손마다 동시에 누르는 음을 한 묶음으로 보고, 묶음마다 가능한 손가락 배치 가운데 ──────
-  //    손 벌림·손가락 쌍의 편한 폭·약한 손가락·검은 건반의 엄지·엄지 넘기기 비용이 곡 전체에서 가장 작은 길을 고른다.
-  for (const hand of [0, 1] as const) assignFingers(notes.filter((n) => n.hand === hand), hand);
-  // ── 건반을 떼는 시각: 손이 다음 묶음으로 가야 하는데 그 음을 누른 채로는 닿지 않거나(손 폭 밖) 같은 손가락이 필요하면
-  //    다음 묶음 직전에 뗀다(소리는 페달이 잇는다). 위에서 본 건반과 손가락이 실제 손처럼 맞는다.
-  for (const hand of [0, 1] as const) releaseForReach(notes.filter((n) => n.hand === hand), hand);
+function applyFingering(notes: Note[], bars: number[], fingering: number[][][]) {
+  if (fingering.length !== bars.length) throw Error('운지와 악보의 마디 수가 다릅니다');
+  for (const [bar, start] of bars.entries()) {
+    const groups = groupsOf(notes.filter((n) => n.t >= start && n.t < (bars[bar + 1] ?? Infinity)), 1e-6);
+    if (groups.length !== fingering[bar]?.length) throw Error(`운지와 악보의 박 수가 다릅니다: ${bar + 1}마디`);
+    groups.forEach((group, beat) => {
+      const digits = fingering[bar][beat];
+      if (digits.length !== group.length) throw Error(`운지와 악보의 음 수가 다릅니다: ${bar + 1}마디`);
+      group.forEach((n, i) => {
+        const digit = digits[i];
+        if (!Number.isInteger(digit) || !digit || Math.abs(digit) > 5) throw Error('운지 번호 오류');
+        n.hand = digit > 0 ? 1 : 0;
+        n.finger = Math.abs(digit) - 1;
+      });
+      // 어느 쪽 손으로 내성을 옮겨도 양손 폭을 지킬 수 없는 화음만 저음부터 굴린다.
+      if (!group.some((_, split) => withinHandSpan(group.slice(0, split)) && withinHandSpan(group.slice(split)))) {
+        const bass = group[0];
+        if (![0, 1].every((hand) => withinHandSpan(group.slice(1).filter((n) => n.hand === hand)))) {
+          throw Error(`한 번에 굴릴 수 없는 화음: ${bar + 1}마디`);
+        }
+        bass.scoreT = bass.t;
+        bass.t -= 0.12;
+        bass.up = bass.t + 0.043;
+      }
+    });
+  }
+  notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
+}
 
-  return { title: raw.title, length, bars, notes, lifts, level, barAt };
+function withinHandSpan(chord: Note[]) {
+  return chord.length < 2 || (chord.length <= 5 && chord.at(-1)!.midi - chord[0].midi <= SPAN['04'][5]);
+}
+
+/** 페달을 뗀 뒤 60ms에 다시 밟는다. 먼저 손을 뗀 성부가 이어지는 중에는 페달 갈이를 건너뛴다. */
+export const PEDAL_CHANGE = 0.06;
+function planPedal(notes: Note[], lifts: number[], length: number) {
+  for (let i = lifts.length - 1; i >= 0; i--) {
+    const rolled = notes.find((n) => n.scoreT === lifts[i]);
+    const lift = rolled ? rolled.t - PEDAL_CHANGE : lifts[i];
+    const sustaining = notes.some((n) => n.t < lift + PEDAL_CHANGE && n.up < lift + PEDAL_CHANGE
+      && (n.scoreT ?? n.t) + n.d > Math.max(lift, n.up) + 0.001);
+    if (sustaining) lifts.splice(i, 1);
+    else lifts[i] = lift;
+  }
+  for (const n of notes) {
+    const open = lifts.some((l) => l <= n.up && n.up < l + PEDAL_CHANGE);
+    n.ring = open ? n.up : lifts.find((l) => l >= n.up) ?? length + 1.5;
+  }
+}
+
+/** 이동 중 계속 누를 수 있는 성부는 유지하고, 다음 위치가 필요한 손가락만 일찍 뗀다. */
+function planReleases(notes: Note[]) {
+  for (const hand of [0, 1] as const) {
+    const groups = groupsOf(notes.filter((n) => n.hand === hand), 1e-6);
+    let previous: Note[] = [];
+    for (let i = 1; i < groups.length; i++) {
+      const group = groups[i], t = group[0].t;
+      const travel = moveDuration(t - groups[i - 1][0].t);
+      previous = [...previous, ...groups[i - 1]].filter((n) => n.up >= t - travel);
+      for (const a of previous) {
+        const needsMove = a.up <= t + 0.002 || group.some((b) => {
+          if (a.finger === b.finger || a.midi === b.midi) return true;
+          const [lo, hi] = a.finger < b.finger ? [a, b] : [b, a];
+          const span = (hi.midi - lo.midi) * (hand ? 1 : -1);
+          return span < 1 || span > SPAN[`${lo.finger}${hi.finger}`][5];
+        });
+        if (needsMove) a.up = Math.min(a.up, t - travel);
+      }
+    }
+  }
+  // 같은 건반은 어느 손에서든 다음 타건 전에 중립 위치를 거친다.
+  const previous = new Map<number, Note>();
+  for (const n of notes) {
+    const a = previous.get(n.midi);
+    if (a) a.up = Math.min(a.up, n.t - 0.045);
+    previous.set(n.midi, n);
+  }
+}
+
+export const moveDuration = (gap: number) => Math.min(0.19, gap * 0.60);
+/** 해제 끝(up)에서 건반이 완전히 올라온다. 타건·손끝·건반 칠이 같은 포락선을 쓴다. */
+export function keyPressure(n: Note, t: number) {
+  if (t <= n.t || t >= n.up) return 0;
+  const k = Math.min(1, (t - n.t) / 0.016, (n.up - t) / 0.025);
+  return k * k * (3 - 2 * k);
 }
 
 // ── 손가락 배치 ─────────────────────────────────────────────
@@ -231,11 +326,11 @@ function combos(k: number): number[][] {
   return out;
 }
 
-function groupsOf(hs: Note[]) {
+function groupsOf(hs: Note[], window = 0.03) {
   const gs: Note[][] = [];
   for (let i = 0; i < hs.length; ) {
     let j = i;
-    while (j < hs.length && hs[j].t - hs[i].t < 0.03) j++;
+    while (j < hs.length && hs[j].t - hs[i].t < window) j++;
     gs.push(hs.slice(i, j));
     i = j;
   }

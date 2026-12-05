@@ -35,6 +35,13 @@ export function keyX(m: number) {
 }
 /** 손끝이 닿는 깊이(z): 검은 건반은 안쪽 */
 export const keyZ = (m: number) => (isBlack(m) ? -0.075 : -0.035);
+const PIVOT = -0.42;
+const KEY_ANGLE = 0.026;
+/** 회전한 건반의 세계 좌표 z에서 만나는 윗면(검은 건반의 윗단 포함). */
+export function keySurface(midi: number, z: number, pressure: number) {
+  const angle = pressure * KEY_ANGLE;
+  return KEY_TOP + (isBlack(midi) ? 0.018 : 0) / Math.cos(angle) - (z - PIVOT) * Math.tan(angle);
+}
 export const keyY = (m: number) => (isBlack(m) ? KEY_TOP + 0.012 : KEY_TOP);
 
 /** 위에서 본 케이스 윤곽 [x, 깊이 s(>0이 -z)] */
@@ -354,13 +361,12 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   wKeys.castShadow = bKeys.castShadow = true;
   wKeys.receiveShadow = bKeys.receiveShadow = true;
   group.add(wKeys, bKeys);
-  const PIVOT = -0.42; // 보이지 않는 건반 뒤쪽 축
   const q = new THREE.Quaternion(),
     pos = new THREE.Vector3(),
     one = new THREE.Vector3(1, 1, 1),
     X = new THREE.Vector3(1, 0, 0);
   const placeKey = (mesh: THREE.InstancedMesh, i: number, m: number, p: number) => {
-    const ang = p * 0.026; // 앞끝이 약 1cm
+    const ang = p * KEY_ANGLE; // 앞끝이 약 1cm
     q.setFromAxisAngle(X, ang);
     // 축(PIVOT) 기준 회전: 건반의 원점(앞끝 윗면)이 축에서 -PIVOT만큼 앞에 있다
     const arm = -PIVOT;
@@ -388,7 +394,7 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     for (let i = 0; i < 88; i++) {
       const m = 21 + i;
       const on = marking[i * 3] + marking[i * 3 + 1] + marking[i * 3 + 2] > 0;
-      const ang = press[i] * 0.026;
+      const ang = press[i] * KEY_ANGLE;
       q.setFromAxisAngle(X, ang);
       const blk = isBlack(m);
       // 흰 건반은 앞끝에서, 검은 건반은 그 앞끝(흰 건반 뒤쪽 BL)에서 시작하는 윗면

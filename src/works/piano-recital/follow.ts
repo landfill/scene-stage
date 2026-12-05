@@ -69,8 +69,8 @@ export class FollowView {
   }
 
   /** 음 하나가 그 순간 건반 위에 있는가(누르기 직전 조금부터 뗄 때까지) */
-  private static down(n: Note, m: number) {
-    return m >= n.t - 0.02 && m < n.up;
+  private down(n: Note, m: number) {
+    return m >= n.t - (this.P.reviewed ? 0 : 0.02) && m < n.up;
   }
 
   /** 앞으로 칠 음이 다 들어오는 범위(m) */
@@ -150,7 +150,7 @@ export class FollowView {
     for (let i = firstFrom(ns, m - 8); i < ns.length; i++) {
       const n = ns[i];
       if (n.t > m + 0.05) break;
-      if (!FollowView.down(n, m)) continue;
+      if (!this.down(n, m)) continue;
       const k = (n.midi - 21) * 3,
         rgb = HAND_RGB[n.hand];
       c[k] = rgb[0];
@@ -240,7 +240,7 @@ export class FollowView {
         const yb = Math.min(line, line - (n.t - m) * pps);
         const yt = Math.max(top - 40, line - (n.up - m) * pps);
         if (yb - yt < 1) continue;
-        const on = FollowView.down(n, m);
+        const on = this.down(n, m);
         if (on) active.push(n);
         const C = HAND_CSS[n.hand];
         g.globalAlpha = on ? 1 : 0.92;
