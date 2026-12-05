@@ -28,6 +28,8 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
+/* 터치: 두 번 눌러 확대하는 동작을 끈다(거리와 감상실은 끌기·누르기로 다룬다) */
+*, *::before, *::after { touch-action: manipulation; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--dusk); overscroll-behavior: none; }
 body { word-break: keep-all; overflow-wrap: break-word; }
 button, a { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
@@ -96,6 +98,8 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .street .hud { position: absolute; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center; padding: max(12px, env(safe-area-inset-top)) 16px 0; pointer-events: none; }
 .street .mark { font-family: var(--display); font-size: 13px; letter-spacing: 0.08em; color: rgba(241, 233, 216, 0.55); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
 .street .mark i { font-style: normal; color: rgba(255, 207, 143, 0.75); }
+/* 건물 안에서는 감상실이 위를 덮고 같은 모서리에 제 제목·상태를 둔다: 거리 표식은 숨긴다 */
+.street[data-mode='venue'] .hud { visibility: hidden; }
 .sound { pointer-events: auto; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: rgba(241, 233, 216, 0.6); }
 .sound svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .sound svg path:first-child { fill: currentColor; stroke: none; }
@@ -171,7 +175,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 }
 
 /* ── 건물 안 ─────────────────────────────────────── */
-.venue { position: fixed; inset: 0; z-index: 20; background: #050409; color: var(--fg); overflow: hidden; overflow: clip; animation: venue-in 0.8s ease 0.45s both; }
+.venue { position: fixed; inset: 0; z-index: 20; background: #050409; color: var(--fg); overflow: hidden; overflow: clip; animation: venue-in 0.8s ease 0.45s both; touch-action: none; }
 @keyframes venue-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .venue { animation: none; } }
 .venue[hidden] { display: none; }
@@ -187,6 +191,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .venue[data-venue='gallery'] .v-frame { box-shadow: 0 0 0 14px #ece6db, 0 0 0 18px #2a2420, 0 34px 90px rgba(0, 0, 0, 0.55); }
 .v-spot { position: absolute; left: 50%; top: 0; width: min(80vw, 900px); height: 70vh; transform: translateX(-50%); pointer-events: none;
   background: radial-gradient(50% 60% at 50% 0%, rgba(255, 226, 180, 0.16), transparent 70%); mix-blend-mode: screen; }
+.v-frame { touch-action: none; }
 .v-host { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
 .venue.lit .v-host, .venue[data-phase='playing'] .v-host, .venue[data-phase='paused'] .v-host { opacity: 1; }
 .venue[data-phase='ended'] .v-host { opacity: 0.35; }
@@ -223,7 +228,10 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
   transition: opacity 0.5s, transform 0.5s var(--ease);
 }
 .venue[data-ui='hide'] .v-bar, .venue[data-ui='hide'] .v-title { opacity: 0; }
+/* 터치로 다룰 때 숨은 조작 줄은 눌리지 않는다: 보이려고 화면 아래쪽을 누른 손가락이 안 보이는 버튼(나가기 등)을 누르지 않게.
+   마우스는 움직이기만 해도 줄이 보이므로 그대로 둔다 */
 .venue[data-ui='hide'] .v-bar { transform: translate(-50%, 12px); }
+html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .venue[data-ui='hide'] { cursor: none; }
 .v-btn { min-height: 40px; padding: 0 12px; border: 1px solid rgba(241, 233, 216, 0.2); background: transparent; color: var(--fg); font-size: 14px; }
 .v-btn:hover:not(:disabled) { border-color: rgba(255, 220, 160, 0.6); }
@@ -284,6 +292,8 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .venue[data-kind='game'] .v-host { position: relative; inset: auto; min-height: 100%; }
 .venue[data-kind='game'] .whd { background: transparent; }
 .v-fail { position: absolute; inset: 0; margin: auto; height: max-content; text-align: center; }
+/* 아이폰 사파리는 16px보다 작은 입력 칸에 초점이 가면 화면을 키운다: 터치 기기에서는 카드 테이블의 입력 칸·고르기를 16px로 */
+@media (pointer: coarse) { .venue .whd input, .venue .whd select { font-size: 16px; } }
 .v-fail[hidden] { display: none; }
 
 /* ── 좁은 화면 ───────────────────────────────────── */
@@ -292,7 +302,30 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
   .v-stage { padding: 64px 0 150px; }
   .v-frame { width: 100%; }
   .v-time { min-width: 0; }
-  .v-btn { padding: 0 10px; }
+}
+/* 좁은 화면: 조작 줄을 세 줄로 줄인다(재생·시각·탐색 / 건너뛰기·소리·전체 화면·나가기 / 작품 조작은 옆으로 밀어 보는 한 줄) */
+@media (max-width: 720px) {
+  .v-bar { gap: 6px; padding: 8px; width: calc(100% - 16px); bottom: max(8px, env(safe-area-inset-bottom)); }
+  .v-btn { min-height: 36px; padding: 0 8px; font-size: 13px; }
+  .v-play { min-width: 76px; }
+  .v-time { font-size: 13px; }
+  .v-seek { flex-basis: 80px; min-width: 80px; }
+  .v-bar::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
+  .v-bar > [data-act] { order: 2; }
+  .v-bar > .v-play { order: 0; }
+  .v-ctrls { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
+  .v-ctrls::-webkit-scrollbar { display: none; }
+  /* 옆으로 더 있음을 알리게 오른쪽 끝을 흐리게 */
+  .v-ctrls { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+  .v-group { flex: none; }
+  .v-opt { min-height: 32px; padding: 0 8px; }
+}
+/* 낮은 가로 화면: 버튼과 작품 조작을 한 줄에 붙인다 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .v-bar { gap: 6px 8px; padding: 6px 10px; bottom: max(6px, env(safe-area-inset-bottom)); width: min(980px, calc(100% - 16px)); }
+  .v-btn { min-height: 34px; }
+  .v-bar::before { display: none; }
+  .v-ctrls { width: auto; flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .curtain, .v-house, .v-host, .v-drape, .v-bar { animation: none !important; transition: none !important; }

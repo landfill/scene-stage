@@ -7,6 +7,7 @@
 import { clock, escape as e, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
 import { syncControls } from '../player/controls';
+import { keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
 import type { Venue } from './layout';
@@ -32,6 +33,7 @@ export class VenueRoom {
   private muted = false;
   private phase: Phase = 'enter';
   private hideAt = 0;
+  private swallowAt = -1e9;
   private seeking = false;
   private statusAt = 0;
   private keyHandler = (ev: KeyboardEvent) => this.onKey(ev);
@@ -63,8 +65,22 @@ export class VenueRoom {
       else if (act === 'exit') this.hooks.onExit();
     });
     const show = () => this.showBar();
-    el.addEventListener('pointermove', show);
-    el.addEventListener('pointerdown', show);
+    // 마우스는 움직이면 조작 줄이 보인다. 터치는 화면을 누를 때마다 보이기·숨기기를 번갈아(조작 줄 안을 누르면 보이는 채로)
+    el.addEventListener('pointermove', (ev) => ev.pointerType === 'mouse' && show());
+    trackInput();
+    el.addEventListener(
+      'pointerdown',
+      (ev) => {
+        const onBar = (ev.target as Element).closest('.v-bar, .v-over, .v-start');
+        const touch = ev.pointerType !== 'mouse';
+        // 줄이 숨은 채 손가락으로 눌렀으면 보이기만 하고 그 자리의 버튼은 누르지 않는다
+        this.swallowAt = touch && this.el.dataset.ui === 'hide' ? performance.now() : -1e9;
+        if (!onBar && touch && this.el.dataset.ui === 'show' && this.phase === 'playing') this.el.dataset.ui = 'hide';
+        else show();
+      },
+      true,
+    );
+    el.addEventListener('click', (ev) => swallow(ev, this.swallowAt, this.el.querySelector('.v-bar')), true);
     el.addEventListener('focusin', show);
     document.addEventListener('fullscreenchange', () => this.syncFull());
   }
@@ -404,8 +420,8 @@ export class VenueRoom {
     const on = !!document.fullscreenElement || this.el.classList.contains('maxed');
     const b = this.el.querySelector<HTMLButtonElement>('[data-act="full"]');
     if (!b) return;
+    // 이름은 그대로 두고 눌림 표시로 켜짐을 알린다(좁은 화면에서 조작 줄이 한 줄 더 늘지 않게)
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? '전체 화면 끝내기' : '전체 화면';
   }
   private fail() {
     this.setPhase('error');
@@ -481,8 +497,8 @@ export class VenueRoom {
       // 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
       const ctrlBox = inst.controls?.length ? this.el.querySelector('.v-ctrls') : null;
       if (ctrlBox) syncControls(ctrlBox, inst.controls!);
-      // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다
-      const focusIn = this.el.querySelector('.v-bar')?.contains(document.activeElement);
+      // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있으면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
+      const focusIn = keyFocusIn(this.el.querySelector('.v-bar'));
       if (this.phase === 'playing' && now > this.hideAt && !focusIn && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
       if (this.phase === 'playing' && inst.isEnded()) {
         this.setPhase('ended');

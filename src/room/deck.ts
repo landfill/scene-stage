@@ -1,8 +1,11 @@
 // 비디오 데크: 테이프 한 개의 재생 세션.
 // 작품 모듈을 TV 화면에 올리고, 데크 버튼·카운터·릴·탐색 막대·작품별 리모컨을 묶는다.
+// 전체 화면(SCREEN, 또는 낮은 가로 화면에서 감상할 때 저절로): 작품 화면이 창을 채우고, 데크는 그 아래쪽에 얇게 떠서
+// 손을 대면 나타나고 재생 중 잠시 두면 사라진다(화면을 다시 누르면 바로 숨는다). 멈춰 있을 때는 늘 보인다.
 import { clock, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
 import { syncControls } from '../player/controls';
+import { keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { icon } from './views';
 import { level, setMuted, sfx, wake } from './sound';
@@ -31,6 +34,13 @@ export class Deck {
   private token = 0;
   private wantPlay = false;
   private screenReady = false;
+  /** 사용자가 SCREEN으로 켠 전체 화면(요소 전체 화면이 없는 아이폰 사파리는 창 가득) */
+  private manualFull = false;
+  /** 낮은 가로 화면(휴대폰을 눕힌 때): TV와 데크를 한 화면에 둘 수 없어 저절로 전체 화면 */
+  private landscape = window.matchMedia('(orientation: landscape) and (max-height: 560px)');
+  private hideAt = 0;
+  private swallowAt = -1e9;
+  private room = document.getElementById('room')!;
 
   private el = {
     mode: $('vfd-mode'),
@@ -72,8 +82,54 @@ export class Deck {
       this.seeking = false;
       void this.inst?.seek(+el.seek.value);
       this.tv.static(0.5, true);
+      this.showUi();
     });
+    this.landscape.addEventListener('change', () => this.syncFull());
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) this.manualFull = false;
+      this.syncFull();
+    });
+    // 전체 화면의 조작 보이기·숨기기: 화면을 누르면 번갈아, 데크를 만지거나 마우스를 움직이거나 키를 누르면 보인다
+    trackInput();
+    this.room.addEventListener(
+      'pointerdown',
+      (ev) => {
+        if (!this.full) return;
+        const onDeck = (ev.target as Element).closest('#deck');
+        const touch = ev.pointerType !== 'mouse';
+        // 데크가 숨은 채 손가락으로 눌렀으면 보이기만 하고 그 자리의 버튼은 누르지 않는다
+        this.swallowAt = touch && this.room.dataset.ui === 'hide' ? performance.now() : -1e9;
+        if (!onDeck && touch && this.room.dataset.ui === 'show' && this.state === 'playing') this.hideUi();
+        else this.showUi();
+      },
+      true,
+    );
+    this.room.addEventListener('click', (ev) => swallow(ev, this.swallowAt, document.getElementById('deck')), true);
+    this.room.addEventListener('pointermove', (ev) => ev.pointerType === 'mouse' && this.full && this.showUi());
+    document.addEventListener('keydown', () => this.full && this.showUi(), true);
     this.idleClock();
+  }
+
+  /** 지금 전체 화면 감상인가 */
+  get full() {
+    return this.room.classList.contains('maxed');
+  }
+  private showUi(ms = 3000) {
+    this.room.dataset.ui = 'show';
+    this.hideAt = performance.now() + ms;
+  }
+  private hideUi() {
+    this.room.dataset.ui = 'hide';
+  }
+  /** 전체 화면 여부를 다시 정한다(테이프·SCREEN·화면 방향·요소 전체 화면이 바뀔 때) */
+  private syncFull() {
+    const was = this.full;
+    const on = !!this.work && (this.manualFull || this.landscape.matches);
+    this.room.classList.toggle('maxed', on);
+    // 토글 버튼: 이름은 그대로, 켜짐은 눌림 표시로
+    this.el.full.setAttribute('aria-pressed', String(this.manualFull || !!document.fullscreenElement));
+    if (on && !was) this.showUi();
+    if (!on) delete this.room.dataset.ui;
   }
 
   get loaded() {
@@ -91,6 +147,7 @@ export class Deck {
     const token = ++this.token;
     this.work = work;
     this.wantPlay = autoplay;
+    this.syncFull();
     const bus = wake();
     this.setState('loading');
     this.screenReady = false;
@@ -207,14 +264,25 @@ export class Deck {
     this.el.mute.setAttribute('aria-label', this.muted ? '작품 소리 켜기' : '작품 소리 끄기');
     this.tv.osd('tr', this.muted ? 'MUTE' : 'VOL ▮▮▮▮▮▮', 1600);
   }
+  /** SCREEN: 문서 전체를 전체 화면으로(작품 화면과 그 위에 뜬 데크). 요소 전체 화면이 없으면 창 가득으로만 */
   fullscreen() {
-    const s = this.tv.screen;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else if (s.requestFullscreen) void s.requestFullscreen().catch(() => this.pseudoFull());
-    else this.pseudoFull();
+    if (!this.work) return;
+    sfx.click();
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else if (this.manualFull) this.manualFull = false;
+    else {
+      this.manualFull = true;
+      const de = document.documentElement;
+      if (de.requestFullscreen) void de.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    }
+    this.syncFull();
   }
-  private pseudoFull() {
-    document.getElementById('room')!.classList.toggle('maxed');
+  /** Esc: 창 가득(요소 전체 화면이 아닌 것)을 끝낸다. 끝냈으면 true */
+  exitFull() {
+    if (!this.manualFull || document.fullscreenElement) return false;
+    this.manualFull = false;
+    this.syncFull();
+    return true;
   }
 
   /** 꺼내기. quiet면 효과 없이 정리만 한다. */
@@ -228,8 +296,9 @@ export class Deck {
     this.inst = null;
     this.work = null;
     this.wantPlay = false;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    document.getElementById('room')!.classList.remove('maxed');
+    this.manualFull = false;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    this.syncFull();
     this.el.screenPlay.hidden = true;
     this.el.track.hidden = true;
     this.el.remote.hidden = true;
@@ -271,6 +340,8 @@ export class Deck {
       ended: 'END ■',
     }[s];
     document.getElementById('deck')!.dataset.state = s;
+    // 멈추면 조작이 다시 보인다
+    if (this.full && s !== 'playing') this.showUi();
   }
 
   private idleClock() {
@@ -356,6 +427,8 @@ export class Deck {
     }
     // 리모컨의 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
     if (inst.controls?.length) syncControls(el.remote, inst.controls);
+    // 전체 화면에서 재생 중 잠시 손을 놓으면 조작이 사라진다(키보드 초점이 데크에 있거나 탐색 중이면 둔다)
+    if (this.full && this.state === 'playing' && this.room.dataset.ui === 'show' && now > this.hideAt && !this.seeking && !keyFocusIn(document.getElementById('deck')!)) this.hideUi();
     if (this.state === 'playing' && inst.isEnded()) void this.finish();
   }
 

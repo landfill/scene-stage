@@ -519,7 +519,7 @@ document.addEventListener('keydown', (ev) => {
   else if (ev.key === 'ArrowRight' && tag !== 'INPUT') deck.skip(10);
   else if (ev.key === 'm' || ev.key === 'M') deck.toggleMute();
   else if (ev.key === 'f' || ev.key === 'F') deck.fullscreen();
-  else return;
+  else if (ev.key !== 'Escape' || !deck.exitFull()) return;
   ev.preventDefault();
 });
 

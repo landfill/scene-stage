@@ -12,8 +12,10 @@ import type { Note, Piece } from './piece';
 /** 내려오는 음표가 보이는 시간(곡 시각, 초) */
 const LOOK = 3;
 const FOV = 32;
-/** 화면 아래 여백: 건반 앞끝 아래로 손등과 손목이 보이게(손끝은 건반 앞쪽을 누르고 손은 연주자 쪽으로 10cm쯤 나와 있다) */
-const BOTTOM = 0.2;
+/** 화면 아래 여백: 건반 앞끝 아래로 손등과 손목이 보이게(손끝은 건반 앞쪽을 누르고 손은 연주자 쪽으로 10cm쯤 나와 있다).
+ *  세로로 긴 화면(휴대폰 세로 전체 화면)은 음표 길이가 화면 높이만큼 늘지 않게 건반을 가운데 가까이 올린다.
+ *  그러면 손과 팔이 건반 아래에 다 보이고, 화면 아래쪽에 뜨는 조작이 건반·손을 가리지 않는다 */
+const bottomFor = (aspect: number) => clamp(0.2 + (1.5 - aspect) * 0.2, 0.2, 0.38);
 /** 건반이 화면 높이에서 차지하는 최대 몫(나머지 위쪽 절반쯤이 음표) */
 const KEYS_MAX = 0.32;
 const HAND_CSS = [
@@ -130,7 +132,7 @@ export class FollowView {
     const tanV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const H = W / (2 * tanV * aspect);
     const E = H * tanV; // 건반 높이에서 화면 위아래 절반(m)
-    const zc = -(0.5 - BOTTOM) * 2 * E;
+    const zc = -(0.5 - bottomFor(aspect)) * 2 * E;
     camera.up.set(0, 0, -1);
     camera.position.set(cx, KEY_TOP + H, zc);
     camera.lookAt(cx, KEY_TOP, zc);
