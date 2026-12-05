@@ -1,5 +1,5 @@
-// 화풍: 로우폴리 공연장. 모든 면을 각진 평면으로(면마다 한 법선) 그리고, 검은 래커와 금빛 철골이 따뜻한 빛을 비춘다.
-// · 재질: 평면 셰이딩(flatShading). 래커는 클리어코트, 금속은 금빛 반사, 천은 거친 무광.
+// 화풍: 로우폴리 공연장. 확대해서 보는 손의 피부와 손톱에는 부드러운 법선을 쓴다.
+// · 재질: 래커는 클리어코트, 금속은 금빛 반사, 천은 거친 무광.
 // · 모양: facet()으로 꼭짓점을 위치마다 조금씩(같은 자리는 같은 양) 흔들어 손으로 깎은 듯한 면을 만든다.
 // · 후처리: 블룸(업라이트·스포트라이트의 번짐), 따뜻한 색 보정과 어두운 가장자리.
 import * as THREE from 'three';
@@ -10,7 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-export type MatKind = 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
+export type MatKind = 'skin' | 'hand' | 'nail' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
 
 export class Materials {
   private cache = new Map<string, THREE.Material>();
@@ -34,7 +34,11 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
   const p: THREE.MeshPhysicalMaterialParameters = { color: c, roughness: 0.75, metalness: 0, flatShading: true };
   switch (kind) {
     case 'skin':
-      Object.assign(p, { roughness: 0.6, sheen: 0.3, sheenColor: new THREE.Color('#ffcfb0') });
+    case 'hand':
+      Object.assign(p, { roughness: 0.6, sheen: 0.3, sheenColor: new THREE.Color('#ffcfb0'), flatShading: kind === 'skin', vertexColors: kind === 'hand' });
+      break;
+    case 'nail':
+      Object.assign(p, { roughness: 0.43, flatShading: false, vertexColors: true });
       break;
     case 'cloth':
       Object.assign(p, { roughness: 0.82, sheen: 0.4, sheenRoughness: 0.6, sheenColor: c.clone().lerp(new THREE.Color('#ffffff'), 0.35) });
