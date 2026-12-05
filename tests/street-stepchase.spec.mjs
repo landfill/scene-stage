@@ -131,7 +131,8 @@ test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소
   await activate(cabinet(page));
   await expect(page).toHaveURL(new RegExp(CABINET_PLAY_PATH + '\\?q=low&npc=0$'));
   await expect(arcade(page).locator('[data-action="start-match"]')).toBeVisible();
-  await expect(arcade(page).locator('[data-mode]')).toHaveCount(2);
+  await expect(arcade(page).locator('[data-mode]')).toHaveCount(3);
+  await expect(arcade(page).locator('[data-mode="versus_2p"]')).toHaveCount(0);
   await expect(street(page)).toHaveAttribute('data-render', 'off');
   await expect(street(page)).toHaveAttribute('inert', '');
   await expect.poll(async () => (await trace()).sharedRunning).toBe(true);
@@ -149,8 +150,9 @@ test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소
   const beforeStep = await altitude(page);
   if (isMobile) {
     // HUD는 진행 시간을 갱신할 때 버튼을 다시 그린다. 실제 터치처럼 화면 좌표를 누른다.
-    const step = await arcade(page).locator('[data-step-btn].hint-glow').boundingBox();
-    expect(step).not.toBeNull();
+    const step = await page.waitForFunction(() =>
+      document.querySelector('[data-step-btn].hint-glow')?.getBoundingClientRect().toJSON(),
+    ).then((rect) => rect.jsonValue());
     await page.touchscreen.tap(step.x + step.width / 2, step.y + step.height / 2);
   } else await page.keyboard.press('ArrowUp');
   await expect.poll(() => altitude(page)).not.toBe(beforeStep);

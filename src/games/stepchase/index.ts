@@ -1,5 +1,3 @@
-import '@fontsource/black-han-sans/400.css';
-import '@fontsource-variable/noto-sans-kr';
 import '@fontsource/orbitron/latin-600.css';
 import '@fontsource/orbitron/latin-800.css';
 import '@fontsource/orbitron/latin-900.css';
@@ -8,11 +6,13 @@ import stages from './data/stages.json';
 import { GameEngine } from './engine/GameEngine';
 import { SaveManager } from './systems/SaveManager';
 import { SoundManager } from './systems/SoundManager';
+import type { NetworkManager } from './systems/NetworkManager';
 import { UIManager } from './ui/UIManager';
-import type { PlayerRole, StageConfig } from './types/game';
+import type { PlayerRole, RemoteActionPayload, StageConfig } from './types/game';
 
 const STAGES: StageConfig[] = stages as StageConfig[];
 const LAST_STAGE = Math.max(...STAGES.map((stage) => stage.id));
+let networkClosed = Promise.resolve();
 
 export function mountStepChase(host: HTMLElement, options: { audio: AudioContext; output: AudioNode; high: boolean }) {
   const root = document.createElement('div');
@@ -29,6 +29,66 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
   const { signal } = events;
   const touch = matchMedia('(hover: none) and (pointer: coarse)');
   let engine: GameEngine | undefined;
+  let network: NetworkManager | null = null;
+  let networkTicket = 0;
+
+  const closeNetwork = () => {
+    networkTicket++;
+    if (network) networkClosed = network.dispose();
+    network = null;
+  };
+  const returnToMenu = () => {
+    void network?.leaveMatch();
+    engine?.startShowcase(ui.getSelectedStage());
+    ui.showMenu();
+  };
+  const openNetwork = async () => {
+    const ticket = ++networkTicket;
+    try {
+      if (!network) {
+        const [{ NetworkManager }] = await Promise.all([import('./systems/NetworkManager'), networkClosed]);
+        if (ticket !== networkTicket || signal.aborted) return;
+        network = new NetworkManager({
+          onLobbyUpdated: (rooms, peerCount, connected) => ui.updateLobbyState(rooms, peerCount, connected),
+          onNotice: (message, tone) => ui.showLobbyNotice(message, tone),
+          onHostingChanged: (room) => ui.setHostingRoom(room),
+          onMatchReady: (ctx) => {
+            const stage = STAGES.find((candidate) => candidate.id === ctx.stageId && !candidate.isTutorial);
+            if (!stage || !engine) return;
+            engine.startOnlineMatch(stage, ctx, save.getComputedStats());
+            ui.showPlaying();
+            root.focus({ preventScroll: true });
+          },
+          onRemoteAction: (action) => engine?.applyRemoteAction(action),
+          onStateSnapshot: (snapshot) => engine?.applyNetSnapshot(snapshot),
+          onRemoteMatchEnd: (summary) => engine?.finishRemoteMatch(summary),
+          onOpponentDisconnected: (reason) => {
+            returnToMenu();
+            ui.showLobbyNotice(reason, 'warn');
+          },
+          onPingUpdate: (ms) => engine?.setOnlinePing(ms),
+        });
+      }
+      await network.connectLobby();
+    } catch {
+      if (ticket === networkTicket && !signal.aborted) ui.showLobbyNotice('온라인 로비를 열지 못했습니다. 다시 선택해 주세요.', 'warn');
+    }
+  };
+
+  const localRole = (): PlayerRole => engine?.getOnlineContext()?.localRole ?? (ui.getSelectedMode() === 'campaign_p1' ? 'p1' : 'p2');
+  const play = (action: RemoteActionPayload) => {
+    if (!engine?.isRunning() || engine.isPaused()) return;
+    const online = engine.getOnlineContext();
+    if (online && !online.isHost) {
+      network?.sendGuestAction(action);
+      return;
+    }
+    const role = localRole();
+    if (action.kind === 'step') engine.handleStepInput(role, action.action);
+    else if (action.kind === 'attack') engine.handleAttackInput(role);
+    else if (action.kind === 'switch_weapon') engine.handleSwitchWeapon(role);
+    else if (action.kind === 'use_item') engine.handleUseItem(role, action.slot);
+  };
 
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = root;
@@ -42,6 +102,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
   const dispose = () => {
     observer.disconnect();
     events.abort();
+    closeNetwork();
     engine?.dispose();
     engine = undefined;
     sound.dispose();
@@ -50,6 +111,13 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
 
   const ui = new UIManager(root.querySelector<HTMLElement>('#sc-ui')!, STAGES, save, {
     onSelectStage: () => engine?.startShowcase(ui.getSelectedStage()),
+    onSelectMode: (mode) => {
+      if (mode === 'online_p2p') void openNetwork();
+      else {
+        closeNetwork();
+        ui.resetLobby();
+      }
+    },
     onStartMatch: (stageId, mode) => {
       const stage = STAGES.find((candidate) => candidate.id === stageId);
       if (!stage || stageId > save.getData().unlockedStage) return;
@@ -57,17 +125,17 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
       ui.showPlaying();
       root.focus({ preventScroll: true });
     },
-    onStep: (role, action) => engine?.handleStepInput(role, action),
-    onAttack: (role) => engine?.handleAttackInput(role),
-    onSwitchWeapon: (role) => engine?.handleSwitchWeapon(role),
-    onUseItem: (role, slot) => engine?.handleUseItem(role, slot),
+    onStep: (_role, action) => play({ kind: 'step', action }),
+    onAttack: () => play({ kind: 'attack' }),
+    onSwitchWeapon: () => play({ kind: 'switch_weapon' }),
+    onUseItem: (_role, slot) => play({ kind: 'use_item', slot }),
     onTogglePause: () => {
       if (engine?.isRunning()) engine.setPaused(!engine.isPaused());
     },
-    onReturnMenu: () => {
-      engine?.startShowcase(ui.getSelectedStage());
-      ui.showMenu();
-    },
+    onReturnMenu: returnToMenu,
+    onCreateOnlineRoom: (name, stageId, role) => { void network?.createPublicRoom(name, stageId, role); },
+    onCancelOnlineRoom: () => { void network?.cancelHostedRoom(); },
+    onJoinOnlineRoom: (room, name) => { void network?.joinPublicRoom(room, name); },
     onToggleMute: () => {
       const muted = !sound.isMuted();
       sound.setMuted(muted);
@@ -83,17 +151,20 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
     onResetSave: () => {
       save.resetProgress();
       sound.setMuted(false);
-      ui.showMenu(0);
-      engine?.startShowcase(STAGES[0]);
+      const stage = ui.getSelectedMode() === 'online_p2p' ? STAGES[1] : STAGES[0];
+      ui.showMenu(stage.id);
+      engine?.startShowcase(stage);
     },
   }, signal, root);
 
   try {
     engine = new GameEngine(canvas, sound, {
       onHudUpdate: (snapshot) => ui.updateHud(snapshot),
+      onNetStateEmit: (snapshot) => network?.sendStateSnapshot(snapshot),
       onMatchEnd: (summary) => {
+        if (engine?.getOnlineContext()?.isHost) network?.sendMatchEnd(summary);
         save.addCurrency(summary.goldEarned, summary.stonesEarned);
-        if (summary.won) {
+        if (summary.won && summary.mode !== 'online_p2p') {
           if (summary.stageId === 0) save.recordTutorialClear(summary.mode === 'campaign_p1' ? 'p1' : 'p2');
           else summary.newlyUnlockedStage = save.recordStageClear(summary.stageId, summary.elapsedSec, LAST_STAGE);
         }
@@ -109,43 +180,46 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
     throw error;
   }
 
-  const localRole = (): PlayerRole => ui.getSelectedMode() === 'campaign_p1' ? 'p1' : 'p2';
   root.addEventListener('keydown', (event) => {
     if (!engine?.isRunning() || engine.isPaused() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     // 스페이스는 버튼에 초점이 있으면 그 버튼을 누른다. Tab은 게임 안의 버튼을 순회한다.
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
-    const role = localRole();
-    const actions: Record<string, () => void> = {
-      KeyD: () => engine?.handleStepInput(role, 'straight'),
-      ArrowRight: () => engine?.handleStepInput(role, 'straight'),
-      ArrowUp: () => engine?.handleStepInput(role, 'straight'),
-      Space: () => engine?.handleStepInput(role, 'straight'),
-      KeyA: () => engine?.handleStepInput(role, 'turn'),
-      ArrowLeft: () => engine?.handleStepInput(role, 'turn'),
-      ShiftLeft: () => engine?.handleStepInput(role, 'turn'),
-      ShiftRight: () => engine?.handleStepInput(role, 'turn'),
-      KeyF: () => engine?.handleAttackInput(role),
-      KeyE: () => engine?.handleAttackInput(role),
-      KeyJ: () => engine?.handleAttackInput(role),
-      KeyQ: () => engine?.handleSwitchWeapon(role),
-      Digit1: () => engine?.handleUseItem(role, 0),
-      Digit2: () => engine?.handleUseItem(role, 1),
-      Digit3: () => engine?.handleUseItem(role, 2),
-      KeyR: () => engine?.handleUseItem(role),
-      KeyK: () => engine?.handleUseItem(role),
+    const straight = { kind: 'step', action: 'straight' } as const;
+    const turn = { kind: 'step', action: 'turn' } as const;
+    const attack = { kind: 'attack' } as const;
+    const item = { kind: 'use_item' } as const;
+    const actions: Record<string, RemoteActionPayload> = {
+      KeyD: straight,
+      ArrowRight: straight,
+      ArrowUp: straight,
+      Space: straight,
+      KeyA: turn,
+      ArrowLeft: turn,
+      ShiftLeft: turn,
+      ShiftRight: turn,
+      KeyF: attack,
+      KeyE: attack,
+      KeyJ: attack,
+      KeyQ: { kind: 'switch_weapon' },
+      Digit1: { ...item, slot: 0 },
+      Digit2: { ...item, slot: 1 },
+      Digit3: { ...item, slot: 2 },
+      KeyR: item,
+      KeyK: item,
     };
     const action = actions[event.code];
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) action();
+    if (!event.repeat) play(action);
   }, { signal });
   canvas.addEventListener('mousedown', (event) => {
     if (!engine?.isRunning() || engine.isPaused()) return;
     event.preventDefault();
     root.focus({ preventScroll: true });
-    if (event.button === 0) engine.handleAttackInput(localRole());
-    if (event.button === 2) engine.handleUseItem(localRole());
+    if (event.button === 0) play({ kind: 'attack' });
+    if (event.button === 2) play({ kind: 'use_item' });
   }, { signal });
   canvas.addEventListener('contextmenu', (event) => {
     if (engine?.isRunning()) event.preventDefault();

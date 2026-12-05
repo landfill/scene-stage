@@ -1,6 +1,91 @@
-export type GameMode = 'campaign_p2' | 'campaign_p1';
+export type CampaignMode = 'campaign_p2' | 'campaign_p1';
+export type GameMode = CampaignMode | 'online_p2p';
 
 export type PlayerRole = 'p1' | 'p2';
+
+export interface LobbyRoomAd {
+  roomId: string;
+  hostPeerId: string;
+  hostName: string;
+  stageId: number;
+  hostRole: PlayerRole;
+  status: 'waiting' | 'full';
+  createdAt: number;
+}
+
+export interface OnlineMatchContext {
+  isHost: boolean;
+  localRole: PlayerRole;
+  stageId: number;
+  opponentName: string;
+  roomId: string;
+}
+
+export type RemoteActionPayload =
+  | { kind: 'step'; action: 'straight' | 'turn' }
+  | { kind: 'attack' }
+  | { kind: 'switch_weapon' }
+  | { kind: 'use_item'; slot?: number };
+
+export interface NetEntityState {
+  id: number;
+  step: number;
+  enraged?: boolean;
+  stunned?: boolean;
+  slowed?: boolean;
+  isBoss?: boolean;
+  hp?: number;
+  maxHp?: number;
+  shield?: number;
+  maxShield?: number;
+  charging?: boolean;
+  weaponType?: WeaponType;
+  itemType?: ItemType;
+}
+
+export interface NetStateSnapshot {
+  elapsedSec: number;
+  kills: number;
+  chaserEnraged: boolean;
+  bannerText: string | null;
+  bannerTone: 'info' | 'warn' | 'danger' | 'success';
+  p1: {
+    step: number;
+    alive: boolean;
+    falling?: boolean;
+    combo: number;
+    stunned: boolean;
+    slowed: boolean;
+    smoked: boolean;
+    weapon: WeaponType;
+    slingCdRatio: number;
+    piercingCdRatio: number;
+    items: (ItemType | null)[];
+    itemCdRatio: number;
+  };
+  p2: {
+    step: number;
+    alive: boolean;
+    falling?: boolean;
+    combo: number;
+    stunned: boolean;
+    slowed: boolean;
+    smoked: boolean;
+    weapon: WeaponType;
+    slingCdRatio: number;
+    piercingCdRatio: number;
+    items: (ItemType | null)[];
+    itemCdRatio: number;
+    shieldHp: number;
+    maxShieldHp: number;
+  };
+  chasers: NetEntityState[];
+  descenders: NetEntityState[];
+  projectiles: NetEntityState[];
+  boulders: NetEntityState[];
+  traps: NetEntityState[];
+  pickups: NetEntityState[];
+}
 
 export type WeaponType = 'sling' | 'piercing';
 
@@ -241,4 +326,10 @@ export interface HudSnapshot {
   nextTurnHintP2: 'straight' | 'turn';
   activeBoss: { name: string; hp: number; maxHp: number; shield: number; maxShield: number; charging: boolean } | null;
   tutorial?: TutorialHudState | null;
+  onlineInfo?: {
+    localRole: PlayerRole;
+    opponentName: string;
+    isHost: boolean;
+    pingMs: number | null;
+  } | null;
 }

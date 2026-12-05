@@ -18,7 +18,6 @@
     "vite": "~7.3.1"
   },
   "dependencies": {
-    "@fontsource-variable/noto-sans-kr": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.0",
     "@fontsource/black-han-sans": "^5.3.0",
     "@fontsource/cormorant-garamond": "^5.3.0",
@@ -34,6 +33,7 @@
     "@fontsource/orbitron": "^5.3.0",
     "@fontsource/vt323": "^5.3.0",
     "three": "^0.178.0",
-    "three-r128": "npm:three@0.128.0"
+    "three-r128": "npm:three@0.128.0",
+    "trystero": "0.27.0"
   }
 }

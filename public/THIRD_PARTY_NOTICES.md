@@ -4,7 +4,7 @@
 
 Surroundyou의 [landfill/StepChase](https://github.com/landfill/StepChase)에서
 [커밋 `7f555bfd3718e9658ae792c2c5ee2e4c7a83756c`](https://github.com/landfill/StepChase/tree/7f555bfd3718e9658ae792c2c5ee2e4c7a83756c)의
-1인 캠페인을 옮겼습니다. 기준 커밋에서 별도 소프트웨어 라이선스 표기를 찾지 못했습니다.
+1인 캠페인과 온라인 2인 대전을 옮겼습니다. 기준 커밋에서 별도 소프트웨어 라이선스 표기를 찾지 못했습니다.
 [공개 원본 서비스](https://step-chase.vercel.app/)
 
 ## StepChase 글꼴
@@ -108,4 +108,34 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+## 온라인 대전 라이브러리
+
+[Trystero](https://github.com/dmotz/trystero)의 코어와 Nostr 모듈을 사용합니다. Nostr 모듈에는 [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1)이 포함됩니다.
+
+```text
+Copyright (c) 2021 Dan Motzenbecker
+Copyright (c) 2019 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
 ```
