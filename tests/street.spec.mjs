@@ -206,7 +206,7 @@ test('걸어서 다가온 건물의 문: 52번가 카드룸은 그대로 테이�
   expect(errors).toEqual([]);
 });
 
-test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }) => {
+test('벽면 포스터를 누르면 건물 앞에서 작품을 고르고 입장 버튼이 남는다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/piano-hall');
   const channel = page.getByRole('link', { name: '88번가 피아노홀 유튜브 채널 ↗' });
@@ -218,29 +218,61 @@ test('공연장에서는 포스터 두 장 가운데 고른다', async ({ page }
   await expect(page.locator('#bill h3')).toHaveText(hall[1].title);
   await expect(page).toHaveURL(new RegExp(`/works/${hall[1].slug}$`));
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(page.locator('#venue')).toBeHidden();
+  await expect(page.locator('#enter')).toBeVisible();
   // 방향키로도 바꾼다(그 포스터 앞으로 옮겨 선다)
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#bill h3')).not.toHaveText(hall[1].title);
 });
 
-test('88번가 피아노홀 앞 입간판은 가장 새로 오른 두 곡이고, 누르면 그 곡을 고른다', async ({ page, isMobile }) => {
-  test.skip(isMobile, '좁은 화면에서는 입간판이 화면 밖에 선다');
-  const errors = collectErrors(page);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/piano-hall');
-  const fresh = works.filter((w) => venueOf(w) === 'hall').sort((a, b) => b.featuredOrder - a.featuredOrder);
-  const stands = page.locator('.spot.feature[data-venue="hall"]');
-  await expect(stands).toHaveCount(2);
-  for (let i = 0; i < 2; i++) await expect(page.locator(`.spot.feature[data-feature="stand:${i}"]`)).toHaveAttribute('data-work', fresh[i].slug);
-  await page.locator('.spot.feature[data-feature="stand:1"]').click();
-  await expect(page.locator('#bill h3')).toHaveText(fresh[1].title);
-  await expect(page).toHaveURL(new RegExp(`/works/${fresh[1].slug}$`));
-  // 극장 차양 위에는 상영작 가운데 가장 새로운 두 편이 크게 걸린다
-  const films = works.filter((w) => venueOf(w) === 'cinema').sort((a, b) => b.featuredOrder - a.featuredOrder);
-  for (let i = 0; i < 2; i++) await expect(page.locator(`.spot.feature[data-feature="bill:${i}"]`)).toHaveAttribute('data-work', films[i].slug);
-  expect(errors).toEqual([]);
-});
+for (const [id, path, kind, label] of [
+  ['hall', '/piano-hall', 'stand', '입간판'],
+  ['cinema', '/cinema', 'bill', '차양 위 큰 포스터'],
+]) {
+  const featured = works.filter((w) => venueOf(w) === id).sort((a, b) => b.featuredOrder - a.featuredOrder);
+  for (const [i, work] of featured.slice(0, 2).entries()) {
+    test(`${sign[id]} ${label} ${i + 1}에서 ${work.title} 감상실로 바로 입장한다`, async ({ page, isMobile }) => {
+      await page.emulateMedia({ reducedMotion: i === 0 ? 'reduce' : 'no-preference' });
+      if (i === 0) {
+        await open(page);
+        await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: new RegExp(`^${sign[id]}\\(`) }).click();
+        await expect(street(page)).toHaveAttribute('data-mode', 'front');
+      } else {
+        await open(page, path);
+      }
+      const button = page.locator(`[data-feature="${kind}:${i}"]`);
+      await expect(button).toHaveAccessibleName(`${work.title} 감상실 입장`);
+      await expect(button).toHaveJSProperty('tabIndex', 0);
+      if (i === 0) {
+        if (isMobile) await button.tap();
+        else await button.click();
+      } else {
+        await button.focus();
+        await expect(button).toBeFocused();
+        // 건물 정면을 향해 걷는 동안에도 초점을 둔 작품으로 입장한다.
+        await page.keyboard.down('ArrowUp');
+        await expect(street(page)).toHaveAttribute('data-mode', 'street');
+        await page.keyboard.press(id === 'hall' ? 'Enter' : 'Space');
+        await page.keyboard.up('ArrowUp');
+      }
+
+      const venue = page.locator('#venue');
+      await expect(venue).toBeVisible();
+      await expect(venue).toHaveAttribute('data-venue', id);
+      await expect(venue.locator('.v-title')).toContainText(work.title);
+      await expect(page).toHaveURL(new RegExp(`/works/${work.slug}/play$`));
+      await expect(street(page)).toHaveAttribute('data-render', 'room');
+      await page.goBack();
+      await expect(venue).toBeHidden();
+      await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
+      await expect(page.locator(`.poster[data-work="${work.slug}"]`)).toBeFocused();
+      await page.goBack();
+      await expect(page).toHaveURL(HOME);
+      await expect(street(page)).toHaveAttribute('data-mode', 'street', { timeout: 30_000 });
+    });
+  }
+}
 
 test('작품 조작의 눌림 표시는 누른 그 순간에 바뀌고, 탐색과 재생을 따라간다(Small Hours 구간)', async ({ page }) => {
   const errors = collectErrors(page);
@@ -357,7 +389,7 @@ test('키보드만으로 표지판에서 첫 재생까지', async ({ page, isMob
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('.poster[aria-pressed="true"]')).toBeFocused();
   // 화면에 걸린 포스터를 차례로 지나 입장 버튼까지(88번가 피아노홀 포스터 벽은 모두 한 화면에 든다)
-  const tabs = works.filter((w) => venueOf(w) === 'hall').length + 2;
+  const tabs = await page.locator('#front button:visible, #front a:visible').count();
   for (let i = 0; i < tabs && !(await page.locator('#enter').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await expect(page.locator('#enter')).toBeFocused();
   await page.keyboard.press('Enter');
