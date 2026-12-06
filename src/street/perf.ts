@@ -49,7 +49,7 @@ const LABELS: Record<string, string> = {
   pmrem: 'PMREM 환경맵',
   materials: '재질·실내 텍스처·거울',
   signs: '안내판 생성',
-  covers: '작품 표지 받기',
+  covers: '작품 표지 받기 (병렬, 거리는 기다리지 않음)',
   district: '건물·표지·명판·자연',
   shadow: '그림자 설정',
   'npc-glb': '사람 GLB 받기·파싱 (병렬)',
@@ -64,7 +64,7 @@ const LABELS: Record<string, string> = {
 };
 
 const STEP_ORDER = Object.keys(LABELS);
-const PARALLEL_KEYS = new Set(['npc-glb']);
+const PARALLEL_KEYS = new Set(['npc-glb', 'covers']);
 const SUMMARY_KEYS = new Set(['before-fade', 'total']);
 
 function checkEnabled() {

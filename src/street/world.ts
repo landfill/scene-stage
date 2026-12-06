@@ -36,6 +36,8 @@ export interface ScreenRect {
 }
 
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+/** 거리에서 쓰는 작품 표지: 원본 JPG 옆에 둔 같은 이름의 WebP(scripts/covers-webp.mjs가 만든다). 비디오 가게·공유 그림은 원본을 쓴다 */
+export const streetCover = (cover: string) => cover.replace(/\.(jpe?g|png)$/i, '.webp');
 /** 안내판의 화살표: 앞에서 오른쪽으로 잰 각(도). 곧장 앞·뒤는 좁게(±15°), 비스듬한 쪽은 넓게 */
 function arrowFor(deg: number) {
   const a = Math.abs(deg),
@@ -77,6 +79,42 @@ export class StreetWorld {
   private rooms = new Map<string, Room>();
   private exitTex: THREE.Texture | null = null;
   private coverOf = new Map<string, THREE.Texture>();
+  /** 작품 표지(거리용 WebP): 텍스처는 곧바로, 그림은 받는 대로. ready는 모두 받았거나 실패했을 때 */
+  private covers: { textures: THREE.Texture[]; loaded: Map<string, Promise<HTMLImageElement | null>>; ready: Promise<void> } = {
+    textures: [],
+    loaded: new Map(),
+    ready: Promise.resolve(),
+  };
+  /** 모든 작품 표지를 받았거나(실패 포함) 할 때 풀린다. 기준 화면·계측 표가 기다린다 */
+  get coversReady() {
+    return this.covers.ready;
+  }
+  private coverImage(slug: string) {
+    const img = this.coverOf.get(slug)?.image as HTMLImageElement | undefined;
+    return img && img.complete && img.naturalWidth ? img : null;
+  }
+  /** 표지 텍스처를 곧바로 만들고 그림은 나란히 받는다. 그림이 오기 전 포스터는 어둡게 보인다 */
+  private loadCovers(specs: WorkSpec[]) {
+    perf.start('covers');
+    const loader = new THREE.TextureLoader();
+    const loaded = new Map<string, Promise<HTMLImageElement | null>>();
+    const textures = specs.map((s) => {
+      let done!: (img: HTMLImageElement | null) => void;
+      loaded.set(s.work.slug, new Promise((ok) => (done = ok)));
+      const t = loader.load(
+        streetCover(s.work.cover),
+        (tx) => done(tx.image as HTMLImageElement),
+        undefined,
+        () => done(null),
+      );
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      this.coverOf.set(s.work.slug, t);
+      return t;
+    });
+    const ready = Promise.all(loaded.values()).then(() => perf.end('covers'));
+    return { textures, loaded, ready };
+  }
   /** 지금 들어가 있는 감상실 */
   room: Room | null = null;
   /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
@@ -116,6 +154,9 @@ export class StreetWorld {
   async build(specs: WorkSpec[], progress: (p: number) => void) {
     this.specs = specs;
     // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
+    // 작품 표지는 기다리지 않는다: 텍스처를 그리는 동안 나란히 받고, 거리는 표지 없이 먼저 짓는다(#99).
+    // 표지가 오면 three가 그 텍스처를 올리고, 표지를 그려 넣은 판(입간판·기획전 배너)은 다시 그린다
+    this.covers = this.loadCovers(specs);
     perf.start('npc-glb');
     const closeAssetsPromise = this.peopleOn
       ? loadCloseAssets().finally(() => perf.end('npc-glb'))
@@ -312,26 +353,7 @@ export class StreetWorld {
       });
     });
     perf.end('signs');
-    perf.start('covers');
-    const loader = new THREE.TextureLoader();
-    const covers = await Promise.all(
-      specs.map(
-        (s) =>
-          new Promise<THREE.Texture>((ok) =>
-            loader.load(
-              s.work.cover,
-              (t) => {
-                t.colorSpace = THREE.SRGBColorSpace;
-                t.anisotropy = 8;
-                ok(t);
-              },
-              undefined,
-              () => ok(new THREE.Texture()),
-            ),
-          ),
-      ),
-    );
-    perf.end('covers');
+    const covers = this.covers.textures;
     progress(0.72);
     perf.start('district');
     const slotBySlug = new Map<string, Slot>();
@@ -353,7 +375,6 @@ export class StreetWorld {
       const lab = wallLabel(s.work, v, v.label.w / v.label.h);
       return { slug: s.work.slug, venue: s.venue, slot: slotBySlug.get(s.work.slug), cover: covers[i], label: lab.texture, link: lab.link };
     });
-    specs.forEach((s, i) => this.coverOf.set(s.work.slug, covers[i]));
     const transoms = new Map<VenueId, THREE.Texture>();
     for (const v of VENUES) {
       const first = (wallByVenue.get(v.id) ?? [])[0]?.work ?? byVenue(v.id)[0]?.work;
@@ -361,14 +382,26 @@ export class StreetWorld {
     }
     const films = byVenue('cinema').map((s) => s.work.title);
     // 따로 내건 것: 88번가 피아노홀·12번가 재즈바 입간판(골라 둔 곡, 머리띠에 제목·아래 띠에 부제를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
-    const imgOf = (slug: string) => (this.coverOf.get(slug)?.image as HTMLImageElement | undefined) ?? null;
+    /** 표지를 그려 넣은 판: 지금 있는 표지로 그리고, 표지가 늦게 오면 같은 크기로 다시 그려 바꿔 끼운다 */
+    const withCover = (slug: string, draw: (img: HTMLImageElement | null) => THREE.CanvasTexture) => {
+      const t = draw(this.coverImage(slug));
+      if (!this.coverImage(slug))
+        this.covers.loaded.get(slug)?.then((img) => {
+          if (!img) return;
+          const next = draw(img);
+          t.image = next.image;
+          t.needsUpdate = true;
+          next.dispose();
+        });
+      return t;
+    };
     const latest = (id: VenueId, n = 2) => newest(byVenue(id).map((s) => ({ ...s, featuredOrder: s.work.featuredOrder })), n);
     const stands = (id: 'hall' | 'bar', kind: string) =>
       standWorks(id, byVenue(id).map((s) => s.work)).map((w, i) => ({
         key: `${kind}:${i}`,
         slug: w.slug,
         venue: id as VenueId,
-        map: standBoard(imgOf(w.slug), w.title, standCredit(w)),
+        map: withCover(w.slug, (img) => standBoard(img, w.title, standCredit(w))),
       }));
     const features = [
       ...stands('hall', 'stand'),
@@ -420,8 +453,9 @@ export class StreetWorld {
           // 갤러리 기획전: 가장 최근에 건 작품의 그림
           exhibition: (() => {
             const g = byVenue('gallery').sort((a, b) => b.work.featuredOrder - a.work.featuredOrder)[0];
-            const img = g ? (covers[specs.indexOf(g)]?.image as HTMLImageElement | undefined) : undefined;
-            return exhibitionBanner(img ?? null, galV.en, g?.work.title ?? galV.name, `${galV.name} 기획전 · ${byVenue('gallery').length}편`, 'NOW ON VIEW · 화–일 11:00–20:00');
+            const banner = (img: HTMLImageElement | null) =>
+              exhibitionBanner(img, galV.en, g?.work.title ?? galV.name, `${galV.name} 기획전 · ${byVenue('gallery').length}편`, 'NOW ON VIEW · 화–일 11:00–20:00');
+            return g ? withCover(g.work.slug, banner) : banner(null);
           })(),
           vinyl: vinyl([
             [galV.name, 64, 'serif'],
