@@ -102,8 +102,8 @@ export function standWorks<T extends { slug: string; category: string; venue?: s
 }
 /** 12번가 재즈바 셋 리스트 칠판에 올릴 수 있는 벽 밖 작품 최대 수 */
 export const BAR_CHALK_CAPACITY = 4;
-/** 입간판 크기: 포스터(2:3)와 그 위 머리띠, 바닥에서 띄운 높이 */
-export const STAND = { w: 0.74, h: 1.11, head: 0.2, bottom: 0.56 };
+/** 입간판 크기: 포스터(2:3)와 그 위 머리띠(곡 제목), 아래 띠(부제·연주자), 바닥에서 띄운 높이 */
+export const STAND = { w: 0.74, h: 1.11, head: 0.2, foot: 0.12, bottom: 0.44 };
 /**
  * 12번가 재즈바 정면: 문 양옆에 포스터 둘씩(앞마당 안), 그 바깥은 아치 창(화단 너머로 무대와 바가 보인다).
  * 지붕은 톱니 셋(5m마다, 북쪽을 보는 가파른 쪽이 유리). 벽 위 끝 높이와 톱니 꼭대기 높이

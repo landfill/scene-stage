@@ -18,9 +18,9 @@ import { SPEECH_DISTANCE, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
+import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
-import { BAR_STANDS, SCULPTURE, SIGN, SIGNS, STAND, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, walkable, type Slot, type VenueId } from './layout';
+import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
 
 export interface WorkSpec {
   work: Work;
@@ -342,19 +342,19 @@ export class StreetWorld {
       transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (first?.title ?? ''), this.transomAspect(v.id)));
     }
     const films = byVenue('cinema').map((s) => s.work.title);
-    // 따로 내건 것: 88번가 피아노홀·12번가 재즈바 입간판(머리띠를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
+    // 따로 내건 것: 88번가 피아노홀·12번가 재즈바 입간판(골라 둔 곡, 머리띠에 제목·아래 띠에 부제를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
     const imgOf = (slug: string) => (this.coverOf.get(slug)?.image as HTMLImageElement | undefined) ?? null;
     const latest = (id: VenueId, n = 2) => newest(byVenue(id).map((s) => ({ ...s, featuredOrder: s.work.featuredOrder })), n);
-    const stands = (v: typeof hallV, kind: string, n: number) =>
-      latest(v.id, n).map((s, i) => ({
+    const stands = (id: 'hall' | 'bar', kind: string) =>
+      standWorks(id, byVenue(id).map((s) => s.work)).map((w, i) => ({
         key: `${kind}:${i}`,
-        slug: s.work.slug,
-        venue: v.id,
-        map: standBoard(imgOf(s.work.slug), i === 0 ? '방금 오른 곡' : '새로 오른 곡', v.name, STAND.w / (STAND.h + STAND.head)),
+        slug: w.slug,
+        venue: id as VenueId,
+        map: standBoard(imgOf(w.slug), w.title, standCredit(w)),
       }));
     const features = [
-      ...stands(hallV, 'stand', 2),
-      ...stands(barV, 'bar-stand', BAR_STANDS.length),
+      ...stands('hall', 'stand'),
+      ...stands('bar', 'bar-stand'),
       ...latest('cinema').map((s, i) => ({ key: `bill:${i}`, slug: s.work.slug, venue: 'cinema' as VenueId, map: this.coverOf.get(s.work.slug)! })),
     ];
     await nextFrame();
