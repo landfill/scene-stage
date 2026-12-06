@@ -18,7 +18,8 @@ export async function fontsReady() {
   try {
     // 고운바탕·고운돋움은 거리가 쓰는 글자를 다 담은 부분 글꼴(src/street/fonts, #102)을 직접 기다린다.
     // document.fonts.load(글꼴, 글자)는 그 글자와 범위가 겹치는 @fontsource 조각까지 다 받아서 쓰지 않는다.
-    // 예전에는 라틴 조각만 기다려, 안내판 제목 앞 화살표(↗↙↘)가 든 조각이 늦게 와 그 화살표만 대체 글꼴로 그려졌다
+    // 예전에는 라틴 조각만 기다려, 제때 오지 않은 조각의 글자가 캔버스에 대체 글꼴로 그려졌다
+    // (88번가 피아노홀 입간판 제목 '볕이 접힌 편지', 안내판 제목 앞 화살표 ↗↙↘)
     await Promise.all([
       streetFonts(),
       document.fonts.load(`600 64px ${CAPS}`, 'Aa'),
