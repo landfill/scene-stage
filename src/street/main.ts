@@ -259,14 +259,18 @@ async function boot() {
       })
     : null;
   start();
-  if (shot) requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready')));
+  // 기준 화면은 작품 표지가 모두 온 뒤에 찍는다(거리는 표지를 기다리지 않고 지어진다, #99)
+  if (shot) void world.coversReady.then(() => requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready'))));
   else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
   speechStart = performance.now() + 1200;
   // 막이 사라질 때까지 거리 조작과 소리를 기다린다.
   await loading.done(!!shot);
   if (rafDone) await rafDone;
-  if (perf.enabled) perf.report(world.perfInfo());
-  else perf.finalize();
+  // 계측 표는 나란히 받는 표지까지 끝난 뒤에 띄운다(거리 조작은 기다리지 않는다)
+  if (perf.enabled) {
+    perf.finalize();
+    void world.coversReady.then(() => perf.report(world.perfInfo()));
+  } else perf.finalize();
   root.inert = false;
   root.dataset.mode = mode;
   root.dataset.ready = '1';
