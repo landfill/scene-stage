@@ -3,7 +3,7 @@
 // 비디오 가게: /video, /video/works/{slug}와 …/play
 import { readFile, mkdir, writeFile, access } from 'node:fs/promises';
 // layout.ts는 다른 모듈을 가져오지 않아 Node가 타입만 지우고 바로 읽는다(Node 22.18 이상)
-import { BAR_CHALK_CAPACITY, CABINET_PATH, CABINET_PLAY_PATH, VENUES, assignVenueWorks, placeUrl, venueOf } from '../src/street/layout.ts';
+import { BAR_CHALK_CAPACITY, CABINET_PATH, CABINET_PLAY_PATH, VENUES, assignVenueWorks, placeUrl, standWorks, venueOf } from '../src/street/layout.ts';
 
 const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
 const streetTpl = await readFile('dist/index.html', 'utf8');
@@ -16,6 +16,9 @@ const abs = (path) => new URL(path, origin).href;
 const ids = new Set(works.map((work) => work.id));
 if (ids.size !== works.length || new Set(works.map((w) => w.slug)).size !== works.length)
   throw Error('중복 작품 ID 또는 slug');
+// 입간판에 골라 둔 곡이 그 건물 작품으로 있는지(없으면 던진다)
+standWorks('hall', works);
+standWorks('bar', works);
 // 건물 경로는 최상위 폴더와 겹치면 안 된다
 const reserved = new Set(['works', 'video', 'street', 'games', 'covers', 'media', 'assets']);
 // 옛 주소(/street?at={id})의 영구 리다이렉트(vercel.json)가 건물 경로와 맞는지

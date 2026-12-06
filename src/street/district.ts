@@ -1047,7 +1047,7 @@ export function buildDistrict(
   );
   ghost.applyMatrix4(fp.m(0, 6.15, 0.02));
   scene.add(ghost);
-  // 따로 내건 것: 88번가 피아노홀 문 오른쪽 앞 입간판 둘, 극장 차양 위 큰 포스터 둘
+  // 따로 내건 것: 88번가 피아노홀 문 오른쪽 앞·12번가 재즈바 앞마당 입간판 둘씩, 극장 차양 위 큰 포스터 둘
   const features: FeatureOut[] = [];
   for (const f of tex.features) {
     const [kind, n] = f.key.split(':');
@@ -1056,8 +1056,8 @@ export function buildDistrict(
     if (s) {
       const L = Math.hypot(s.face.x, s.face.z);
       const SP = new Place({ x: s.x, z: s.z, nx: s.face.x / L, nz: s.face.z / L });
-      const { w, h, head, bottom } = STAND;
-      const H = h + head;
+      const { w, h, head, foot, bottom } = STAND;
+      const H = h + head + foot;
       // 쇠 틀과 두 다리(바닥에 넓은 발), 앞바닥에 번진 빛
       b.put('steel', box(w + 0.07, H + 0.07, 0.045), SP.m(0, bottom + H / 2, -0.026));
       for (const sx of [-1, 1]) {

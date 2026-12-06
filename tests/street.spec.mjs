@@ -1,6 +1,7 @@
 // 문화예술 거리: 들머리 안내판 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기. 끌어서 둘러보고 바라보는 쪽으로 걷는다
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
+import { BAR_STANDS, HALL_STANDS } from '../src/street/layout.ts';
 
 // src/street/layout.ts의 venueOf·directoryEntries와 같다
 const ROOMS = ['hall', 'bar', 'cinema', 'gallery'];
@@ -271,8 +272,10 @@ for (const [id, path, kind, label] of [
   ['bar', '/jazz-bar', 'bar-stand', '입간판'],
   ['cinema', '/cinema', 'bill', '차양 위 큰 포스터'],
 ]) {
-  const featured = works.filter((w) => venueOf(w) === id).sort((a, b) => b.featuredOrder - a.featuredOrder);
-  for (const [i, work] of featured.slice(0, 2).entries()) {
+  // 입간판은 골라 둔 곡(src/street/layout.ts의 HALL_STANDS·BAR_STANDS), 차양 위 큰 포스터는 가장 최근에 오른 두 편
+  const picks = { hall: HALL_STANDS, bar: BAR_STANDS }[id]?.map((s) => works.find((w) => w.slug === s.slug));
+  const featured = picks ?? works.filter((w) => venueOf(w) === id).sort((a, b) => b.featuredOrder - a.featuredOrder).slice(0, 2);
+  for (const [i, work] of featured.entries()) {
     test(`${sign[id]} ${label} ${i + 1}에서 ${work.title} 감상실로 바로 입장한다`, async ({ page, isMobile }) => {
       test.skip(isMobile && id === 'bar', '모바일 좁은 시야에서는 재즈바 정면 가장자리 입간판이 화면 밖에 선다');
       await page.emulateMedia({ reducedMotion: i === 0 ? 'reduce' : 'no-preference' });

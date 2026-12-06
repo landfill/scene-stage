@@ -2,7 +2,7 @@
 // 화면 위에 카드로 띄우지 않는다. 글자를 누를 자리(작품 줄, 원본 링크)는 텍스처 좌표(0..1)로 함께 돌려준다.
 import * as THREE from 'three';
 import { runtimeText, type Work } from '../catalog';
-import { rng, type Venue } from './layout';
+import { rng, STAND, type Venue } from './layout';
 import { canvas } from './textures';
 
 const SERIF = '"Gowun Batang", serif';
@@ -1214,38 +1214,66 @@ export function setList(name: string, sets: string[], archived = false) {
   return texOf(c);
 }
 
+/** 입간판 아래 띠의 줄: 부제와 연주자(연주자가 제목과 같으면 부제만, 예: Kenny G · Dying Young) */
+export const standCredit = (w: Pick<Work, 'title' | 'subtitle' | 'artist'>) =>
+  [w.subtitle, w.artist && w.artist !== w.title ? w.artist : null].filter(Boolean).join(' · ');
 /**
- * 88번가 피아노홀 앞 입간판: 위 머리띠(짙은 바탕에 금빛 글자: 무엇인지와 작은 영문 줄) 아래로 표지(2:3)를 그대로.
- * aspect는 판 전체(가로/세로)
+ * 입간판 판: 위 머리띠에 곡 제목, 가운데 표지(2:3), 아래 띠에 부제·연주자.
+ * 제목은 한 줄에 들도록 줄이고, 그래도 넘치면 어절에서 두 줄로 나눈다(〈Who Gets the Last Word?〉). 더 길면 가로로 눌러 칸 안에 넣는다.
  */
-export function standBoard(img: CanvasImageSource | null, head: string, sub: string, aspect: number) {
-  const W = 512,
-    H = Math.round(W / aspect);
+export function standBoard(img: CanvasImageSource | null, title: string, credit: string) {
+  const W = 512;
+  const px = W / STAND.w;
+  const head = Math.round(STAND.head * px),
+    coverH = Math.round((W * 3) / 2),
+    foot = Math.round(STAND.foot * px),
+    H = head + coverH + foot;
   const c = canvas(W, H);
   const g = c.getContext('2d')!;
-  const coverH = Math.round((W * 3) / 2);
-  const band = H - coverH;
   g.fillStyle = '#16120f';
   g.fillRect(0, 0, W, H);
-  if (img) g.drawImage(img, 0, band, W, coverH);
+  if (img) g.drawImage(img, 0, head, W, coverH);
   g.fillStyle = '#c9a25a';
-  g.fillRect(0, band - 4, W, 4);
+  g.fillRect(0, head - 4, W, 4);
+  g.fillRect(0, head + coverH, W, 4);
   g.textBaseline = 'middle';
-  g.fillStyle = '#f3d9a4';
-  g.font = `700 ${Math.round(band * 0.36)}px ${SERIF}`;
-  g.fillText(head, 26, band * 0.4);
-  g.fillStyle = 'rgba(243,217,164,0.75)';
-  g.font = `600 ${Math.round(band * 0.19)}px ${CAPS}`;
-  g.fillText(sub, 28, band * 0.76, W - band - 40);
-  // 오른쪽 위 작은 둥근 딱지(NEW)
-  g.fillStyle = '#a8322a';
-  g.beginPath();
-  g.arc(W - band * 0.52, band * 0.5, band * 0.34, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#fff2e2';
-  g.font = `600 ${Math.round(band * 0.2)}px ${CAPS}`;
   g.textAlign = 'center';
-  g.fillText('NEW', W - band * 0.52, band * 0.52);
+  const max = W - 48;
+  // 머리띠: 곡 제목
+  const titleFont = (s: number) => `700 ${s}px ${SERIF}`;
+  const band = head - 4;
+  g.fillStyle = '#f3d9a4';
+  let lines = [title],
+    size = 0;
+  for (let s = Math.round(band * 0.42); s >= Math.round(band * 0.3) && !size; s--) {
+    g.font = titleFont(s);
+    if (g.measureText(title).width <= max) size = s;
+  }
+  // 두 줄: 어절 사이에서 두 줄 길이가 가장 비슷한 자리로 나눈다
+  const words = title.trim().split(/\s+/);
+  for (let s = Math.round(band * 0.33); s >= Math.round(band * 0.2) && !size && words.length > 1; s--) {
+    g.font = titleFont(s);
+    let best: string[] | null = null,
+      bestW = Infinity;
+    for (let k = 1; k < words.length; k++) {
+      const l = [words.slice(0, k).join(' '), words.slice(k).join(' ')];
+      const w = Math.max(...l.map((x) => g.measureText(x).width));
+      if (w < bestW) (best = l), (bestW = w);
+    }
+    if (best && bestW <= max) (lines = best), (size = s);
+  }
+  if (!size) size = Math.round(band * 0.3);
+  g.font = titleFont(size);
+  const lh = size * 1.12;
+  lines.forEach((l, i) => g.fillText(l, W / 2, band / 2 + (i - (lines.length - 1) / 2) * lh + size * 0.04, max));
+  // 아래 띠: 부제·연주자
+  if (credit) {
+    const capsFont = (s: number) => `600 ${s}px ${CAPS}`;
+    const cs = fit(g, credit, capsFont, Math.round(foot * 0.44), max);
+    g.font = capsFont(Math.max(cs, Math.round(foot * 0.28)));
+    g.fillStyle = 'rgba(243,217,164,0.82)';
+    g.fillText(credit, W / 2, head + coverH + 4 + (foot - 4) / 2, max);
+  }
   g.textAlign = 'left';
   return texOf(c);
 }
