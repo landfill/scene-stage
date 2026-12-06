@@ -753,6 +753,35 @@ test('작품 표지를 기다리지 않고 거리가 열리고, 늦게 온 표�
   expect(errors).toEqual([]);
 });
 
+test('재질 텍스처는 Worker에서 그리고, Worker를 못 쓰는 브라우저에서도 거리가 같은 모습으로 열린다(#98)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 1) 보통: 재질 Worker를 받아 그린다
+  const workers = [];
+  page.on('worker', (w) => workers.push(w.url()));
+  await open(page, '/?perf=1');
+  expect(workers.some((u) => /texture\.worker/.test(u)), workers.join(', ')).toBe(true);
+  const steps = await page.evaluate(() => performance.getEntriesByType('measure').map((m) => m.name));
+  expect(steps).toContain('street:textures');
+  for (const n of ['pavers', 'ring', 'brick', 'concrete', 'corten', 'stone', 'wood', 'bark']) expect(steps).toContain(`street:tex:${n}`);
+  // 2) 같은 기준 화면을 Worker로 그린 것과 Worker 없이(메인 스레드) 그린 것이 같다
+  const shot = async () => {
+    await page.goto('/?shot=road&npc=0', { waitUntil: 'commit' });
+    await expect(street(page)).toHaveAttribute('data-shot', 'ready', { timeout: 60_000 });
+    await page.waitForTimeout(300);
+    return page.screenshot();
+  };
+  const withWorker = await shot();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'Worker', { value: undefined, configurable: true });
+  });
+  workers.length = 0;
+  const withoutWorker = await shot();
+  expect(workers.filter((u) => /texture\.worker/.test(u))).toEqual([]);
+  expect(withoutWorker.equals(withWorker), 'Worker 유무로 그림이 달라지지 않는다').toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
   for (const [w, h] of [
     [320, 640],
