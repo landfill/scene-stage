@@ -55,6 +55,11 @@ for (const work of works) {
   )
     throw Error('작품 데이터 확인: ' + work.slug);
   await access('dist' + work.cover);
+  // 거리는 표지의 WebP를 쓴다(src/street/world.ts의 streetCover). 표지를 더했으면 node scripts/covers-webp.mjs
+  const webp = work.cover.replace(/\.(jpe?g|png)$/i, '.webp');
+  await access('dist' + webp).catch(() => {
+    throw Error(`거리용 표지 WebP가 없다: ${webp} (node scripts/covers-webp.mjs로 만들어 커밋)`);
+  });
 }
 
 /** 템플릿의 제목·소개·표지를 바꾸고(준 것만) 정식 주소를 단다 */
