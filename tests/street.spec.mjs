@@ -528,6 +528,39 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   expect(errors).toEqual([]);
 });
 
+test('극장 작품이 끝나면 조작 줄 시각과 막대가 끝에 멈춰 있고, 다시 보기는 처음부터, −10초는 그 자리부터(#93)', async ({ page, isMobile }) => {
+  test.skip(isMobile, '작품 재생기 규칙: 데스크톱 한 번');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const slug of ['love-affair', '1917', 'ai-popup-book']) {
+    await open(page, `/works/${slug}`);
+    await page.locator('#enter').click();
+    await expectPlaying(page);
+    const venue = page.locator('#venue');
+    await seekToEnd(page);
+    const end = (await venue.locator('.v-end-time').textContent()).trim();
+    await expect(venue.locator('.v-now'), `${slug} 끝난 뒤 시각`).toHaveText(end);
+    const seek = await venue.locator('.v-seek').evaluate((s) => [Number(s.value), Number(s.max)]);
+    expect(seek[0], `${slug} 끝난 뒤 막대`).toBeGreaterThan(seek[1] - 1);
+    if (slug === 'love-affair') {
+      // −10초: 끝을 벗어나 그 자리부터(처음으로 가지 않는다)
+      await venue.getByRole('button', { name: '10초 뒤로', exact: true }).click();
+      await venue.locator('.v-play').click();
+      await expect(venue).toHaveAttribute('data-phase', 'playing');
+      expect(seconds(await venue.locator('.v-now').textContent())).toBeGreaterThan(seconds(end) - 15);
+      await expect(venue).toHaveAttribute('data-phase', 'ended', { timeout: 30_000 });
+      await expect(venue.locator('.v-now')).toHaveText(end);
+    }
+    // 다시 보기: 처음부터
+    await venue.getByRole('button', { name: '다시 보기', exact: true }).click();
+    await expect(venue).toHaveAttribute('data-phase', 'playing');
+    await expect.poll(async () => seconds(await venue.locator('.v-now').textContent())).toBeLessThan(10);
+    await page.keyboard.press('Escape');
+    await expect(venue).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});
+
 test('주소로 바로 들어오면 그 건물 앞에서 시작하고, 뒤로가기로 감상 → 건물 앞 → 거리', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
