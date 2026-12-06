@@ -25,6 +25,8 @@ const EXPECTED_STEPS = [
   'npc-glb',
   'npc-build',
   'postfx',
+  'shaders',
+  'uploads',
   'first-frame',
   'first-frame-gpu',
   'first-frame-raf',

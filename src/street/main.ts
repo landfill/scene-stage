@@ -240,6 +240,8 @@ async function boot() {
     if (atCabinet) Object.assign(rig, CABINET_POSES[cabinetVenue] ?? CABINET_POSE);
     setMode('street');
   }
+  // 셰이더를 막이 떠 있는 동안 미리 컴파일해 첫 프레임이 덜 멈추게 한다(#100)
+  await world.precompile();
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
   perf.start('first-frame');
   frame(performance.now());
