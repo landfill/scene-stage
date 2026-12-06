@@ -54,6 +54,20 @@ async function open(page, path = '/') {
   await page.goto(path);
   await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
 }
+/** ←→를 눌러 바라보는 쪽(yaw)을 target 가까이로 돌린다(헤드리스에서 프레임이 느려도 지나치지 않게 짧게 끊어 누른다) */
+async function turnTo(page, target, tol = 0.3) {
+  const yaw = async () => Number(await street(page).getAttribute('data-yaw'));
+  for (let i = 0; i < 40; i++) {
+    const d = Math.atan2(Math.sin(target - (await yaw())), Math.cos(target - (await yaw())));
+    if (Math.abs(d) < tol) return;
+    const key = d > 0 ? 'ArrowLeft' : 'ArrowRight';
+    await page.keyboard.down(key);
+    await page.waitForTimeout(Math.min(400, Math.abs(d) * 300));
+    await page.keyboard.up(key);
+    await page.waitForTimeout(150);
+  }
+  throw new Error(`yaw ${await yaw()}가 ${target}에 닿지 않았다`);
+}
 const seconds = (s) => s.split(':').reduce((a, v) => a * 60 + Number(v), 0);
 // GPU 없는 헤드리스 환경에서는 Kenny G 무대를 준비하는 데 1~2분이 걸릴 수 있다
 async function expectPlaying(page) {
@@ -261,10 +275,87 @@ test('벽면 포스터를 누르면 건물 앞에서 작품을 고르고 입장 
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('#venue')).toBeHidden();
   await expect(page.locator('#enter')).toBeVisible();
-  // 방향키로도 바꾼다(그 포스터 앞으로 옮겨 선다)
+  // [ ]로도 바꾼다(그 포스터 앞으로 옮겨 서고, 초점은 새 포스터에)
   await page.locator(`.poster[data-work="${hall[1].slug}"]`).focus();
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('[');
   await expect(page.locator('#bill h3')).not.toHaveText(hall[1].title);
+  const left = (await page.locator('#bill h3').textContent()).trim();
+  await expect(page.locator('.poster[aria-pressed="true"]')).toBeFocused();
+  await page.keyboard.press(']');
+  await expect(page.locator('#bill h3')).toHaveText(hall[1].title);
+  await expect(page).toHaveURL(new RegExp(`/works/${hall[1].slug}$`));
+  // 화면의 이전·다음 작품 버튼: 이름이 있고, 누른 뒤에도 초점이 그 버튼에 남는다
+  const prev = page.getByRole('button', { name: '이전 작품', exact: true });
+  const next = page.getByRole('button', { name: '다음 작품', exact: true });
+  await expect(prev).toBeVisible();
+  await expect(next).toBeVisible();
+  await expect(prev).toHaveAttribute('aria-keyshortcuts', '[');
+  await expect(next).toHaveAttribute('aria-keyshortcuts', ']');
+  await prev.click();
+  await expect(page.locator('#bill h3')).toHaveText(left);
+  await expect(prev).toBeFocused();
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#bill h3')).toHaveText(hall[1].title);
+  await expect(next).toBeFocused();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(page.locator('#enter')).toBeVisible();
+});
+
+test('건물 앞에서도 방향키는 걷기·돌기다: ←→로 돌고 ↑↓로 걷고, 등지거나 걸어 나가면 거리로 돌아간다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  // 안내판에서 건물 앞으로(주소 기록이 쌓이는 길)
+  await page.getByRole('navigation', { name: '표지판' }).getByRole('button', { name: /^88번가 피아노홀\(/ }).click();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/piano-hall$/);
+  const num = (k) => async () => Number(await street(page).getAttribute(k));
+  const title = (await page.locator('#bill h3').textContent()).trim();
+  // →: 조금 돌면 시선만 돌고 건물 앞에 그대로 선다(포스터를 바꾸지 않는다)
+  const yaw0 = await num('data-yaw')();
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(num('data-yaw'), { timeout: 15_000 }).toBeLessThan(yaw0 - 0.2);
+  await page.keyboard.up('ArrowRight');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(page.locator('#bill h3')).toHaveText(title);
+  await expect(page).toHaveURL(/\/piano-hall$/);
+  // ←: 반대로 돈다
+  const yaw1 = await num('data-yaw')();
+  await page.keyboard.down('ArrowLeft');
+  await expect.poll(num('data-yaw'), { timeout: 15_000 }).toBeGreaterThan(yaw1 + 0.2);
+  await page.keyboard.up('ArrowLeft');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  // 정면 전체를 보는 자리 바로 뒤에는 조각이 있어 ↓로는 제자리다: 건물 앞에 그대로 선다
+  await page.keyboard.down('ArrowDown');
+  await page.waitForTimeout(600);
+  await page.keyboard.up('ArrowDown');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  // ]로 포스터 앞으로 옮겨 선 뒤 ↓: 뒤로 걸으면 건물 앞을 떠나 거리로(주소도 거리로 돌아간다)
+  await page.keyboard.press(']');
+  await expect(page).toHaveURL(/\/works\/[a-z0-9-]+$/);
+  await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 30_000 });
+  const z0 = await num('data-z')();
+  await page.keyboard.down('ArrowDown');
+  await expect.poll(num('data-z'), { timeout: 15_000 }).toBeGreaterThan(z0 + 1);
+  await page.keyboard.up('ArrowDown');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(street(page)).not.toHaveAttribute('data-at', /./);
+  await expect(page).toHaveURL(HOME);
+  await expect(page.locator('#enter')).toBeHidden();
+  await expect(page.locator('#poster-next')).toBeHidden();
+  // ↑: 다시 앞으로 걷는다
+  const z1 = await num('data-z')();
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(num('data-z'), { timeout: 15_000 }).toBeLessThan(z1 - 0.5);
+  await page.keyboard.up('ArrowUp');
+  // 주소로 바로 선 건물 앞에서 Q로 돌아 건물을 등지면 거리로 돌아간다
+  await open(page, '/piano-hall');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await page.keyboard.down('q');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street', { timeout: 15_000 });
+  await page.keyboard.up('q');
+  await expect(page).toHaveURL(HOME);
+  expect(errors).toEqual([]);
 });
 
 for (const [id, path, kind, label] of [
@@ -441,6 +532,61 @@ test('키보드만으로 표지판에서 첫 재생까지', async ({ page, isMob
   await expectPlaying(page);
 });
 
+test('키보드만으로 거리 → 건물 앞 → 작품 고르기 → 입장 → 나오기 → 다른 건물로 걸어가기', async ({ page, isMobile }) => {
+  test.skip(isMobile, '데스크톱 키보드');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  // 안내판 → 88번가 피아노홀 앞
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.spot.head[data-go="hall"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  // ]로 다른 작품
+  const first = (await page.locator('#bill h3').textContent()).trim();
+  await page.keyboard.press(']');
+  await expect(page.locator('#bill h3')).not.toHaveText(first);
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  const picked = (await page.locator('#bill h3').textContent()).trim();
+  // Tab으로 입장 버튼까지 가서 들어간다
+  const tabs = await page.locator('#front button:visible, #front a:visible').count();
+  for (let i = 0; i < tabs + 2 && !(await page.locator('#enter').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(page.locator('#enter')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const venue = page.locator('#venue');
+  await expect(venue).toBeVisible();
+  await expect(page).toHaveURL(/\/play$/);
+  // Esc로 나오면 고른 작품 앞에 선다
+  await page.keyboard.press('Escape');
+  await expect(venue).toBeHidden();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(page.locator('#bill h3')).toHaveText(picked);
+  // ←로 돌아서(건물을 등지면 거리로) ↑로 12번가 재즈바 쪽(서쪽)으로 걷는다
+  const num = (k) => async () => Number(await street(page).getAttribute(k));
+  // 12번가 재즈바 정면 앞마당(-11, -12) 쪽으로 돌면 피아노홀을 등지게 되어 거리로 돌아간다
+  const toward = async (x, z) => Math.atan2(-(x - (await num('data-x')())), -(z - (await num('data-z')())));
+  await turnTo(page, await toward(-11, -12));
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL(HOME);
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(num('data-x'), { timeout: 30_000 }).toBeLessThan(-7);
+  await page.keyboard.up('ArrowUp');
+  // 재즈바 정면(서쪽)을 바라본다
+  await turnTo(page, Math.PI / 2, 0.2);
+  // 걸어서 다가온 12번가 재즈바의 포스터를 Tab으로 골라 Enter: 그 건물 앞에 선다
+  let onBar = false;
+  for (let i = 0; i < 40 && !onBar; i++) {
+    await page.keyboard.press('Tab');
+    onBar = await page.evaluate(() => document.activeElement?.matches('.poster[data-venue="bar"]') ?? false);
+  }
+  expect(onBar, '재즈바 포스터에 Tab으로 닿는다').toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-at', 'bar');
+  await expect(page).toHaveURL(/\/works\/[a-z0-9-]+$/);
+  expect(errors).toEqual([]);
+});
+
 test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
   for (const [w, h] of [
     [320, 640],
@@ -452,9 +598,12 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
     await open(page, '/piano-hall');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over, `${w}px`).toBeLessThanOrEqual(0);
-    // 문(입장)은 화면 안에 있다
-    const box = await page.locator('#enter').boundingBox();
-    expect(box && box.y + box.height <= h && box.x >= 0 && box.x + box.width <= w, `${w}px 입장 버튼`).toBeTruthy();
+    // 문(입장)과 이전·다음 작품 버튼은 화면 안에 있고, 손가락으로 누를 만큼 크다
+    for (const sel of ['#enter', '#poster-prev', '#poster-next']) {
+      const box = await page.locator(sel).boundingBox();
+      expect(box && box.y + box.height <= h && box.x >= 0 && box.x + box.width <= w, `${w}px ${sel}`).toBeTruthy();
+      expect(box.height, `${w}px ${sel} 높이`).toBeGreaterThanOrEqual(44);
+    }
   }
 });
 
@@ -536,10 +685,10 @@ test('재즈바 넘침(+3곡): 벽은 최신 4곡, 칠판은 나머지 3곡, 벽
   await expect(venue).toBeHidden();
   await expect(page.locator('.chalk-line[data-work="small-hours"]')).toBeFocused();
 
-  // 5) 방향키는 벽 포스터 4장만 순회한다(칠판에서 →를 누르면 벽 맨 왼쪽으로 복귀)
+  // 5) ]는 벽 포스터 4장만 순회한다(칠판에서 ]를 누르면 벽 맨 왼쪽으로 복귀)
   const visited = [];
   for (let i = 0; i < 4; i++) {
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(']');
     const m = page.url().match(/\/works\/([a-z0-9-]+)$/);
     visited.push(m?.[1]);
   }
