@@ -1249,3 +1249,118 @@ export function standBoard(img: CanvasImageSource | null, head: string, sub: str
   g.textAlign = 'left';
   return texOf(c);
 }
+
+/** 언덕 길 들머리 A형 바리케이드의 낡은 사선 경고 띠(노랑·검정) */
+export function hazardStripe() {
+  const W = 512,
+    H = 64;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#c89634');
+  bg.addColorStop(0.55, '#b68329');
+  bg.addColorStop(1, '#8c611c');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#18181b';
+  const step = 64;
+  for (let x = -H; x < W + H; x += step) {
+    g.beginPath();
+    g.moveTo(x, H);
+    g.lineTo(x + step * 0.48, H);
+    g.lineTo(x + step * 0.48 + H, 0);
+    g.lineTo(x + H, 0);
+    g.closePath();
+    g.fill();
+  }
+  // 긁힌 자국과 빗물 때
+  const r = rng(761);
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = r() < 0.65 ? `rgba(18,16,14,${0.12 + r() * 0.22})` : `rgba(215,195,155,${0.08 + r() * 0.14})`;
+    g.fillRect(r() * W, r() * H, 2 + r() * 14, 1 + r() * 5);
+  }
+  // 위아래 가장자리 그늘
+  g.fillStyle = 'rgba(0,0,0,0.28)';
+  g.fillRect(0, 0, W, 4);
+  g.fillRect(0, H - 5, W, 5);
+  return texOf(c);
+}
+
+/** 언덕 길 들머리 A형 바리케이드의 낡은 철판 표지('출입금지 / 이 길은 막혔습니다') */
+export function noEntrySign() {
+  const W = 768,
+    H = 384;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  // 낡고 바랜 법랑·철판 바탕
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#d2c9b8');
+  bg.addColorStop(0.65, '#beb4a2');
+  bg.addColorStop(1, '#9d9382');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  // 안쪽 붉은 테두리
+  g.strokeStyle = '#8f241f';
+  g.lineWidth = 12;
+  g.strokeRect(20, 20, W - 40, H - 40);
+  // 왼쪽: 진입·출입금지 원형 기호
+  const cx = 148,
+    cy = H / 2,
+    R = 88;
+  g.fillStyle = '#9e231e';
+  g.beginPath();
+  g.arc(cx, cy, R, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#e5dccb';
+  g.beginPath();
+  g.roundRect(cx - R * 0.68, cy - 17, R * 1.36, 34, 6);
+  g.fill();
+  // 오른쪽: 한국어 문구
+  const tx = 486;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#8c1e1a';
+  g.strokeStyle = '#8c1e1a';
+  g.lineWidth = 3;
+  g.font = `700 104px ${SANS}`;
+  g.fillText('출입금지', tx, 146);
+  g.strokeText('출입금지', tx, 146);
+  g.fillStyle = 'rgba(140,30,26,0.45)';
+  g.fillRect(284, 214, 404, 4);
+  g.fillStyle = '#1f1b18';
+  g.font = `400 42px ${SANS}`;
+  g.fillText('이 길은 막혔습니다', tx, 266);
+  g.textAlign = 'left';
+  // 빗물 자국, 녹, 벗겨진 칠
+  const r = rng(762);
+  for (let i = 0; i < 18; i++) {
+    const sx = 30 + r() * (W - 60);
+    const sh = 30 + r() * 140;
+    const gr = g.createLinearGradient(0, 0, 0, sh);
+    gr.addColorStop(0, `rgba(42,28,18,${0.18 + r() * 0.18})`);
+    gr.addColorStop(1, 'rgba(42,28,18,0)');
+    g.fillStyle = gr;
+    g.fillRect(sx, 14, 3 + r() * 7, sh);
+  }
+  for (let i = 0; i < 260; i++) {
+    const px = r() * W,
+      py = r() * H;
+    const edge = px < 42 || px > W - 42 || py < 36 || py > H - 36;
+    if (!edge && r() > 0.35) continue;
+    g.fillStyle = r() < 0.6 ? `rgba(68,36,20,${0.16 + r() * 0.32})` : `rgba(28,24,20,${0.12 + r() * 0.24})`;
+    g.fillRect(px, py, 2 + r() * 12, 2 + r() * 7);
+  }
+  // 네 모서리 볼트 자국
+  for (const [bx, by] of [
+    [46, 46],
+    [W - 46, 46],
+    [46, H - 46],
+    [W - 46, H - 46],
+  ]) {
+    g.fillStyle = 'rgba(56,30,16,0.45)';
+    g.beginPath();
+    g.arc(bx, by, 14, 0, Math.PI * 2);
+    g.fill();
+  }
+  return texOf(c);
+}
