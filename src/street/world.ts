@@ -13,6 +13,7 @@ import { CABINETS } from './layout';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
+import { loadCloseAssets } from './npc-close';
 import { SPEECH_DISTANCE, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
@@ -111,6 +112,8 @@ export class StreetWorld {
   /** 재질을 그리고, 거리를 짓는다. progress(0..1) */
   async build(specs: WorkSpec[], progress: (p: number) => void) {
     this.specs = specs;
+    // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
+    const closeAssetsPromise = this.peopleOn ? loadCloseAssets() : Promise.resolve(null);
     const S = this.high ? 1 : 0.5;
     const steps: [string, () => unknown][] = [
       ['pavers', () => TX.pavers(1024 * S)],
@@ -452,7 +455,8 @@ export class StreetWorld {
     this.mirrorHide = [...built.filter((m) => flat.has(m.name)), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
     // 사람들: 그림자 지도(한 번 그린다)를 짓고 나서 넣는다. 그림자는 받기만 하고 드리우지 않는다
     if (this.peopleOn) {
-      this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob });
+      const close = await closeAssetsPromise;
+      this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob, close });
       this.scene.add(this.crowd.group);
       this.mirrorHide.push(this.crowd.blob);
     }

@@ -1,0 +1,474 @@
+// 거리 NPC(가까이 선 사람)의 리깅 모델을 한 번 구워 둔다: Quaternius Ultimate Modular Men & Women(CC0 1.0).
+//   node scripts/bake-street-npcs.mjs
+// 원본은 아래 주소에서 내려받아 scripts/.cache/quaternius에 남긴다(다시 구울 때는 그것을 쓴다).
+// 결과: public/street/npcs.glb (네 사람, 사람마다 메시 하나·재질 하나 = 그리기 호출 하나)
+//
+// 굽는 일
+//  1. 스키닝을 적용한 원래 자세(T자)의 정점·법선을 세계 좌표로 꺼내고, 얼굴이 -Z(거리의 앞)를 보게 돌린다.
+//     발바닥이 y=0에 닿고 키가 1.72m가 되게 줄이며 골반을 x=z=0에 둔다.
+//  2. 같은 자리 정점 중 법선 사잇각이 62° 이하인 것끼리 법선을 평균한다(원래 프리미티브 안에서만:
+//     옷깃·벨트·머리카락 경계는 또렷하게 남는다). 추가 폴리곤은 없다.
+//  3. 손가락 뼈(30여 개)와 Root의 가중치를 손·골반으로 합쳐 49~51개 뼈를 20개로 줄인다.
+//     남은 뼈는 회전 없이 자리만 가진다(쉬는 자세의 세계 회전 = 단위). 런타임 리타깃이 단순해진다.
+//  4. 부위·재질 슬롯마다 역할(웃옷·셔츠·장식·피부·아래옷·다리·신발·밑창·머리카락·눈썹·눈)을 정점 속성 _ROLE로 남긴다.
+//     색은 런타임에 거리의 밤 팔레트(people.ts)로 칠한다. 같은 위치·법선·가중치·역할의 정점은 하나로 합친다.
+import * as THREE from 'three';
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'public/street/npcs.glb');
+const CACHE = join(ROOT, 'scripts/.cache/quaternius');
+const BASE = 'https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb';
+const HEIGHT = 1.72;
+const SMOOTH_DEG = 62;
+
+/** 역할 순서(런타임 people.ts의 ROLES와 같다) */
+const ROLES = ['top', 'inner', 'accent', 'skin', 'bottom', 'legs', 'shoe', 'sole', 'hair', 'brow', 'eye'];
+/** 원본: 이름, 주소, 부위(메시 이름 뒤쪽)·재질 → 역할. 원피스(LimeGreen)는 허리띠 위·아래로 웃옷·아래옷을 나눈다 */
+const MODELS = [
+  {
+    id: 'suit',
+    file: 'modular_men/Suit.glb',
+    roles: {
+      'Body/Suit': 'top', 'Body/White': 'inner', 'Body/Tie': 'accent', 'Body/Skin': 'skin',
+      'Head/Skin': 'skin', 'Head/Hair': 'hair', 'Head/Eyebrows': 'brow', 'Head/Eye': 'eye',
+      'Feet/Black': 'shoe', 'Legs/Suit': 'bottom',
+    },
+  },
+  {
+    id: 'casual',
+    file: 'modular_men/Casual.glb',
+    roles: {
+      'Body/Purple': 'top', 'Body/Skin': 'skin', 'Feet/Purple': 'shoe', 'Feet/White': 'sole',
+      'Head/Skin': 'skin', 'Head/Eyebrows': 'brow', 'Head/Eye': 'eye', 'Head/Hair': 'hair',
+      'Legs/Skin': 'legs', 'Legs/LightBlue': 'bottom',
+    },
+  },
+  {
+    id: 'dress',
+    file: 'modular_women/Formal.glb',
+    split: 'LimeGreen',
+    roles: {
+      'Body/LimeGreen': 'top', 'Body/Skin': 'skin', 'Body/Gold': 'accent',
+      'Legs/LimeGreen': 'bottom', 'Legs/Skin': 'legs', 'Feet/Skin': 'legs', 'Feet/Red': 'shoe',
+      'Head/Skin': 'skin', 'Head/Red': 'hair', 'Head/Brown': 'brow',
+    },
+  },
+  {
+    id: 'blouse',
+    file: 'modular_women/Casual.glb',
+    roles: {
+      'Body/White': 'top', 'Body/Skin': 'skin', 'Feet/Skin': 'skin', 'Feet/Grey': 'shoe',
+      'Head/Skin': 'skin', 'Head/Hair_Blond': 'hair', 'Head/Hair_Brown': 'brow', 'Head/Brown': 'eye',
+      'Legs/Orange': 'bottom',
+    },
+  },
+];
+/** 남기는 뼈(20). 손가락은 손으로, Root는 골반으로 */
+const KEEP = ['Hips', 'Abdomen', 'Torso', 'Chest', 'Neck', 'Head', 'Shoulder.L', 'UpperArm.L', 'LowerArm.L', 'Hand.L', 'Shoulder.R', 'UpperArm.R', 'LowerArm.R', 'Hand.R', 'UpperLeg.L', 'LowerLeg.L', 'Foot.L', 'UpperLeg.R', 'LowerLeg.R', 'Foot.R'];
+
+// ── GLB 읽기 ────────────────────────────────────────────────
+function parseGlb(buf) {
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binStart = 20 + jsonLen + 8;
+  const bin = buf.subarray(binStart, binStart + buf.readUInt32LE(20 + jsonLen));
+  return { json, bin };
+}
+const COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+const NORM = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
+function readAccessor({ json, bin }, i) {
+  const a = json.accessors[i];
+  const bv = json.bufferViews[a.bufferView];
+  const C = COMP[a.componentType];
+  const n = SIZE[a.type];
+  const stride = bv.byteStride || n * C.BYTES_PER_ELEMENT;
+  const out = new Float32Array(a.count * n);
+  const view = new DataView(bin.buffer, bin.byteOffset + (bv.byteOffset || 0) + (a.byteOffset || 0));
+  const get = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' }[a.componentType];
+  for (let k = 0; k < a.count; k++)
+    for (let c = 0; c < n; c++) {
+      let v = view[get](k * stride + c * C.BYTES_PER_ELEMENT, true);
+      if (a.normalized) v = Math.max(v / NORM[a.componentType], -1);
+      out[k * n + c] = v;
+    }
+  return out;
+}
+function nodeMatrix(n) {
+  const m = new THREE.Matrix4();
+  if (n.matrix) return m.fromArray(n.matrix);
+  return m.compose(new THREE.Vector3(...(n.translation ?? [0, 0, 0])), new THREE.Quaternion(...(n.rotation ?? [0, 0, 0, 1])), new THREE.Vector3(...(n.scale ?? [1, 1, 1])));
+}
+
+async function source(file) {
+  const path = join(CACHE, file);
+  try {
+    await stat(path);
+    return readFile(path);
+  } catch {
+    const res = await fetch(`${BASE}/${file}`);
+    if (!res.ok) throw new Error(`${file}: ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, buf);
+    return buf;
+  }
+}
+
+// ── 한 사람 굽기 ─────────────────────────────────────────────
+function bake(model, glb) {
+  const { json } = glb;
+  const parent = new Map();
+  json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => parent.set(c, i)));
+  const world = new Map();
+  const worldOf = (i) => {
+    if (world.has(i)) return world.get(i);
+    const m = nodeMatrix(json.nodes[i]);
+    if (parent.has(i)) m.premultiply(worldOf(parent.get(i)));
+    world.set(i, m);
+    return m;
+  };
+  const nameOf = (i) => json.nodes[i].name;
+  const nodeByName = new Map(json.nodes.map((n, i) => [n.name, i]));
+  const keptOf = (i) => {
+    // 남기는 뼈 중 가장 가까운 조상(자신 포함). Root는 Hips로
+    for (let j = i; j !== undefined; j = parent.get(j)) {
+      const k = KEEP.indexOf(nameOf(j));
+      if (k >= 0) return k;
+    }
+    return 0;
+  };
+
+  // 1) 스키닝을 적용한 원래 자세로 꺼낸다(프리미티브마다)
+  const prims = [];
+  json.nodes.forEach((node) => {
+    if (node.mesh === undefined) return;
+    const mesh = json.meshes[node.mesh];
+    const skin = json.skins[node.skin];
+    const ibm = readAccessor(glb, skin.inverseBindMatrices);
+    const jm = skin.joints.map((j, k) => worldOf(j).clone().multiply(new THREE.Matrix4().fromArray(ibm, k * 16)));
+    const part = mesh.name.split('_').pop();
+    for (const p of mesh.primitives) {
+      const mat = json.materials[p.material].name;
+      const role = model.roles[`${part}/${mat}`];
+      if (!role) throw new Error(`${model.id}: ${part}/${mat}에 역할이 없다`);
+      const pos = readAccessor(glb, p.attributes.POSITION);
+      const nrm = readAccessor(glb, p.attributes.NORMAL);
+      const jo = readAccessor(glb, p.attributes.JOINTS_0);
+      const we = readAccessor(glb, p.attributes.WEIGHTS_0);
+      const idx = readAccessor(glb, p.indices);
+      const n = pos.length / 3;
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+      const W = []; // 남기는 뼈별 가중치
+      const v = new THREE.Vector3(), nn = new THREE.Vector3(), acc = new THREE.Vector3(), accN = new THREE.Vector3();
+      const m3 = new THREE.Matrix3();
+      for (let i = 0; i < n; i++) {
+        acc.set(0, 0, 0);
+        accN.set(0, 0, 0);
+        const w = new Float32Array(KEEP.length);
+        for (let c = 0; c < 4; c++) {
+          const wt = we[i * 4 + c];
+          if (wt <= 0) continue;
+          const j = jo[i * 4 + c];
+          acc.addScaledVector(v.fromArray(pos, i * 3).applyMatrix4(jm[j]), wt);
+          accN.addScaledVector(nn.fromArray(nrm, i * 3).applyMatrix3(m3.setFromMatrix4(jm[j])), wt);
+          w[keptOf(skin.joints[j])] += wt;
+        }
+        acc.toArray(P, i * 3);
+        accN.normalize().toArray(N, i * 3);
+        W.push(w);
+      }
+      prims.push({ part, mat, role, P, N, W, idx });
+    }
+  });
+
+  // 뼈의 원래 자리(세계)
+  const bonePos = KEEP.map((name) => new THREE.Vector3().setFromMatrixPosition(worldOf(nodeByName.get(name))));
+  const extra = (name) => new THREE.Vector3().setFromMatrixPosition(worldOf(nodeByName.get(name)));
+
+  // 2) 앞(-Z)으로 돌리고, 발바닥 y=0·키 1.72m·골반 x=z=0
+  const box = new THREE.Box3();
+  for (const p of prims) for (let i = 0; i < p.P.length; i += 3) box.expandByPoint(new THREE.Vector3().fromArray(p.P, i));
+  const eyes = new THREE.Vector3();
+  let ne = 0;
+  for (const p of prims)
+    if (p.role === 'eye' || p.role === 'brow')
+      for (let i = 0; i < p.P.length; i += 3) {
+        eyes.add(new THREE.Vector3().fromArray(p.P, i));
+        ne++;
+      }
+  eyes.divideScalar(ne);
+  const head = bonePos[KEEP.indexOf('Head')];
+  const flip = eyes.z > head.z; // 눈이 +Z 쪽이면 돌린다
+  const scale = HEIGHT / (box.max.y - box.min.y);
+  const hips = bonePos[0];
+  const T = new THREE.Matrix4()
+    .makeScale(scale, scale, scale)
+    .multiply(new THREE.Matrix4().makeRotationY(flip ? Math.PI : 0))
+    .multiply(new THREE.Matrix4().makeTranslation(-hips.x, -box.min.y, -hips.z));
+  const R3 = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(flip ? Math.PI : 0));
+  for (const p of prims) {
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.P.length; i += 3) {
+      v.fromArray(p.P, i).applyMatrix4(T).toArray(p.P, i);
+      v.fromArray(p.N, i).applyMatrix3(R3).normalize().toArray(p.N, i);
+    }
+  }
+  bonePos.forEach((b) => b.applyMatrix4(T));
+  const at = (name) => extra(name).applyMatrix4(T);
+
+  // 원피스: 허리띠(장식) 높이에서 위는 웃옷, 아래는 아래옷(삼각형 단위로 나눠 경계 번짐 없음). 눈·눈썹은 높이 틈으로 나눈다
+  if (model.split) {
+    let beltY = 0, nb = 0;
+    for (const p of prims) if (p.role === 'accent') for (let i = 1; i < p.P.length; i += 3) (beltY += p.P[i]), nb++;
+    beltY /= nb;
+    for (const p of prims) {
+      if (p.mat === model.split && p.part === 'Body') {
+        p.triRole = new Uint8Array(p.idx.length / 3);
+        const rTop = ROLES.indexOf('top'), rBot = ROLES.indexOf('bottom');
+        for (let t = 0; t < p.idx.length; t += 3) {
+          const cy = (p.P[p.idx[t] * 3 + 1] + p.P[p.idx[t + 1] * 3 + 1] + p.P[p.idx[t + 2] * 3 + 1]) / 3;
+          p.triRole[t / 3] = cy < beltY ? rBot : rTop;
+        }
+      } else if (p.part === 'Head' && p.role === 'brow') {
+        const ys = [];
+        for (let i = 1; i < p.P.length; i += 3) ys.push(p.P[i]);
+        ys.sort((a, b) => a - b);
+        let gap = 0, cut = 0;
+        for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] > gap) (gap = ys[i] - ys[i - 1]), (cut = (ys[i] + ys[i - 1]) / 2);
+        if (gap > 0.006) {
+          p.roleOf = new Uint8Array(p.P.length / 3);
+          for (let i = 0; i < p.roleOf.length; i++) p.roleOf[i] = ROLES.indexOf(p.P[i * 3 + 1] < cut ? 'eye' : 'brow');
+        }
+      }
+    }
+  }
+
+  // 3) 같은 자리 정점의 법선을 62° 안에서 평균한다(프리미티브 안에서)
+  const cosLim = Math.cos((SMOOTH_DEG * Math.PI) / 180);
+  for (const p of prims) {
+    const buckets = new Map();
+    const n = p.P.length / 3;
+    for (let i = 0; i < n; i++) {
+      const k = `${Math.round(p.P[i * 3] * 1e5)},${Math.round(p.P[i * 3 + 1] * 1e5)},${Math.round(p.P[i * 3 + 2] * 1e5)}`;
+      (buckets.get(k) ?? buckets.set(k, []).get(k)).push(i);
+    }
+    const orig = p.N.slice();
+    for (const ids of buckets.values()) {
+      if (ids.length < 2) continue;
+      for (const i of ids) {
+        let sx = orig[i * 3], sy = orig[i * 3 + 1], sz = orig[i * 3 + 2];
+        for (const j of ids) {
+          if (i === j) continue;
+          const d = orig[i * 3] * orig[j * 3] + orig[i * 3 + 1] * orig[j * 3 + 1] + orig[i * 3 + 2] * orig[j * 3 + 2];
+          if (d >= cosLim) (sx += orig[j * 3]), (sy += orig[j * 3 + 1]), (sz += orig[j * 3 + 2]);
+        }
+        const l = Math.hypot(sx, sy, sz) || 1;
+        p.N[i * 3] = sx / l;
+        p.N[i * 3 + 1] = sy / l;
+        p.N[i * 3 + 2] = sz / l;
+      }
+    }
+  }
+
+  // 4) 가중치 네 개로 줄이고 8비트로, 같은 정점은 합친다
+  const pos = [], nrm = [], joints = [], weights = [], roles = [], index = [];
+  const seen = new Map();
+  for (const p of prims) {
+    const emit = (i, role) => {
+      const w = p.W[i];
+      const top = [...w.keys()].filter((k) => w[k] > 1e-4).sort((a, b) => w[b] - w[a]).slice(0, 4);
+      const sum = top.reduce((s, k) => s + w[k], 0);
+      const q = top.map((k) => Math.round((w[k] / sum) * 255));
+      q[0] += 255 - q.reduce((s, x) => s + x, 0);
+      while (top.length < 4) top.push(0), q.push(0);
+      for (let c = 0; c < 4; c++) if (!q[c]) top[c] = 0;
+      const N8 = [0, 1, 2].map((c) => Math.round(p.N[i * 3 + c] * 127));
+      const key = [0, 1, 2].map((c) => Math.round(p.P[i * 3 + c] * 1e5)).join(',') + '|' + N8.join(',') + '|' + top.join(',') + '|' + q.join(',') + '|' + role;
+      let id = seen.get(key);
+      if (id === undefined) {
+        id = pos.length / 3;
+        seen.set(key, id);
+        pos.push(p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]);
+        nrm.push(...N8);
+        joints.push(...top);
+        weights.push(...q);
+        roles.push(role);
+      }
+      return id;
+    };
+    if (p.triRole) {
+      for (let t = 0; t < p.idx.length; t += 3) {
+        const r = p.triRole[t / 3];
+        const a = emit(p.idx[t], r), b = emit(p.idx[t + 1], r), c = emit(p.idx[t + 2], r);
+        if (a !== b && b !== c && a !== c) index.push(a, b, c);
+      }
+    } else {
+      const n = p.P.length / 3;
+      const remap = new Int32Array(n);
+      for (let i = 0; i < n; i++) remap[i] = emit(i, p.roleOf ? p.roleOf[i] : ROLES.indexOf(p.role));
+      for (let t = 0; t < p.idx.length; t += 3) {
+        const a = remap[p.idx[t]], b = remap[p.idx[t + 1]], c = remap[p.idx[t + 2]];
+        if (a !== b && b !== c && a !== c) index.push(a, b, c);
+      }
+    }
+  }
+
+  // 리타깃 자료: 손끝 방향, 발바닥의 뒤꿈치·발끝, 머리 꼭대기
+  const ext = { bones: KEEP };
+  for (const s of ['L', 'R']) {
+    const hand = bonePos[KEEP.indexOf(`Hand.${s}`)];
+    const tip = at(nodeByName.has(`Middle3.${s}`) ? `Middle3.${s}` : `Middle2.${s}`);
+    ext[`handTip${s}`] = tip.toArray().map((x) => +x.toFixed(4));
+    // 발: 발 뼈에 가장 많이 실린 정점 중 바닥(가장 낮은 곳)의 뒤·앞 끝
+    const fi = KEEP.indexOf(`Foot.${s}`);
+    let minY = Infinity, minZ = Infinity, maxZ = -Infinity;
+    const foot = bonePos[fi];
+    for (let i = 0; i < roles.length; i++) {
+      if (joints[i * 4] !== fi || weights[i * 4] < 128) continue;
+      minY = Math.min(minY, pos[i * 3 + 1]);
+      minZ = Math.min(minZ, pos[i * 3 + 2]);
+      maxZ = Math.max(maxZ, pos[i * 3 + 2]);
+    }
+    // 뒤꿈치는 가장 뒤에서 조금 앞, 발끝은 가장 앞에서 조금 뒤(둥근 끝이 바닥에 파묻히지 않게)
+    ext[`heel${s}`] = [foot.x, Math.max(0, minY), maxZ - 0.015].map((x) => +x.toFixed(4));
+    ext[`toe${s}`] = [foot.x, Math.max(0, minY), minZ + 0.02].map((x) => +x.toFixed(4));
+    void hand;
+  }
+  let headTop = 0;
+  const hi = KEEP.indexOf('Head');
+  for (let i = 0; i < roles.length; i++) if (joints[i * 4] === hi) headTop = Math.max(headTop, pos[i * 3 + 1]);
+  ext.headTop = +headTop.toFixed(4);
+  const parents = KEEP.map((name, k) => {
+    for (let j = parent.get(nodeByName.get(name)); j !== undefined; j = parent.get(j)) {
+      const k = KEEP.indexOf(nameOf(j));
+      if (k >= 0) return k;
+    }
+    return k === 0 ? -1 : 0; // 여성 모델의 넓적다리는 Root에 달려 있다: 골반에 단다
+  });
+  console.log(`${model.id}: ${index.length / 3} tris, ${roles.length} verts (원래 ${prims.reduce((s, p) => s + p.P.length / 3, 0)}), 뼈 ${json.skins[0].joints.length}→${KEEP.length}, 돌림 ${flip}, 배율 ${scale.toFixed(5)}`);
+  return { id: model.id, pos: new Float32Array(pos), nrm: new Int8Array(nrm), joints: new Uint8Array(joints), weights: new Uint8Array(weights), roles: new Uint8Array(roles), index: new Uint16Array(index), bonePos, parents, ext };
+}
+
+// ── GLB 쓰기 ────────────────────────────────────────────────
+function writeGlb(chars) {
+  const chunks = [];
+  let offset = 0;
+  const bufferViews = [], accessors = [];
+  const view = (arr, stride, target) => {
+    const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    const pad = (4 - (offset % 4)) % 4;
+    if (pad) chunks.push(new Uint8Array(pad)), (offset += pad);
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, ...(stride ? { byteStride: stride } : {}), ...(target ? { target } : {}) });
+    chunks.push(bytes);
+    offset += bytes.length;
+    return bufferViews.length - 1;
+  };
+  /** 한 원소를 4바이트 경계에 맞춰 늘어놓는다(정점 속성) */
+  const strided = (arr, n, C) => {
+    const per = n * C.BYTES_PER_ELEMENT;
+    const stride = Math.ceil(per / 4) * 4;
+    if (stride === per) return { arr, stride: 0 };
+    const count = arr.length / n;
+    const out = new C((count * stride) / C.BYTES_PER_ELEMENT);
+    const k = stride / C.BYTES_PER_ELEMENT;
+    for (let i = 0; i < count; i++) for (let c = 0; c < n; c++) out[i * k + c] = arr[i * n + c];
+    return { arr: out, stride };
+  };
+  const accessor = (arr, type, componentType, count, opts = {}) => {
+    const n = SIZE[type];
+    const s = opts.vertex ? strided(arr, n, arr.constructor) : { arr, stride: 0 };
+    accessors.push({ bufferView: view(s.arr, s.stride, opts.target), componentType, count, type, ...(opts.normalized ? { normalized: true } : {}), ...(opts.min ? { min: opts.min, max: opts.max } : {}) });
+    return accessors.length - 1;
+  };
+  const nodes = [], meshes = [], skins = [], scenes = [{ nodes: [] }];
+  for (const c of chars) {
+    const n = c.roles.length;
+    // 자리는 16비트(KHR_mesh_quantization): 상자 가운데와 가장 긴 반쪽 길이로 되돌린다(0.03mm 안쪽)
+    const min = [0, 1, 2].map((k) => Math.min(...c.pos.filter((_, i) => i % 3 === k)));
+    const max = [0, 1, 2].map((k) => Math.max(...c.pos.filter((_, i) => i % 3 === k)));
+    const center = min.map((m, k) => (m + max[k]) / 2);
+    const half = Math.max(...min.map((m, k) => (max[k] - m) / 2));
+    const q = new Int16Array(n * 3);
+    for (let i = 0; i < n * 3; i++) q[i] = Math.round(((c.pos[i] - center[i % 3]) / half) * 32767);
+    const qmin = [0, 1, 2].map((k) => Math.min(...q.filter((_, i) => i % 3 === k)));
+    const qmax = [0, 1, 2].map((k) => Math.max(...q.filter((_, i) => i % 3 === k)));
+    c.dequant = new THREE.Matrix4().makeTranslation(center[0], center[1], center[2]).multiply(new THREE.Matrix4().makeScale(half, half, half));
+    // 법선과 역할은 한 정점 4바이트에 같이 둔다(x, y, z, 역할)
+    const nr = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      nr[i * 4] = c.nrm[i * 3];
+      nr[i * 4 + 1] = c.nrm[i * 3 + 1];
+      nr[i * 4 + 2] = c.nrm[i * 3 + 2];
+      nr[i * 4 + 3] = c.roles[i];
+    }
+    const nrView = view(nr, 4, 34962);
+    accessors.push({ bufferView: nrView, byteOffset: 0, componentType: 5120, normalized: true, count: n, type: 'VEC3' });
+    const NORMAL = accessors.length - 1;
+    accessors.push({ bufferView: nrView, byteOffset: 0, componentType: 5121, count: n, type: 'VEC4' });
+    const _ROLE = accessors.length - 1; // .w가 역할
+    const attributes = {
+      POSITION: accessor(q, 'VEC3', 5122, n, { vertex: true, target: 34962, normalized: true, min: qmin, max: qmax }),
+      NORMAL,
+      JOINTS_0: accessor(c.joints, 'VEC4', 5121, n, { vertex: true, target: 34962 }),
+      WEIGHTS_0: accessor(c.weights, 'VEC4', 5121, n, { vertex: true, target: 34962, normalized: true }),
+      _ROLE,
+    };
+    const indices = accessor(c.index, 'SCALAR', 5123, c.index.length, { target: 34963 });
+    meshes.push({ name: c.id, primitives: [{ attributes, indices, material: 0 }], extras: { roles: ROLES, dequant: [...center, half].map((x) => +x.toFixed(6)), ...c.ext } });
+    // 뼈: 회전 없이 부모에서의 자리만
+    const base = nodes.length + 1;
+    const rootNode = nodes.length;
+    nodes.push({ name: c.id, children: [] });
+    c.bonePos.forEach((b, k) => {
+      const p = c.parents[k];
+      const t = p < 0 ? b : b.clone().sub(c.bonePos[p]);
+      nodes.push({ name: KEEP[k], translation: t.toArray().map((x) => +x.toFixed(6)), children: [] });
+    });
+    c.parents.forEach((p, k) => (p < 0 ? nodes[rootNode].children.push(base + k) : nodes[base + p].children.push(base + k)));
+    const ibm = new Float32Array(KEEP.length * 16);
+    c.bonePos.forEach((b, k) => new THREE.Matrix4().makeTranslation(-b.x, -b.y, -b.z).multiply(c.dequant).toArray(ibm, k * 16));
+    skins.push({ joints: KEEP.map((_, k) => base + k), skeleton: base, inverseBindMatrices: accessor(ibm, 'MAT4', 5126, KEEP.length) });
+    nodes.push({ name: `${c.id}-mesh`, mesh: meshes.length - 1, skin: skins.length - 1 });
+    scenes[0].nodes.push(rootNode, nodes.length - 1);
+  }
+  for (const n of nodes) if (n.children && !n.children.length) delete n.children;
+  const json = {
+    asset: { version: '2.0', generator: 'scene-stage scripts/bake-street-npcs.mjs', copyright: 'Quaternius — Ultimate Modular Men & Women (CC0 1.0)' },
+    extensionsUsed: ['KHR_mesh_quantization'],
+    extensionsRequired: ['KHR_mesh_quantization'],
+    scene: 0,
+    scenes,
+    nodes,
+    meshes,
+    skins,
+    materials: [{ name: 'npc', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0.02, roughnessFactor: 0.72 } }],
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: offset }],
+  };
+  const bin = Buffer.concat([...chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength)), Buffer.alloc((4 - (offset % 4)) % 4)]);
+  let js = Buffer.from(JSON.stringify(json));
+  js = Buffer.concat([js, Buffer.alloc((4 - (js.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + js.length + 8 + bin.length, 8);
+  const ch = (len, type) => {
+    const b = Buffer.alloc(8);
+    b.writeUInt32LE(len, 0);
+    b.writeUInt32LE(type, 4);
+    return b;
+  };
+  return Buffer.concat([head, ch(js.length, 0x4e4f534a), js, ch(bin.length, 0x004e4942), bin]);
+}
+
+const chars = [];
+for (const m of MODELS) chars.push(bake(m, parseGlb(await source(m.file))));
+const out = writeGlb(chars);
+await mkdir(dirname(OUT), { recursive: true });
+await writeFile(OUT, out);
+console.log(`${OUT}: ${(out.length / 1024).toFixed(1)} KB`);
