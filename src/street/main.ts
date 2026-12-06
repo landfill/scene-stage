@@ -763,7 +763,8 @@ function stepPoster(dir: 1 | -1, from?: HTMLButtonElement) {
     .sort((a, b) => a.slot.u - b.slot.u || b.slot.y - a.slot.y);
   const i = order.findIndex(({ work }) => work === chosen);
   const next = order[i + dir] ?? (dir === 1 ? order[0] : order[order.length - 1]);
-  if (!next) return;
+  // 벽 포스터가 하나뿐인 건물(1번가 갤러리)에서는 옮겨 갈 곳이 없다
+  if (!next || next.work === chosen) return;
   select(next.work, true, () => {
     frame(performance.now());
     if (from && !from.hidden) from.focus({ preventScroll: true });
