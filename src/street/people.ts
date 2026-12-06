@@ -7,7 +7,7 @@ import { hillY } from './district';
 import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
-import { BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { AFRAME, BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
@@ -610,7 +610,7 @@ function spots(): Spot[] {
     { x: 3.05, z: 3.15, yaw: yawToward(1, 0), acts: ['stand', 'pocket'], venue: 'cinema' },
     { x: -3.75, z: 6.3, yaw: yawToward(-1, 0), acts: ['stand', 'pocket'], venue: 'gallery' },
     { x: -3.75, z: 15.7, yaw: yawToward(-1, 0), acts: ['stand', 'phone'], venue: 'gallery' },
-    at(13.2, -12.8, { x: 14.05, z: -13.35 }, ['stand', 'pocket'], 'cafe'),
+    at(15.85, -12.65, AFRAME, ['stand', 'pocket'], 'cafe'),
     // 12번가 재즈바 포스터 앞
     at(-15.9, -9.6, onFacade(BAR_V, -2.15, 0), ['stand', 'pocket'], 'bar'),
     at(-15.7, -14.5, onFacade(BAR_V, 2.15, 0), ['stand', 'phone'], 'bar'),
