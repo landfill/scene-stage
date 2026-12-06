@@ -53,7 +53,7 @@ const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.sp
 
 // ── 화면 뼈대 ─────────────────────────────────────────────────
 document.querySelector('#app')!.innerHTML = `
-<main class="street" id="street" data-mode="loading" data-render="off" aria-labelledby="street-title" aria-describedby="street-desc">
+<main class="street" id="street" data-mode="loading" data-render="off" inert aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
   <h1 class="sr" id="street-title">아트스트리트 — 피아노홀·재즈바·극장·카드룸·갤러리</h1>
   <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
@@ -147,7 +147,7 @@ type Mode = 'loading' | 'street' | 'travel' | 'front' | 'venue' | 'arcade';
 let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
-  root.dataset.mode = m;
+  if (root.dataset.ready) root.dataset.mode = m;
   if (m === 'front' || m === 'venue' || m === 'arcade') speech?.clear(performance.now() / 1000);
 };
 let world!: StreetWorld;
@@ -239,8 +239,11 @@ async function boot() {
   start();
   if (shot) requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready')));
   else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
-  loading.done(!!shot);
   speechStart = performance.now() + 1200;
+  // 막이 사라질 때까지 거리 조작과 소리를 기다린다.
+  await loading.done(!!shot);
+  root.inert = false;
+  root.dataset.mode = mode;
   root.dataset.ready = '1';
 }
 
@@ -324,8 +327,8 @@ function frame(now: number) {
     if (walkingStreet && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
     else speech.clear(now / 1000);
   }
-  sound.update(cam.position, rig.yaw, Math.hypot(rig.vx, rig.vz));
-  if (world.nearBustedPlayer && !reduced()) sound.sigh(now / 1000);
+  sound.update(cam.position);
+  sound.sigh(now / 1000, world.nearBustedPlayer && !reduced());
   root.dataset.x = rig.x.toFixed(2);
   root.dataset.z = rig.z.toFixed(2);
   root.dataset.yaw = rig.yaw.toFixed(3);
@@ -403,7 +406,7 @@ function stepSound(v: number, dt: number) {
 let wheelV = 0;
 let yawFling = 0;
 addEventListener('keydown', (ev) => {
-  if (mode === 'venue' || mode === 'arcade' || mode === 'loading' || ev.defaultPrevented) return;
+  if (root.inert || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
   sound.wake();
   const k = ev.key;
   const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'W', 'A', 'S', 'D', 'Q', 'E', 'Shift'];
@@ -441,8 +444,8 @@ let dragging = false;
 let swallowClick = false;
 const fovH = () => 2 * Math.atan(Math.tan((world.camera.fov * Math.PI) / 360) * world.camera.aspect);
 root.addEventListener('pointerdown', (ev) => {
-  sound.wake();
-  if (mode === 'venue' || mode === 'loading' || ev.button > 0) return;
+  if (root.inert || mode === 'venue' || mode === 'arcade' || ev.button > 0) return;
+  if (ev.pointerType === 'mouse') sound.wake();
   if ((ev.target as Element).closest('.hud, .back, a')) return;
   drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: rig.yaw, pitch: rig.pitch, moved: false, lx: ev.clientX, lt: performance.now(), vy: 0 };
   swallowClick = false;
@@ -483,6 +486,8 @@ root.addEventListener('pointermove', (ev) => {
 });
 const endDrag = (ev: PointerEvent) => {
   if (!drag || drag.id !== ev.pointerId) return;
+  // 터치·펜은 화면에서 뗄 때 브라우저가 오디오 재생을 허용한다.
+  if (ev.type === 'pointerup' && ev.pointerType !== 'mouse') sound.wake();
   const d = drag;
   drag = null;
   dragging = false;
@@ -646,9 +651,9 @@ function selectAt(v: Venue, w: Work | null) {
 /** 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일 */
 function go(id: VenueId, slug?: string, push = true, then?: () => void) {
   const v = venueById(id)!;
-  if (mode === 'travel' || mode === 'venue') return;
+  if (root.inert || mode === 'travel' || mode === 'venue') return;
   speech?.clear(performance.now() / 1000);
-  sound.wake();
+  if (push) sound.wake();
   const w = bySlug(slug) ?? (at === v ? chosen : null) ?? defaultWork(v);
   // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
   if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
@@ -839,7 +844,7 @@ let leaving = false;
 
 // ── 입장과 감상 ──────────────────────────────────────────────
 function enter() {
-  if (!at || (!chosen && !at.game) || (mode !== 'front' && mode !== 'travel')) return;
+  if (root.inert || !at || (!chosen && !at.game) || (mode !== 'front' && mode !== 'travel')) return;
   const v = at,
     w = chosen;
   travel = null;
@@ -973,7 +978,7 @@ let arcadeSession: AbortController | null = null;
 let activeCabinet: VenueId = 'bar';
 let stepChase: ReturnType<typeof import('../games/stepchase').mountStepChase> | null = null;
 cabinets.forEach((button) => button.onclick = () => {
-  if (mode !== 'street' || button.hidden) return;
+  if (root.inert || mode !== 'street' || button.hidden) return;
   const id = button.dataset.at as VenueId;
   const cabinetSpec = CABINETS.find((c) => c.venue === id)!;
   activeCabinet = id;
@@ -1253,6 +1258,7 @@ const syncSound = () => {
   soundBtn.querySelector('.sr')!.textContent = sound.enabled ? '소리 켜짐' : '소리 꺼짐';
 };
 soundBtn.onclick = () => {
+  if (root.inert) return;
   sound.wake();
   sound.toggle();
   syncSound();

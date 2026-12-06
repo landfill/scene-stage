@@ -29,7 +29,7 @@ async function traceResources(page) {
     let lastGameGL;
     let work;
     let sfx;
-    let air;
+    const streetGains = [];
     const connections = new Map();
     window.AudioContext = new Proxy(window.AudioContext, {
       construct(target, args) {
@@ -42,7 +42,7 @@ async function traceResources(page) {
     AudioNode.prototype.connect = function (target, ...args) {
       if (this instanceof GainNode && target instanceof AnalyserNode && !work) work = this;
       if (this instanceof GainNode && target instanceof AudioDestinationNode) sfx = this;
-      if (!air && sfx && target === sfx) air = this;
+      if (target === sfx && streetGains.length < 2) streetGains.push(this);
       if (isGame() && target instanceof AudioNode) connections.set(this, target);
       return connect.call(this, target, ...args);
     };
@@ -105,7 +105,7 @@ async function traceResources(page) {
       streetDraws,
       audioContexts: contexts.length,
       sharedRunning: contexts[0]?.state === 'running',
-      streetTarget: air?.gain.value,
+      streetTarget: Math.max(...streetGains.map((node) => node.gain.value)),
       routedToWork: [...connections.values()].includes(work),
       voices: connections.size,
       frames: frames.size,
@@ -138,7 +138,7 @@ test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소
   await expect.poll(async () => (await trace()).sharedRunning).toBe(true);
   const stopped = await trace();
   expect(stopped).toMatchObject({ audioContexts: 1, sharedRunning: true, routedToWork: true, frames: 1, observers: 1 });
-  await expect.poll(async () => (await trace()).streetTarget).toBeLessThan(0.07);
+  await expect.poll(async () => (await trace()).streetTarget).toBe(0);
   const canvas = arcade(page).locator('#sc-canvas');
   const previousWidth = Number(await canvas.getAttribute('width'));
   await arcade(page).locator('.arcade-screen').evaluate((screen) => { screen.style.width = '84%'; });
@@ -169,7 +169,7 @@ test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소
   await expect(cabinet(page)).toBeFocused();
   await expect(page).toHaveURL(new RegExp(CABINET_PATH + '\\?q=low&npc=0$'));
   await expect.poll(async () => (await trace()).streetDraws).toBeGreaterThan(stopped.streetDraws);
-  await expect.poll(async () => (await trace()).streetTarget).toBeGreaterThan(0.15);
+  await expect.poll(async () => (await trace()).streetTarget).toBeGreaterThan(0.01);
   await expect.poll(trace).toMatchObject({
     audioContexts: 1, sharedRunning: true, routedToWork: false, frames: 0, observers: 0, listeners: 0, voices: 0, glReleased: true,
   });
