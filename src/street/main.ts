@@ -262,6 +262,19 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   // 극장 위층(차양 위 큰 포스터와 양 끝 위층 방)을 길 건너에서 올려다본다, 88번가 피아노홀 앞 입간판
   upper: { x: -3.6, z: 8.5, yaw: yawToward(9, -1.2), pitch: 0.36 },
   stands: { x: 4.2, z: -16.8, yaw: yawToward(-1.6, -6), pitch: -0.04 },
+  // 입간판 판을 바로 앞에서 읽는 자리: 88번가 피아노홀 둘을 함께, 12번가 재즈바는 하나씩(HALL_STANDS·BAR_STANDS 앞)
+  'stand-hall':
+    innerWidth / innerHeight < 0.8
+      ? { x: 1.66, z: -20.03, yaw: yawToward(0.252, -0.968), pitch: -0.137 }
+      : { x: 1.835, z: -20.71, yaw: yawToward(0.252, -0.968), pitch: -0.17 },
+  'stand-bar-0':
+    innerWidth / innerHeight < 0.8
+      ? { x: -13.44, z: -8.62, yaw: yawToward(-0.984, 0.177), pitch: -0.19 }
+      : { x: -13.83, z: -8.55, yaw: yawToward(-0.984, 0.177), pitch: -0.228 },
+  'stand-bar-1':
+    innerWidth / innerHeight < 0.8
+      ? { x: -13.44, z: -15.38, yaw: yawToward(-0.984, -0.177), pitch: -0.19 }
+      : { x: -13.83, z: -15.45, yaw: yawToward(-0.984, -0.177), pitch: -0.228 },
   cinema: { x: -2.5, z: 14, yaw: yawToward(7.9, -7), pitch: 0.05 },
   gallery: { x: 2.6, z: 5, yaw: yawToward(-9.5, 6), pitch: 0.05 },
   back: { x: 0, z: -20, yaw: Math.PI, pitch: 0.02 },
