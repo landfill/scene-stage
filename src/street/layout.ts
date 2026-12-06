@@ -483,8 +483,8 @@ export const CABINETS = [
   { x: 2.6, z: 12.5, yaw: -1.0, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
   // 광장 동쪽 남쪽 화단 앞: 광장 안내판(5, -4.2) 왼쪽으로 시선을 비워 광장 (0, -4)과 카드룸 앞 모두에서 화면이 보인다.
   { x: 12.3, z: -7.8, yaw: -1.8, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
-  // 들머리 길 북쪽 끝(극장 북쪽 데크 앞): 극장 북쪽 포스터 앞자리를 비우고 들머리 길 (0.3, 22)과 갤러리 앞을 향한다.
-  { x: 2.6, z: 1.5, yaw: -0.45, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
+  // 갤러리 남쪽 콘크리트 벽 앞 서쪽 인도: 문·포스터·자전거 거치대·볼라드·들머리 안내판 시선을 비우고 들머리 길 (0.3, 22)과 갤러리 앞을 향한다.
+  { x: -3.4, z: 19.5, yaw: 1.92, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
 ];
 export const CABINET_POSES = Object.fromEntries(CABINETS.map((c) => {
   const face = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };

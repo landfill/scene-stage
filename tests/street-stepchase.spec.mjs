@@ -318,13 +318,13 @@ async function walkTo(page, tx, tz) {
   }
 }
 
-test('동선에서 극장·갤러리·카드룸 오락기에 다가가면 버튼이 생기고 눌러서 게임을 연다', async ({ page, isMobile }) => {
+test('동선에서 갤러리·극장·카드룸 오락기에 다가가면 버튼이 생기고 눌러서 게임을 연다', async ({ page, isMobile }) => {
   const activate = (locator) => (isMobile ? locator.tap() : locator.click());
-  // 들머리에서 출발해 극장 → 갤러리 → 광장 카드룸 오락기 순으로 걸어가며 확인한다.
+  // 들머리에서 출발해 갤러리 → 극장 → 광장 카드룸 오락기 순으로 걸어가며 확인한다.
   await open(page, '/' + options);
   const stops = [
-    { id: 'cinema', x: 0.3, z: 22.0 },
-    { id: 'gallery', x: 0.3, z: 10.0 },
+    { id: 'gallery', x: 0.3, z: 22.0 },
+    { id: 'cinema', x: 0.3, z: 18.0 },
     { id: 'cafe', x: 1.5, z: -5.0 },
   ];
   for (const { id, x, z } of stops) {
