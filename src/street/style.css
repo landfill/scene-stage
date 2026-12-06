@@ -108,10 +108,25 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .link.chalk-origin .origin-label { display: inline; }
 .chalk-line[aria-pressed='true'], .chalk-line:hover, .chalk-line:focus-visible { background: rgba(255, 209, 134, 0.16); }
 
+/* 건물 앞 아래 줄: 이전 작품 · 입장 · 다음 작품. 화면 아래 가운데에 늘 같은 자리 */
+.front-bar {
+  position: absolute; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); pointer-events: none;
+}
+/* 이전·다음 작품: 입장 버튼 양옆의 둥근 버튼(손가락으로도 누를 만한 46px) */
+.poster-step {
+  flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; pointer-events: auto; cursor: pointer;
+  border: 1px solid rgba(255, 228, 180, 0.55); border-radius: 50%; background: rgba(10, 9, 16, 0.6); color: var(--lamp);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-family: var(--display); font-size: 26px; line-height: 1;
+}
+.poster-step > span[aria-hidden] { margin-top: -3px; }
+.poster-step[hidden] { display: none; }
+.poster-step:hover, .poster-step:focus-visible { background: rgba(48, 38, 24, 0.78); border-color: rgba(255, 228, 180, 0.9); }
+.poster-step:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }
 /* 입장: 건물 앞에 서 있으면 화면 아래 가운데에 늘 보이는 불 켜진 버튼(장면 속 문을 눌러도 들어간다) */
 .go-in {
-  position: absolute; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px)); transform: translateX(-50%); pointer-events: auto;
-  display: inline-flex; align-items: center; gap: 10px; min-height: 46px; max-width: calc(100vw - 32px); padding: 0 22px 0 18px; border: 0; border-radius: 23px; cursor: pointer;
+  position: relative; min-width: 0; pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 10px; min-height: 46px; max-width: 100%; padding: 0 22px 0 18px; border: 0; border-radius: 23px; cursor: pointer;
   background: linear-gradient(180deg, #ffd59a, #f3b25e); color: #2a1606; font-family: var(--display); font-size: 16px; font-weight: 700; letter-spacing: 0.04em;
   box-shadow: 0 0 0 1px rgba(255, 228, 180, 0.7), 0 8px 28px rgba(255, 168, 70, 0.45); animation: go-in-glow 2.6s ease-in-out infinite;
 }

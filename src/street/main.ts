@@ -55,7 +55,7 @@ document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" inert aria-labelledby="street-title" aria-describedby="street-desc">
   <canvas class="view" id="view" aria-hidden="true"></canvas>
   <h1 class="sr" id="street-title">아트스트리트 — 피아노홀·재즈바·극장·카드룸·갤러리</h1>
-  <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다.</p>
+  <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다. 건물 앞에서는 대괄호 키나 이전·다음 작품 버튼으로 다른 작품을 고릅니다.</p>
   <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
        (톱니 지붕 12번가 재즈바 정면이 들머리 안내판 뒤에 겹쳐, 작품 줄을 눌러도 정면 버튼이 받았다) -->
   <div class="spots" id="venues">
@@ -102,7 +102,11 @@ document.querySelector('#app')!.innerHTML = `
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span><span class="origin-label" aria-hidden="true">원본 서비스 ↗</span></a>
     <a class="spot link" id="hall-channel" href="https://www.youtube.com/@88thStPianoHall" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
-    <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
+    <div class="front-bar">
+      <button class="poster-step" id="poster-prev" aria-keyshortcuts="[" hidden><span class="sr">이전 작품</span><span aria-hidden="true">‹</span></button>
+      <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
+      <button class="poster-step" id="poster-next" aria-keyshortcuts="]" hidden><span class="sr">다음 작품</span><span aria-hidden="true">›</span></button>
+    </div>
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">거리로 돌아가기</button>
   </section>
@@ -133,6 +137,9 @@ const curtain = $('#curtain');
 const hint = $('#hint');
 const bill = $('#bill');
 const door = $<HTMLButtonElement>('#enter');
+/** 건물 앞의 이전·다음 작품 버튼(키보드는 [ ]) */
+const posterPrev = $<HTMLButtonElement>('#poster-prev');
+const posterNext = $<HTMLButtonElement>('#poster-next');
 /** 장면 속 문 위에 겹친 투명한 버튼(문을 눌러도 들어간다). 입장 버튼(#enter)은 화면 아래 가운데에 늘 보인다 */
 const doorSpot = $<HTMLButtonElement>('#door-spot');
 const origin = $<HTMLAnchorElement>('#origin');
@@ -367,13 +374,17 @@ const has = (...k: string[]) => k.some((x) => keys.has(x));
 function walk(dt: number) {
   const fwd = (has('ArrowUp', 'w', 'W') ? 1 : 0) - (has('ArrowDown', 's', 'S') ? 1 : 0);
   const strafe = (has('d', 'D') ? 1 : 0) - (has('a', 'A') ? 1 : 0);
-  const turnKey = (has('ArrowLeft', 'q', 'Q') ? 1 : 0) - (has('ArrowRight', 'e', 'E') ? 1 : 0);
-  // 건물 앞에서 ←→는 포스터를 고른다
-  const turning = mode === 'front' ? 0 : turnKey;
+  // 방향키는 거리에서도 건물 앞에서도 같은 뜻이다: ↑↓ 앞뒤로 걷기, ←→ 돌기(포스터 고르기는 [ ]와 화면 버튼)
+  const turning = (has('ArrowLeft', 'q', 'Q') ? 1 : 0) - (has('ArrowRight', 'e', 'E') ? 1 : 0);
   rig.turn += (turning * 1.7 - rig.turn) * Math.min(1, dt * 8);
   rig.yaw += rig.turn * dt;
   if (!dragging) rig.yaw += yawFling * dt;
   yawFling *= Math.exp(-dt * 5);
+  // 거리에서 키로 걷거나 돌면 시선을 눈높이 가까이로 천천히 내린다: 건물 앞에서 높이 걸린 포스터를 올려보던
+  // 고개 그대로 걸어 나가면 다음 건물의 포스터·문이 화면 아래로 빠진다(키보드에는 고개를 드는·숙이는 키가 없다)
+  if (mode === 'street' && !dragging && (fwd || strafe || turning)) rig.pitch += (clamp(rig.pitch, -0.1, 0.12) - rig.pitch) * Math.min(1, dt * 2);
+  // 건물 앞에서 돌아서 건물을 등지면(포스터 버튼이 사라지는 각도) 건물 앞을 떠난다. 걸어서 벗어나는 것은 아래에서
+  if (mode === 'front' && at && !facing(at)) leaveFront(false);
   const run = has('Shift') ? 2.1 : 1;
   const speed = 2.4 * run;
   // 바라보는 쪽(-z가 yaw 0)
@@ -395,9 +406,12 @@ function walk(dt: number) {
     // 서 있는 사람을 지나쳐 걷지 않는다
     const q = world.repel(p.x, p.z);
     const ok = walkable(q.x, q.z);
+    const ox = rig.x,
+      oz = rig.z;
     rig.x = ok ? q.x : p.x;
     rig.z = ok ? q.z : p.z;
-    if (mode === 'front' && v > 0.6) leaveFront(false);
+    // 건물 앞에서 실제로 걸어 자리를 옮기면 건물 앞을 떠난다(벽·조각에 막혀 제자리면 그대로 선다)
+    if (mode === 'front' && v > 0.6 && Math.hypot(rig.x - ox, rig.z - oz) > 0.3 * dt) leaveFront(false);
     stepSound(v, dt);
     if (v > 0.3) hint.classList.add('gone');
   } else {
@@ -418,13 +432,16 @@ addEventListener('keydown', (ev) => {
   sound.wake();
   const k = ev.key;
   const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'W', 'A', 'S', 'D', 'Q', 'E', 'Shift'];
-  if (moveKeys.includes(k) && (mode === 'street' || mode === 'front')) {
-    // 건물 앞의 ←→는 포스터 고르기
-    if (mode === 'front' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+  // 건물 앞의 [ ]는 이전·다음 작품(한글 입력 중에도 같은 자리의 키로 읽는다)
+  const bracket = k === '[' || ev.code === 'BracketLeft' ? -1 : k === ']' || ev.code === 'BracketRight' ? 1 : 0;
+  if (bracket && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (at && (mode === 'front' || stepping())) {
       ev.preventDefault();
-      stepPoster(k === 'ArrowRight' ? 1 : -1);
-      return;
+      stepPoster(bracket);
     }
+    return;
+  }
+  if (moveKeys.includes(k) && (mode === 'street' || mode === 'front')) {
     keys.add(k);
     if (k.startsWith('Arrow')) ev.preventDefault();
   }
@@ -544,7 +561,8 @@ interface Pose {
   yaw: number;
   pitch: number;
 }
-let travel: { pts: { x: number; z: number }[]; i: number; to: Pose; v: number; done: () => void; settle: number; free: boolean } | null = null;
+interface Travel { pts: { x: number; z: number }[]; i: number; to: Pose; v: number; done: () => void; settle: number; free: boolean }
+let travel: Travel | null = null;
 function goTo(to: Pose, done: () => void, free = false) {
   if (reduced()) {
     curtainFlash(() => {
@@ -725,8 +743,18 @@ function select(w: Work | null, move = true, done?: () => void) {
     });
   }
 }
-function stepPoster(dir: 1 | -1) {
+/** 포스터를 바꾸며 옮겨 서는 걸음(그동안에도 이전·다음 작품 버튼과 입장 버튼을 그대로 둔다) */
+let stepTravel: Travel | null = null;
+const stepping = () => mode === 'travel' && !!travel && travel === stepTravel;
+/** 같은 건물의 이전·다음 벽 포스터를 고르고 그 앞으로 옮겨 선다. from은 누른 화면 버튼(초점을 그 버튼에 남긴다) */
+function stepPoster(dir: 1 | -1, from?: HTMLButtonElement) {
   if (!at || !chosen) return;
+  if (stepping()) {
+    // 옮겨 서는 중에 또 누르면 그 자리에서 다음 포스터로 이어 간다
+    stepTravel = null;
+    cancelTravel();
+  }
+  if (mode !== 'front') return;
   const venue = at;
   // 화면 왼쪽에서 오른쪽 순서(정면의 u), 같은 열이면 위에서 아래로(벽 포스터만 순회)
   const order = venueAssignment
@@ -738,11 +766,16 @@ function stepPoster(dir: 1 | -1) {
   if (!next) return;
   select(next.work, true, () => {
     frame(performance.now());
-    focusSelection();
+    if (from && !from.hidden) from.focus({ preventScroll: true });
+    else focusSelection();
   });
+  stepTravel = travel;
+  if (from) return;
   const btn = root.querySelector<HTMLButtonElement>(`.poster[data-work="${next.work.slug}"]`);
   if (btn && !btn.hidden) btn.focus({ preventScroll: true });
 }
+posterPrev.onclick = () => stepPoster(-1, posterPrev);
+posterNext.onclick = () => stepPoster(1, posterNext);
 function renderBill() {
   const w = chosen;
   if (!w && at?.game) {
@@ -1168,7 +1201,11 @@ function place() {
   const doorQ = dv ? A.doors.get(dv.id) : null;
   const dr = doorQ && (mode === 'front' || mode === 'travel' || mode === 'street') ? world.project(doorQ, W, H) : null;
   // 입장 버튼은 건물 앞에 서 있으면 늘 화면 아래 가운데에. 장면 속 문은 투명한 버튼으로 겹쳐 눌러도 들어간다
-  door.hidden = !(v && mode === 'front' && (chosen || v.game));
+  // 포스터를 바꾸며 옮겨 서는 동안에도 아래 줄(이전·입장·다음)을 그대로 둔다
+  const standing = mode === 'front' || stepping();
+  door.hidden = !(v && standing && (chosen || v.game));
+  // 이전·다음 작품: 벽 포스터가 둘 이상인 건물 앞에서(52번가 카드룸은 고를 작품이 없다)
+  posterPrev.hidden = posterNext.hidden = !(v && standing && chosen && venueAssignment.get(v.id)!.wall.length > 1);
   put(doorSpot, dr, 4);
   const chalkOrigin = !!(chosen && v && mode === 'front' && barChalkSet.has(chosen.slug) && chosen.originalUrl);
   const linkQ = !chalkOrigin && chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
@@ -1250,8 +1287,8 @@ function showHint(kind: 'street' | 'front' | 'cafe') {
         ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 그 건물로'
         : '끌어서 둘러보기 · <span class="k">↑↓←→</span> 걷기 · 바닥을 누르면 그곳으로 · 안내판을 누르면 그 건물로'
       : coarse
-        ? '작품을 누르면 다가가 읽습니다 · 아래 ‘입장’을 누르면 들어갑니다'
-        : '작품을 누르면 다가가 읽습니다 · <span class="k">←→</span> 다른 작품 · 아래 ‘입장’을 누르면 들어갑니다 · <span class="k">Esc</span> 물러서기';
+        ? '작품이나 <span class="k">‹ ›</span>를 누르면 다른 작품으로 · 아래 ‘입장’을 누르면 들어갑니다'
+        : '<span class="k">↑↓←→</span> 걷기 · <span class="k">[ ]</span> 다른 작품 · 아래 ‘입장’을 누르면 들어갑니다 · <span class="k">Esc</span> 물러서기';
   hint.classList.remove('gone');
   clearTimeout(hintTimer);
   hintTimer = window.setTimeout(() => hint.classList.add('gone'), 9000);
