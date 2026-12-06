@@ -710,6 +710,49 @@ test('키보드만으로 거리 → 건물 앞 → 작품 고르기 → 입장 �
   expect(errors).toEqual([]);
 });
 
+test('작품 표지를 기다리지 않고 거리가 열리고, 늦게 온 표지가 포스터에 들어간다(#99)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 거리는 원본 JPG가 아니라 WebP 표지를 받는다. 표지 응답을 붙잡아 둔다
+  let release;
+  const hold = new Promise((ok) => (release = ok));
+  const asked = [];
+  await page.route('**/covers/*', async (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    await hold;
+    await route.continue();
+  });
+  // 붙잡힌 그림이 문서의 load 이벤트를 늦출 수 있어 load를 기다리지 않는다
+  await page.goto('/works/evening-chorale', { waitUntil: 'commit' });
+  await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  // 표지가 하나도 오지 않았는데 거리가 열리고 그 포스터 앞에 선다
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.every((p) => p.endsWith('.webp')), asked.join(', ')).toBe(true);
+  const poster = page.locator('.poster[data-work="evening-chorale"]');
+  await expect(poster).toBeVisible();
+  const brightness = async () => {
+    const png = await page.screenshot({ clip: await poster.boundingBox() });
+    // PNG를 풀지 않고 캔버스로 읽는다
+    return page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + b64;
+      await img.decode();
+      const c = new OffscreenCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, img.width, img.height).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      return s / (d.length / 4) / 3;
+    }, png.toString('base64'));
+  };
+  const before = await brightness();
+  release();
+  await expect.poll(brightness, { timeout: 20_000 }).toBeGreaterThan(before + 15);
+  expect(errors).toEqual([]);
+});
+
 test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
   for (const [w, h] of [
     [320, 640],
