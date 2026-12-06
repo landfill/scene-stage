@@ -25,6 +25,15 @@ export function preloadGame() {
 
 type Phase = 'enter' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
+/** 조작 줄 아이콘(글자 대신). 소리·전체 화면은 눌림 표시(aria-pressed)에 따라 CSS가 두 모양 가운데 하나를 보인다 */
+const svg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`;
+const ICON = {
+  back: svg('<path d="M5.2 13.5A7 7 0 1 0 7 6.6"/><path d="M7.4 2.8 6.6 6.9l4.1.8"/><text x="12.4" y="15.6">10</text>'),
+  fwd: svg('<path d="M18.8 13.5A7 7 0 1 1 17 6.6"/><path d="m16.6 2.8.8 4.1-4.1.8"/><text x="11.6" y="15.6">10</text>'),
+  mute: svg('<path class="fill" d="M4 9h3.5L12 5v14l-4.5-4H4z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="m15.5 9.5 5 5m0-5-5 5"/>'),
+  full: svg('<path class="on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="off" d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/>'),
+};
+
 export class VenueRoom {
   private inst: WorkInstance | null = null;
   private work: Work | null = null;
@@ -310,10 +319,10 @@ export class VenueRoom {
       <button class="v-btn v-play" data-act="play" aria-label="재생" disabled>재생</button>
       <span class="v-time"><span class="v-now">0:00</span><span aria-hidden="true"> / </span><span class="v-end-time">${clock(w.runtime, false)}</span></span>
       <input class="v-seek" type="range" min="0" max="${w.runtime}" step="0.1" value="0" aria-label="재생 위치" disabled>
-      <button class="v-btn" data-act="back" aria-label="10초 뒤로">−10초</button>
-      <button class="v-btn" data-act="fwd" aria-label="10초 앞으로">+10초</button>
-      <button class="v-btn" data-act="mute" aria-pressed="false">소리 끄기</button>
-      <button class="v-btn v-full" data-act="full" aria-pressed="false">전체 화면</button>
+      <button class="v-btn v-icon" data-act="back" aria-label="10초 뒤로" title="10초 뒤로 (←)">${ICON.back}</button>
+      <button class="v-btn v-icon" data-act="fwd" aria-label="10초 앞으로" title="10초 앞으로 (→)">${ICON.fwd}</button>
+      <button class="v-btn v-icon v-mute" data-act="mute" aria-label="소리 끄기" aria-pressed="false" title="소리 끄기 (M)">${ICON.mute}</button>
+      <button class="v-btn v-icon v-full" data-act="full" aria-label="전체 화면" aria-pressed="false" title="전체 화면 (F)">${ICON.full}</button>
       <div class="v-ctrls" role="group" aria-label="작품 조작"></div>
       <button class="v-btn v-exit" data-act="exit">나가기</button>
     </div>
@@ -407,9 +416,10 @@ export class VenueRoom {
   private toggleMute() {
     this.muted = !this.muted;
     setMuted(this.muted);
+    // 이름은 그대로 두고 눌림 표시로 꺼짐을 알린다(아이콘은 눌림 표시를 따라 스피커 ↔ 스피커에 ×)
     const b = this.el.querySelector<HTMLButtonElement>('[data-act="mute"]')!;
     b.setAttribute('aria-pressed', String(this.muted));
-    b.textContent = this.muted ? '소리 켜기' : '소리 끄기';
+    b.title = this.muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
   }
   private again() {
     if (!this.inst) return;
@@ -429,8 +439,9 @@ export class VenueRoom {
     const on = !!document.fullscreenElement || this.el.classList.contains('maxed');
     const b = this.el.querySelector<HTMLButtonElement>('[data-act="full"]');
     if (!b) return;
-    // 이름은 그대로 두고 눌림 표시로 켜짐을 알린다(좁은 화면에서 조작 줄이 한 줄 더 늘지 않게)
+    // 이름은 그대로 두고 눌림 표시로 켜짐을 알린다(아이콘은 펼치기 ↔ 접기)
     b.setAttribute('aria-pressed', String(on));
+    b.title = on ? '전체 화면 끄기 (F)' : '전체 화면 (F)';
   }
   private fail() {
     this.setPhase('error');

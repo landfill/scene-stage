@@ -300,6 +300,13 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .v-play { min-width: 88px; font-weight: 700; color: #2a1606; background: linear-gradient(180deg, #ffd59a, #f3b25e); box-shadow: 0 0 0 1px rgba(255, 228, 180, 0.5); }
 .v-play:hover:not(:disabled) { color: #2a1606; background: linear-gradient(180deg, #ffe2b4, #f7bf72); }
 .v-exit { margin-left: auto; }
+/* 아이콘 단추(10초 뒤·앞, 소리, 전체 화면): 손가락으로 누를 만한 둥근 단추 */
+.v-icon { min-width: 40px; padding: 0 8px; display: inline-grid; place-items: center; }
+.v-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.v-icon svg .fill { fill: currentColor; stroke: none; }
+.v-icon svg text { fill: currentColor; stroke: none; font-family: var(--label); font-size: 7.5px; font-weight: 600; text-anchor: middle; letter-spacing: 0; }
+.v-icon .off, .v-icon[aria-pressed='true'] .on { display: none; }
+.v-icon[aria-pressed='true'] .off { display: inline; }
 .v-time { font-family: var(--label); font-size: 15px; letter-spacing: 0.06em; color: var(--fg-2); min-width: 86px; }
 .v-seek { flex: 1 1 160px; min-width: 120px; accent-color: var(--lamp); }
 .v-ctrls { display: flex; flex-wrap: wrap; gap: 6px; }
