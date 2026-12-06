@@ -49,34 +49,35 @@ export class StreetSound {
       b2 = 0.95 * b2 + w * 0.048056;
       d[i] = (b0 + b1 + b2 + w * 0.05) * 0.9;
     }
-    // 저녁 공기: 아주 낮게 깔린 바람과 먼 도시의 웅웅거림
+    // 저녁 바람: 저역이 새지 않도록 고역 통과 필터를 세 번 거친다.
     this.bed = ctx.createGain();
     this.bed.gain.value = 0;
     this.bed.connect(out);
     const air = ctx.createBufferSource();
     air.buffer = this.noise;
     air.loop = true;
+    let wind: AudioNode = air;
+    for (let i = 0; i < 3; i++) {
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 440;
+      wind.connect(hp);
+      wind = hp;
+    }
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 420;
+    lp.frequency.value = 1250;
     const airG = ctx.createGain();
-    airG.gain.value = 0.16;
-    air.connect(lp).connect(airG).connect(this.bed);
-    // 바람이 천천히 오간다
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.07;
-    const lfoG = ctx.createGain();
-    lfoG.gain.value = 0.07;
-    lfo.connect(lfoG).connect(airG.gain);
+    airG.gain.value = 0.065;
+    wind.connect(lp).connect(airG).connect(this.bed);
     air.start();
-    lfo.start();
     this.bed.gain.setTargetAtTime(0.5, ctx.currentTime, 1.2);
 
     // 공연장은 밖에서 조용하다(벽 너머로 음악을 흘리면, 공연장에서 나온 뒤에도 공연이 이어지는 것처럼 들린다)
     this.hallGain = ctx.createGain();
     this.hallGain.gain.value = 0;
     this.hallGain.connect(out);
-    // 극장: 영사기 돌아가는 소리(띠잡음이 초당 18번 떨린다)와 낮은 웅
+    // 극장: 영사기에서 필름이 넘어가는 소리(띠잡음이 초당 18번 떨린다).
     this.cinemaGain = ctx.createGain();
     this.cinemaGain.gain.value = 0;
     this.cinemaGain.connect(out);
@@ -95,14 +96,8 @@ export class StreetSound {
     fg.gain.value = 0.45;
     f.connect(fg).connect(flutter.gain);
     pr.connect(bp).connect(flutter).connect(this.cinemaGain);
-    const hum = ctx.createOscillator();
-    hum.frequency.value = 58;
-    const hg = ctx.createGain();
-    hg.gain.value = 0.25;
-    hum.connect(hg).connect(this.cinemaGain);
     pr.start();
     f.start();
-    hum.start();
     // 12번가 재즈바: 문틈으로 새는 웅성거림(잔 소리는 update에서 가끔)
     this.barGain = ctx.createGain();
     this.barGain.gain.value = 0;
@@ -356,7 +351,7 @@ export class StreetSound {
       };
       tune();
     } else {
-      // 영사기: 걸러 낸 잡음이 24번씩 떨고, 그 밑에 모터가 웅웅
+      // 영사기: 걸러 낸 잡음이 초당 24번 떨리는 필름 소리.
       if (this.noise) {
         const n = ctx.createBufferSource();
         n.buffer = this.noise;
@@ -378,13 +373,6 @@ export class StreetSound {
         flut.start();
         nodes.push(n, flut);
       }
-      const hum = ctx.createOscillator();
-      hum.frequency.value = 118;
-      const hg = ctx.createGain();
-      hg.gain.value = 0.012;
-      hum.connect(hg).connect(out);
-      hum.start();
-      nodes.push(hum);
     }
     return () => {
       if (!live) return;

@@ -7,7 +7,7 @@ export interface Loading {
   /** 거리 짓기의 진행(0..1) */
   set(p: number): void;
   /** 다 지었다: 남은 불을 다 켜고 막을 걷는다(now: 기다리지 않고 바로 걷는다, 기준 화면용) */
-  done(now?: boolean): void;
+  done(now?: boolean): Promise<void>;
   fail(text: string): void;
 }
 
@@ -305,12 +305,13 @@ function mount(): Loading {
       building = true;
       target = Math.max(target, shown, FETCH + (1 - FETCH) * clamp(p, 0, 1));
     },
-    done(now) {
+    async done(now) {
       cancelAnimationFrame(raf);
       if (now) return el.remove();
       show(1);
       el.classList.add('done');
-      setTimeout(() => el.remove(), 1200);
+      await new Promise<void>((resolve) => setTimeout(resolve, 1200));
+      el.remove();
     },
     fail(t) {
       cancelAnimationFrame(raf);
