@@ -122,6 +122,23 @@ export class VenueRoom {
       s.width = px(r.w);
       s.height = px(r.h);
     }
+    if (this.phase === 'ended') this.placeOver();
+  }
+  /** 3D 방의 끝 화면 글줄 자리: 스크린 안 아래쪽(스크린이 조작 줄 뒤로 내려가면 조작 줄 바로 위).
+   *  스크린 테두리·무대 조명 선·조작 줄에 걸치지 않게 한다(극장은 스크린이 조작 줄 가까이 내려와 테두리에 걸쳤다) */
+  private placeOver() {
+    const el = this.el;
+    const line = el.querySelector<HTMLElement>('.v-over-line');
+    const frame = el.querySelector<HTMLElement>('.v-frame');
+    const bar = el.querySelector<HTMLElement>('.v-bar');
+    if (!el.dataset.d3 || !line || !frame || !bar || frame.style.visibility === 'hidden') return;
+    const f = frame.getBoundingClientRect(),
+      b = bar.getBoundingClientRect(),
+      H = el.clientHeight;
+    // 글줄 아랫변의 화면 아래로부터 거리
+    const bottom = H - Math.min(f.bottom, b.top) + 18;
+    const v = `${Math.round(bottom)}px`;
+    if (el.style.getPropertyValue('--over-pad') !== v) el.style.setProperty('--over-pad', v);
   }
   private probe: CanvasRenderingContext2D | null = null;
   /** 작품 화면의 평균색(0..1). 읽을 캔버스가 없거나 비었으면 null */
@@ -280,6 +297,7 @@ export class VenueRoom {
     this.barSize?.disconnect();
     this.barSize = null;
     this.el.style.removeProperty('--bar-h');
+    this.el.style.removeProperty('--over-pad');
     this.game?.dispose();
     this.game = null;
     delete this.el.dataset.kind;
@@ -348,7 +366,10 @@ export class VenueRoom {
     });
     const bar = el.querySelector<HTMLElement>('.v-bar')!;
     this.barSize?.disconnect();
-    this.barSize = new ResizeObserver(() => el.style.setProperty('--bar-h', `${bar.offsetHeight}px`));
+    this.barSize = new ResizeObserver(() => {
+      el.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+      if (this.phase === 'ended') this.placeOver();
+    });
     this.barSize.observe(bar);
     this.showBar();
   }
@@ -527,6 +548,7 @@ export class VenueRoom {
         this.setPhase('ended');
         this.el.classList.remove('lit');
         this.el.querySelector('.v-over-line')!.textContent = ({ cinema: '상영이 끝났습니다', gallery: '전시를 다 보았습니다' } as Record<string, string>)[this.el.dataset.venue ?? ''] ?? '막이 내렸습니다';
+        this.placeOver();
         this.say('끝났습니다. 다시 보거나 나갈 수 있습니다.');
         this.el.querySelector<HTMLButtonElement>('.v-play')?.focus({ preventScroll: true });
         this.showBar();

@@ -313,7 +313,7 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .v-ctrls[hidden] { display: none; }
 .v-group { display: inline-flex; align-items: center; gap: 4px; }
 .v-label { font-family: var(--label); font-size: 12px; letter-spacing: 0.14em; color: var(--fg-2); margin-right: 2px; }
-.v-opt { min-height: 34px; font-size: 13px; padding: 0 12px; background: rgba(241, 233, 216, 0.06); }
+.v-opt { min-height: 34px; font-size: 13px; padding: 0 12px; background: rgba(241, 233, 216, 0.06); white-space: nowrap; }
 .v-status { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); margin: 0; font-family: var(--label); font-size: 13px; letter-spacing: 0.1em; color: var(--fg-2); transition: opacity 0.6s; }
 .venue[data-ui='hide'] .v-status { opacity: 0; }
 .v-start { position: absolute; inset: 0; margin: auto; width: max-content; height: 56px; padding: 0 26px; z-index: 3; border: 1px solid var(--lamp); background: rgba(12, 10, 20, 0.8); color: var(--paper); font-family: var(--display); font-size: 18px; }
@@ -336,7 +336,9 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .venue[data-d3] .v-leader span, .venue[data-d3] .v-leader i { animation-play-state: paused; }
 .venue[data-d3].staged .v-leader span, .venue[data-d3].staged .v-leader i { animation-play-state: running; }
 .venue[data-d3][data-phase='ended'] .v-host { opacity: 0; }
-.venue[data-d3] .v-over { background: none; align-content: end; padding-bottom: calc(var(--bar-h, 0px) + max(16px, env(safe-area-inset-bottom)) + max(28px, 4vh)); }
+/* 3D 방: 글줄은 스크린 안 아래쪽(venue.ts의 placeOver가 --over-pad로 준다). 밝은 스크린(재즈바·갤러리)에서도 읽히게 옅은 어두운 바탕 */
+.venue[data-d3] .v-over-line { padding: 4px 20px; border-radius: 999px; background: rgba(12, 10, 20, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.venue[data-d3] .v-over { background: none; align-content: end; padding-bottom: var(--over-pad, calc(var(--bar-h, 0px) + max(16px, env(safe-area-inset-bottom)) + max(28px, 4vh))); }
 .v-credits { position: absolute; inset: 0; display: none; overflow: hidden; background: #000; color: #e9e2d4; text-align: center; font-family: var(--display); }
 .v-credits > div { position: absolute; left: 12%; right: 12%; top: 100%; display: grid; gap: 1.1em; font-size: clamp(11px, 1.5vw, 17px); line-height: 1.6; animation: credits 18s linear 1s forwards; }
 .v-credits small { font-family: var(--label); letter-spacing: 0.24em; color: var(--lamp); }
