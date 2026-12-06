@@ -116,12 +116,12 @@ async function traceResources(page) {
   });
 }
 
-test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소리를 되살린다', async ({ page, isMobile }) => {
+test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소리를 되살린다', async ({ page, isMobile, baseURL }) => {
   const errors = [];
   const external = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => {
-    if (!request.url().startsWith('http://127.0.0.1:4173/')) external.push(request.url());
+    if (!request.url().startsWith(`${baseURL}/`)) external.push(request.url());
   });
   await traceResources(page);
   const trace = () => page.evaluate(() => window.stepChaseTrace());
@@ -210,9 +210,20 @@ test('공유 주소와 기준 화면은 거리에서 열리고 안내판·작품
 
 test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀할 수 있다', () => {
   expect(CABINETS.map(({ venue }) => venue).sort()).toEqual(['bar', 'cafe', 'cinema', 'gallery', 'hall']);
+  const approach = {
+    bar: { x: 0, z: -4 },
+    hall: { x: 0, z: -4 },
+    cafe: { x: 0, z: -4 },
+    gallery: { x: 0.3, z: 22 },
+    cinema: { x: 0.3, z: 22 },
+  };
   for (const c of CABINETS) {
     expect(walkable(c.x, c.z), `${c.venue} 기계는 막혀 있어야 한다`).toBe(false);
     expect(walkable(CABINET_POSES[c.venue].x, CABINET_POSES[c.venue].z), `${c.venue} 앞 플레이어 자리는 걸을 수 있어야 한다`).toBe(true);
+    const p = approach[c.venue];
+    const dx = p.x - c.x, dz = p.z - c.z;
+    const dot = (dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) / Math.hypot(dx, dz);
+    expect(dot, `${c.venue} 화면은 동선 위 점 (${p.x}, ${p.z})을 향해야 한다`).toBeGreaterThanOrEqual(0.5);
   }
 });
 
@@ -257,4 +268,79 @@ test('광장에서 발견한 오락기를 누르면 걸어가 게임을 연다',
   const [x, z] = await pose(page);
   expect(Math.hypot(Number(x) - CABINET_POSE.x, Number(z) - CABINET_POSE.z)).toBeLessThan(0.1);
   await expect(page).toHaveURL(/\/\?q=low&speech=guide$/);
+});
+
+async function turnTo(page, targetYaw) {
+  for (let i = 0; i < 6; i++) {
+    const yaw = Number((await pose(page))[2]);
+    const diff = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
+    if (Math.abs(diff) < 0.04) break;
+    const key = diff > 0 ? 'ArrowLeft' : 'ArrowRight';
+    await page.keyboard.down(key);
+    try {
+      await page.waitForFunction(
+        ({ ty, sign }) => {
+          const y = Number(document.querySelector('#street').dataset.yaw);
+          const d = Math.atan2(Math.sin(ty - y), Math.cos(ty - y));
+          return Math.abs(d) < 0.04 || Math.sign(d) !== sign;
+        },
+        { ty: targetYaw, sign: Math.sign(diff) },
+        { timeout: 15_000 },
+      );
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+}
+
+async function walkTo(page, tx, tz) {
+  for (let pass = 0; pass < 3; pass++) {
+    const [sx, sz] = (await pose(page)).map(Number);
+    const dx = tx - sx, dz = tz - sz;
+    if (Math.hypot(dx, dz) < 0.45) break;
+    await turnTo(page, Math.atan2(-dx, -dz));
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('ArrowUp');
+    try {
+      await page.waitForFunction(
+        ({ tx, tz, sx, sz }) => {
+          const el = document.querySelector('#street');
+          const x = Number(el.dataset.x), z = Number(el.dataset.z);
+          return Math.hypot(tx - x, tz - z) < 0.5 || (tx - x) * (tx - sx) + (tz - z) * (tz - sz) <= 0;
+        },
+        { tx, tz, sx, sz },
+        { timeout: 20_000 },
+      );
+    } finally {
+      await page.keyboard.up('ArrowUp');
+      await page.keyboard.up('Shift');
+    }
+  }
+}
+
+test('동선에서 극장·갤러리·카드룸 오락기에 다가가면 버튼이 생기고 눌러서 게임을 연다', async ({ page, isMobile }) => {
+  const activate = (locator) => (isMobile ? locator.tap() : locator.click());
+  // 들머리에서 출발해 극장 → 갤러리 → 광장 카드룸 오락기 순으로 걸어가며 확인한다.
+  await open(page, '/' + options);
+  const stops = [
+    { id: 'cinema', x: 0.3, z: 22.0 },
+    { id: 'gallery', x: 0.3, z: 10.0 },
+    { id: 'cafe', x: 1.5, z: -5.0 },
+  ];
+  for (const { id, x, z } of stops) {
+    const spec = CABINETS.find((c) => c.venue === id);
+    await walkTo(page, x, z);
+    const [cx, cz] = (await pose(page)).map(Number);
+    await turnTo(page, Math.atan2(-(spec.x - cx), -(spec.z - cz)));
+    const button = page.locator(`.cabinet[data-at="${id}"]`);
+    await expect(button, `${id} 오락기 버튼이 동선에서 보여야 한다`).toBeVisible();
+    await activate(button);
+    await expect(arcade(page).locator('[data-action="start-match"]')).toBeVisible({ timeout: 25_000 });
+    await expect(page).toHaveURL(new RegExp(`${CABINET_PLAY_PATH}\\?q=low&npc=0&at=${id}$`));
+    if (isMobile) await arcade(page).getByRole('button', { name: '거리로 나가기' }).tap();
+    else await page.keyboard.press('Escape');
+    await expect(arcade(page)).toHaveCount(0);
+    const [rx, rz] = await pose(page);
+    expect(Math.hypot(Number(rx) - CABINET_POSES[id].x, Number(rz) - CABINET_POSES[id].z)).toBeLessThan(0.15);
+  }
 });
