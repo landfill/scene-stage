@@ -2,10 +2,20 @@
 // 거리(첫 화면): /, 건물 앞 /{path}, 작품 /works/{slug}와 …/play, 옛 /street.
 // 비디오 가게: /video, /video/works/{slug}와 …/play
 import { readFile, mkdir, writeFile, access } from 'node:fs/promises';
+import { streetChars, workChars } from './street-font-chars.mjs';
 // layout.ts는 다른 모듈을 가져오지 않아 Node가 타입만 지우고 바로 읽는다(Node 22.18 이상)
 import { BAR_CHALK_CAPACITY, CABINET_PATH, CABINET_PLAY_PATH, VENUES, assignVenueWorks, placeUrl, standWorks, venueOf } from '../src/street/layout.ts';
 
 const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
+// 거리용 부분 글꼴(src/street/fonts, #102)에 빠진 글자: 작품 데이터의 글자가 빠졌으면 멈추고(간판에 그려진다), 소스의 글자는 알린다
+{
+  const have = new Set((await readFile('src/street/fonts/chars.txt', 'utf8')).trim());
+  const lack = (set) => [...set].filter((c) => !have.has(c) && c.trim()).join('');
+  const work = lack(workChars());
+  if (work) throw Error(`거리용 부분 글꼴에 작품 글자가 없다: ${work} (node scripts/street-fonts.mjs로 다시 만들어 커밋)`);
+  const src = lack(streetChars());
+  if (src) console.warn(`거리용 부분 글꼴에 없는 글자(소스): ${src} — node scripts/street-fonts.mjs로 다시 만들면 한 장에 담긴다`);
+}
 const streetTpl = await readFile('dist/index.html', 'utf8');
 const videoTpl = await readFile('dist/video/index.html', 'utf8');
 const escape = (s) =>
