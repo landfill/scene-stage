@@ -8,6 +8,7 @@ import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
@@ -66,6 +67,12 @@ const LEATHER = hex(['#121212', '#2e2219', '#4a3a2c']);
 const SOLE_LIGHT = new THREE.Color('#cdc6b9'),
   SOLE_DARK = new THREE.Color('#15110e');
 const BAGS = hex(['#6a4126', '#161616', '#c9b896', '#2b3a4a', '#8a3a2e']);
+// 근접 리깅 모델용 셔츠·포인트(넥타이/벨트)·눈동자(밤거리 팔레트에 맞춘 채도)
+const SHIRTS = hex(['#d8d2c6', '#cfd6e0', '#e0d5c2', '#c8ccd4', '#dfd8cc']);
+const ACCENTS = hex(['#8a2c32', '#b88b3a', '#2c6068', '#9c7a48', '#485872', '#6e3a52']);
+const EYE_DARK = new THREE.Color('#181414');
+const CLOSE_ENTER2 = 14 * 14;
+const CLOSE_EXIT2 = 16 * 16;
 
 /** 웃옷: 스웨터·재킷·코트·후드·원피스, 아래옷: 바지·청바지·치마·반바지 */
 type Top = 'sweater' | 'jacket' | 'coat' | 'hoodie' | 'dress';
@@ -189,6 +196,51 @@ function newLook(r: () => number): Look {
 /** 다리 색: 바지는 바지 색, 반바지는 넓적다리만 바지 색, 치마·원피스 아래는 다리(맨살·스타킹) */
 const thighColor = (L: Look) => (L.bottomKind === 'skirt' ? L.legs : L.pants);
 const shinColor = (L: Look) => (L.bottomKind === 'skirt' || L.bottomKind === 'shorts' ? L.legs : L.pants);
+
+/** 원거리 Look과 실루엣·색이 이어지도록 4종 근접 모델 중 하나를 고른다 */
+function closeModelFor(L: Look): CloseModelId {
+  if (L.topKind === 'dress' || L.bottomKind === 'skirt') return 'dress';
+  if (L.bottomKind === 'shorts') return 'casual';
+  if (L.style >= 2 && L.style <= 5) return 'blouse';
+  return 'suit';
+}
+const _closeInner = new THREE.Color();
+const _closeAccent = new THREE.Color();
+const _closeBrow = new THREE.Color();
+const _closePal: ClosePalette = {
+  top: new THREE.Color(),
+  inner: _closeInner,
+  accent: _closeAccent,
+  skin: new THREE.Color(),
+  bottom: new THREE.Color(),
+  legs: new THREE.Color(),
+  shoe: new THREE.Color(),
+  sole: new THREE.Color(),
+  hair: new THREE.Color(),
+  brow: _closeBrow,
+  eye: EYE_DARK,
+};
+function closePaletteFor(p: Person, model: CloseModelId): ClosePalette {
+  const L = p.look;
+  const idx = Math.floor(p.k * 100);
+  const casualSuit = model === 'suit' && (L.topKind === 'sweater' || L.topKind === 'hoodie');
+  if (casualSuit) {
+    _closeInner.copy(L.top).lerp(SHIRTS[idx % SHIRTS.length], 0.35);
+    _closeAccent.copy(L.top).multiplyScalar(0.82);
+  } else {
+    _closeInner.copy(SHIRTS[idx % SHIRTS.length]);
+    _closeAccent.copy(L.scarf ?? ACCENTS[idx % ACCENTS.length]);
+  }
+  _closeBrow.copy(L.hair).multiplyScalar(0.55);
+  _closePal.top = L.top;
+  _closePal.skin = L.skin;
+  _closePal.bottom = L.topKind === 'dress' ? L.top : L.pants;
+  _closePal.legs = L.legs;
+  _closePal.shoe = L.shoe;
+  _closePal.sole = L.sole;
+  _closePal.hair = L.hair;
+  return _closePal;
+}
 
 // ── 모양(figure.ts) ───────────────────────────────────────────
 function shapes(high: boolean) {
@@ -715,8 +767,13 @@ export class Crowd {
   private wedge: { cu: number; cw: number; S: number } | null = null;
   private doorOpen: (id: VenueId) => number = () => 1;
   private started = false;
+  private closePool: ClosePool | null = null;
+  private closeHigh = true;
+  private hasCam = false;
+  private closeOrder: { p: Person; inView: boolean; score: number }[] = [];
 
-  constructor(opts: { high: boolean; blob: THREE.Material }) {
+  constructor(opts: { high: boolean; blob: THREE.Material; close?: CloseAssets | null }) {
+    this.closeHigh = opts.high;
     const g = shapes(opts.high);
     const list = stays().filter((s) => opts.high || s.lo);
     // 걷는 사람은 몇만: 거리가 붐비지 않게
@@ -799,7 +856,15 @@ export class Crowd {
       if (i < (opts.high ? 2 : 1)) this.speakers.push({ p, kind: 'walker' });
       this.place(w);
     }
+    if (opts.close) this.setCloseAssets(opts.close);
     this.pose();
+  }
+
+  /** 근접 리깅 GLB 에셋을 연결한다(준비 전·실패 시에는 기존 원거리 인스턴스만 유지) */
+  setCloseAssets(assets: CloseAssets | null) {
+    if (!assets || this.closePool) return;
+    this.closePool = new ClosePool(assets, this.closeHigh);
+    this.group.add(this.closePool.group);
   }
 
   /** 52번가 카드룸에서 탈락한 사람. 가까이 가면 얼굴·옷·손끝까지 그린다. */
@@ -915,6 +980,13 @@ export class Crowd {
   }
 
   speechHead(id: number, out: THREE.Vector3, top = false) {
+    const rig = this.closePool?.getRig(id);
+    if (rig) {
+      if (rig.posed) return rig.headWorld(out, top);
+      const p = this.people[id];
+      const h = p.seat !== null ? p.seat + (top ? 0.8 : 0.62) * p.look.s : p.y + (top ? 1.76 : 1.56) * p.look.s;
+      return out.set(p.x, h, p.z);
+    }
     this.parts.head.getMatrixAt(id, this.headMatrix);
     return out.set(0, HEAD.cy + (top ? HEAD.ry + 0.04 : 0), 0).applyMatrix4(this.headMatrix);
   }
@@ -962,6 +1034,11 @@ export class Crowd {
     this.faceAttr.setXY(i, u, v);
     this.faceAttr.needsUpdate = true;
     for (const m of Object.values(P)) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    const rig = this.closePool?.getRig(i);
+    if (rig) {
+      if (rig.modelId !== closeModelFor(L)) this.closePool!.release(i);
+      else rig.paintedFor = -1;
+    }
     this.dirty = true;
   }
   /** 가진 사람만 그리는 부위: 가진 사람을 앞에서부터 채우고 그만큼만 그린다 */
@@ -1045,6 +1122,7 @@ export class Crowd {
   update(dt: number, t: number, camera: THREE.PerspectiveCamera, focus: VenueId | null, doorOpen: (id: VenueId) => number) {
     this.doorOpen = doorOpen;
     this.cam.setFromMatrixPosition(camera.matrixWorld);
+    this.hasCam = true;
     // 첫 배치와 경로 재계산 모두 이번 프레임의 카메라와 시야 영역을 쓴다.
     this.setFocus(focus);
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1451,12 +1529,73 @@ export class Crowd {
     }
   }
 
+  // ── 근접 LOD 풀(0~14m 진입 / 16m 해제 히스테리시스, 동시 최대 6~8명) ──
+  private inView(p: Person) {
+    this.sphere.center.set(p.x, p.y + 0.9, p.z);
+    this.sphere.radius = 2.2;
+    return this.frustum.intersectsSphere(this.sphere);
+  }
+  private updateClosePool() {
+    const pool = this.closePool;
+    if (!pool || !this.hasCam) return;
+    const cx = this.cam.x,
+      cy = this.cam.y,
+      cz = this.cam.z;
+    const list = this.closeOrder;
+    list.length = 0;
+    for (const p of this.people) {
+      const had = pool.has(p.i);
+      if (!p.on) {
+        if (had) pool.release(p.i);
+        continue;
+      }
+      const dx = p.x - cx,
+        dy = p.y + 0.9 - cy,
+        dz = p.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (had && d2 > CLOSE_EXIT2) {
+        pool.release(p.i);
+        continue;
+      }
+      const vis = this.inView(p);
+      if (had || (d2 <= CLOSE_ENTER2 && vis)) {
+        const d = Math.sqrt(d2);
+        // 시야 안을 우선하고, 이미 근접인 사람에 1.5m 히스테리시스 가산을 줘 경계 깜박임을 막는다
+        const score = (vis ? d : d + 100) - (had ? 1.5 : 0);
+        list.push({ p, inView: vis, score });
+      }
+    }
+    if (list.length > pool.maxActive) list.sort((a, b) => a.score - b.score);
+    const limit = Math.min(list.length, pool.maxActive);
+    // 밀려난 기존 슬롯을 먼저 비워야 새 근접 인원이 슬롯을 받는다
+    for (let i = limit; i < list.length; i++) if (pool.has(list[i].p.i)) pool.release(list[i].p.i);
+    for (let i = 0; i < limit; i++) {
+      const { p, inView } = list[i];
+      const model = closeModelFor(p.look);
+      const rig = pool.acquire(p.i, model);
+      if (!rig) continue;
+      rig.group.visible = inView;
+      if (inView && rig.paintedFor !== p.i) {
+        rig.paint(closePaletteFor(p, model));
+        rig.paintedFor = p.i;
+      }
+    }
+  }
+
   // ── 자세를 그린다 ───────────────────────────────────────────
   private pose() {
     if (this.dirty) this.relayout();
+    this.updateClosePool();
     const t = this.t;
+    const pool = this.closePool;
     for (const p of this.people) {
       if (!p.on) {
+        this.hide(p);
+        continue;
+      }
+      const rig = pool?.getRig(p.i) ?? null;
+      if (rig && !rig.group.visible) {
+        // 시야 밖 근접 NPC: 스켈레톤 본 업데이트와 원거리 인스턴스 쓰기를 모두 생략한다
         this.hide(p);
         continue;
       }
@@ -1476,19 +1615,38 @@ export class Crowd {
         p.act = habit(p.act, p.look);
         actPose(p.q, p.act, t, p.k, sitH, p.lookAt);
       }
-      this.write(p, sitH);
+      if (rig) {
+        this.hideBody(p);
+        rig.applyPose({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, s: p.look.s, bx: p.look.bx, seat: p.seat, act: p.act, q: p.q });
+        const ph = PHONE[p.act] ?? 0;
+        if (ph) this.put('phone', p.i, rig.phoneMatrix(_K, ph === 2));
+        else this.put('phone', p.i, null);
+        if (p.seat !== null) this.put('blob', p.i, null);
+        else {
+          _K.makeRotationY(p.yaw).setPosition(p.x, p.y + 0.012, p.z);
+          this.put('blob', p.i, _K, 0.62 * p.look.s, 1, 0.82 * p.look.s);
+        }
+      } else {
+        this.write(p, sitH);
+      }
     }
     for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
   }
-  private hide(p: Person) {
+  private hideBody(p: Person) {
     const P = this.parts,
       i = p.i;
-    for (const k of ['torso', 'head', 'phone', 'blob']) P[k].setMatrixAt(i, ZERO);
+    P.torso.setMatrixAt(i, ZERO);
+    P.head.setMatrixAt(i, ZERO);
     for (const k of PAIRS) {
       P[k].setMatrixAt(i * 2, ZERO);
       P[k].setMatrixAt(i * 2 + 1, ZERO);
     }
     for (const k in OPTIONAL) if (p.slot[k] >= 0) P[k].setMatrixAt(p.slot[k], ZERO);
+  }
+  private hide(p: Person) {
+    this.hideBody(p);
+    this.parts.phone.setMatrixAt(p.i, ZERO);
+    this.parts.blob.setMatrixAt(p.i, ZERO);
   }
   private put(part: Part, i: number, m: THREE.Matrix4 | null, sx = 1, sy = 1, sz = 1) {
     if (i < 0) return;
