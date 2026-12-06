@@ -113,9 +113,9 @@ test('언덕 길 들머리 출입금지 표지 옆 틈으로 지나가 귀신 �
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '&egg=ghost');
 
-  // 출입금지 표지(x=-14.25)를 지나 안쪽 통로로 들어선 자리에서도 귀신이 가리지 않고 보인다.
+  // 출입금지 표지(x=-14.7, z=-24.4) 남쪽 틈으로 지나가 안쪽 통로로 들어선 자리에서도 귀신이 가리지 않고 보인다.
   await page.keyboard.down('ArrowUp');
-  await expect.poll(async () => Number(await street(page).getAttribute('data-x')), { intervals: [40], timeout: 30_000 }).toBeLessThan(-14.6);
+  await expect.poll(async () => Number(await street(page).getAttribute('data-x')), { intervals: [40], timeout: 30_000 }).toBeLessThan(-14.9);
   await page.keyboard.up('ArrowUp');
   await expect(street(page)).toHaveAttribute('data-ghost', 'crouched', { timeout: 15_000 });
 
