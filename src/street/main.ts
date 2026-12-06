@@ -14,6 +14,7 @@ import { StreetSound } from './sound';
 import { wake } from '../room/sound';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
+import { perf } from './perf';
 import { StreetSpeech, speechLines, speechPreview } from './speech';
 import type { Quad } from './district';
 
@@ -192,8 +193,10 @@ const startPose = () => {
 
 // ── 시작 ─────────────────────────────────────────────────────
 async function boot() {
+  perf.end('bundle');
   await fontsReady();
   const q0 = new URLSearchParams(location.search).get('q');
+  perf.start('world-init');
   world = new StreetWorld(view, {
     dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6),
     quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto',
@@ -201,6 +204,7 @@ async function boot() {
     people: peopleOn,
     speech: speechAllowed,
   });
+  perf.end('world-init');
   root.dataset.quality = world.high ? 'high' : 'low';
   loading.set(0);
   await world.build(
@@ -237,13 +241,32 @@ async function boot() {
     setMode('street');
   }
   // 첫 프레임(재질 준비)을 그린 뒤에 안내를 띄운다
+  perf.start('first-frame');
   frame(performance.now());
+  perf.end('first-frame');
+  if (perf.enabled) {
+    perf.start('first-frame-gpu');
+    world.finishGpu();
+    perf.end('first-frame-gpu');
+  }
+  const rafDone = perf.enabled
+    ? new Promise<void>((resolve) => {
+        perf.start('first-frame-raf');
+        requestAnimationFrame(() => {
+          perf.end('first-frame-raf');
+          resolve();
+        });
+      })
+    : null;
   start();
   if (shot) requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready')));
   else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
   speechStart = performance.now() + 1200;
   // 막이 사라질 때까지 거리 조작과 소리를 기다린다.
   await loading.done(!!shot);
+  if (rafDone) await rafDone;
+  if (perf.enabled) perf.report(world.perfInfo());
+  else perf.finalize();
   root.inert = false;
   root.dataset.mode = mode;
   root.dataset.ready = '1';
@@ -652,8 +675,8 @@ function inspect(v: Venue, w: Work): Pose {
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
 }
-/** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
-const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech'];
+/** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람·계측). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
+const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech', 'perf'];
 function options() {
   const now = new URLSearchParams(location.search),
     keep = new URLSearchParams();

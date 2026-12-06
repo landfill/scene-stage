@@ -1,0 +1,115 @@
+// 거리 첫 로딩 계측(?perf=1) 검사:
+// 일반 방문에서는 표와 콘솔 출력이 없고, ?perf=1에서는 모든 단계·환경 값이 채워지며 기준 화면(?shot=)과 섞이지 않는다.
+import { test, expect } from '@playwright/test';
+
+const EXPECTED_STEPS = [
+  'entry',
+  'mask-mount',
+  'bundle',
+  'fonts',
+  'world-init',
+  'tex:pavers',
+  'tex:ring',
+  'tex:brick',
+  'tex:concrete',
+  'tex:corten',
+  'tex:stone',
+  'tex:wood',
+  'tex:bark',
+  'pmrem',
+  'materials',
+  'signs',
+  'covers',
+  'district',
+  'shadow',
+  'npc-glb',
+  'npc-build',
+  'postfx',
+  'first-frame',
+  'first-frame-gpu',
+  'first-frame-raf',
+  'loading-done',
+  'before-fade',
+  'total',
+];
+
+const EXPECTED_ENV = ['gpu', 'quality', 'dpr', 'viewport', 'parallel', 'programs', 'ua'];
+
+test.describe.configure({ timeout: 120_000 });
+
+test('일반 방문(?perf 없음)에서는 계측 표와 콘솔 출력이 없고 동기 GPU 대기를 건너뛴다', async ({ page }) => {
+  const logs = [];
+  const errors = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+    else logs.push({ type: m.type(), text: m.text() });
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  await page.goto('/');
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+
+  await expect(page.locator('#street-perf')).toHaveCount(0);
+  expect(logs.filter((l) => l.text.includes('[street:perf]') || l.type === 'table')).toEqual([]);
+
+  const measures = await page.evaluate(() => performance.getEntriesByType('measure').map((e) => e.name));
+  expect(measures).toContain('street:entry');
+  expect(measures).toContain('street:first-frame');
+  expect(measures).toContain('street:total');
+  expect(measures).not.toContain('street:first-frame-gpu');
+  expect(errors).toEqual([]);
+});
+
+test('?perf=1에서는 계측 표·콘솔 출력·환경 값·모든 단계 값이 채워지고 건물 앞으로 걸어가도 주소에 남는다', async ({ page }) => {
+  const logs = [];
+  const errors = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+    else logs.push({ type: m.type(), text: m.text() });
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  await page.goto('/?perf=1');
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+
+  const panel = page.locator('#street-perf');
+  await expect(panel).toBeVisible();
+  expect(logs.some((l) => l.text.includes('[street:perf]'))).toBe(true);
+  expect(logs.some((l) => l.type === 'table')).toBe(true);
+
+  for (const key of EXPECTED_ENV) {
+    const val = (await panel.locator(`[data-env="${key}"]`).textContent())?.trim() ?? '';
+    expect(val.length, `환경 값 ${key}가 비어 있다`).toBeGreaterThan(0);
+  }
+  const programs = Number((await panel.locator('[data-env="programs"]').textContent())?.trim());
+  expect(Number.isFinite(programs) && programs > 0, `programs=${programs}`).toBe(true);
+
+  for (const step of EXPECTED_STEPS) {
+    const row = panel.locator(`tr[data-step="${step}"]`);
+    await expect(row, `단계 ${step} 행이 없다`).toHaveCount(1);
+    const nums = await row.locator('td.num').allTextContents();
+    expect(nums).toHaveLength(2);
+    for (const raw of nums) {
+      const v = Number(raw.trim());
+      expect(Number.isFinite(v) && v >= 0, `단계 ${step} 값 이상: ${raw}`).toBe(true);
+    }
+  }
+
+  // 접기 동작과 건물 앞으로 걸어가도 ?perf=1이 주소에 남는지 확인
+  await panel.getByRole('button', { name: '접기' }).click();
+  await expect(panel).toHaveAttribute('data-collapsed', '1');
+  await page.getByRole('button', { name: '24번가 극장(영화)로 가기' }).click();
+  await expect(page).toHaveURL(/\/cinema\?.*perf=1/);
+  expect(errors).toEqual([]);
+});
+
+test('기준 화면(?shot=)에서는 ?perf=1을 함께 붙여도 계측 표가 뜨지 않는다', async ({ page }) => {
+  const logs = [];
+  page.on('console', (m) => logs.push({ type: m.type(), text: m.text() }));
+
+  await page.goto('/?shot=entry&perf=1');
+  await expect(page.locator('#street')).toHaveAttribute('data-shot', 'ready', { timeout: 60_000 });
+
+  await expect(page.locator('#street-perf')).toHaveCount(0);
+  expect(logs.filter((l) => l.text.includes('[street:perf]') || l.type === 'table')).toEqual([]);
+});

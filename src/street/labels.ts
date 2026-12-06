@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { runtimeText, type Work } from '../catalog';
 import { rng, STAND, type Venue } from './layout';
+import { perf } from './perf';
 import { canvas } from './textures';
 
 const SERIF = '"Gowun Batang", serif';
@@ -12,6 +13,7 @@ const CAPS = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const SCRIPT = '"Cormorant Garamond", "Gowun Batang", serif';
 
 export async function fontsReady() {
+  perf.start('fonts');
   try {
     await Promise.all([
       document.fonts.load(`700 64px ${SERIF}`),
@@ -23,6 +25,8 @@ export async function fontsReady() {
     ]);
   } catch {
     /* 글꼴이 늦으면 대체 글꼴로 그린다 */
+  } finally {
+    perf.end('fonts');
   }
 }
 
