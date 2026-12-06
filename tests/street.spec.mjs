@@ -782,6 +782,24 @@ test('재질 텍스처는 Worker에서 그리고, Worker를 못 쓰는 브라우
   expect(errors).toEqual([]);
 });
 
+test('거리는 한글 글꼴을 부분 글꼴 세 장으로 받고, 간판을 그리기 전에 다 받아 둔다(#102)', async ({ page }) => {
+  const errors = collectErrors(page);
+  const fonts = [];
+  page.on('request', (r) => r.resourceType() === 'font' && fonts.push(new URL(r.url()).pathname));
+  await open(page, '/works/kenny-g');
+  await page.waitForTimeout(1500);
+  // 고운바탕 400·700, 고운돋움 400은 거리용 부분 글꼴 한 장씩. @fontsource의 고운 조각(번호·라틴)은 받지 않는다
+  const street = fonts.filter((f) => /gowun-(batang|dodum)-street-\d+/.test(f));
+  expect(street.length, fonts.join('\n')).toBe(3);
+  expect(fonts.filter((f) => /gowun-(batang|dodum)-(\d+|latin|korean)/.test(f)), fonts.join('\n')).toEqual([]);
+  // 막이 걷힐 때 세 장 모두 받아 둔 상태다(간판·명판을 그 글꼴로 그렸다)
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((f) => /Gowun/.test(f.family) && f.status === 'loaded' && f.unicodeRange.split(',').length > 50).length,
+  );
+  expect(loaded).toBe(3);
+  expect(errors).toEqual([]);
+});
+
 test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
   for (const [w, h] of [
     [320, 640],
