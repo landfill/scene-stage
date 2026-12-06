@@ -117,9 +117,9 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .poster-step {
   flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; pointer-events: auto; cursor: pointer;
   border: 1px solid rgba(255, 228, 180, 0.55); border-radius: 50%; background: rgba(10, 9, 16, 0.6); color: var(--lamp);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-family: var(--display); font-size: 26px; line-height: 1;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-family: var(--display); font-size: 32px; line-height: 1;
 }
-.poster-step > span[aria-hidden] { margin-top: -3px; }
+.poster-step > span[aria-hidden] { margin-top: -4px; }
 .poster-step[hidden] { display: none; }
 .poster-step:hover, .poster-step:focus-visible { background: rgba(48, 38, 24, 0.78); border-color: rgba(255, 228, 180, 0.9); }
 .poster-step:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }

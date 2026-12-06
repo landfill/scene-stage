@@ -1287,7 +1287,7 @@ function showHint(kind: 'street' | 'front' | 'cafe') {
         ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 그 건물로'
         : '끌어서 둘러보기 · <span class="k">↑↓←→</span> 걷기 · 바닥을 누르면 그곳으로 · 안내판을 누르면 그 건물로'
       : coarse
-        ? '작품이나 <span class="k">‹ ›</span>를 누르면 다른 작품으로 · 아래 ‘입장’을 누르면 들어갑니다'
+        ? '작품이나 ‹ ›로 다른 작품 · 아래 ‘입장’을 누르면 들어갑니다'
         : '<span class="k">↑↓←→</span> 걷기 · <span class="k">[ ]</span> 다른 작품 · 아래 ‘입장’을 누르면 들어갑니다 · <span class="k">Esc</span> 물러서기';
   hint.classList.remove('gone');
   clearTimeout(hintTimer);
