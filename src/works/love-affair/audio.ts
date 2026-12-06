@@ -165,7 +165,9 @@ export class Player {
   }
   pause(ended = false) {
     if (!this.playing) return;
-    this.offset = ended ? 0 : this.time();
+    // 끝났으면 끝 자리에 멈춰 둔다(감상실 시각이 0:00으로 돌아가 시작 전처럼 보이지 않게, #93).
+    // 다시 틀면 play()가 끝 자리를 보고 처음부터 시작한다
+    this.offset = ended ? this.song.duration + 2.5 : this.time();
     this.playing = false;
     clearInterval(this.timer);
     this.silence();
