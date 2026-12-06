@@ -7,8 +7,10 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/cormorant-garamond/500-italic.css';
 import './style.css';
+import { perf } from './perf';
 import { loading } from './loading';
 
+perf.start('bundle');
 import('./main').catch((err) => {
   console.error(err);
   loading.fail('거리를 불러오지 못했습니다. 새로고침해 주세요.');

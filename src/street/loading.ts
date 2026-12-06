@@ -2,6 +2,7 @@
 // 불이 하나씩 켜진다. 가로등 사이 줄전구가 왼쪽부터 켜지며 진행을 보이고, 창과 가로등이 그 물결을 따라 켜진다.
 // 마지막에 간판(88번가 피아노홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
 // 큰 번들(three.js와 거리)을 받기 전에 뜨는 작은 모듈이다(entry.ts). three.js를 쓰지 않고 SVG와 CSS로만 그린다.
+import { perf } from './perf';
 
 export interface Loading {
   /** 거리 짓기의 진행(0..1) */
@@ -263,6 +264,7 @@ function stars() {
 }
 
 function mount(): Loading {
+  perf.start('mask-mount');
   const el = document.createElement('div');
   el.className = 'loading';
   el.id = 'loading';
@@ -300,18 +302,25 @@ function mount(): Loading {
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
+  perf.end('mask-mount');
   return {
     set(p) {
       building = true;
       target = Math.max(target, shown, FETCH + (1 - FETCH) * clamp(p, 0, 1));
     },
     async done(now) {
+      perf.start('loading-done');
       cancelAnimationFrame(raf);
-      if (now) return el.remove();
+      if (now) {
+        el.remove();
+        perf.end('loading-done');
+        return;
+      }
       show(1);
       el.classList.add('done');
       await new Promise<void>((resolve) => setTimeout(resolve, 1200));
       el.remove();
+      perf.end('loading-done');
     },
     fail(t) {
       cancelAnimationFrame(raf);

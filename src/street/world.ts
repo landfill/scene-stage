@@ -20,6 +20,7 @@ import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
+import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
 
 export interface WorkSpec {
@@ -81,6 +82,7 @@ export class StreetWorld {
   /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
   readonly high: boolean;
   private dpr: number;
+  private qualityOption: 'auto' | 'high' | 'low';
   /** 거리의 사람들(?npc=0이면 없다) */
   private crowd: Crowd | null = null;
   private peopleOn: boolean;
@@ -91,6 +93,7 @@ export class StreetWorld {
 
   constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean; speech?: boolean }) {
     this.dpr = opts.dpr;
+    this.qualityOption = opts.quality;
     this.peopleOn = opts.people !== false;
     this.speechVisibility = opts.speech ? new SpeechVisibility() : null;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -113,7 +116,10 @@ export class StreetWorld {
   async build(specs: WorkSpec[], progress: (p: number) => void) {
     this.specs = specs;
     // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
-    const closeAssetsPromise = this.peopleOn ? loadCloseAssets() : Promise.resolve(null);
+    perf.start('npc-glb');
+    const closeAssetsPromise = this.peopleOn
+      ? loadCloseAssets().finally(() => perf.end('npc-glb'))
+      : (perf.end('npc-glb'), Promise.resolve(null));
     const S = this.high ? 1 : 0.5;
     const steps: [string, () => unknown][] = [
       ['pavers', () => TX.pavers(1024 * S)],
@@ -127,11 +133,15 @@ export class StreetWorld {
     ];
     const pbr: Record<string, TX.PBR> = {};
     for (let i = 0; i < steps.length; i++) {
-      pbr[steps[i][0]] = steps[i][1]() as TX.PBR;
+      const [name, make] = steps[i];
+      perf.start(`tex:${name}`);
+      pbr[name] = make() as TX.PBR;
+      perf.end(`tex:${name}`);
       progress(((i + 1) / steps.length) * 0.5);
       await nextFrame();
     }
     // 반사(청동·유리·젖은 듯한 돌): 남빛 하늘과 따뜻한 창들이 비치는 작은 환경
+    perf.start('pmrem');
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const env = new THREE.Scene();
     env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), new THREE.MeshBasicMaterial({ color: '#0c1430', side: THREE.BackSide })));
@@ -150,7 +160,9 @@ export class StreetWorld {
     this.scene.environment = pmrem.fromScene(env, 0.03).texture;
     this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
+    perf.end('pmrem');
 
+    perf.start('materials');
     const std = (p: TX.PBR, o: THREE.MeshStandardMaterialParameters = {}) =>
       new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, roughness: 1, ...o });
     const basic = (map: THREE.Texture, k = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k) });
@@ -229,10 +241,12 @@ export class StreetWorld {
       wet.uMirror.value = 1;
     }
     // 반복 텍스처(포장·벽돌 등)는 UV가 미터 단위라 그대로 반복한다
+    perf.end('materials');
     progress(0.6);
     await nextFrame();
 
     // 글자판
+    perf.start('signs');
     const byVenue = (id: VenueId) => specs.filter((s) => s.venue === id);
     const doorOf = (id: VenueId) => {
       const v = VENUES.find((x) => x.id === id)!;
@@ -297,6 +311,8 @@ export class StreetWorld {
         },
       });
     });
+    perf.end('signs');
+    perf.start('covers');
     const loader = new THREE.TextureLoader();
     const covers = await Promise.all(
       specs.map(
@@ -315,7 +331,9 @@ export class StreetWorld {
           ),
       ),
     );
+    perf.end('covers');
     progress(0.72);
+    perf.start('district');
     const slotBySlug = new Map<string, Slot>();
     const wallByVenue = new Map<VenueId, WorkSpec[]>();
     let barChalk: WorkSpec[] = [];
@@ -440,7 +458,9 @@ export class StreetWorld {
       if (g.boundingBox!.max.y >= 0.6 && g.boundingBox!.min.y <= 2.2) visibility.add(new THREE.Mesh(g, mat));
     } : undefined);
     buildHills(this.scene, this.high ? 1 : 0.55);
+    perf.end('district');
     const flat = new Set(['pavers', 'ring', 'pool', 'hillPool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
+    perf.start('shadow');
     if (this.high) {
       // 그림자를 받는 것과 드리우는 것: 빛 무늬·그림자 판·유리·하늘은 빼고
       const noCast = new Set([...flat, 'wash', 'down', 'streak', 'glass', 'lamp', 'lampHot', 'hillLampHot']);
@@ -454,8 +474,10 @@ export class StreetWorld {
       });
       this.renderer.shadowMap.needsUpdate = true;
     }
+    perf.end('shadow');
     this.mirrorHide = [...built.filter((m) => flat.has(m.name)), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
     // 사람들: 그림자 지도(한 번 그린다)를 짓고 나서 넣는다. 그림자는 받기만 하고 드리우지 않는다
+    perf.start('npc-build');
     if (this.peopleOn) {
       const close = await closeAssetsPromise;
       this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob, close });
@@ -464,6 +486,8 @@ export class StreetWorld {
       this.busted = this.crowd.bustedPlayer();
       this.scene.add(this.busted.group);
     }
+    perf.end('npc-build');
+    perf.start('postfx');
     const sky = buildSky(this.scene);
     this.points.push(sky.stars);
     this.points.push(buildMotes(this.scene, this.time));
@@ -494,7 +518,34 @@ export class StreetWorld {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.5, 0.86);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    perf.end('postfx');
     progress(1);
+  }
+
+  /** 계측 전용(?perf=1): 첫 프레임 직후 GPU 명령 완료를 기다린다 */
+  finishGpu() {
+    this.renderer.getContext().finish();
+  }
+
+  /** 계측 전용(?perf=1): GPU·품질·해상도·셰이더 프로그램 수를 모아 돌려준다 */
+  perfInfo(): PerfEnv {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const unmasked = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
+    const gpu = String(unmasked || gl.getParameter(gl.RENDERER) || 'unknown');
+    const parallelShaderCompile = Boolean(gl.getSupportedExtensions()?.includes('KHR_parallel_shader_compile'));
+    return {
+      gpu,
+      quality: this.high ? 'high' : 'low',
+      qualityOption: this.qualityOption,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      renderDpr: this.dpr,
+      viewport: `${innerWidth}×${innerHeight}`,
+      canvasSize: `${this.renderer.domElement.width}×${this.renderer.domElement.height}`,
+      parallelShaderCompile,
+      programs: this.renderer.info.programs?.length ?? 0,
+      userAgent: navigator.userAgent,
+    };
   }
 
   addHillGhost(forced: boolean) {
