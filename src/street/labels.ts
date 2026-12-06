@@ -717,10 +717,10 @@ export function chalkboard(name: string) {
   g.strokeStyle = chalk;
   g.lineWidth = 4;
   g.lineCap = g.lineJoin = 'round';
-  g.textAlign = 'center';
   g.font = `600 40px ${CAPS}`;
   spaced(g, name, W / 2, 86, 4, 'center');
-  g.font = `700 52px ${SERIF}`;
+  g.textAlign = 'center';
+  fit(g, '오늘의 테이블', (px) => `700 ${px}px ${SERIF}`, 52, W - 80);
   g.fillText('오늘의 테이블', W / 2, 176);
   g.textAlign = 'left';
   g.font = `400 36px ${SANS}`;

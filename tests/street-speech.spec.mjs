@@ -138,7 +138,7 @@ test('판을 잃은 사람의 한 마디를 한 번 알리고, 고개를 돌렸�
       if (content) window.spoken.push(content);
     }).observe(document, { childList: true, subtree: true });
   });
-  await open(page, '/?q=low&egg=cards&speech=1');
+  await open(page, '/?q=low&speech=cards');
   await expect(street(page)).toHaveAttribute('data-busted-player', '');
   await expect(bubble(page)).toHaveText('…거기서 콜만 안 했어도.');
   await expect(bubble(page)).toBeVisible();
@@ -165,15 +165,16 @@ test('걷다가 대화 거리 밖으로 나가면 같은 사람을 보고 있어
   await expect(live(page)).toBeEmpty();
 });
 
-for (const [name, url] of [
-  ['기본 자동화', '/?q=low&egg=cards'],
-  ['사람 끄기', '/?q=low&npc=0&egg=cards&speech=1'],
-  ['기준 화면', '/?q=low&shot=cafe&egg=cards&speech=1'],
-  ['건물 앞 주소', '/card-room?q=low&egg=cards&speech=1'],
+for (const [name, url, busted] of [
+  ['기본 자동화', '/?q=low', true],
+  ['사람 끄기', '/?q=low&npc=0&speech=cards', false],
+  ['기준 화면', '/?q=low&shot=cafe&speech=1', true],
+  ['건물 앞 주소', '/card-room?q=low&speech=1', true],
 ]) {
   test(`${name}에서 말풍선과 낭독이 없다`, async ({ page }) => {
     await open(page, url);
-    if (name === '기본 자동화' || name === '건물 앞 주소') await expect(street(page)).toHaveAttribute('data-busted-player', '');
+    if (busted) await expect(street(page)).toHaveAttribute('data-busted-player', '');
+    else await expect(street(page)).not.toHaveAttribute('data-busted-player', '');
     await expect(bubble(page)).toBeHidden();
     await expect(live(page)).toBeEmpty();
   });

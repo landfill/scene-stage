@@ -3,7 +3,8 @@ import { HOLDEM } from '../games/holdem/meta';
 import { VENUES, particle, placeUrl, venueById, venueOf, yawToward, type Venue } from './layout';
 
 type Kind = 'guide' | 'recommendation';
-export type Speaker = Kind | 'walker' | 'cards';
+export type SpeechPreviewKind = Kind | 'cards';
+export type Speaker = SpeechPreviewKind | 'walker';
 export interface SpeechLine {
   kind: Kind | 'cards';
   before: string;
@@ -74,7 +75,8 @@ export const SPEECH_STAYS = {
   guide: { x: -7.47, z: -2.32 },
   recommendation: { x: -3.1, z: -6.7 },
 };
-export function speechPreview(kind: Kind) {
+export function speechPreview(kind: SpeechPreviewKind) {
+  if (kind === 'cards') return { x: 12.55, z: -10.16, yaw: yawToward(2.63, -3.61), pitch: -0.18 };
   const p = kind === 'guide' ? { x: -10.3, z: -2.35 } : { x: -5.6, z: -4.4 };
   const speaker = SPEECH_STAYS[kind];
   return { ...p, yaw: yawToward(speaker.x - p.x, speaker.z - p.z), pitch: -0.04 };
@@ -108,7 +110,7 @@ export class StreetSpeech {
     private bubble: HTMLElement,
     private live: HTMLElement,
     private lines: SpeechLine[],
-    private preview: Kind | null,
+    private preview: SpeechPreviewKind | null,
     private options: () => string,
   ) {}
 

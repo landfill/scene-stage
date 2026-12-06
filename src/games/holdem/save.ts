@@ -9,8 +9,3 @@ export function readHoldemSave(): HoldemSave | null {
     return null;
   }
 }
-
-export function eliminatedAtTable() {
-  const saved = readHoldemSave();
-  return saved?.eliminated ?? (saved?.stacks?.[0] === 0);
-}

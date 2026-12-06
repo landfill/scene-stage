@@ -229,8 +229,8 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
       b.put('steel', rod(P.p(-5.7 + du, 4.25 + dy, 0), P.p(-5.7 + du, 4.25 + dy, 0.15), 0.018));
     b.put('pool', glowQuad(2.6, 2.6, new THREE.Color('#ff6a5a'), 0.22, false), P.m(-5.7, 4.25, 0.03));
     b.put('pool', glowQuad(6.2, 2.4, NEON_RED, 0.2, false), P.m(0, 4.42, 0.03));
-    // 입간판: 광장 쪽(-x)으로 조금 비스듬히
-    aFrame(AFRAME.x, AFRAME.z, Math.atan2(-1, 0.25), tex.chalk);
+    // 입간판: 칠판이 광장 쪽(-x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
+    aFrame(AFRAME.x, AFRAME.z, Math.atan2(0.34, 0.94), tex.chalk);
   }
   // 12번가 재즈바 입간판: 칠판이 광장 쪽(+x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
   aFrame(BAR_AFRAME.x, BAR_AFRAME.z, Math.atan2(0.34, -0.94), tex.setList, tex.chalkRows);
