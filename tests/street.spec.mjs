@@ -438,6 +438,96 @@ test('작품 조작의 눌림 표시는 누른 그 순간에 바뀌고, 탐색�
   expect(errors).toEqual([]);
 });
 
+/** 끝까지 1초 남기고 탐색해 끝난 상태로 만든다 */
+async function seekToEnd(page) {
+  const venue = page.locator('#venue');
+  await venue.locator('.v-seek').evaluate((s) => {
+    s.value = String(Number(s.max) - 1);
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  // 멈춘 채였으면 이어서 재생해 끝까지
+  if ((await venue.getAttribute('data-phase')) === 'paused') await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'ended', { timeout: 30_000 });
+}
+/** 끝난 상태: 글줄과 조작 줄이 겹치지 않고, 보이는 조작 줄 버튼이 모두 눌리며, 나가기·다시 보기가 하나씩 */
+async function expectEndedBar(page, label) {
+  const venue = page.locator('#venue');
+  const bar = venue.locator('.v-bar');
+  await expect(bar).toBeVisible();
+  // 크기가 바뀐 뒤 조작 줄 높이가 글줄 자리에 반영될 때까지
+  await expect
+    .poll(async () => {
+      const [b, l] = await Promise.all([bar.boundingBox(), venue.locator('.v-over-line').boundingBox()]);
+      return !!b && !!l && l.y + l.height <= b.y;
+    }, { message: `${label} 끝 화면 글줄이 조작 줄 위에` })
+    .toBe(true);
+  await expect(venue.getByRole('button', { name: '나가기', exact: true })).toHaveCount(1);
+  await expect(venue.getByRole('button', { name: '다시 보기', exact: true })).toHaveCount(1);
+  await expect(venue.getByRole('button', { name: '재생', exact: true })).toHaveCount(0);
+  const missed = await bar.evaluate((b) =>
+    [...b.querySelectorAll('button, input')]
+      .filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden')
+      .filter((x) => {
+        const r = x.getBoundingClientRect();
+        // 좁은 화면의 작품 조작 줄은 옆으로 밀어 보는 한 줄: 화면 안에 든 것만
+        if (r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) return false;
+        const box = x.closest('.v-ctrls')?.getBoundingClientRect();
+        if (box && (r.left + r.width / 2 < box.left || r.left + r.width / 2 > box.right)) return false;
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !(hit && (hit === x || x.contains(hit)));
+      })
+      .map((x) => x.getAttribute('aria-label') || x.textContent),
+  );
+  expect(missed, `${label} 눌리지 않는 조작 줄 버튼`).toEqual([]);
+}
+
+test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면은 조작 줄을 덮지 않는다(나가기 하나)', async ({ page, isMobile }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/works/evening-chorale');
+  await page.locator('#enter').click();
+  await expectPlaying(page);
+  const venue = page.locator('#venue');
+  await seekToEnd(page);
+  await expect(venue.locator('.v-over-line')).toHaveText('막이 내렸습니다');
+  const again = venue.getByRole('button', { name: '다시 보기', exact: true });
+  await expect(again).toBeFocused();
+  await expect(venue.locator('.v-live')).toHaveText('끝났습니다. 다시 보거나 나갈 수 있습니다.');
+  const vp = page.viewportSize();
+  for (const [w, h] of isMobile ? [[vp.width, vp.height], [390, 664], [844, 390]] : [[vp.width, vp.height], [844, 390]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expectEndedBar(page, `${w}×${h}`);
+  }
+  await page.setViewportSize(vp);
+  // 전체 화면에서도 같다. 헤드리스에서는 요소 전체 화면이 끝나지 않아, 제보된 아이폰 사파리처럼 창 가득으로 연다
+  await page.evaluate(() => (Element.prototype.requestFullscreen = undefined));
+  await venue.getByRole('button', { name: '전체 화면', exact: true }).click();
+  await expect(venue).toHaveClass(/maxed/);
+  await expect(venue.getByRole('button', { name: '전체 화면', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expectEndedBar(page, '전체 화면');
+  await venue.getByRole('button', { name: '전체 화면', exact: true }).click();
+  await expect(venue.getByRole('button', { name: '전체 화면', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  // 끝난 상태에서 조작 줄의 −10초를 누르면 끝을 벗어나 다시 재생 이름으로
+  await venue.getByRole('button', { name: '10초 뒤로', exact: true }).click();
+  await expect(venue).not.toHaveAttribute('data-phase', 'ended');
+  await expect(venue.locator('.v-over')).toBeHidden();
+  await expect(venue.locator('.v-play')).toHaveAccessibleName(/^(재생|일시정지)$/);
+  // 다시 끝낸 뒤 다시 보기: 처음부터 재생
+  await seekToEnd(page);
+  await again.click();
+  await expect(venue).toHaveAttribute('data-phase', 'playing');
+  await expect(venue.locator('.v-over')).toBeHidden();
+  await expect.poll(async () => seconds(await venue.locator('.v-now').textContent())).toBeLessThan(10);
+  await expect(venue.locator('.v-play')).toHaveAccessibleName('일시정지');
+  // 조작 줄의 나가기 하나로 나온다
+  await seekToEnd(page);
+  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await expect(venue).toBeHidden();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  expect(errors).toEqual([]);
+});
+
 test('주소로 바로 들어오면 그 건물 앞에서 시작하고, 뒤로가기로 감상 → 건물 앞 → 거리', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);

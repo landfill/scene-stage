@@ -25,6 +25,15 @@ export function preloadGame() {
 
 type Phase = 'enter' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
+/** 조작 줄 아이콘(글자 대신). 소리·전체 화면은 눌림 표시(aria-pressed)에 따라 CSS가 두 모양 가운데 하나를 보인다 */
+const svg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`;
+const ICON = {
+  back: svg('<path d="M5.2 13.5A7 7 0 1 0 7 6.6"/><path d="M7.4 2.8 6.6 6.9l4.1.8"/><text x="12.4" y="15.6">10</text>'),
+  fwd: svg('<path d="M18.8 13.5A7 7 0 1 1 17 6.6"/><path d="m16.6 2.8.8 4.1-4.1.8"/><text x="11.6" y="15.6">10</text>'),
+  mute: svg('<path class="fill" d="M4 9h3.5L12 5v14l-4.5-4H4z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="m15.5 9.5 5 5m0-5-5 5"/>'),
+  full: svg('<path class="on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="off" d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/>'),
+};
+
 export class VenueRoom {
   private inst: WorkInstance | null = null;
   private work: Work | null = null;
@@ -35,6 +44,8 @@ export class VenueRoom {
   private hideAt = 0;
   private swallowAt = -1e9;
   private seeking = false;
+  /** 조작 줄 높이를 끝 화면 글줄의 자리(--bar-h)로 넘긴다: 좁은 화면에서 줄이 세 줄로 늘어도 겹치지 않게 */
+  private barSize: ResizeObserver | null = null;
   private statusAt = 0;
   private keyHandler = (ev: KeyboardEvent) => this.onKey(ev);
   private game: GameInstance | null = null;
@@ -61,7 +72,6 @@ export class VenueRoom {
       else if (act === 'fwd') this.skip(10);
       else if (act === 'mute') this.toggleMute();
       else if (act === 'full') this.fullscreen();
-      else if (act === 'again') this.again();
       else if (act === 'exit') this.hooks.onExit();
     });
     const show = () => this.showBar();
@@ -71,7 +81,7 @@ export class VenueRoom {
     el.addEventListener(
       'pointerdown',
       (ev) => {
-        const onBar = (ev.target as Element).closest('.v-bar, .v-over, .v-start');
+        const onBar = (ev.target as Element).closest('.v-bar, .v-start');
         const touch = ev.pointerType !== 'mouse';
         // 줄이 숨은 채 손가락으로 눌렀으면 보이기만 하고 그 자리의 버튼은 누르지 않는다
         this.swallowAt = touch && this.el.dataset.ui === 'hide' ? performance.now() : -1e9;
@@ -112,6 +122,23 @@ export class VenueRoom {
       s.width = px(r.w);
       s.height = px(r.h);
     }
+    if (this.phase === 'ended') this.placeOver();
+  }
+  /** 3D 방의 끝 화면 글줄 자리: 스크린 안 아래쪽(스크린이 조작 줄 뒤로 내려가면 조작 줄 바로 위).
+   *  스크린 테두리·무대 조명 선·조작 줄에 걸치지 않게 한다(극장은 스크린이 조작 줄 가까이 내려와 테두리에 걸쳤다) */
+  private placeOver() {
+    const el = this.el;
+    const line = el.querySelector<HTMLElement>('.v-over-line');
+    const frame = el.querySelector<HTMLElement>('.v-frame');
+    const bar = el.querySelector<HTMLElement>('.v-bar');
+    if (!el.dataset.d3 || !line || !frame || !bar || frame.style.visibility === 'hidden') return;
+    const f = frame.getBoundingClientRect(),
+      b = bar.getBoundingClientRect(),
+      H = el.clientHeight;
+    // 글줄 아랫변의 화면 아래로부터 거리
+    const bottom = H - Math.min(f.bottom, b.top) + 18;
+    const v = `${Math.round(bottom)}px`;
+    if (el.style.getPropertyValue('--over-pad') !== v) el.style.setProperty('--over-pad', v);
   }
   private probe: CanvasRenderingContext2D | null = null;
   /** 작품 화면의 평균색(0..1). 읽을 캔버스가 없거나 비었으면 null */
@@ -267,6 +294,10 @@ export class VenueRoom {
     this.raf = 0;
     removeEventListener('keydown', this.keyHandler);
     removeEventListener('keydown', this.gameKey, true);
+    this.barSize?.disconnect();
+    this.barSize = null;
+    this.el.style.removeProperty('--bar-h');
+    this.el.style.removeProperty('--over-pad');
     this.game?.dispose();
     this.game = null;
     delete this.el.dataset.kind;
@@ -306,17 +337,17 @@ export class VenueRoom {
       <button class="v-btn v-play" data-act="play" aria-label="재생" disabled>재생</button>
       <span class="v-time"><span class="v-now">0:00</span><span aria-hidden="true"> / </span><span class="v-end-time">${clock(w.runtime, false)}</span></span>
       <input class="v-seek" type="range" min="0" max="${w.runtime}" step="0.1" value="0" aria-label="재생 위치" disabled>
-      <button class="v-btn" data-act="back" aria-label="10초 뒤로">−10초</button>
-      <button class="v-btn" data-act="fwd" aria-label="10초 앞으로">+10초</button>
-      <button class="v-btn" data-act="mute" aria-pressed="false">소리 끄기</button>
-      <button class="v-btn v-full" data-act="full" aria-pressed="false">전체 화면</button>
+      <button class="v-btn v-icon" data-act="back" aria-label="10초 뒤로" title="10초 뒤로 (←)">${ICON.back}</button>
+      <button class="v-btn v-icon" data-act="fwd" aria-label="10초 앞으로" title="10초 앞으로 (→)">${ICON.fwd}</button>
+      <button class="v-btn v-icon v-mute" data-act="mute" aria-label="소리 끄기" aria-pressed="false" title="소리 끄기 (M)">${ICON.mute}</button>
+      <button class="v-btn v-icon v-full" data-act="full" aria-label="전체 화면" aria-pressed="false" title="전체 화면 (F)">${ICON.full}</button>
       <div class="v-ctrls" role="group" aria-label="작품 조작"></div>
       <button class="v-btn v-exit" data-act="exit">나가기</button>
     </div>
     <p class="v-status" aria-hidden="true"></p>
+    <!-- 끝 화면은 글줄만 띄운다. 다시 보기(재생 자리)와 나가기는 조작 줄에 하나씩 -->
     <div class="v-over" hidden>
       <p class="v-over-line"></p>
-      <div class="v-over-acts"><button class="v-btn" data-act="again">다시 보기</button><button class="v-btn v-exit" data-act="exit">나가기</button></div>
     </div>
     <p class="sr v-live" aria-live="polite"></p>`;
   }
@@ -333,6 +364,13 @@ export class VenueRoom {
       void this.inst?.seek(+seek.value);
       if (this.phase === 'ended') this.setPhase('paused');
     });
+    const bar = el.querySelector<HTMLElement>('.v-bar')!;
+    this.barSize?.disconnect();
+    this.barSize = new ResizeObserver(() => {
+      el.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+      if (this.phase === 'ended') this.placeOver();
+    });
+    this.barSize.observe(bar);
     this.showBar();
   }
 
@@ -387,7 +425,8 @@ export class VenueRoom {
       this.el.querySelector('.v-now')!.textContent = clock(this.inst.time(), false);
       this.setPhase('paused');
       this.say('일시정지');
-    } else if (this.phase === 'paused' || this.phase === 'ended') void this.play();
+    } else if (this.phase === 'ended') this.again();
+    else if (this.phase === 'paused') void this.play();
   }
   private skip(d: number) {
     const inst = this.inst;
@@ -398,9 +437,10 @@ export class VenueRoom {
   private toggleMute() {
     this.muted = !this.muted;
     setMuted(this.muted);
+    // 이름은 그대로 두고 눌림 표시로 꺼짐을 알린다(아이콘은 눌림 표시를 따라 스피커 ↔ 스피커에 ×)
     const b = this.el.querySelector<HTMLButtonElement>('[data-act="mute"]')!;
     b.setAttribute('aria-pressed', String(this.muted));
-    b.textContent = this.muted ? '소리 켜기' : '소리 끄기';
+    b.title = this.muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
   }
   private again() {
     if (!this.inst) return;
@@ -420,15 +460,17 @@ export class VenueRoom {
     const on = !!document.fullscreenElement || this.el.classList.contains('maxed');
     const b = this.el.querySelector<HTMLButtonElement>('[data-act="full"]');
     if (!b) return;
-    // 이름은 그대로 두고 눌림 표시로 켜짐을 알린다(좁은 화면에서 조작 줄이 한 줄 더 늘지 않게)
+    // 이름은 그대로 두고 눌림 표시로 켜짐을 알린다(아이콘은 펼치기 ↔ 접기)
     b.setAttribute('aria-pressed', String(on));
+    b.title = on ? '전체 화면 끄기 (F)' : '전체 화면 (F)';
   }
   private fail() {
     this.setPhase('error');
     const over = this.el.querySelector<HTMLElement>('.v-over')!;
     over.hidden = false;
     over.querySelector('.v-over-line')!.textContent = '작품을 불러오지 못했습니다';
-    over.querySelector<HTMLButtonElement>('[data-act="again"]')!.hidden = true;
+    this.say('작품을 불러오지 못했습니다. 나갈 수 있습니다.');
+    this.showBar();
   }
 
   private setPhase(p: Phase) {
@@ -439,8 +481,10 @@ export class VenueRoom {
     if (playBtn) {
       const ready = p === 'playing' || p === 'paused' || p === 'ended';
       playBtn.disabled = !ready;
-      playBtn.textContent = p === 'playing' ? '일시정지' : '재생';
-      playBtn.setAttribute('aria-label', p === 'playing' ? '일시정지' : '재생');
+      // 끝나면 재생 자리가 다시 보기가 된다(처음부터 다시). 탐색·10초 이동으로 끝을 벗어나면 다시 재생
+      const name = p === 'playing' ? '일시정지' : p === 'ended' ? '다시 보기' : '재생';
+      playBtn.textContent = name;
+      playBtn.setAttribute('aria-label', name);
       this.el.querySelector<HTMLInputElement>('.v-seek')!.disabled = !ready;
     }
     const over = this.el.querySelector<HTMLElement>('.v-over');
@@ -504,8 +548,9 @@ export class VenueRoom {
         this.setPhase('ended');
         this.el.classList.remove('lit');
         this.el.querySelector('.v-over-line')!.textContent = ({ cinema: '상영이 끝났습니다', gallery: '전시를 다 보았습니다' } as Record<string, string>)[this.el.dataset.venue ?? ''] ?? '막이 내렸습니다';
+        this.placeOver();
         this.say('끝났습니다. 다시 보거나 나갈 수 있습니다.');
-        this.el.querySelector<HTMLButtonElement>('.v-over [data-act="again"]')?.focus({ preventScroll: true });
+        this.el.querySelector<HTMLButtonElement>('.v-play')?.focus({ preventScroll: true });
         this.showBar();
       }
     };
