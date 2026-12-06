@@ -22,7 +22,9 @@
 | `npc-glb` | `/street/npcs.glb` 다운로드·파싱(텍스처 생성과 **병렬** 진행) |
 | `npc-build` | GLB 완료 대기 및 `Crowd`·인물 배치 |
 | `postfx` | 하늘·먼지·조명·바닥 커서·`EffectComposer`·`UnrealBloomPass` 구성 |
-| `first-frame` | 첫 `frame()` CPU 시간(셰이더 컴파일·그림자 맵·거울·후처리 첫 렌더 포함) |
+| `shaders` | #100부터: 첫 프레임 전에 셰이더를 미리 컴파일(`compileAsync`, 막이 떠 있는 동안) |
+| `uploads` | #100부터: 첫 프레임 전에 텍스처를 GPU로 미리 올리기(한 번에 30ms씩 나눠, 셰이더 컴파일과 겹침) |
+| `first-frame` | 첫 `frame()` CPU 시간(그림자 맵·거울·후처리 첫 렌더와 남은 셰이더. #100 전에는 셰이더 컴파일·텍스처 올리기 전부 포함) |
 | `first-frame-gpu` | 첫 `frame()` 직후 `gl.finish()` 대기 시간(`?perf=1` 전용) |
 | `first-frame-raf` | 첫 프레임 뒤 다음 `requestAnimationFrame`까지의 지연(`?perf=1` 전용) |
 | `loading-done` | `loading.done()` 호출부터 막이 완전히 걷힌 시각까지(고정 1200ms 포함) |

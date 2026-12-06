@@ -558,6 +558,52 @@ export class StreetWorld {
     progress(1);
   }
 
+  /**
+   * 첫 프레임 전에, 막이 떠 있는 동안 GPU 준비를 미리 해 둔다(#100). 첫 프레임이 한꺼번에 하던 일이라 그동안 막의 불 켜기가 멈췄다.
+   * - 셰이더: compileAsync로 미리 컴파일한다. KHR_parallel_shader_compile을 지원하면 컴파일·링크가 다른 스레드에서 돈다.
+   *   장면은 후처리용 렌더 타깃에 그려지므로(톤 매핑·색 공간이 그 타깃 기준) 같은 타깃을 걸어 둔 채 컴파일해야
+   *   첫 프레임과 같은 프로그램이 된다. 그림자·후처리 패스의 셰이더는 첫 프레임에 남는다.
+   * - 텍스처: 셰이더를 기다리는 동안 GPU로 올린다. 한 번에 30ms까지 올리고 짧게 쉬어(다음 프레임까지 기다리지 않고)
+   *   그 틈에 막이 그려지게 한다.
+   */
+  async precompile() {
+    const r = this.renderer;
+    perf.start('shaders');
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(this.composer.readBuffer);
+    let compiled: Promise<unknown>;
+    try {
+      compiled = r.compileAsync(this.scene, this.camera).then(() => perf.end('shaders'));
+    } finally {
+      r.setRenderTarget(prev);
+    }
+    perf.start('uploads');
+    const textures = new Set<THREE.Texture>();
+    const take = (v: unknown) => {
+      if (v instanceof THREE.Texture && v.image && !(v as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) textures.add(v);
+    };
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
+        for (const v of Object.values(mat as unknown as Record<string, unknown>)) take(v);
+        const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+        if (uniforms) for (const u of Object.values(uniforms)) take(u?.value);
+      }
+    });
+    // 한 번에 30ms까지 올리고 짧게 쉰다. 더 잘게 쉬면 WebKit은 쉴 때마다 막을 다시 그리느라 전체가 늘어난다
+    const BUDGET = 30;
+    let t0 = performance.now();
+    for (const t of textures) {
+      r.initTexture(t);
+      if (performance.now() - t0 > BUDGET) {
+        await new Promise<void>((ok) => setTimeout(ok, 0));
+        t0 = performance.now();
+      }
+    }
+    perf.end('uploads');
+    await compiled;
+  }
+
   /** 계측 전용(?perf=1): 첫 프레임 직후 GPU 명령 완료를 기다린다 */
   finishGpu() {
     this.renderer.getContext().finish();
