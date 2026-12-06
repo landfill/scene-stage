@@ -7,50 +7,36 @@ async function open(page, query = '') {
 }
 test.describe.configure({ timeout: 150_000 });
 
-test('탈락한 판을 저장하고 나오면 52번가 카드룸 앞에 사람이 앉는다', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'webdriver', { get: () => false });
-    const key = 'scene-stage:holdem-table';
-    if (!localStorage.getItem(key)) {
-      localStorage.setItem(key, JSON.stringify({ n: 6, dealer: 1, handNo: 2, stacks: [1, 11999, 0, 0, 0, 0] }));
-    }
-  });
-  await open(page);
-  await expect(street(page)).not.toHaveAttribute('data-busted-player', '');
-  await page.getByRole('button', { name: '홀덤 복기 테이블 — 52번가 카드룸에서 하기', exact: true }).click();
-  // 마지막 한 칩을 블라인드로 내고, 고정한 덱에서 상대가 이긴다.
-  await page.evaluate(() => { Math.random = () => 0.25; });
-  await page.locator('#enter').click();
-  await expect(page.locator('.whd .result')).toContainText('칩을 모두 잃었습니다', { timeout: 20_000 });
-  await page.keyboard.press('Escape');
-  const save = await page.evaluate(() => JSON.parse(localStorage.getItem('scene-stage:holdem-table')));
-  expect(save.eliminated).toBe(true);
-  expect(save.stacks[0]).toBe(0);
-  await expect(street(page)).toHaveAttribute('data-busted-player', '');
-  await open(page);
-  await expect(street(page)).toHaveAttribute('data-busted-player', '');
-});
-
-test('검수 주소에서 판 잃은 사람을 그린다', async ({ page }) => {
+test('홀덤 기록이 없는 첫 방문에서도 52번가 카드룸 앞에 판 잃은 사람이 늘 앉아 있다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  await open(page, '&egg=cards');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  });
+  await open(page);
+  expect(await page.evaluate(() => localStorage.getItem('scene-stage:holdem-table'))).toBeNull();
+  await expect(street(page)).toHaveAttribute('data-busted-player', '');
+  await page.goto('/card-room?q=low');
+  await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
   await expect(street(page)).toHaveAttribute('data-busted-player', '');
   expect(errors).toEqual([]);
 });
 
-for (const query of ['&shot=cafe', '&npc=0']) {
-  test(query + '에서는 저장된 탈락과 귀신 검수 주소도 무시한다', async ({ page }) => {
+for (const [query, busted] of [
+  ['&shot=cafe', true],
+  ['&npc=0', false],
+]) {
+  test(query + '에서는 귀신 검수 주소를 무시하고 판 잃은 사람은 거리 사람 규칙을 따른다', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
-      localStorage.setItem('scene-stage:holdem-table', JSON.stringify({ eliminated: true }));
     });
     const films = [];
     page.on('request', request => { if (request.url().includes('/ghosts/')) films.push(request.url()); });
     await open(page, query + '&egg=ghost');
-    await expect(street(page)).not.toHaveAttribute('data-busted-player', '');
+    if (busted) await expect(street(page)).toHaveAttribute('data-busted-player', '');
+    else await expect(street(page)).not.toHaveAttribute('data-busted-player', '');
     await expect(street(page)).not.toHaveAttribute('data-ghost', /.+/);
     expect(films).toEqual([]);
   });

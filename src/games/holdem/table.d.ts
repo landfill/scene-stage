@@ -1,7 +1,6 @@
 export interface HoldemSave {
   n: number;
   stacks: number[];
-  eliminated?: boolean;
   dealer: number;
   handNo: number;
   stats: unknown;

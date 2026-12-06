@@ -10,7 +10,6 @@ import { BAR_BOARD_POSE, BAR_STANDS, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, 
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
-import { eliminatedAtTable } from '../games/holdem/save';
 import { StreetSound } from './sound';
 import { wake } from '../room/sound';
 import { CORNER, ghostSeen } from './ghost';
@@ -153,10 +152,11 @@ const setMode = (m: Mode) => {
 let world!: StreetWorld;
 const sound = new StreetSound();
 const params = new URLSearchParams(location.search);
-const eggsAllowed = !params.has('shot') && params.get('npc') !== '0';
-const forcedEgg = eggsAllowed ? params.get('egg') : null;
+const peopleOn = params.get('npc') !== '0';
+const eggsAllowed = !params.has('shot') && peopleOn;
+const forcedGhost = eggsAllowed && params.get('egg') === 'ghost';
 const speechOption = params.get('speech');
-const speechKind = speechOption === 'guide' || speechOption === 'recommendation' ? speechOption : null;
+const speechKind = speechOption === 'guide' || speechOption === 'recommendation' || speechOption === 'cards' ? speechOption : null;
 const speechAllowed = eggsAllowed && speechOption !== '0' && (!navigator.webdriver || speechOption === '1' || !!speechKind);
 const speech = speechAllowed ? new StreetSpeech(
   $('#street-speech'),
@@ -170,10 +170,6 @@ const speech = speechAllowed ? new StreetSpeech(
   options,
 ) : null;
 let speechStart = Infinity;
-function syncBustedPlayer() {
-  const on = eggsAllowed && (forcedEgg === 'cards' || (!navigator.webdriver && eliminatedAtTable()));
-  root.toggleAttribute('data-busted-player', world.setBustedPlayer(on));
-}
 const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue(), onPhase: (p) => world?.room?.setPhase(p) });
 
 // ── 카메라 받침 ──────────────────────────────────────────────
@@ -195,7 +191,7 @@ async function boot() {
     dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6),
     quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto',
     small: small(),
-    people: new URLSearchParams(location.search).get('npc') !== '0',
+    people: peopleOn,
     speech: speechAllowed,
   });
   root.dataset.quality = world.high ? 'high' : 'low';
@@ -204,14 +200,13 @@ async function boot() {
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
     (p) => loading.set(p),
   );
-  syncBustedPlayer();
-  if (eggsAllowed && (forcedEgg === 'ghost' || (!navigator.webdriver && !ghostSeen()))) world.addHillGhost(forcedEgg === 'ghost');
+  root.toggleAttribute('data-busted-player', world.hasBustedPlayer);
+  if (eggsAllowed && (forcedGhost || (!navigator.webdriver && !ghostSeen()))) world.addHillGhost(forcedGhost);
   world.setMotion(!reduced());
   resize();
   Object.assign(rig, startPose());
-  if (forcedEgg === 'ghost') Object.assign(rig, { x: -5.7, z: -23.5, yaw: yawToward(CORNER.x + 5.7, CORNER.z + 23.5), pitch: -.12 });
-  if (forcedEgg === 'cards') Object.assign(rig, { x: 12.55, z: -10.16, yaw: yawToward(2.63, -3.61), pitch: -.18 });
-  else if (speechAllowed && speechKind && !forcedEgg) Object.assign(rig, speechPreview(speechKind));
+  if (forcedGhost) Object.assign(rig, { x: -5.7, z: -23.5, yaw: yawToward(CORNER.x + 5.7, CORNER.z + 23.5), pitch: -.12 });
+  else if (speechAllowed && speechKind) Object.assign(rig, speechPreview(speechKind));
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
   const atCabinet = isCabinetPath(location.pathname);
@@ -927,7 +922,6 @@ function leaveVenue(fromHistory = false) {
     void curtain.offsetWidth;
   }
   room.close();
-  if (at?.game) syncBustedPlayer();
   world.leaveRoom();
   root.dataset.render = raf ? 'on' : 'off';
   sound.pause(false);

@@ -459,6 +459,8 @@ export class StreetWorld {
       this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob, close });
       this.scene.add(this.crowd.group);
       this.mirrorHide.push(this.crowd.blob);
+      this.busted = this.crowd.bustedPlayer();
+      this.scene.add(this.busted.group);
     }
     const sky = buildSky(this.scene);
     this.points.push(sky.stars);
@@ -502,16 +504,11 @@ export class StreetWorld {
     this.scene.add(this.ghost.group);
   }
 
-  setBustedPlayer(show: boolean) {
-    if (show && this.crowd && !this.busted) {
-      this.busted = this.crowd.bustedPlayer();
-      this.scene.add(this.busted.group);
-    }
-    if (this.busted) this.busted.group.visible = show;
-    return !!this.busted?.group.visible;
+  get hasBustedPlayer() {
+    return !!this.busted;
   }
   get nearBustedPlayer() {
-    if (!this.busted?.group.visible) return false;
+    if (!this.busted) return false;
     return this.busted.group.position.distanceToSquared(this.camera.position) < 20;
   }
 
@@ -522,7 +519,7 @@ export class StreetWorld {
       point: () => this.speakerPoint(item.id, W, H),
     }));
     const busted = this.busted;
-    if (busted?.group.visible) {
+    if (busted) {
       const distance = Math.hypot(busted.group.position.x - eye.x, busted.group.position.z - eye.z);
       if (distance <= SPEECH_DISTANCE) visitors.unshift({
         id: -1,
@@ -746,7 +743,7 @@ export class StreetWorld {
   // ── 매 프레임 ─────────────────────────────────────────────
   update(t: number, dt: number, focus: VenueId | null) {
     if (this.motion) this.time.value = t;
-    if (this.busted?.group.visible) this.busted.update(this.motion ? t : 0, this.camera.position);
+    if (this.busted) this.busted.update(this.motion ? t : 0, this.camera.position);
     this.ghost?.update(this.camera, this.motion);
     const k = Math.min(1, dt * 7);
     for (const [slug, s] of this.posterGlow) {

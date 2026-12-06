@@ -867,7 +867,7 @@ export class Crowd {
     this.group.add(this.closePool.group);
   }
 
-  /** 52번가 카드룸에서 탈락한 사람. 가까이 가면 얼굴·옷·손끝까지 그린다. */
+  /** 52번가 카드룸 앞의 판 잃은 사람. 가까이 가면 얼굴·옷·손끝까지 그린다. */
   bustedPlayer() {
     const group = new THREE.Group(), distant = new THREE.Group();
     group.name = 'busted-player';
