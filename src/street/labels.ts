@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { runtimeText, type Work } from '../catalog';
 import { rng, STAND, type Venue } from './layout';
 import { perf } from './perf';
+import { streetFonts } from './fonts';
 import { canvas } from './textures';
 
 const SERIF = '"Gowun Batang", serif';
@@ -15,13 +16,15 @@ const SCRIPT = '"Cormorant Garamond", "Gowun Batang", serif';
 export async function fontsReady() {
   perf.start('fonts');
   try {
+    // 고운바탕·고운돋움은 거리가 쓰는 글자를 다 담은 부분 글꼴(src/street/fonts, #102)을 직접 기다린다.
+    // document.fonts.load(글꼴, 글자)는 그 글자와 범위가 겹치는 @fontsource 조각까지 다 받아서 쓰지 않는다.
+    // 예전에는 라틴 조각만 기다려, 안내판 제목 앞 화살표(↗↙↘)가 든 조각이 늦게 와 그 화살표만 대체 글꼴로 그려졌다
     await Promise.all([
-      document.fonts.load(`700 64px ${SERIF}`),
-      document.fonts.load(`400 64px ${SERIF}`),
-      document.fonts.load(`400 64px ${SANS}`),
-      document.fonts.load(`600 64px ${CAPS}`),
-      document.fonts.load(`500 64px ${CAPS}`),
-      document.fonts.load(`italic 500 64px ${SCRIPT}`),
+      streetFonts(),
+      document.fonts.load(`600 64px ${CAPS}`, 'Aa'),
+      document.fonts.load(`500 64px ${CAPS}`, 'Aa'),
+      // 대체 글꼴(고운바탕)까지 적힌 SCRIPT로 부르면 고운바탕의 @fontsource 조각도 받으므로 이름 하나만
+      document.fonts.load(`italic 500 64px "Cormorant Garamond"`, 'Aa'),
     ]);
   } catch {
     /* 글꼴이 늦으면 대체 글꼴로 그린다 */

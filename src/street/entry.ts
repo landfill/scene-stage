@@ -8,6 +8,8 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/cormorant-garamond/500-italic.css';
 import './style.css';
 import { perf } from './perf';
+// 거리가 쓰는 글자만 남긴 부분 글꼴: 불러오면 곧 등록하고 받기 시작한다(#102). 막(loading)보다 먼저
+import './fonts';
 import { loading } from './loading';
 
 perf.start('bundle');
