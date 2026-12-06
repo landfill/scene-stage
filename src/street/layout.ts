@@ -472,13 +472,19 @@ export const BAR_BOARD_POSE = {
 };
 /** 광장 서쪽 남쪽 화단 안쪽. 화면은 광장을 향해 조금 북쪽으로 돌려 둔다. */
 export const CABINET = { x: -12.55, z: -6.2, yaw: 1.8, width: 0.82, height: 1.84, venue: 'bar' as VenueId };
-/** 각 건물 앞마당 가장자리. 문·전시물 시선과 카드룸 이스터에그 공간을 비운다. */
+/**
+ * 각 건물 앞마당 가장자리. 문·포스터·안내판·입간판 시선과 카드룸 이스터에그 공간을 비우고,
+ * 다가오는 주된 동선(광장 (0, -4), 들머리 길 (0.3, 22))에서 화면이 보이게 방향(yaw)을 맞춘다.
+ */
 export const CABINETS = [
   CABINET,
   { x: -8.5, z: -20.5, yaw: 0, width: 0.82, height: 1.84, venue: 'hall' as VenueId },
-  { x: 0.3, z: 14.5, yaw: -Math.PI / 2, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
-  { x: 10.3, z: -5.0, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
-  { x: 2.0, z: 3.0, yaw: Math.PI / 2, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
+  // 극장 남쪽 데크 앞 가장자리: 길 한가운데와 극장 안내판(2.8, 16.6) 시선을 비우고 들머리 길 (0.3, 22) 쪽으로 돌린다.
+  { x: 2.6, z: 12.5, yaw: -1.0, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
+  // 광장 동쪽 남쪽 화단 앞: 광장 안내판(5, -4.2) 왼쪽으로 시선을 비워 광장 (0, -4)과 카드룸 앞 모두에서 화면이 보인다.
+  { x: 12.3, z: -7.8, yaw: -1.8, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
+  // 들머리 길 북쪽 끝(극장 북쪽 데크 앞): 극장 북쪽 포스터 앞자리를 비우고 들머리 길 (0.3, 22)과 갤러리 앞을 향한다.
+  { x: 2.6, z: 1.5, yaw: -0.45, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
 ];
 export const CABINET_POSES = Object.fromEntries(CABINETS.map((c) => {
   const face = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
