@@ -162,25 +162,27 @@ export class StreetWorld {
       ? loadCloseAssets().finally(() => perf.end('npc-glb'))
       : (perf.end('npc-glb'), Promise.resolve(null));
     const S = this.high ? 1 : 0.5;
-    const steps: [string, () => unknown][] = [
-      ['pavers', () => TX.pavers(1024 * S)],
-      ['ring', () => TX.ringPavers(1024 * S)],
-      ['brick', () => TX.brick(512 * Math.max(S, 0.75))],
-      ['concrete', () => TX.concrete(512 * Math.max(S, 0.75))],
-      ['corten', () => TX.corten(384 * Math.max(S, 0.75))],
-      ['stone', () => TX.stoneWall(512 * Math.max(S, 0.75))],
-      ['wood', () => TX.wood(512 * Math.max(S, 0.75))],
-      ['bark', () => TX.bark(256)],
+    const big = (n: number) => n * Math.max(S, 0.75);
+    const jobs: [TX.GenName, number][] = [
+      ['pavers', 1024 * S],
+      ['ring', 1024 * S],
+      ['brick', big(512)],
+      ['concrete', big(512)],
+      ['corten', big(384)],
+      ['stone', big(512)],
+      ['wood', big(512)],
+      ['bark', 256],
     ];
-    const pbr: Record<string, TX.PBR> = {};
-    for (let i = 0; i < steps.length; i++) {
-      const [name, make] = steps[i];
-      perf.start(`tex:${name}`);
-      pbr[name] = make() as TX.PBR;
-      perf.end(`tex:${name}`);
-      progress(((i + 1) / steps.length) * 0.5);
-      await nextFrame();
-    }
+    // 재질 8장은 Worker들에서 나란히 그린다(#98). 각 장의 계측은 맡긴 때부터 받은 때까지라 서로 겹친다
+    perf.start('textures');
+    const pbr: Record<string, TX.PBR> = await TX.bakeTextures(jobs, {
+      start: (name) => perf.start(`tex:${name}`),
+      done: (name, finished) => {
+        perf.end(`tex:${name}`);
+        progress((finished / jobs.length) * 0.5);
+      },
+    });
+    perf.end('textures');
     // 반사(청동·유리·젖은 듯한 돌): 남빛 하늘과 따뜻한 창들이 비치는 작은 환경
     perf.start('pmrem');
     const pmrem = new THREE.PMREMGenerator(this.renderer);

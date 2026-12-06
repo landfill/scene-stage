@@ -38,6 +38,7 @@ const LABELS: Record<string, string> = {
   bundle: '거리 번들 도착',
   fonts: '글꼴 준비 (fontsReady)',
   'world-init': 'StreetWorld 생성',
+  textures: '텍스처 8장 전체 (Worker에서 나란히)',
   'tex:pavers': '텍스처: 포석',
   'tex:ring': '텍스처: 원형 포석',
   'tex:brick': '텍스처: 벽돌',
@@ -64,7 +65,7 @@ const LABELS: Record<string, string> = {
 };
 
 const STEP_ORDER = Object.keys(LABELS);
-const PARALLEL_KEYS = new Set(['npc-glb', 'covers']);
+const PARALLEL_KEYS = new Set(['npc-glb', 'covers', 'tex:pavers', 'tex:ring', 'tex:brick', 'tex:concrete', 'tex:corten', 'tex:stone', 'tex:wood', 'tex:bark']);
 const SUMMARY_KEYS = new Set(['before-fade', 'total']);
 
 function checkEnabled() {

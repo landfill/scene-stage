@@ -11,11 +11,12 @@
 | `bundle` | `import('./main')` 거리 번들(`three-*.js`, `main-*.js`) 다운로드·파싱·초기 평가 |
 | `fonts` | `fontsReady()` — 거리 간판·명판용 글꼴 6벌 로드 완료 |
 | `world-init` | `new StreetWorld()` — WebGL 렌더러·컨텍스트 생성과 GPU 판별 |
-| `tex:pavers` … `tex:bark` | 절차 텍스처 8장(포석·원형 포석·벽돌·콘크리트·코르텐·돌담·나무·껍질) 각각의 CPU 생성 |
+| `textures` | 절차 텍스처 8장 전체(#98부터 Web Worker들에서 나란히 그린다) |
+| `tex:pavers` … `tex:bark` | 절차 텍스처 8장(포석·원형 포석·벽돌·콘크리트·코르텐·돌담·나무·껍질) 각각, Worker에 맡긴 때부터 받은 때까지(서로 겹친다) |
 | `pmrem` | `PMREMGenerator.fromScene()` 환경맵 생성 |
 | `materials` | 나머지 실내·빛 캔버스 텍스처, 재질, `Mirror` 렌더 타깃 생성 |
 | `signs` | 안내판 7장의 캔버스 텍스처 생성 |
-| `covers` | 작품 표지 이미지 로드(`TextureLoader`) |
+| `covers` | 작품 표지 이미지 로드(`TextureLoader`, #99부터 거리 짓기와 나란히, 거리는 기다리지 않는다) |
 | `district` | 작품 명판·문 위 안내·입간판·건물·오락기·자연·배치 병합·언덕 생성 |
 | `shadow` | 그림자 활성화 및 메시 그림자 속성 순회(높음 품질, 실제 그림자 패스는 첫 프레임에서 실행) |
 | `npc-glb` | `/street/npcs.glb` 다운로드·파싱(텍스처 생성과 **병렬** 진행) |
