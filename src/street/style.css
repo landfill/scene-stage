@@ -280,7 +280,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .v-bar {
   position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(980px, calc(100% - 24px));
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; background: rgba(12, 10, 20, 0.78); border: 1px solid rgba(255, 220, 160, 0.16);
-  transition: opacity 0.5s, transform 0.5s var(--ease);
+  transition: opacity 0.5s, transform 0.5s var(--ease); z-index: 5;
 }
 .venue[data-ui='hide'] .v-bar, .venue[data-ui='hide'] .v-title { opacity: 0; }
 /* 터치로 다룰 때 숨은 조작 줄은 눌리지 않는다: 보이려고 화면 아래쪽을 누른 손가락이 안 보이는 버튼(나가기 등)을 누르지 않게.
@@ -305,11 +305,14 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .venue[data-ui='hide'] .v-status { opacity: 0; }
 .v-start { position: absolute; inset: 0; margin: auto; width: max-content; height: 56px; padding: 0 26px; z-index: 3; border: 1px solid var(--lamp); background: rgba(12, 10, 20, 0.8); color: var(--paper); font-family: var(--display); font-size: 18px; }
 .v-start[hidden] { display: none; }
-.v-over { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 18px; background: radial-gradient(60% 50% at 50% 50%, rgba(40, 26, 40, 0.75), rgba(5, 4, 9, 0.6)); }
+/* 끝 화면: 글줄만 띄우고 누름은 받지 않는다(다시 보기·나가기는 그 위에 뜬 조작 줄에). 글줄은 조작 줄(--bar-h) 위 빈자리 가운데 */
+.v-over {
+  position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; pointer-events: none;
+  padding: 0 16px calc(var(--bar-h, 0px) + max(16px, env(safe-area-inset-bottom)) + 16px);
+  background: radial-gradient(60% 50% at 50% 50%, rgba(40, 26, 40, 0.75), rgba(5, 4, 9, 0.6));
+}
 .v-over[hidden] { display: none; }
-.v-over-line { margin: 0; font-family: var(--display); font-size: clamp(22px, 4vw, 34px); letter-spacing: 0.1em; color: var(--paper); }
-.v-over-acts { display: flex; gap: 10px; }
-.v-over .v-exit { margin: 0; }
+.v-over-line { margin: 0; font-family: var(--display); font-size: clamp(22px, 4vw, 34px); letter-spacing: 0.1em; color: var(--paper); text-align: center; }
 
 /* 3D 감상실: 방은 거리 캔버스가 3D로 그리고 이 층은 투명하다. 작품 화면은 방 스크린 자리에 겹친다(placeFrame).
    자리에 앉아 조명이 낮아지기(staged) 전에는 작품·카운트다운을 숨긴다 */
@@ -320,7 +323,7 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .venue[data-d3] .v-leader span, .venue[data-d3] .v-leader i { animation-play-state: paused; }
 .venue[data-d3].staged .v-leader span, .venue[data-d3].staged .v-leader i { animation-play-state: running; }
 .venue[data-d3][data-phase='ended'] .v-host { opacity: 0; }
-.venue[data-d3] .v-over { background: none; align-content: end; padding-bottom: max(96px, 14vh); }
+.venue[data-d3] .v-over { background: none; align-content: end; padding-bottom: calc(var(--bar-h, 0px) + max(16px, env(safe-area-inset-bottom)) + max(28px, 4vh)); }
 .v-credits { position: absolute; inset: 0; display: none; overflow: hidden; background: #000; color: #e9e2d4; text-align: center; font-family: var(--display); }
 .v-credits > div { position: absolute; left: 12%; right: 12%; top: 100%; display: grid; gap: 1.1em; font-size: clamp(11px, 1.5vw, 17px); line-height: 1.6; animation: credits 18s linear 1s forwards; }
 .v-credits small { font-family: var(--label); letter-spacing: 0.24em; color: var(--lamp); }
