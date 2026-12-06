@@ -57,7 +57,7 @@ export const MARQUEE = { y: 3.5, h: 1.0, w: 4.4, d: 1.4 };
  * 길 들머리에서 걸어오며 멀리서도 보인다. u는 가운데, y는 가운데 높이
  */
 export const BILLBOARD = { u: [-1.5, 1.5], y: 6.85, w: 2.6, h: 3.9 };
-/** 가장 최근에 오른 작품 n편(featuredOrder가 큰 순): 88번가 피아노홀 입간판, 극장 차양 위 큰 포스터 */
+/** 가장 최근에 오른 작품 n편(featuredOrder가 큰 순): 극장 차양 위 큰 포스터, 안내판 줄 접기 */
 export const newest = <T extends { featuredOrder: number }>(list: T[], n: number) => [...list].sort((a, b) => b.featuredOrder - a.featuredOrder).slice(0, n);
 /**
  * 88번가 피아노홀 포스터 벽: 유리 로비 양옆 강판 벽에 두 줄 격자로 모은다(정면에 서면 한 화면에 든다).
@@ -77,18 +77,29 @@ export const HALL_WALL = {
   label: { w: 1.06, h: 0.7 },
 };
 /**
- * 88번가 피아노홀 앞 입간판: 가장 최근에 오른 곡 둘(featuredOrder가 큰 순)을 유리문 오른쪽 앞에 세운다(왼쪽에는 안내판).
+ * 88번가 피아노홀 앞 입간판: 골라 둔 곡 둘(slug)을 유리문 오른쪽 앞에 세운다(왼쪽에는 안내판).
  * 문 가까이 둬서, 건물 앞 전체를 보는 자리에서 포스터 벽(첫 열 4.92m부터)을 가리지 않는다. face는 판이 바라보는 쪽
  */
 export const HALL_STANDS = [
-  { x: 1.95, z: -23.25, face: { x: -0.22, z: 1 } },
-  { x: 3.08, z: -23.4, face: { x: -0.3, z: 1 } },
+  { x: 1.95, z: -23.25, face: { x: -0.22, z: 1 }, slug: 'sunlight-in-the-fold' },
+  { x: 3.08, z: -23.4, face: { x: -0.3, z: 1 }, slug: 'la-rue-des-souvenirs' },
 ];
-/** 12번가 재즈바 앞마당 입간판: 가장 최근에 오른 곡 둘(featuredOrder가 큰 순)을 문 양옆 앞마당 가장자리에 세운다 */
+/** 12번가 재즈바 앞마당 입간판: 골라 둔 곡 둘(slug)을 문 양옆 앞마당 가장자리에 세운다 */
 export const BAR_STANDS = [
-  { x: -15.8, z: -8.2, face: { x: 1, z: -0.18 } },
-  { x: -15.8, z: -15.8, face: { x: 1, z: 0.18 } },
+  { x: -15.8, z: -8.2, face: { x: 1, z: -0.18 }, slug: 'kenny-g' },
+  { x: -15.8, z: -15.8, face: { x: 1, z: 0.18 }, slug: 'small-hours' },
 ];
+/**
+ * 입간판에 걸 작품(입간판 순서대로). 거리 장면·입간판 버튼·빌드 검사가 같은 목록을 쓴다.
+ * 벽·칠판과 겹쳐 거는 '중복 진열'이라 벽 자리 수에 더하지 않는다. 골라 둔 slug가 없거나 다른 건물 곡이면 던진다
+ */
+export function standWorks<T extends { slug: string; category: string; venue?: string | null }>(id: 'hall' | 'bar', list: T[]): T[] {
+  return (id === 'hall' ? HALL_STANDS : BAR_STANDS).map((s) => {
+    const w = list.find((x) => x.slug === s.slug);
+    if (!w || venueOf(w) !== id) throw Error(`입간판 곡 확인: ${id} ${s.slug}`);
+    return w;
+  });
+}
 /** 12번가 재즈바 셋 리스트 칠판에 올릴 수 있는 벽 밖 작품 최대 수 */
 export const BAR_CHALK_CAPACITY = 4;
 /** 입간판 크기: 포스터(2:3)와 그 위 머리띠, 바닥에서 띄운 높이 */

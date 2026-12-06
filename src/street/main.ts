@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, BAR_STANDS, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -41,10 +41,10 @@ const posterSlot = (v: Venue, w: Work) => {
   return i >= 0 ? v.posters[i] : undefined;
 };
 const defaultWork = (v: Venue) => venueAssignment.get(v.id)!.wall[0] ?? worksAt(v.id)[0] ?? null;
-/** 따로 내건 것(world.ts와 같은 규칙): 88번가 피아노홀·12번가 재즈바 입간판 둘씩, 극장 차양 위 큰 포스터 둘. 가장 최근에 오른 작품부터 */
+/** 따로 내건 것(world.ts와 같은 규칙): 88번가 피아노홀·12번가 재즈바 입간판 둘씩(골라 둔 곡), 극장 차양 위 큰 포스터 둘(가장 최근에 오른 두 편) */
 const FEATURES = [
-  ...newest(worksAt('hall'), 2).map((w, i) => ({ key: `stand:${i}`, w, v: 'hall' as VenueId })),
-  ...newest(worksAt('bar'), BAR_STANDS.length).map((w, i) => ({ key: `bar-stand:${i}`, w, v: 'bar' as VenueId })),
+  ...standWorks('hall', worksAt('hall')).map((w, i) => ({ key: `stand:${i}`, w, v: 'hall' as VenueId })),
+  ...standWorks('bar', worksAt('bar')).map((w, i) => ({ key: `bar-stand:${i}`, w, v: 'bar' as VenueId })),
   ...newest(worksAt('cinema'), 2).map((w, i) => ({ key: `bill:${i}`, w, v: 'cinema' as VenueId })),
 ];
 /** 안내판 작품 줄의 이름: 아티스트가 있으면 '아티스트 · 곡', 없으면 옆면 제목 */
