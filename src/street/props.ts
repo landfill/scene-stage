@@ -3,7 +3,7 @@
 // 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
 import * as THREE from 'three';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
-import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
+import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, HILL_BARRICADE, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
 import type { UV } from './labels';
 import type { Place, Quad } from './district';
 
@@ -27,6 +27,9 @@ export interface PropTex {
   exhibition: THREE.Texture;
   /** 갤러리 유리의 흰 글자 */
   vinyl: THREE.Texture;
+  /** 언덕 길 들머리 출입금지 바리케이드(사선 경고 띠·철판 표지) */
+  hazard: THREE.Texture;
+  noEntry: THREE.Texture;
 }
 export interface PropPlaces {
   hall: Place;
@@ -234,6 +237,91 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   }
   // 12번가 재즈바 입간판: 칠판이 광장 쪽(+x, 조금 남쪽)을 본다. 칠판 면의 방향은 (-cos face, sin face)
   aFrame(BAR_AFRAME.x, BAR_AFRAME.z, Math.atan2(0.34, -0.94), tex.setList, tex.chalkRows);
+
+  // ── 언덕 길 들머리: A형 출입금지 바리케이드 ──────────────────
+  {
+    const { x, z, face } = HILL_BARRICADE;
+    const fl = Math.hypot(face.x, face.z) || 1;
+    const nx = face.x / fl,
+      nz = face.z / fl;
+    const ry = Math.atan2(nx, nz);
+    const base = new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z);
+    const localM = (u: number, y: number, w: number, rx = 0, lry = 0) =>
+      base.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, lry, 0, 'YXZ')).setPosition(u, y, w));
+    const localP = (u: number, y: number, w: number) => V(u, y, w).applyMatrix4(base);
+
+    const legX = 0.52;
+    const legTop = 1.02;
+    const legSpread = 0.26;
+    const topOff = 0.025;
+    const tilt = Math.atan2(legSpread - topOff, legTop - 0.025);
+    const sinT = Math.sin(tilt),
+      cosT = Math.cos(tilt);
+    const wf = (y: number) => legSpread - (legSpread - topOff) * ((y - 0.025) / (legTop - 0.025));
+
+    // 양쪽 A형 철제 다리, 경첩, 접이식 버팀대, 고무 발
+    for (const s of [-1, 1]) {
+      const u = s * legX;
+      b.put('steel', rod(localP(u, 0.025, legSpread), localP(u, legTop, topOff), 0.022));
+      b.put('steel', rod(localP(u, 0.025, -legSpread), localP(u, legTop, -topOff), 0.022));
+      b.put('steel', rod(localP(u, 0.36, -0.175), localP(u, 0.36, 0.175), 0.013));
+      b.put('steel', box(0.055, 0.055, 0.09), localM(u, legTop, 0));
+      for (const fw of [-legSpread, legSpread]) b.put('rubber', box(0.065, 0.028, 0.075), localM(u, 0.014, fw));
+    }
+    // 위 가로대
+    b.put('steel', box(legX * 2 + 0.06, 0.036, 0.036), localM(0, legTop, 0));
+
+    // 사선 경고 띠 재질·철판 표지 재질(가로등 빛과 그림자·젖은 바닥 반사를 함께 받는다)
+    const stripeMat = new THREE.MeshStandardMaterial({
+      map: tex.hazard,
+      emissive: '#ffcf94',
+      emissiveMap: tex.hazard,
+      emissiveIntensity: 0.24,
+      roughness: 0.62,
+      metalness: 0.18,
+    });
+    const signMat = new THREE.MeshStandardMaterial({
+      map: tex.noEntry,
+      emissive: '#ffdfb8',
+      emissiveMap: tex.noEntry,
+      emissiveIntensity: 0.26,
+      roughness: 0.58,
+      metalness: 0.22,
+    });
+    const putStripeBar = (y: number, h: number, front: boolean) => {
+      const d = 0.028;
+      const off = 0.022 + d / 2;
+      const wPos = wf(y) + off * cosT;
+      const m = localM(0, y + off * sinT, front ? wPos : -wPos, -tilt, front ? 0 : Math.PI);
+      b.put('steel', box(1.18, h, d), m);
+      const faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.18, h), stripeMat);
+      faceMesh.applyMatrix4(m.clone().multiply(new THREE.Matrix4().setPosition(0, 0, d / 2 + 0.002)));
+      faceMesh.name = 'hill-barricade-stripe';
+      scene.add(faceMesh);
+    };
+    putStripeBar(0.9, 0.15, true);
+    putStripeBar(0.29, 0.13, true);
+    putStripeBar(0.9, 0.15, false);
+
+    // 앞면 세로 고정 띠와 낡은 철판 표지
+    const strapOff = 0.022 + 0.007;
+    for (const sx of [-0.32, 0.32]) {
+      b.put('steel', box(0.032, 0.62, 0.014), localM(sx, 0.6 + strapOff * sinT, wf(0.6) + strapOff * cosT, -tilt));
+    }
+    const plateD = 0.02;
+    const plateOff = 0.022 + 0.014 + plateD / 2;
+    const plateM = localM(0, 0.6 + plateOff * sinT, wf(0.6) + plateOff * cosT, -tilt);
+    b.put('corten', box(0.88, 0.44, plateD, [1.5, 3]), plateM);
+    const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.41), signMat);
+    plateMesh.applyMatrix4(plateM.clone().multiply(new THREE.Matrix4().setPosition(0, 0, plateD / 2 + 0.002)));
+    plateMesh.name = 'hill-barricade-sign';
+    scene.add(plateMesh);
+    for (const bx of [-0.38, 0.38])
+      for (const by of [-0.17, 0.17])
+        b.put('steel', box(0.022, 0.022, 0.012), plateM.clone().multiply(new THREE.Matrix4().setPosition(bx, by, plateD / 2 + 0.004)));
+
+    b.put('aoBlob', groundBlob(x, z, 1.65, 0.95, ry));
+  }
 
   // ── 광장 벤치와 휴지통 ───────────────────────────────────
   for (const B of BENCHES) {

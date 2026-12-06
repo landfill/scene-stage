@@ -448,6 +448,8 @@ export const BIKES = { x: -3.72, z: 15.3 };
 export const AFRAME = { x: 16.65, z: -13.55 };
 /** 12번가 재즈바 앞마당 남쪽 어귀의 입간판(오늘의 연주 순서). 가로등 옆, 정면을 보는 자리의 시선 밖 */
 export const BAR_AFRAME = { x: -13.95, z: -8.15 };
+/** 언덕 길 들머리(88번가 피아노홀 서쪽 모퉁이와 언덕 비탈 어귀)의 출입금지 바리케이드. 남쪽으로 비켜 들어갈 틈을 남기고 구석 첫 볼라드 시야를 비운다 */
+export const HILL_BARRICADE = { x: -14.7, z: -24.4, face: { x: 0.56, z: 0.83 } };
 /** 12번가 재즈바 칠판 앞면 쪽에 서 있는지(앞면 법선 (0.94, 0.34)) */
 export const inFrontOfBarBoard = (x: number, z: number) => (x - BAR_AFRAME.x) * 0.94 + (z - BAR_AFRAME.z) * 0.34 > 0;
 /** 12번가 재즈바 칠판을 가까이서 읽는 자리 */
@@ -492,6 +494,7 @@ export const OBSTACLES: Circle[] = [
   { x: BIKES.x, z: BIKES.z, r: 0.95 },
   { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
   { x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.45 },
+  { x: HILL_BARRICADE.x, z: HILL_BARRICADE.z, r: 0.58 },
   ...CABINETS.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
   ...HALL_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
   ...BAR_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),

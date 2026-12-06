@@ -105,3 +105,26 @@ for (const reduced of [false, true]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('언덕 길 들머리 출입금지 표지 옆 틈으로 지나가 귀신 앞까지 걸어 들어갈 수 있다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '&egg=ghost');
+
+  // 출입금지 표지(x=-14.7, z=-24.4) 남쪽 틈으로 지나가 안쪽 통로로 들어선 자리에서도 귀신이 가리지 않고 보인다.
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(async () => Number(await street(page).getAttribute('data-x')), { intervals: [40], timeout: 30_000 }).toBeLessThan(-14.9);
+  await page.keyboard.up('ArrowUp');
+  await expect(street(page)).toHaveAttribute('data-ghost', 'crouched', { timeout: 15_000 });
+
+  // 표지 뒤 구석(귀신 자리 근처)까지 막히지 않고 더 걸어 들어갈 수 있다.
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(async () => Number(await street(page).getAttribute('data-x')), { intervals: [40], timeout: 30_000 }).toBeLessThan(-15.6);
+  await page.keyboard.up('ArrowUp');
+  const z = Number(await street(page).getAttribute('data-z'));
+  expect(z).toBeGreaterThan(-24.9);
+  expect(z).toBeLessThan(-21.2);
+  expect(errors).toEqual([]);
+});

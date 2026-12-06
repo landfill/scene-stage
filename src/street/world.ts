@@ -18,7 +18,7 @@ import { SPEECH_DISTANCE, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, jazzBlade, marquee, neonSign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
+import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { BAR_STANDS, SCULPTURE, SIGN, SIGNS, STAND, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, walkable, type Slot, type VenueId } from './layout';
 
@@ -410,6 +410,8 @@ export class StreetWorld {
             [galV.en, 34, 'caps'],
             ['화–일 11:00–20:00 · 월요일 휴관', 34, 'sans'],
           ]),
+          hazard: hazardStripe(),
+          noEntry: noEntrySign(),
         },
       },
       list,
