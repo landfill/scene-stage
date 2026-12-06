@@ -327,8 +327,8 @@ function frame(now: number) {
     if (walkingStreet && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
     else speech.clear(now / 1000);
   }
-  sound.update(cam.position, rig.yaw, Math.hypot(rig.vx, rig.vz));
-  if (world.nearBustedPlayer && !reduced()) sound.sigh(now / 1000);
+  sound.update(cam.position);
+  sound.sigh(now / 1000, world.nearBustedPlayer && !reduced());
   root.dataset.x = rig.x.toFixed(2);
   root.dataset.z = rig.z.toFixed(2);
   root.dataset.yaw = rig.yaw.toFixed(3);

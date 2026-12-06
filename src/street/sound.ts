@@ -1,21 +1,36 @@
-// 거리의 소리: 저녁 공기, 발소리, 문 여는 소리, 그리고 건물에서 새어 나오는 소리.
+// 거리의 소리: 발소리, 문 여는 소리, 그리고 가까운 건물에서 새어 나오는 소리.
 // 아카이브의 공유 오디오(src/room/sound.ts) 위에서 효과음 줄(sfx)로만 낸다. 소리 스위치는 그 줄을 켜고 끈다.
 // 극장에서는 영사기 돌아가는 소리, 12번가 재즈바 앞에서는 손님들 웅성거림과 잔 부딪는 소리가 난다(음악은 새지 않는다).
 // 가까울수록 커진다.
 import { current, setSfx, sfxEnabled, wake } from '../room/sound';
-import { VENUES, onFacade } from './layout';
+import { onFacade, venueById, type Venue } from './layout';
 
-type V3 = { x: number; y: number; z: number };
+type Position = { x: number; z: number };
+const bar = venueById('bar')!;
+const cinema = venueById('cinema')!;
+
+function distanceInFront(pos: Position, v: Venue) {
+  if ((pos.x - v.x) * v.nx + (pos.z - v.z) * v.nz <= 0) return Infinity;
+  const door = onFacade(v, v.door.u, 1);
+  return Math.hypot(pos.x - door.x, pos.z - door.z);
+}
+
+function fadeByDistance(distance: number, full: number, cutoff: number) {
+  return Math.max(0, Math.min(1, (cutoff - distance) / (cutoff - full)));
+}
+
+function setLeak(gain: AudioParam, level: number, time: number) {
+  if (level > 0) gain.setTargetAtTime(level, time, 0.08);
+  else gain.setValueAtTime(0, time);
+}
 
 export class StreetSound {
   private started = false;
-  private bed: GainNode | null = null;
-  private hallGain: GainNode | null = null;
   private cinemaGain: GainNode | null = null;
   private barGain: GainNode | null = null;
-  private barK = 0;
   private nextClink = 0;
   private nextSigh = 0;
+  private breath: AudioBufferSourceNode | null = null;
   private noise: AudioBuffer | null = null;
   private foot = 0;
   private inside = false;
@@ -27,7 +42,7 @@ export class StreetSound {
     setSfx(!sfxEnabled());
   }
 
-  /** 사용자 제스처 안에서 부른다. 처음 한 번 거리 소리를 깐다. */
+  /** 사용자 제스처 안에서 부른다. 처음 한 번 효과음과 건물 소리를 준비한다. */
   wake() {
     const b = wake();
     if (this.started) {
@@ -49,34 +64,6 @@ export class StreetSound {
       b2 = 0.95 * b2 + w * 0.048056;
       d[i] = (b0 + b1 + b2 + w * 0.05) * 0.9;
     }
-    // 저녁 바람: 저역이 새지 않도록 고역 통과 필터를 세 번 거친다.
-    this.bed = ctx.createGain();
-    this.bed.gain.value = 0;
-    this.bed.connect(out);
-    const air = ctx.createBufferSource();
-    air.buffer = this.noise;
-    air.loop = true;
-    let wind: AudioNode = air;
-    for (let i = 0; i < 3; i++) {
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 440;
-      wind.connect(hp);
-      wind = hp;
-    }
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1250;
-    const airG = ctx.createGain();
-    airG.gain.value = 0.065;
-    wind.connect(lp).connect(airG).connect(this.bed);
-    air.start();
-    this.bed.gain.setTargetAtTime(0.5, ctx.currentTime, 1.2);
-
-    // 공연장은 밖에서 조용하다(벽 너머로 음악을 흘리면, 공연장에서 나온 뒤에도 공연이 이어지는 것처럼 들린다)
-    this.hallGain = ctx.createGain();
-    this.hallGain.gain.value = 0;
-    this.hallGain.connect(out);
     // 극장: 영사기에서 필름이 넘어가는 소리(띠잡음이 초당 18번 떨린다).
     this.cinemaGain = ctx.createGain();
     this.cinemaGain.gain.value = 0;
@@ -155,12 +142,21 @@ export class StreetSound {
   }
 
   /** 52번가 카드룸 앞, 곁에 섰을 때만 짧게 새는 숨. */
-  sigh(now: number) {
+  sigh(now: number, nearby: boolean) {
+    if (!nearby) {
+      this.breath?.stop();
+      this.breath = null;
+      return;
+    }
     const b = current();
-    if (now < this.nextSigh || !b || !this.noise || !sfxEnabled() || b.ctx.state !== 'running') return;
+    if (this.inside || now < this.nextSigh || !b || !this.noise || !sfxEnabled() || b.ctx.state !== 'running') return;
     this.nextSigh = now + 18 + Math.random() * 9;
     const t = b.ctx.currentTime;
     const breath = b.ctx.createBufferSource();
+    this.breath = breath;
+    breath.onended = () => {
+      if (this.breath === breath) this.breath = null;
+    };
     breath.buffer = this.noise;
     const filter = b.ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -232,14 +228,11 @@ export class StreetSound {
   pause(on: boolean) {
     this.inside = on;
     const b = current();
-    if (!b || !this.bed) return;
-    const t = b.ctx.currentTime;
-    this.bed.gain.setTargetAtTime(on ? 0 : 0.5, t, on ? 0.15 : 0.8);
-    if (on) {
-      this.hallGain?.gain.setTargetAtTime(0, t, 0.1);
-      this.cinemaGain?.gain.setTargetAtTime(0, t, 0.1);
-      this.barGain?.gain.setTargetAtTime(0, t, 0.1);
-    }
+    if (!on || !b) return;
+    this.cinemaGain?.gain.setValueAtTime(0, b.ctx.currentTime);
+    this.barGain?.gain.setValueAtTime(0, b.ctx.currentTime);
+    this.breath?.stop();
+    this.breath = null;
   }
 
   /** 감상실의 기다림. 88번가 피아노홀(피아노 독주회)은 객석의 낮은 웅성거림과 시작을 알리는 차임,
@@ -393,26 +386,16 @@ export class StreetSound {
   }
 
   /** 매 프레임: 건물과의 거리로 새어 나오는 소리의 크기를 정한다 */
-  update(cam: V3, _yaw: number, _speed: number) {
+  update(cam: Position) {
     const b = current();
-    if (!b || this.inside || !this.hallGain || !this.cinemaGain || !this.barGain) return;
+    if (!b || this.inside || !this.cinemaGain || !this.barGain) return;
     const t = b.ctx.currentTime;
-    for (const v of VENUES) {
-      if (v.id !== 'hall' && v.id !== 'cinema' && v.id !== 'bar') continue; // 갤러리와 52번가 카드룸은 조용하다
-      const door = onFacade(v, v.door.u, 1);
-      const d = Math.hypot(cam.x - door.x, cam.z - door.z);
-      if (v.id === 'bar') {
-        // 웅성거림은 앞마당 가까이에서만 들린다
-        this.barK = Math.max(0, 1 - d / 24) ** 2;
-        this.barGain.gain.setTargetAtTime(this.barK * 0.32, t, 0.25);
-        continue;
-      }
-      const k = Math.max(0, 1 - d / 42) ** 2;
-      const g = v.id === 'hall' ? this.hallGain : this.cinemaGain;
-      g.gain.setTargetAtTime(k * (v.id === 'hall' ? 0.9 : 0.35), t, 0.25);
-    }
+    const barDistance = distanceInFront(cam, bar);
+    const cinemaDistance = distanceInFront(cam, cinema);
+    setLeak(this.barGain.gain, 0.24 * fadeByDistance(barDistance, 3, 10), t);
+    setLeak(this.cinemaGain.gain, 0.25 * fadeByDistance(cinemaDistance, 3, 6), t);
     // 가까우면 가끔 잔 부딪는 소리
-    if (this.barK > 0.08 && sfxEnabled() && b.ctx.state === 'running' && t > this.nextClink) {
+    if (barDistance < 7 && sfxEnabled() && b.ctx.state === 'running' && t > this.nextClink) {
       this.clink(b.ctx, this.barGain, t + 0.02, 0.05);
       this.nextClink = t + 1.6 + Math.random() * 4.5;
     }
