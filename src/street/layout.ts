@@ -61,12 +61,13 @@ export const BILLBOARD = { u: [-1.5, 1.5], y: 6.85, w: 2.6, h: 3.9 };
 export const newest = <T extends { featuredOrder: number }>(list: T[], n: number) => [...list].sort((a, b) => b.featuredOrder - a.featuredOrder).slice(0, n);
 /**
  * 88번가 피아노홀 포스터 벽: 유리 로비 양옆 강판 벽에 두 줄 격자로 모은다(정면에 서면 한 화면에 든다).
- * 로비에 가까운 열부터, 열마다 아랫줄·윗줄, 왼쪽·오른쪽 번갈아 채운다. 한쪽에 네 열, 모두 열여섯 자리
+ * 눈높이 아랫줄을 먼저 다 채운다(로비에 가까운 열부터, 왼쪽·오른쪽 번갈아). 윗줄은 9번째 곡부터 쓴다.
+ * 한쪽에 네 열, 모두 열여섯 자리
  */
 export const HALL_WALL = {
   /** 열의 가운데(정면 가운데에서 잰 거리, 양쪽 같은 자리) */
-  cols: [5.45, 6.9, 8.35, 9.8],
-  gap: 1.45,
+  cols: [5.45, 6.75, 8.05, 9.35],
+  gap: 1.3,
   /** 줄: 포스터 가운데 높이와 그 아래 명판 가운데 높이 */
   rows: [
     { y: 2.37, ly: 1.12 },
@@ -126,8 +127,8 @@ export const VENUES: Venue[] = [
     width: 28,
     height: 11,
     door: { u: 0, y: 1.45, w: 2.8, h: 2.9 },
-    posters: HALL_WALL.cols.flatMap((c) =>
-      HALL_WALL.rows.flatMap((r) => [-c, c].map((u) => ({ u, y: r.y, ly: r.ly, w: HALL_WALL.w, h: HALL_WALL.h }))),
+    posters: HALL_WALL.rows.flatMap((r) =>
+      HALL_WALL.cols.flatMap((c) => [-c, c].map((u) => ({ u, y: r.y, ly: r.ly, w: HALL_WALL.w, h: HALL_WALL.h }))),
     ),
     label: { y: HALL_WALL.rows[0].ly, ...HALL_WALL.label },
     stand: 12.6,

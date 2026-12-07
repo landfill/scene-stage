@@ -182,7 +182,9 @@ const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue(), o
 
 // ── 카메라 받침 ──────────────────────────────────────────────
 // yaw 0 = 북쪽(-z)을 본다, + = 왼쪽으로 돈다
-const rig = { x: START.x, z: START.z, yaw: START.yaw, pitch: START.pitch, vx: 0, vz: 0, turn: 0, bob: 0, stride: 0 };
+// lift: 렌즈 시프트(건축 사진의 원근 보정). 고개(pitch)는 수평으로 두고 화면만 위로 올려 잡는다.
+// 값은 화면 가운데에 올 높이의 올려본각 tan. 건물 앞에서만 쓰고(liftTo), 다른 데서는 0으로 돌아간다
+const rig = { x: START.x, z: START.z, yaw: START.yaw, pitch: START.pitch, lift: 0, liftTo: 0, vx: 0, vz: 0, turn: 0, bob: 0, stride: 0 };
 let at: Venue | null = null; // 지금 서 있는 건물 앞
 let chosen: Work | null = null; // 고른 포스터
 const startPose = () => {
@@ -361,6 +363,17 @@ function frame(now: number) {
   const bob = reduced() ? 0 : Math.sin(rig.stride * 2) * 0.028 * Math.min(1, rig.bob);
   cam.position.set(rig.x, EYE + bob, rig.z);
   cam.rotation.set(rig.pitch, rig.yaw, 0, 'YXZ');
+  // 렌즈 시프트: 벽이 화면과 나란해 세로선이 모이지 않는다(포스터가 사다리꼴로 찍히지 않는다)
+  const liftGoal = mode === 'front' ? rig.liftTo : mode === 'travel' && travel ? (travel.to.lift ?? 0) : 0;
+  rig.lift += (liftGoal - rig.lift) * Math.min(1, dt * 4);
+  if (Math.abs(liftGoal - rig.lift) < 1e-4) rig.lift = liftGoal;
+  const shift = rig.lift / Math.tan((cam.fov * Math.PI) / 360);
+  if (!shift) {
+    if (cam.view?.enabled) cam.clearViewOffset();
+  } else if (!cam.view?.enabled || cam.view.offsetY !== -shift / 2 || cam.view.fullWidth !== cam.aspect) {
+    // setViewOffset은 aspect를 fullWidth/fullHeight로 바꾼다: 화면 비율 그대로 넘긴다
+    cam.setViewOffset(cam.aspect, 1, 0, -shift / 2, cam.aspect, 1);
+  }
   cam.updateMatrixWorld();
   world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : null);
   world.render();
@@ -589,13 +602,15 @@ interface Pose {
   z: number;
   yaw: number;
   pitch: number;
+  /** 렌즈 시프트(rig.lift). 없으면 0 */
+  lift?: number;
 }
 interface Travel { pts: { x: number; z: number }[]; i: number; to: Pose; v: number; done: () => void; settle: number; free: boolean }
 let travel: Travel | null = null;
 function goTo(to: Pose, done: () => void, free = false) {
   if (reduced()) {
     curtainFlash(() => {
-      Object.assign(rig, { x: to.x, z: to.z, yaw: to.yaw, pitch: to.pitch, vx: 0, vz: 0 });
+      Object.assign(rig, { x: to.x, z: to.z, yaw: to.yaw, pitch: to.pitch, lift: to.lift ?? 0, liftTo: to.lift ?? 0, vx: 0, vz: 0 });
       done();
     });
     return;
@@ -641,7 +656,7 @@ function travelStep(dt: number) {
   rig.pitch += (tr.to.pitch - rig.pitch) * Math.min(1, dt * 4);
   rig.bob = Math.max(0, rig.bob - dt * 3);
   if (Math.abs(wrapAngle(tr.to.yaw - rig.yaw)) < 0.01 && Math.abs(tr.to.pitch - rig.pitch) < 0.01) {
-    Object.assign(rig, { yaw: tr.to.yaw, pitch: tr.to.pitch });
+    Object.assign(rig, { yaw: tr.to.yaw, pitch: tr.to.pitch, liftTo: tr.to.lift ?? 0 });
     travel = null;
     tr.done();
   }
@@ -661,7 +676,7 @@ function curtainFlash(mid: () => void) {
 /** 정면 전체를 보는 자리 */
 function overview(v: Venue): Pose {
   const p = onFacade(v, 0, v.stand);
-  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2((v.id === 'hall' ? 4.4 : 3.2) - EYE, v.stand) };
+  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: ((v.id === 'hall' ? 4.4 : 3.2) - EYE) / v.stand };
 }
 /** 포스터와 명판을 읽는 자리(12번가 재즈바 칠판 곡은 칠판 앞) */
 function inspect(v: Venue, w: Work): Pose {
@@ -675,11 +690,11 @@ function inspect(v: Venue, w: Work): Pose {
     bottom = (s.ly ?? v.label.y) - v.label.h / 2 - 0.15;
   const mid = (top + bottom) / 2;
   const need = Math.max((top - bottom) / 2 / tv, (Math.max(s.w, v.label.w) / 2 + 0.35) / th);
-  // 높이 걸린 포스터(88번가 피아노홀 윗줄)는 고개를 35°보다 더 젖히지 않게 조금 물러서서 본다
+  // 높이 걸린 포스터(88번가 피아노홀 윗줄)는 시선을 35°보다 더 올려 잡지 않게 조금 물러서서 본다
   let d = clamp(Math.max(need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)), 2.6, v.stand - 1);
   let p = onFacade(v, s.u, d);
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
-  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: Math.atan2(mid - EYE, d) };
+  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람·계측). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
 const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech', 'perf'];
@@ -723,7 +738,8 @@ function go(id: VenueId, slug?: string, push = true, then?: () => void) {
 /** 주소로 바로 들어왔을 때: 그 포스터 앞에 선다 */
 function arrive(v: Venue, w: Work | null, fromUrl = false) {
   selectAt(v, w);
-  Object.assign(rig, fromUrl && w ? inspect(v, w) : overview(v));
+  const pose = fromUrl && w ? inspect(v, w) : overview(v);
+  Object.assign(rig, pose, { lift: pose.lift ?? 0, liftTo: pose.lift ?? 0 });
   setMode('front');
   showFront(false);
 }
