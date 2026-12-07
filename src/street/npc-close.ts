@@ -235,6 +235,7 @@ varying vec3 vRoleColor;`,
 // ── 재사용 임시 수학 객체(프레임당 GC 0) ────────────────────────
 const _Z = new THREE.Vector3(0, 0, 1);
 const _Y = new THREE.Vector3(0, 1, 0);
+const _X = new THREE.Vector3(1, 0, 0);
 const _E = new THREE.Euler(0, 0, 0, 'YZX');
 const _qDropL = new THREE.Quaternion().setFromAxisAngle(_Z, Math.PI / 2);
 const _qDropR = new THREE.Quaternion().setFromAxisAngle(_Z, -Math.PI / 2);
@@ -251,6 +252,8 @@ const _v0 = new THREE.Vector3();
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _vOne = new THREE.Vector3(1, 1, 1);
+/** 탁자에 올린 손을 엎는 각(라디안) */
+const PRONATE = 1.3;
 
 export class CloseRig {
   readonly modelId: CloseModelId;
@@ -377,6 +380,7 @@ export class CloseRig {
     const isPocket = inp.act === 'pocket';
     const isPhoto = inp.act === 'photo';
     const isPhone = inp.act === 'phone' || inp.act === 'sitPhone';
+    const isTable = inp.act === 'table' || inp.act === 'cards';
     for (let k = 0; k < 2; k++) {
       const side = k ? 1 : -1;
       const bSho = k ? B_SHO_R : B_SHO_L;
@@ -432,6 +436,9 @@ export class CloseRig {
         bones[bH].quaternion.setFromEuler(_E.set(0, side * 0.25, side * -0.18, 'YZX'));
       } else if (isListen) {
         bones[bH].quaternion.setFromEuler(_E.set(0, side * 0.28, 0, 'YZX'));
+      } else if (isTable) {
+        // 탁자에 올린 손: 손바닥이 아래를 보게 아래팔을 따라 돌린다(엄지가 위로 솟지 않는다)
+        bones[bH].quaternion.setFromAxisAngle(_X, side * PRONATE);
       } else {
         bones[bH].quaternion.identity();
       }

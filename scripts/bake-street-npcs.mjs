@@ -8,7 +8,9 @@
 //     발바닥이 y=0에 닿고 키가 1.72m가 되게 줄이며 골반을 x=z=0에 둔다.
 //  2. 같은 자리 정점 중 법선 사잇각이 62° 이하인 것끼리 법선을 평균한다(원래 프리미티브 안에서만:
 //     옷깃·벨트·머리카락 경계는 또렷하게 남는다). 추가 폴리곤은 없다.
-//  3. 손가락 뼈(30여 개)와 Root의 가중치를 손·골반으로 합쳐 49~51개 뼈를 20개로 줄인다.
+//  3. 손: 원본 손은 손목~가운뎃손가락 끝이 아래팔보다 길고(사람은 0.75배쯤) 손가락이 부채처럼 쫙 펴져 있다.
+//     손(과 손가락)을 HAND_SCALE로 줄이고, 손가락을 손바닥 쪽으로 가볍게 말고(CURL) 벌어진 사이를 모은 자세로 굽는다.
+//     손가락 뼈(30여 개)와 Root의 가중치를 손·골반으로 합쳐 49~51개 뼈를 20개로 줄인다.
 //     남은 뼈는 회전 없이 자리만 가진다(쉬는 자세의 세계 회전 = 단위). 런타임 리타깃이 단순해진다.
 //  4. 부위·재질 슬롯마다 역할(웃옷·셔츠·장식·피부·아래옷·다리·신발·밑창·머리카락·눈썹·눈)을 정점 속성 _ROLE로 남긴다.
 //     색은 런타임에 거리의 밤 팔레트(people.ts)로 칠한다. 같은 위치·법선·가중치·역할의 정점은 하나로 합친다.
@@ -66,6 +68,20 @@ const MODELS = [
     },
   },
 ];
+/** 손 크기(손목을 중심으로). 손목~가운뎃손가락 끝이 아래팔의 0.8배쯤 된다 */
+const HAND_SCALE = 0.74;
+/**
+ * 쉬는 손: 마디(2: 손허리, 3: 첫마디, 4: 끝마디)마다 손바닥 쪽으로 마는 각(라디안), 손가락을 가운데로 모으는 각(spread).
+ * T자 자세에서 손바닥은 아래(-Y), 손가락 뼈의 로컬 x축이 접히는 축이다(음수가 손바닥 쪽). 새끼 쪽일수록 더 만다
+ */
+const CURL = {
+  Index: { bend: [0.32, 0.5, 0.32], spread: 0.1 },
+  Middle: { bend: [0.4, 0.58, 0.36], spread: 0 },
+  Ring: { bend: [0.48, 0.64, 0.4], spread: -0.1 },
+  Pinky: { bend: [0.56, 0.7, 0.44], spread: -0.2 },
+};
+/** 엄지: 손바닥 앞으로 모으고(fold) 끝을 조금 굽힌다(tip) */
+const THUMB = { fold: 0.32, tip: 0.3 };
 /** 남기는 뼈(20). 손가락은 손으로, Root는 골반으로 */
 const KEEP = ['Hips', 'Abdomen', 'Torso', 'Chest', 'Neck', 'Head', 'Shoulder.L', 'UpperArm.L', 'LowerArm.L', 'Hand.L', 'Shoulder.R', 'UpperArm.R', 'LowerArm.R', 'Hand.R', 'UpperLeg.L', 'LowerLeg.L', 'Foot.L', 'UpperLeg.R', 'LowerLeg.R', 'Foot.R'];
 
@@ -119,8 +135,30 @@ async function source(file) {
 }
 
 // ── 한 사람 굽기 ─────────────────────────────────────────────
+/** 손을 줄이고 손가락을 쉬는 자세로 굽힌다(원본 노드의 로컬 회전·배율을 고친다: 스키닝한 정점이 그 자세로 구워진다) */
+function restHands(json) {
+  const byName = new Map(json.nodes.map((n) => [n.name, n]));
+  const q = new THREE.Quaternion();
+  const turn = (n, e) => {
+    if (!n) return;
+    const r = new THREE.Quaternion(...(n.rotation ?? [0, 0, 0, 1])).multiply(q.setFromEuler(e));
+    n.rotation = r.toArray();
+  };
+  for (const s of ['L', 'R']) {
+    const hand = byName.get(`Hand.${s}`);
+    hand.scale = (hand.scale ?? [1, 1, 1]).map((v) => v * HAND_SCALE);
+    // 손가락 뼈의 로컬 z축은 손등 쪽(+Y)을 본다: 모으는 회전의 부호는 좌우가 반대
+    const side = s === 'L' ? 1 : -1;
+    for (const [f, c] of Object.entries(CURL))
+      c.bend.forEach((b, k) => turn(byName.get(`${f}${k + 2}.${s}`), new THREE.Euler(-b, 0, k ? 0 : side * c.spread, 'XYZ')));
+    turn(byName.get(`Thumb2.${s}`), new THREE.Euler(-THUMB.fold * 0.5, 0, side * THUMB.fold, 'XYZ'));
+    turn(byName.get(`Thumb3.${s}`), new THREE.Euler(-THUMB.tip, 0, 0, 'XYZ'));
+  }
+}
+
 function bake(model, glb) {
   const { json } = glb;
+  restHands(json);
   const parent = new Map();
   json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => parent.set(c, i)));
   const world = new Map();
