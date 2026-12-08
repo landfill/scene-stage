@@ -127,6 +127,36 @@ test('휴대폰: 펼친 안내판은 닫기·Esc·바깥·뒤로 가기로 닫�
   expect(errors).toEqual([]);
 });
 
+test('휴대폰: 건물 앞에서 펼친 안내판으로 같은 건물의 다른 작품을 고른 뒤 뒤로 가면 처음 작품으로 돌아온다', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '손가락으로 누르는 휴대폰');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 88번가 피아노홀 건물 주소: 건물 앞에 서면 휴대폰 화면에 안내판이 함께 보인다
+  await page.goto('/piano-hall');
+  await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  const pressed = page.getByRole('group', { name: '포스터' }).getByRole('button', { pressed: true });
+  const first = await pressed.getAttribute('data-work');
+  const firstTitle = await page.locator('#bill h3').textContent();
+
+  await openSheet(page);
+  const other = sheet(page).locator(`.sheet-line[data-go="hall"][data-work]:not([data-work="${first}"])`).first();
+  const slug = await other.getAttribute('data-work');
+  await other.tap();
+  await expect(sheet(page)).toBeHidden();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(page).toHaveURL(new RegExp(`/works/${slug}$`));
+  await expect(pressed).toHaveAttribute('data-work', slug);
+
+  // 같은 건물의 앞 기록(건물 주소)으로 돌아가면 그 기록의 작품을 다시 고른다
+  await page.goBack();
+  await expect(page).toHaveURL(/\/piano-hall$/);
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(pressed).toHaveAttribute('data-work', first);
+  await expect(page.locator('#bill h3')).toHaveText(firstTitle);
+  expect(errors).toEqual([]);
+});
+
 test('데스크톱: 마우스로 누른 안내판의 줄은 펼치지 않고 그대로 그 건물로 간다', async ({ page, isMobile }) => {
   test.skip(isMobile, '데스크톱 마우스');
   await open(page);

@@ -1078,6 +1078,15 @@ addEventListener('popstate', () => {
   const v = w ? venueById(workVenue(w))! : p.venue;
   if (!v && (mode === 'front' || mode === 'travel')) leaveFront(true);
   else if (v && (mode === 'street' || (mode === 'front' && at !== v))) go(v.id, w?.slug, false);
+  else if (v && mode === 'front') {
+    // 같은 건물의 다른 기록(건물 앞에서 크게 펼친 안내판으로 같은 건물의 다른 작품을 고른 뒤 뒤로 가기):
+    // 그 주소의 작품(건물 주소면 처음 고르는 작품)을 다시 고르고 그 자리로 옮겨 선다
+    const want = w ?? defaultWork(v);
+    if (want && want !== chosen) {
+      select(want, false);
+      goTo(w ? inspect(v, want) : overview(v), () => setMode('front'));
+    }
+  }
 });
 
 // ── 거리의 오락기 ────────────────────────────────────────────
