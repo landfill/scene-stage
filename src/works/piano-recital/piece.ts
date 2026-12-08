@@ -434,28 +434,39 @@ function chordCost(g: Note[], fs: number[], dir: number) {
   return c;
 }
 
-/** 누른 음을 뗄 때: 같은 손의 다음 묶음이 그 음을 누른 채로는 닿지 않거나 다음 타건에서 끝나는 음이면 그 직전에 */
+/** 누른 음을 뗄 때: 같은 손의 다음 묶음이 그 음을 누른 채로는 닿지 않거나, 같은 건반 반복·맞물린 음이면 그 직전에 */
 function releaseForReach(hs: Note[], hand: 0 | 1) {
   const dir = hand ? 1 : -1;
   const gs = groupsOf(hs);
   for (let i = 0; i < gs.length; i++)
     for (const a of gs[i]) {
       for (let j = i + 1; j < gs.length; j++) {
-        const gap = gs[j][0].t - gs[j - 1][0].t;
+        const nextT = gs[j][0].t;
+        const gap = nextT - gs[j - 1][0].t;
         const maxTravel = Math.min(0.4, gap * 0.8);
-        if (gs[j][0].t - maxTravel >= a.up) break;
-        const clash = gs[j].some((b) => {
-          if (b.finger === a.finger || b.midi === a.midi) return true;
+        if (nextT - maxTravel >= a.up) break;
+        const moveClash = gs[j].some((b) => {
+          if (b.finger === a.finger) return b.midi !== a.midi;
           const [fa, fb, d] = a.finger < b.finger ? [a.finger, b.finger, (b.midi - a.midi) * dir] : [b.finger, a.finger, (a.midi - b.midi) * dir];
           const [minP, , , , , maxP] = SPAN[`${fa}${fb}`];
           return d > maxP || d < minP;
         });
-        // 도약·겹침은 여유 있게, 손 폭 안의 이어지는 음은 직전에 떼어 건반 표시(autoKeyPressure)와 손 이동이 일치하게 한다.
-        const travel = clash ? maxTravel : Math.min(0.1, gap * 0.4);
-        const depart = gs[j][0].t - travel;
-        if (depart >= a.up) continue;
-        if (clash || a.up <= gs[j][0].t + 0.01) {
-          a.up = Math.min(a.up, Math.max(a.t + 0.06, depart));
+        const sameKey = gs[j].some((b) => b.midi === a.midi);
+        if (moveClash) {
+          // 이미 충분한 쉼표가 있으면 이탈 시각을 유지하고, 짧으면 도약에 필요한 이동 시간을 확보한다.
+          if (nextT - a.up < 0.22) a.up = Math.min(a.up, Math.max(a.t + 0.06, nextT - maxTravel));
+          break;
+        }
+        if (sameKey) {
+          // 손목을 옮기지 않는 반복 타건은 건반이 복귀할 최소 간격(autoKeyPressure 0.04 + 0.03)만 보장한다.
+          const depart = nextT - Math.min(0.07, gap * 0.4);
+          if (depart < a.up) a.up = Math.min(a.up, Math.max(a.t + 0.06, depart));
+          break;
+        }
+        // 손 폭 안의 이어지는 음은 타건과 맞물려 끝날 때만 직전에 떼어 건반 표시와 손 이동이 일치하게 한다.
+        if (a.up <= nextT + 0.01 && nextT - a.up < 0.07) {
+          const depart = nextT - Math.min(0.1, gap * 0.4);
+          if (depart < a.up) a.up = Math.min(a.up, Math.max(a.t + 0.06, depart));
           break;
         }
       }
