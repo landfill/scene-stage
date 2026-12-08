@@ -23,6 +23,8 @@ export interface Staging {
   cutBars: number;
   /** 컷을 세기 시작하는 마디(0부터). 그 앞(도입)은 넓은 장면에 머문다 */
   cutFrom?: number;
+  /** 표지(720×1080, scripts/piano-covers.mjs): 데크 시각(초, 첫 음 앞 3.2초 포함)과 카메라 자리·바라보는 곳·화각. 곡마다 구도를 달리한다(#112) */
+  cover: { at: number; p: [number, number, number]; t: [number, number, number]; fov: number };
 }
 
 const COMPOSER = 'Surroundyou';
@@ -37,11 +39,13 @@ export const STAGING: Record<string, Staging> = {
     en: 'Window Light',
     by: COMPOSER,
     look: { skin: '#efcdb4', lip: '#b8605a', hair: '#7a3e1e', hairStyle: 'bun', top: '#e9dcc0', topKind: 'dress', accent: '#b08a46', shirt: '#d8b26a', bottom: '#e6d8ba', skirt: true, shoe: '#2a1e18' },
-    mood: { key: '#ffe2b0', keyI: 85, up: '#ffb060', fill: '#ffcf9a', fillI: 0.7, rim: '#ffc890', floor: '#7a4024', wall: '#6a3a20' },
+    // 낮의 창가: 상아빛 스포트라이트, 밝은 채움빛, 옅은 나무
+    mood: { key: '#fff2d8', keyI: 88, up: '#ffd8a0', fill: '#fff0dc', fillI: 1.0, rim: '#ffe6c0', floor: '#8a5430', wall: '#7a4e2e' },
     tint: '#ffe8c8',
     exposure: 1.0,
     shots: ['hero', 'hero', 'hands', 'hero', 'profile', 'hero', 'lid', 'hero'],
     cutBars: 6,
+    cover: { at: 24, p: [-2.1, 2.6, 2.3], t: [0.05, 0.74, -0.35], fov: 44 },
   },
   'sunlight-in-the-fold': {
     sheet: 109,
@@ -49,11 +53,13 @@ export const STAGING: Record<string, Staging> = {
     en: 'Sunlight in the Fold',
     by: COMPOSER,
     look: LETTER_MAN,
-    mood: { key: '#ffd49c', keyI: 85, up: '#ff9a48', fill: '#ffb070', fillI: 0.6, rim: '#ffb070', floor: '#5a2c16', wall: '#6a3a1e' },
+    // 꿀빛 오후: 짙은 호박색 업라이트와 채움빛
+    mood: { key: '#ffcc78', keyI: 85, up: '#ff9030', fill: '#ffa850', fillI: 0.72, rim: '#ffb060', floor: '#6a3818', wall: '#7a4420' },
     tint: '#ffe0b8',
     exposure: 1.0,
     shots: ['hero', 'hero', 'profile', 'hero', 'hands', 'hero', 'lid', 'hero'],
     cutBars: 6,
+    cover: { at: 30, p: [1.05, 1.32, 0.42], t: [-0.2, 0.9, -0.18], fov: 40 },
   },
   'la-lampe': {
     sheet: 108,
@@ -62,11 +68,13 @@ export const STAGING: Record<string, Staging> = {
     lang: 'fr',
     by: COMPOSER,
     look: { skin: '#f0caa8', lip: '#b0504a', hair: '#1e120c', hairStyle: 'bob', top: '#1e3a2e', topKind: 'dress', accent: '#c9a050', shirt: '#c9a050', bottom: '#1c3428', skirt: true, shoe: '#120c0a' },
-    mood: { key: '#ffd09a', keyI: 70, up: '#ff8a40', fill: '#6a7ab8', fillI: 0.55, rim: '#8aa0e0', floor: '#5e301a', wall: '#4e2a18' },
+    // 밤의 등불: 남빛 방에 호박빛 등 하나(업라이트·채움빛·테두리빛이 푸르다)
+    mood: { key: '#ffb466', keyI: 66, up: '#3a5ad0', fill: '#3a4ea0', fillI: 0.5, rim: '#6a8ae8', floor: '#3e2618', wall: '#2c2640' },
     tint: '#f0e4d8',
     exposure: 0.95,
     shots: ['hero', 'hero', 'hands', 'hero', 'lid', 'hero', 'profile', 'hero'],
     cutBars: 6,
+    cover: { at: 26, p: [5.2, 3.0, 5.0], t: [-0.25, 0.7, -0.45], fov: 30 },
   },
   'evening-chorale': {
     sheet: 107,
@@ -74,11 +82,13 @@ export const STAGING: Record<string, Staging> = {
     en: 'Evening Chorale',
     by: COMPOSER,
     look: { skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', ...TUX },
-    mood: { key: '#ffc08a', keyI: 78, up: '#ff7a48', fill: '#a070c0', fillI: 0.55, rim: '#c890ff', floor: '#6a341c', wall: '#56301c' },
+    // 저녁 노을: 보랏빛 벽, 산호빛 채움빛
+    mood: { key: '#ffb08a', keyI: 76, up: '#a050e0', fill: '#ff8a70', fillI: 0.6, rim: '#d090ff', floor: '#5a2a30', wall: '#3e2650' },
     tint: '#ffd8c0',
     exposure: 1.0,
     shots: ['hero', 'hands', 'hero', 'profile'],
     cutBars: 4,
+    cover: { at: 22, p: [-1.4, 0.55, 3.6], t: [0.1, 1.35, -0.4], fov: 42 },
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡. 3/8 Andante dolce, 4마디 도입 뒤 8마디 프레이즈
   'slow-afternoon-waltz': {
@@ -86,12 +96,14 @@ export const STAGING: Record<string, Staging> = {
     en: 'Slow Afternoon Waltz',
     by: COMPOSER,
     look: { skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
-    mood: { key: '#ffe6bc', keyI: 82, up: '#ffbc74', fill: '#b4cbe8', fillI: 0.62, rim: '#ffe2b4', floor: '#7a4426', wall: '#6a3c22' },
+    // 맑은 오후: 하늘빛 업라이트와 채움빛, 푸른 잿빛 벽
+    mood: { key: '#fff4e2', keyI: 80, up: '#9cc4ff', fill: '#c4dcf8', fillI: 0.9, rim: '#e0eeff', floor: '#7a4a2c', wall: '#4a5a70' },
     tint: '#fff0dc',
     exposure: 1.0,
     shots: ['hero', 'hands', 'hero', 'profile', 'hero', 'lid', 'hero', 'hands', 'hero', 'profile'],
     cutBars: 8,
     cutFrom: 4,
+    cover: { at: 28, p: [1.2, 4.5, 2.1], t: [-0.15, 0.4, -0.45], fov: 42 },
   },
   // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정·코다(52마디).
   // 볕이 접힌 편지의 피아니스트가 다시 앉는다. 빛은 골목의 저녁: 가로등 호박빛 스포트라이트에 푸른 황혼의 채움빛, 장밋빛 테두리
@@ -101,11 +113,12 @@ export const STAGING: Record<string, Staging> = {
     lang: 'fr',
     by: COMPOSER,
     look: LETTER_MAN,
-    mood: { key: '#ffd8ae', keyI: 80, up: '#f2887a', fill: '#8094d4', fillI: 0.72, rim: '#f2aac4', floor: '#5a3022', wall: '#4a2a2e' },
+    mood: { key: '#ffd2a0', keyI: 80, up: '#e48a7a', fill: '#7a8ad0', fillI: 0.66, rim: '#f2aac4', floor: '#5a3022', wall: '#5a3436' },
     tint: '#f6e0da',
     exposure: 0.98,
     shots: ['hero', 'hands', 'hero', 'profile', 'hero', 'lid', 'hero', 'hands'],
     cutBars: 4,
     cutFrom: 4,
+    cover: { at: 118, p: [1.65, 1.02, 0.95], t: [0.0, 0.98, 0.3], fov: 40 },
   },
 };
