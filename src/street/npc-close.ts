@@ -252,7 +252,7 @@ const _v0 = new THREE.Vector3();
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _vOne = new THREE.Vector3(1, 1, 1);
-/** 탁자에 올린 손을 엎는 각(라디안) */
+/** 탁자에 올린 손을 뒤집는 각(라디안) */
 const PRONATE = 1.3;
 
 export class CloseRig {

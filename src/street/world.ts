@@ -18,6 +18,7 @@ import { SPEECH_DISTANCE, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
+import { hallPoster } from './hall-posters';
 import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
@@ -372,18 +373,6 @@ export class StreetWorld {
       });
       if (v.id === 'bar') barChalk = chalk;
     }
-    const list = specs.map((s, i) => {
-      const v = VENUES.find((x) => x.id === s.venue)!;
-      const lab = wallLabel(s.work, v, v.label.w / v.label.h);
-      return { slug: s.work.slug, venue: s.venue, slot: slotBySlug.get(s.work.slug), cover: covers[i], label: lab.texture, link: lab.link };
-    });
-    const transoms = new Map<VenueId, THREE.Texture>();
-    for (const v of VENUES) {
-      const first = (wallByVenue.get(v.id) ?? [])[0]?.work ?? byVenue(v.id)[0]?.work;
-      transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (first?.title ?? ''), this.transomAspect(v.id)));
-    }
-    const films = byVenue('cinema').map((s) => s.work.title);
-    // 따로 내건 것: 88번가 피아노홀·12번가 재즈바 입간판(골라 둔 곡, 머리띠에 제목·아래 띠에 부제를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
     /** 표지를 그려 넣은 판: 지금 있는 표지로 그리고, 표지가 늦게 오면 같은 크기로 다시 그려 바꿔 끼운다 */
     const withCover = (slug: string, draw: (img: HTMLImageElement | null) => THREE.CanvasTexture) => {
       const t = draw(this.coverImage(slug));
@@ -397,6 +386,20 @@ export class StreetWorld {
         });
       return t;
     };
+    const list = specs.map((s, i) => {
+      const v = VENUES.find((x) => x.id === s.venue)!;
+      const lab = wallLabel(s.work, v, v.label.w / v.label.h);
+      // 88번가 피아노홀 벽 포스터는 같은 무대의 표지들이 서로 구별되게 곡마다 다른 포스터로 새로 그린다(#109)
+      const cover = s.venue === 'hall' ? withCover(s.work.slug, (img) => hallPoster(img, s.work)) : covers[i];
+      return { slug: s.work.slug, venue: s.venue, slot: slotBySlug.get(s.work.slug), cover, label: lab.texture, link: lab.link };
+    });
+    const transoms = new Map<VenueId, THREE.Texture>();
+    for (const v of VENUES) {
+      const first = (wallByVenue.get(v.id) ?? [])[0]?.work ?? byVenue(v.id)[0]?.work;
+      transoms.set(v.id, transom(v, v.game ? HOLDEM.title : (first?.title ?? ''), this.transomAspect(v.id)));
+    }
+    const films = byVenue('cinema').map((s) => s.work.title);
+    // 따로 내건 것: 88번가 피아노홀·12번가 재즈바 입간판(골라 둔 곡, 머리띠에 제목·아래 띠에 부제를 붙여 새로 그린다), 극장 차양 위 큰 포스터(표지 그대로)
     const latest = (id: VenueId, n = 2) => newest(byVenue(id).map((s) => ({ ...s, featuredOrder: s.work.featuredOrder })), n);
     const stands = (id: 'hall' | 'bar', kind: string) =>
       standWorks(id, byVenue(id).map((s) => s.work)).map((w, i) => ({
@@ -886,7 +889,7 @@ export class StreetWorld {
       s.cur += (want - s.cur) * k;
       const p = this.district.posters.get(slug);
       if (!p) continue;
-      p.lightbox.material.color.setScalar(1 + s.cur * 0.4);
+      p.lightbox.material.color.setScalar(1 + s.cur * ((p.lightbox.material.map?.userData.glow as number | undefined) ?? 0.4));
       p.label.material.emissiveIntensity = 0.1 + Math.max(s.cur, s.sel) * 0.14;
     }
     for (const f of this.district.features) f.mesh.material.color.setScalar(f.base + (this.posterGlow.get(f.slug)?.cur ?? 0) * 0.4);
