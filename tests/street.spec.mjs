@@ -731,8 +731,11 @@ test('작품 표지를 기다리지 않고 거리가 열리고, 늦게 온 표�
   expect(asked.every((p) => p.endsWith('.webp')), asked.join(', ')).toBe(true);
   const poster = page.locator('.poster[data-work="evening-chorale"]');
   await expect(poster).toBeVisible();
+  // 피아노홀 벽 포스터는 곡마다 짠 바탕 위에 표지 사진을 넣는다(#109). 바탕은 표지 없이도 밝으므로
+  // 사진이 들어가는 자리(저녁 종소리는 왼쪽 긴 띠)만 잰다
   const brightness = async () => {
-    const png = await page.screenshot({ clip: await poster.boundingBox() });
+    const b = await poster.boundingBox();
+    const png = await page.screenshot({ clip: { x: b.x + b.width * 0.14, y: b.y + b.height * 0.15, width: b.width * 0.36, height: b.height * 0.7 } });
     // PNG를 풀지 않고 캔버스로 읽는다
     return page.evaluate(async (b64) => {
       const img = new Image();
