@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import * as THREE from 'three';
 import works from '../src/data/works.json' with { type: 'json' };
 import { particle } from '../src/street/layout.ts';
-import { pickSpeech, speechLines } from '../src/street/speech.ts';
+import { CARD_LINE, SPEECH_DISTANCE, SPEECH_KEEP_DISTANCE, StreetSpeech, pickSpeech, speechLines, speechSeconds } from '../src/street/speech.ts';
 import { SpeechVisibility } from '../src/street/speech-visibility.ts';
 
 const street = (page) => page.locator('#street');
@@ -75,6 +75,123 @@ test('작품 배정과 최신 입간판 가중치를 반영하고 한 말을 다
   expect(pickSpeech(lines, 'recommendation', new Set(), () => 0.18).work).toBe(recent);
   expect(pickSpeech(lines, 'recommendation', new Set(recommendations.slice(1)), () => 0.99).work).toBe(older);
   expect(pickSpeech(lines, 'recommendation', new Set(recommendations))).toBeUndefined();
+});
+
+test('말풍선은 글자 수에 따라 6초에서 10초까지 뜨고, 띄어쓰기는 세지 않는다', () => {
+  const lines = speechLines(works, new Set(works.map((work) => work.slug)), new Set());
+  const sentence = ({ before, name = '', after = '' }) => `${before}${name}${after}`;
+  const guide = lines.find((line) => line.kind === 'guide' && line.venue.id === 'bar');
+  const recommendation = lines.find((line) => line.work?.slug === 'small-hours');
+  expect(speechSeconds(sentence(CARD_LINE))).toBe(6);
+  expect(speechSeconds(sentence(guide))).toBeGreaterThan(6);
+  expect(speechSeconds(sentence(recommendation))).toBeGreaterThan(speechSeconds(sentence(guide)) + 1);
+  expect(speechSeconds('가'.repeat(200))).toBe(10);
+  expect(speechSeconds('가 나 다 라')).toBe(speechSeconds('가나다라'));
+});
+
+/** 화면 없이 말풍선의 시간 흐름만 본다: 판 잃은 사람(-1)의 한 마디로 */
+function speechClock({ reduced = false } = {}) {
+  globalThis.innerWidth = 1440;
+  globalThis.innerHeight = 900;
+  const text = { textContent: '', replaceChildren(s) { this.textContent = s; } };
+  const bubble = {
+    firstElementChild: text, dataset: {}, hidden: true, offsetWidth: 200, offsetHeight: 40, reading: false,
+    style: { transform: '', setProperty() {} },
+    matches() { return this.reading; },
+  };
+  const live = { textContent: '' };
+  const speech = new StreetSpeech(bubble, live, [], 'cards', () => '', () => reduced);
+  const state = { distance: 2, seen: true, x: 700 };
+  const visitors = () => state.distance > SPEECH_KEEP_DISTANCE ? [] : [{
+    id: -1, kind: 'cards', distance: state.distance, point: () => ({ x: state.x, y: 400, seen: state.seen }),
+  }];
+  let now = 0;
+  const run = (until) => {
+    for (; now < until - 1e-9; now = Math.round((now + 0.05) * 100) / 100) speech.update(now, visitors);
+    speech.update(now, visitors);
+  };
+  return { speech, bubble, live, state, run };
+}
+
+test('말을 시작한 뒤에는 멀어지거나 가려져도 최소 3초는 남고, 끝나면 0.5초 흐려진 뒤 사라진다', () => {
+  const { speech, bubble, live, state, run } = speechClock();
+  run(0);
+  expect(bubble.hidden).toBe(false);
+  expect(live.textContent).toBe(CARD_LINE.before);
+  expect(speech.speaker).toBe(-1);
+  // 바로 대화 거리 밖으로
+  state.distance = SPEECH_KEEP_DISTANCE + 1;
+  run(2.9);
+  expect(bubble.hidden).toBe(false);
+  expect(bubble.dataset.leaving).toBeUndefined();
+  run(3.05);
+  expect(bubble.dataset.leaving).toBe('');
+  expect(bubble.hidden).toBe(false);
+  expect(speech.speaker).toBeNull();
+  run(3.6);
+  expect(bubble.hidden).toBe(true);
+  expect(live.textContent).toBe('');
+});
+
+test('말하는 동안은 4.6m보다 먼 7m까지, 잠깐 가려져도 끝까지 이어 간다', () => {
+  const { bubble, state, run } = speechClock();
+  run(0);
+  state.distance = (SPEECH_DISTANCE + SPEECH_KEEP_DISTANCE) / 2;
+  run(4);
+  // 누가 앞을 지나간다(1초보다 짧게)
+  state.seen = false;
+  run(4.7);
+  state.seen = true;
+  // 고개를 돌려 화면 가장자리에 붙어도 1초 안이면 그대로
+  run(5);
+  state.seen = false;
+  state.x = 1440;
+  run(5.8);
+  expect(bubble.hidden).toBe(false);
+  expect(bubble.dataset.leaving).toBeUndefined();
+  expect(bubble.dataset.above).toBe('true');
+  state.seen = true;
+  state.x = 700;
+  run(6.05);
+  expect(bubble.dataset.leaving).toBe('');
+  run(6.6);
+  expect(bubble.hidden).toBe(true);
+});
+
+test('사라지는 말풍선에 손을 올리면 다시 붙잡고, 움직임 줄이기에서는 흐려지지 않고 바로 사라진다', () => {
+  const held = speechClock();
+  held.run(6.1);
+  expect(held.bubble.dataset.leaving).toBe('');
+  held.bubble.reading = true;
+  held.run(8);
+  expect(held.bubble.hidden).toBe(false);
+  expect(held.bubble.dataset.leaving).toBeUndefined();
+  held.bubble.reading = false;
+  held.run(8.05);
+  expect(held.bubble.dataset.leaving).toBe('');
+  held.run(8.6);
+  expect(held.bubble.hidden).toBe(true);
+
+  const still = speechClock({ reduced: true });
+  still.run(5.95);
+  expect(still.bubble.hidden).toBe(false);
+  still.run(6.05);
+  expect(still.bubble.hidden).toBe(true);
+  expect(still.bubble.dataset.leaving).toBeUndefined();
+});
+
+test('가려진 사람이나 4.6m 밖의 사람은 말을 걸지 않는다', () => {
+  const { bubble, state, run } = speechClock();
+  state.seen = false;
+  run(1);
+  expect(bubble.hidden).toBe(true);
+  state.seen = true;
+  state.distance = SPEECH_DISTANCE + 0.2;
+  run(2);
+  expect(bubble.hidden).toBe(true);
+  state.distance = SPEECH_DISTANCE - 0.2;
+  run(2.05);
+  expect(bubble.hidden).toBe(false);
 });
 
 test('카메라와 사람의 머리 사이의 불투명한 기하만 시야를 가린다', () => {
@@ -155,14 +272,15 @@ test('판을 잃은 사람의 한 마디를 한 번 알리고, 고개를 돌렸�
   expect(await page.evaluate(() => window.spoken)).toEqual(['…거기서 콜만 안 했어도.']);
 });
 
-test('걷다가 대화 거리 밖으로 나가면 같은 사람을 보고 있어도 사라진다', async ({ page }) => {
+test('말을 건 4.6m를 벗어나도 같은 사람을 보고 있으면 말풍선이 이어진다', async ({ page }) => {
   await open(page, '/?q=low&speech=guide');
   await expect(bubble(page)).toBeVisible();
   const yaw = await coord(page, 'yaw');
-  await tapUntil(page, 'ArrowDown', () => expect.poll(() => coord(page, 'x'), { timeout: 15_000 }).toBeLessThan(-12.2));
+  // 앉은 사람(-7.47, -2.32)에게서 5m 넘게 물러난다(뒤로는 6m 남짓에서 막힌다). 7m를 넘으면 끝나는 것은 위의 시계 테스트가 본다
+  await tapUntil(page, 'ArrowDown', () => expect.poll(() => coord(page, 'x'), { timeout: 15_000 }).toBeLessThan(-12.6));
   expect(await coord(page, 'yaw')).toBe(yaw);
-  await expect(bubble(page)).toBeHidden();
-  await expect(live(page)).toBeEmpty();
+  await expect(bubble(page)).toBeVisible();
+  await expect(live(page)).toHaveText('광장 서쪽 앞마당 너머에 12번가 재즈바가 있어요.');
 });
 
 for (const [name, url, busted] of [

@@ -774,6 +774,8 @@ export class Crowd {
   private closeHigh = true;
   private hasCam = false;
   private closeOrder: { p: Person; inView: boolean; score: number }[] = [];
+  /** 말을 거는 중인 사람: 걷던 길에 멈춰 서서 이쪽을 본다 */
+  private held = -1;
 
   constructor(opts: { high: boolean; blob: THREE.Material; close?: CloseAssets | null }) {
     this.closeHigh = opts.high;
@@ -972,6 +974,10 @@ export class Crowd {
       hands[0].position.x = pose.arms[0].wrist.x + rub;
       chip.rotation.x = .65 * Math.max(0, Math.sin(t * .38)) ** 6 * Math.sin(t * 4.2);
     } };
+  }
+
+  hold(id: number | null) {
+    this.held = id ?? -1;
   }
 
   nearbySpeakers(camera: THREE.Vector3, radius: number) {
@@ -1497,8 +1503,15 @@ export class Crowd {
       }
     }
     if (w.li === w.legs.length - 1 && w.goal?.kind === 'spot') want *= THREE.MathUtils.clamp(d / 1.2, 0.35, 1);
-    w.v += (want - w.v) * Math.min(1, dt * 3);
-    if (w.v > 0.05) p.yaw += wrap(yawToward(mx, mz) - p.yaw) * Math.min(1, dt * 5);
+    const held = p.i === this.held;
+    if (held) {
+      want = 0;
+      waiting = true;
+    }
+    // 말을 거는 사람은 조금 더 빨리 멈춘다
+    w.v += (want - w.v) * Math.min(1, dt * (held ? 4 : 3));
+    if (held) p.yaw += wrap(yawToward(this.cam.x - p.x, this.cam.z - p.z) - p.yaw) * Math.min(1, dt * 3);
+    else if (w.v > 0.05) p.yaw += wrap(yawToward(mx, mz) - p.yaw) * Math.min(1, dt * 5);
     let nx = p.x + mx * w.v * dt,
       nz = p.z + mz * w.v * dt;
     if (!L.free && walkable(p.x, p.z)) {

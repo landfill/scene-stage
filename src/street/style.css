@@ -81,8 +81,10 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .street-speech[data-above='false']::after { top: auto; bottom: calc(100% - 1px); transform: scaleY(-1); }
 .street-speech a { pointer-events: auto; color: #503a21; font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .street-speech a:focus-visible { outline-color: #75512a; }
+/* 말이 끝나면 0.5초에 걸쳐 흐려진다(speech.ts의 FADE) */
+.street-speech[data-leaving] { opacity: 0; transition: opacity 500ms var(--ease); }
 @keyframes speech-rise { from { opacity: 0; transform: translateY(5px); } }
-@media (prefers-reduced-motion: reduce) { .street-speech p { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .street-speech p { animation: none; } .street-speech[data-leaving] { transition: none; } }
 
 .spot:focus-visible { outline: 2px solid rgba(255, 214, 160, 0.9); outline-offset: 3px; }
 .street:not([data-mode='street']) .facade { visibility: hidden; }

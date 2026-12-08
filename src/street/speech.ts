@@ -85,22 +85,46 @@ export function speechPreview(kind: SpeechPreviewKind) {
 export interface SpeechPoint {
   x: number;
   y: number;
+  /** 머리가 화면 안에 있고 가리는 것이 없다. 아니면 x·y는 화면 가장자리나 가려진 머리 자리다. */
+  seen: boolean;
 }
 export interface SpeechVisitor {
   id: number;
   kind: Speaker;
   distance: number;
+  /** 카메라 뒤에 있으면 null */
   point: () => SpeechPoint | null;
 }
 
+/** 이 거리 안에서 말을 걸고, 말하는 동안은 더 먼 거리까지 이어 간다. */
 export const SPEECH_DISTANCE = 4.6;
-const SECONDS = 6;
+export const SPEECH_KEEP_DISTANCE = 7;
+/** 사람이 멀어지거나 가려져도 말풍선이 떠 있는 최소 시간과, 잠깐 가려졌을 때 기다리는 시간 */
+const HOLD = 3;
+const LOST = 1;
+const FADE = 0.5;
 const PAUSE = 12;
+
+/** 글자 수에 따라 6~10초. 띄어쓰기는 세지 않는다. */
+export function speechSeconds(text: string) {
+  const letters = [...text.replace(/\s/g, '')].length;
+  return Math.min(10, Math.max(6, 3 + letters * 0.14));
+}
+
+interface Active {
+  id: number;
+  start: number;
+  until: number;
+  /** 사람을 놓친 때(멀어짐·가려짐·화면 밖) */
+  lost: number | null;
+  /** 사라지기 시작한 때 */
+  leaving: number | null;
+}
 
 export class StreetSpeech {
   private heard = new Set<SpeechLine>();
   private spoken = new Set<number>();
-  private active: { id: number; until: number } | null = null;
+  private active: Active | null = null;
   private next = 0;
   private w = 0;
   private h = 0;
@@ -112,13 +136,20 @@ export class StreetSpeech {
     private lines: SpeechLine[],
     private preview: SpeechPreviewKind | null,
     private options: () => string,
+    private reduced: () => boolean = () => false,
   ) {}
+
+  /** 지금 말하고 있는 사람(사라지는 중이면 없음). 걷던 사람은 이 동안 멈춰 선다. */
+  get speaker() {
+    return this.active && this.active.leaving === null ? this.active.id : null;
+  }
 
   clear(now: number) {
     if (!this.active) return;
     this.active = null;
     this.next = now + PAUSE;
     this.bubble.hidden = true;
+    delete this.bubble.dataset.leaving;
     this.live.textContent = '';
   }
 
@@ -126,11 +157,21 @@ export class StreetSpeech {
     if (!this.active && now < this.next) return;
     const nearby = visitors();
     if (this.active) {
-      const visitor = nearby.find((item) => item.id === this.active!.id);
-      const point = visitor && visitor.distance <= SPEECH_DISTANCE ? visitor.point() : null;
+      const active = this.active;
+      const visitor = nearby.find((item) => item.id === active.id);
+      const point = visitor && visitor.distance <= SPEECH_KEEP_DISTANCE ? visitor.point() : null;
+      if (point) this.place(point);
       const reading = this.bubble.matches(':hover, :focus-within');
-      if (!point || (now >= this.active.until && !reading)) this.clear(now);
-      else this.place(point);
+      if (active.leaving !== null) {
+        // 사라지는 중에 손을 올리면 다시 붙잡는다
+        if (reading) this.stay(active);
+        else if (now - active.leaving >= FADE) this.clear(now);
+        return;
+      }
+      if (point?.seen) active.lost = null;
+      else active.lost ??= now;
+      const gone = active.lost !== null && now - active.start >= HOLD && now - active.lost >= LOST;
+      if (!reading && (gone || now >= active.until)) this.leave(now, active);
       return;
     }
 
@@ -139,7 +180,7 @@ export class StreetSpeech {
     ).sort((a, b) => a.distance - b.distance);
     for (const visitor of candidates) {
       const point = visitor.point();
-      if (!point) continue;
+      if (!point?.seen) continue;
       const line = this.preview === 'guide'
         ? this.lines.find((item) => item.kind === 'guide' && item.venue?.id === 'bar' && !this.heard.has(item))
         : this.preview === 'recommendation'
@@ -147,12 +188,24 @@ export class StreetSpeech {
             .sort((a, b) => b.work!.featuredOrder - a.work!.featuredOrder)[0]
           : pickSpeech(this.lines, visitor.kind, this.heard);
       if (!line) continue;
-      this.active = { id: visitor.id, until: now + SECONDS };
       this.spoken.add(visitor.id);
       this.heard.add(line);
-      this.show(line, point);
+      const text = this.show(line, point);
+      this.active = { id: visitor.id, start: now, until: now + speechSeconds(text), lost: null, leaving: null };
       return;
     }
+  }
+
+  private leave(now: number, active: Active) {
+    if (this.reduced()) return this.clear(now);
+    active.leaving = now;
+    this.bubble.dataset.leaving = '';
+  }
+
+  private stay(active: Active) {
+    active.leaving = null;
+    active.lost = null;
+    delete this.bubble.dataset.leaving;
   }
 
   private show(line: SpeechLine, point: SpeechPoint) {
@@ -167,10 +220,12 @@ export class StreetSpeech {
       text.append(link, line.after ?? '');
     }
     this.bubble.dataset.kind = line.kind;
+    delete this.bubble.dataset.leaving;
     this.bubble.hidden = false;
     this.measuredWidth = 0;
     this.place(point);
     this.live.textContent = text.textContent;
+    return text.textContent ?? '';
   }
 
   private place(point: SpeechPoint) {
