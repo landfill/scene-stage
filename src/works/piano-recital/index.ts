@@ -20,6 +20,7 @@ import { FollowView } from './follow';
 import { Pianist } from './pianist';
 import { dynName, keyPressure, PEDAL_CHANGE, readPiece, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
+import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
 import { Materials, makePost } from './styles';
 
@@ -104,12 +105,13 @@ export function recital(slug: string): Mount {
         if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
       });
       const set = buildHall(scene, mats, high, S.mood, renderer);
+      const prop = buildProp(scene, mats, S.prop, S.mood);
       const press = new Float32Array(88),
         glow = new Float32Array(88);
       const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
       const follow = new FollowView(P, ctx.reducedMotion);
       root.insertBefore(follow.canvas, titleEl);
-      return { P, pn, man, set, press, glow, lastNote, follow, hit: 0, prevM: -1, handX: 0 };
+      return { P, pn, man, set, prop, press, glow, lastNote, follow, hit: 0, prevM: -1, handX: 0 };
     }
 
     // ── 카메라 ───────────────────────────────────
@@ -185,7 +187,9 @@ export function recital(slug: string): Mount {
       W.pn.mark(follow ? W.follow.paint(m) : null);
       W.pn.update(W.press, W.glow, pedal);
       const stage = ss(t, 0.2, LEAD - 0.6) * (1 - 0.4 * ss(m, W.lastNote + 1.5, W.P.length + TAIL));
-      W.set.update({ t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, stage });
+      const beat = { t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, stage };
+      W.set.update(beat);
+      W.prop.update(beat);
       // 카메라: 손 가운데를 부드럽게 따라간다
       const hx = (keyX(lowHandMidi(W.P, m, 0)) + keyX(lowHandMidi(W.P, m, 1))) / 2;
       W.handX += (hx - W.handX) * Math.min(1, dt * 2);
@@ -346,6 +350,7 @@ export function recital(slug: string): Mount {
         ro.disconnect();
         piano?.dispose();
         world?.set.dispose();
+        world?.prop.dispose();
         world?.pn.dispose();
         world?.man.dispose();
         world?.follow.dispose();

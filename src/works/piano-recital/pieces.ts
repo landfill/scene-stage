@@ -1,5 +1,6 @@
 // 곡마다의 연출표: 같은 로우폴리 공연장, 곡마다 빛의 색과 연주자가 다르다.
 import type { Look } from './pianist';
+import type { PropKind } from './props';
 import type { Mood } from './sets';
 
 export type ShotId = 'hero' | 'hands' | 'profile' | 'lid';
@@ -25,6 +26,8 @@ export interface Staging {
   cutFrom?: number;
   /** 표지(720×1080, scripts/piano-covers.mjs): 데크 시각(초, 첫 음 앞 3.2초 포함)과 카메라 자리·바라보는 곳·화각. 곡마다 구도를 달리한다(#112) */
   cover: { at: number; p: [number, number, number]; t: [number, number, number]; fov: number };
+  /** 곡마다 무대에 더하는 소품 하나와 그 빛(props.ts, #113) */
+  prop: PropKind;
 }
 
 const COMPOSER = 'Surroundyou';
@@ -46,6 +49,7 @@ export const STAGING: Record<string, Staging> = {
     shots: ['hero', 'hero', 'hands', 'hero', 'profile', 'hero', 'lid', 'hero'],
     cutBars: 6,
     cover: { at: 24, p: [-2.1, 2.6, 2.3], t: [0.05, 0.74, -0.35], fov: 44 },
+    prop: 'window',
   },
   'sunlight-in-the-fold': {
     sheet: 109,
@@ -60,6 +64,7 @@ export const STAGING: Record<string, Staging> = {
     shots: ['hero', 'hero', 'profile', 'hero', 'hands', 'hero', 'lid', 'hero'],
     cutBars: 6,
     cover: { at: 30, p: [1.05, 1.32, 0.42], t: [-0.2, 0.9, -0.18], fov: 40 },
+    prop: 'letter',
   },
   'la-lampe': {
     sheet: 108,
@@ -75,6 +80,7 @@ export const STAGING: Record<string, Staging> = {
     shots: ['hero', 'hero', 'hands', 'hero', 'lid', 'hero', 'profile', 'hero'],
     cutBars: 6,
     cover: { at: 26, p: [5.2, 3.0, 5.0], t: [-0.25, 0.7, -0.45], fov: 30 },
+    prop: 'lamp',
   },
   'evening-chorale': {
     sheet: 107,
@@ -89,6 +95,7 @@ export const STAGING: Record<string, Staging> = {
     shots: ['hero', 'hands', 'hero', 'profile'],
     cutBars: 4,
     cover: { at: 22, p: [-1.4, 0.55, 3.6], t: [0.1, 1.35, -0.4], fov: 42 },
+    prop: 'bells',
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡. 3/8 Andante dolce, 4마디 도입 뒤 8마디 프레이즈
   'slow-afternoon-waltz': {
@@ -104,6 +111,7 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 8,
     cutFrom: 4,
     cover: { at: 28, p: [1.2, 4.5, 2.1], t: [-0.15, 0.4, -0.45], fov: 42 },
+    prop: 'waltz',
   },
   // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정·코다(52마디).
   // 볕이 접힌 편지의 피아니스트가 다시 앉는다. 빛은 골목의 저녁: 가로등 호박빛 스포트라이트에 푸른 황혼의 채움빛, 장밋빛 테두리
@@ -120,5 +128,6 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 4,
     cutFrom: 4,
     cover: { at: 118, p: [1.65, 1.02, 0.95], t: [0.0, 0.98, 0.3], fov: 40 },
+    prop: 'streetlamp',
   },
 };
