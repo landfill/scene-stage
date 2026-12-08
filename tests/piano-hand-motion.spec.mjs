@@ -51,17 +51,75 @@ test('a held pad pivots through release and the wrist carries velocity through a
   expect(drop).toBeLessThan(0.004);
 });
 
-// Bounds for rendered joints. Automatic fingering includes score-mandated
-// same-finger leaps with no release interval, so it has separate envelopes.
+test('automatic hand paths avoid coincident release/attack teleports and elbow smoothing resets on seek', () => {
+  // 같은 시각에 떠남(up)과 다음 타건(t)이 맞물려도 0초 순간이동 매듭이 생기지 않아야 한다.
+  const notes = [
+    { midi: 37, hand: 0, finger: 3, t: 0, up: 0.48, v: 0.8 },
+    { midi: 61, hand: 0, finger: 0, t: 0.48, up: 0.96, v: 0.8 },
+  ];
+  const library = {
+    '0:3/37': [-0.36, 0.77, 0.06, 0, 0.03, 0, -0.36, -0.03, 0, 0.6],
+    '0:0/61': [-0.1, 0.77, 0.06, -0.15, 0.03, 0, -0.1, -0.03, 0, 0.6],
+  };
+  const path = new HandPath(
+    notes,
+    0,
+    false,
+    () => {
+      throw Error('missing fixture');
+    },
+    library,
+  );
+  const before = path.sample(0.48 - 1 / 60).wrist;
+  const at = path.sample(0.48).wrist;
+  expect(at.distanceTo(before) * 1000).toBeLessThan(100);
+
+  // 뒤로 가기 및 큰 건너뜀(탐색)에서는 팔꿈치 수평 평활이 즉시 초기화되어야 한다.
+  const piece = readPiece(
+    JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/evening-chorale.json', import.meta.url))),
+  );
+  const seeked = new Pianist(STAGING['evening-chorale'].look, new Materials(), piece, false);
+  const fresh = new Pianist(STAGING['evening-chorale'].look, new Materials(), piece, false);
+  seeked.root.position.set(-0.03, 0, 0.44);
+  fresh.root.position.set(-0.03, 0, 0.44);
+  for (let f = 0; f <= 300; f++) seeked.update(f / 60, 1 / 60, 0, 1);
+  // 큰 건너뜀(5s -> 22s) 후 비교
+  seeked.update(22, 1 / 60, 0, 1);
+  fresh.update(22, 1 / 60, 0, 1);
+  seeked.root.updateMatrixWorld(true);
+  fresh.root.updateMatrixWorld(true);
+  for (const name of ['foreL', 'foreR']) {
+    const a = seeked.root.getObjectByName(name).getWorldPosition(new Vector3());
+    const b = fresh.root.getObjectByName(name).getWorldPosition(new Vector3());
+    expect(a.distanceTo(b)).toBeLessThan(1e-6);
+  }
+  // 뒤로 가기(22s -> 10s) 후 비교
+  const freshBack = new Pianist(STAGING['evening-chorale'].look, new Materials(), piece, false);
+  freshBack.root.position.set(-0.03, 0, 0.44);
+  seeked.update(10, 1 / 60, 0, 1);
+  freshBack.update(10, 1 / 60, 0, 1);
+  seeked.root.updateMatrixWorld(true);
+  freshBack.root.updateMatrixWorld(true);
+  for (const name of ['foreL', 'foreR']) {
+    const a = seeked.root.getObjectByName(name).getWorldPosition(new Vector3());
+    const b = freshBack.root.getObjectByName(name).getWorldPosition(new Vector3());
+    expect(a.distanceTo(b)).toBeLessThan(1e-6);
+  }
+  seeked.dispose();
+  fresh.dispose();
+  freshBack.dispose();
+});
+
+// Bounds for rendered joints: [speed, accel, p99, tip, over15, over25, elbow, elbowOver4].
 const reviewed = {
-  'window-light': [1.43, 53, 18.3, 42, 2650, 165],
-  'sunlight-in-the-fold': [1.75, 58, 20, 51, 3000, 407],
-  'la-lampe': [1.87, 34, 24.8, 41, 4250, 1500],
-  'evening-chorale': [1.52, 54, 10, 41, 172, 32],
+  'window-light': [1.43, 53, 18.3, 42, 2650, 165, 24, 135],
+  'sunlight-in-the-fold': [1.75, 58, 20, 51, 3000, 407, 26, 215],
+  'la-lampe': [1.87, 34, 24.8, 41, 4250, 1500, 28, 455],
+  'evening-chorale': [1.52, 54, 10, 41, 172, 32, 19, 12],
 };
 const automatic = {
-  'slow-afternoon-waltz': [19.85, 1192, 498, 342, 2550, 1510],
-  'la-rue-des-souvenirs': [12.91, 775, 68, 207, 4950, 1850],
+  'slow-afternoon-waltz': [19.85, 1192, 498, 342, 2550, 1510, 32, 260],
+  'la-rue-des-souvenirs': [12.91, 775, 68, 207, 4950, 1850, 48, 150],
 };
 
 for (const [slug, stage] of Object.entries(STAGING)) {
@@ -74,6 +132,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     man.root.position.set(-0.03, 0, 0.44);
     const pads = fingertipPads(man);
     const wrists = ['handL', 'handR'].map((name) => man.root.getObjectByName(name));
+    const elbows = ['foreL', 'foreR'].map((name) => man.root.getObjectByName(name));
     const legato = wrists.map((_, hand) => {
       const notes = piece.notes.filter((n) => n.hand === hand);
       const starts = [...new Set(notes.map((n) => n.t))];
@@ -84,9 +143,25 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     });
     let previous = [],
       velocity = [],
-      acceleration = [];
+      acceleration = [],
+      prevElbows = [],
+      prevElbowStep = [];
     const acc = [];
-    const m = { speed: 0, accel: 0, jerk: 0, p99: 0, tip: 0, over15: 0, over25: 0, legato: 0, time: 0, hand: 0 };
+    const m = {
+      speed: 0,
+      accel: 0,
+      jerk: 0,
+      p99: 0,
+      tip: 0,
+      over15: 0,
+      over25: 0,
+      elbow: 0,
+      elbowD2: 0,
+      elbowOver4: 0,
+      legato: 0,
+      time: 0,
+      hand: 0,
+    };
     for (let frame = 0; frame <= piece.length * 60; frame++) {
       const t = frame / 60;
       man.update(t, 1 / 60, 0, 1);
@@ -95,6 +170,20 @@ for (const [slug, stage] of Object.entries(STAGING)) {
         ...wrists.map((b) => b.getWorldPosition(new Vector3())),
         ...pads.map((p) => new Vector3(0, p.length, 0).applyMatrix4(p.bone.matrixWorld)),
       ];
+      const elbowPoints = elbows.map((b) => b.getWorldPosition(new Vector3()));
+      const elbowStep = [];
+      for (let i = 0; prevElbows.length && i < elbowPoints.length; i++) {
+        const step = elbowPoints[i].clone().sub(prevElbows[i]);
+        elbowStep[i] = step;
+        m.elbow = Math.max(m.elbow, step.length() * 1000);
+        if (prevElbowStep[i]) {
+          const d2 = step.clone().sub(prevElbowStep[i]).length() * 1000;
+          m.elbowD2 = Math.max(m.elbowD2, d2);
+          if (d2 > 4) m.elbowOver4++;
+        }
+      }
+      prevElbows = elbowPoints;
+      prevElbowStep = elbowStep;
       const v = [],
         a = [];
       for (let i = 0; previous.length && i < points.length; i++) {
@@ -131,8 +220,9 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     m.p99 = acc[Math.ceil(acc.length * 0.99) - 1];
     console.log('MOTION', slug, JSON.stringify(m));
     const bounds = (piece.reviewed ? reviewed : automatic)[slug];
-    for (const [i, metric] of ['speed', 'accel', 'p99', 'tip', 'over15', 'over25'].entries()) {
+    for (const [i, metric] of ['speed', 'accel', 'p99', 'tip', 'over15', 'over25', 'elbow', 'elbowOver4'].entries()) {
       expect(m[metric], slug + ' ' + metric).toBeLessThanOrEqual(bounds[i]);
     }
+    expect(m.elbow, slug + ' elbow < 100 mm').toBeLessThan(100);
   });
 }

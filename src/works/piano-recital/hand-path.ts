@@ -319,7 +319,7 @@ function extendedChord(frame: HandFrame) {
   return frame.targets.filter(p => p && p.bend < degToRad(5)).length >= 2;
 }
 
-function motionKnots(frames: HandFrame[]) {
+function motionKnots(frames: HandFrame[], reviewed: boolean) {
   const knots: Knot[] = [];
   const pose = (f: HandFrame) => [...f.wrist.toArray(), f.yaw, f.pitch, f.roll];
   const add = (t: number, values: number[]) => knots.push({ t, pose: values, slope: values.map(() => 0) });
@@ -337,15 +337,16 @@ function motionKnots(frames: HandFrame[]) {
     } else add(a.t, av);
     if (!b) return;
     const departing = a.targets.flatMap((p, i) => p && p.note !== b.targets[i]?.note ? [p.note.up] : []);
-    const release = Math.min(b.t, Math.max(a.t, ...departing));
-    const start = Math.max(a.t, b.t - 0.32);
+    const floor = knots[knots.length - 1].t;
+    const start = Math.max(floor, b.t - (reviewed ? 0.32 : 0.4));
+    const minMove = reviewed ? 0 : Math.min(0.05, (b.t - start) * 0.5);
+    const release = Math.min(b.t - minMove, Math.max(a.t, ...departing));
     const bv = pose(b);
     // Keep long sustains close to the calibrated chord. The pad IK stays
     // anchored while the wrist takes up the available reach before release.
-    if (start > a.t) add(start, av);
-    // A zero-gap restrike can require the same finger on distant keys.
-    // Keep its departure knot at the actual release, even when it coincides
-    // with the next attack, so sub-frame sampling still honours the score.
+    if (start > floor) add(start, av);
+    // Leave at least minMove before the next attack so coincident release/attack
+    // knots never produce a single-frame teleport.
     if (release > start) {
       const distance = a.wrist.distanceTo(b.wrist);
       const reach = extendedChord(a) ? 0 : 0.018 / Math.max(1, departing.length ** 2);
@@ -432,7 +433,7 @@ export class HandPath {
       const targets = shape.targets.map((p, i) => p && { ...p, note: chord.find((n) => n.finger === i)! });
       this.frames.push({ ...shape, t, targets });
     }
-    this.knots = motionKnots(this.frames);
+    this.knots = motionKnots(this.frames, this.reviewed);
   }
 
   private pressure(n: Note, t: number) {

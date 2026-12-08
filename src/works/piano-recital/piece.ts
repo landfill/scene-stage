@@ -434,23 +434,28 @@ function chordCost(g: Note[], fs: number[], dir: number) {
   return c;
 }
 
-/** 누른 음을 뗄 때: 같은 손의 다음 묶음이 그 음을 누른 채로는 닿지 않으면(손 폭 밖이거나 같은 손가락) 그 직전에 */
+/** 누른 음을 뗄 때: 같은 손의 다음 묶음이 그 음을 누른 채로는 닿지 않거나 다음 타건에서 끝나는 음이면 그 직전에 */
 function releaseForReach(hs: Note[], hand: 0 | 1) {
   const dir = hand ? 1 : -1;
   const gs = groupsOf(hs);
   for (let i = 0; i < gs.length; i++)
     for (const a of gs[i]) {
-      for (let j = i + 1; j < gs.length && gs[j][0].t < a.up; j++) {
+      for (let j = i + 1; j < gs.length; j++) {
+        const gap = gs[j][0].t - gs[j - 1][0].t;
+        const maxTravel = Math.min(0.4, gap * 0.8);
+        if (gs[j][0].t - maxTravel >= a.up) break;
         const clash = gs[j].some((b) => {
-          if (b.finger === a.finger) return true;
+          if (b.finger === a.finger || b.midi === a.midi) return true;
           const [fa, fb, d] = a.finger < b.finger ? [a.finger, b.finger, (b.midi - a.midi) * dir] : [b.finger, a.finger, (a.midi - b.midi) * dir];
           const [minP, , , , , maxP] = SPAN[`${fa}${fb}`];
           return d > maxP || d < minP;
         });
-        if (clash) {
-          // 손은 다음 묶음 직전(앞 묶음과의 간격의 65%, 길어야 0.24초)부터 옮겨 간다: 그때 손가락을 든다(연주자의 손 계획과 같은 시각)
-          const travel = Math.min(0.24, (gs[j][0].t - gs[j - 1][0].t) * 0.65);
-          a.up = Math.max(a.t + 0.06, Math.min(a.up, gs[j][0].t - travel + 0.02));
+        // 도약·겹침은 여유 있게, 손 폭 안의 이어지는 음은 직전에 떼어 건반 표시(autoKeyPressure)와 손 이동이 일치하게 한다.
+        const travel = clash ? maxTravel : Math.min(0.1, gap * 0.4);
+        const depart = gs[j][0].t - travel;
+        if (depart >= a.up) continue;
+        if (clash || a.up <= gs[j][0].t + 0.01) {
+          a.up = Math.min(a.up, Math.max(a.t + 0.06, depart));
           break;
         }
       }
