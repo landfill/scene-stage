@@ -325,7 +325,7 @@ function peak(c: HTMLCanvasElement | OffscreenCanvas) {
 const GLOW_CEIL = 0.8;
 
 /** 피아노홀 벽 포스터 한 장(표지가 아직 없으면 사진 자리를 어둡게 두고 그린다).
- *  userData.glow: 고르거나 가리킬 때 밝히는 배율(밝은 바탕일수록 작게. 기본 포스터는 0.4) */
+ *  userData.glow: 고르거나 포인터를 올리면 밝히는 배율(밝은 바탕일수록 작게. 기본 포스터는 0.4) */
 export function hallPoster(img: Img, w: Work) {
   const c = canvas(W, H);
   const g = c.getContext('2d')!;
