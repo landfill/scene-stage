@@ -243,8 +243,8 @@ const triptych: Layout = (g, img, w) => {
     g.beginPath();
     g.rect(x, y, pw, ph);
     g.clip();
-    // 세 칸이 한 장의 사진을 나눠 쓴다
-    photo(g, img, x0, y - i * 26, W - 80, ph, 0.55, 0.5, 1.0);
+    // 세 칸이 한 장의 사진을 나눠 쓰고, 칸이 내려간 만큼 사진도 함께 내려간다
+    photo(g, img, x0, y, W - 80, ph, 0.55, 0.5, 1.0);
     g.restore();
   }
   title(g, w.title, W / 2, 640, W - 80, 58, 36, '#142030');
