@@ -785,7 +785,7 @@ export class Pianist {
       const lap = V(side * 0.12, HIP_Y + 0.09, -0.3);
       const planned = poses[hand];
       if (planned) {
-        H.wrist.copy(planned.wrist).sub(o).lerp(lap, rest);
+        restPath(H.wrist, planned.wrist.clone().sub(o), lap, rest);
         const offset = this.wristOffsets[hand];
         if (elapsed > 0 && elapsed < 0.05 && !rest) offset.multiplyScalar(Math.exp(-elapsed / 0.045));
         else offset.set(0, 0, 0);
@@ -1471,6 +1471,23 @@ class Pose {
     // 발: +y가 발끝(-z), +z가 발등 위
     this.set('foot' + s, ankle, V(0, -Math.sin(footPitch), -Math.cos(footPitch)), V(0, Math.cos(footPitch), -Math.sin(footPitch)));
   }
+}
+
+/** 건반에서 무릎으로(rest 0→1), 또는 그 반대로 가는 손목 길. 곧게 내리면 손끝이 건반 앞끝과 건반 받침을 지나므로
+ *  먼저 위·몸 쪽으로 들어 건반 앞끝을 넘긴 뒤 무릎으로 내린다. a: 건반 위 손목, b: 무릎 위 손목(뿌리 좌표). */
+function restPath(out: V3, a: V3, b: V3, rest: number) {
+  if (rest <= 0) return out.copy(a);
+  if (rest >= 1) return out.copy(b);
+  const s = 1 - rest;
+  // 세 번 베지에: 건반에서는 위·몸 쪽으로 들고, 무릎에는 몸 쪽에서 낮게 다가가 앉힌다.
+  const c1 = V(a.x, a.y + 0.12, a.z + 0.11);
+  const c2 = V(b.x, b.y + 0.06, b.z + 0.18);
+  return out
+    .copy(a)
+    .multiplyScalar(s * s * s)
+    .addScaledVector(c1, 3 * s * s * rest)
+    .addScaledVector(c2, 3 * s * rest * rest)
+    .addScaledVector(b, rest * rest * rest);
 }
 
 /** Intersect the forearm circle in the wrist's vertical plane with the upper-arm sphere. */
