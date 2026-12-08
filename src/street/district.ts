@@ -3,7 +3,7 @@
 // (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
 import { Batch, box, panel, quadGeo, rod, shapeWall, wall, glowQuad, type Tile } from './kit';
-import { BAR, BAR_STANDS, BEDS, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Slot, type Venue, type VenueId } from './layout';
+import { BAR, BAR_STANDS, BEDS, DECK_STOOL, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Slot, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
 
 export const TILE: Record<string, Tile> = {
@@ -295,7 +295,13 @@ function cinema(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
     for (const du of [-1.1, 1.1]) {
       b.put('steel', new THREE.CylinderGeometry(0.32, 0.32, 0.03, 16), P.m(uc + du, 1.02, 1.0));
       b.put('steel', new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), P.m(uc + du, 0.66, 1.0));
-      for (const dc of [-0.48, 0.48]) b.put('wood', box(0.38, 0.05, 0.38, TILE.wood), P.m(uc + du + dc, 0.75, 1.0));
+      // 의자: 둥근 나무 판, 가운데 기둥과 발판 고리, 데크에 닿는 받침. 탁자에서 떨어뜨려 마주 앉은 두 사람의 무릎이 탁자 밑에서 겹치지 않는다
+      for (const dc of [-DECK_STOOL, DECK_STOOL]) {
+        b.put('wood', new THREE.CylinderGeometry(0.19, 0.19, 0.05, 16), P.m(uc + du + dc, 0.75, 1.0));
+        b.put('steel', new THREE.CylinderGeometry(0.025, 0.025, 0.43, 6), P.m(uc + du + dc, 0.515, 1.0));
+        b.put('steel', new THREE.TorusGeometry(0.13, 0.01, 4, 16).rotateX(Math.PI / 2), P.m(uc + du + dc, 0.5, 1.0));
+        b.put('steel', new THREE.CylinderGeometry(0.15, 0.17, 0.02, 16), P.m(uc + du + dc, 0.31, 1.0));
+      }
     }
     const pend = new THREE.PointLight('#ffb870', 10, 7, 2);
     pend.position.copy(P.p(uc, 2.6, 1.0));

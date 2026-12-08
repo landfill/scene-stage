@@ -7,7 +7,7 @@ import { hillY } from './district';
 import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
-import { AFRAME, BAR, BENCHES, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
@@ -321,10 +321,12 @@ function walkPose(q: Float32Array, A: number, ph: number) {
   q[TO] = q[TO + 1] = 0.02;
   q[UP] = -0.34 * A * s;
   q[UP + 1] = 0.34 * A * s;
-  // 팔꿈치는 늘 조금 굽히고, 앞으로 흔들 때 더 굽힌다
-  q[EL] = 0.32 + 0.34 * A * Math.max(0, -s);
-  q[EL + 1] = 0.32 + 0.34 * A * Math.max(0, s);
-  q[UO] = q[UO + 1] = 0.07;
+  // 팔꿈치는 늘 조금 굽히고, 앞으로 흔들 때 조금 더 굽힌다(많이 굽히면 손이 들려 행진하듯 보인다)
+  q[EL] = 0.3 + 0.24 * A * Math.max(0, -s);
+  q[EL + 1] = 0.3 + 0.24 * A * Math.max(0, s);
+  // 팔은 몸에 붙여 흔들고, 손바닥이 허벅지 쪽(조금 뒤)을 보게 안으로 돌린다
+  q[UO] = q[UO + 1] = 0.04;
+  q[UY] = q[UY + 1] = 0.12;
   q[TWIST] = 0.1 * A * s;
   q[HYAW] = -0.08 * A * s;
   q[ROLL] = 0.035 * A * Math.cos(ph);
@@ -447,7 +449,8 @@ function actPose(q: Float32Array, act: Act, t: number, k: number, hipH: number, 
       const g = act === 'table' ? gest(t, k) : 0;
       q[LEAN] = act === 'cards' ? 0.2 : 0.1;
       q[UP] = q[UP + 1] = 0.62;
-      q[UY] = q[UY + 1] = 0.32;
+      // 두 손은 어깨너비쯤 벌려 탁자에 얹는다(더 모으면 손목이 탁자 가운데에서 엇갈린다)
+      q[UY] = q[UY + 1] = act === 'table' ? 0.2 : 0.32;
       q[UO] = q[UO + 1] = 0.08;
       q[EL] = 0.95 + 0.05 * Math.sin(t * 2.7 + k * 5);
       q[EL + 1] = 0.95 + 0.04 * Math.sin(t * 3.1 + k * 3) + 0.5 * g;
@@ -518,9 +521,9 @@ function stays(): Stay[] {
     tree(0.86 * Math.PI, 'sitPhone', true),
     tree(0.58 * Math.PI, 'sit'),
     // 극장 데크 탁자: 북쪽 데크에 마주 앉은 둘, 남쪽 데크에 혼자
-    { x: 4.4, z: 0.67, yaw: Math.PI, act: 'table', seat: 0.775, floor: 0.3, lo: true },
-    { x: 4.4, z: 1.63, yaw: 0, act: 'table', seat: 0.775, floor: 0.3, lo: true },
-    { x: 4.4, z: 13.33, yaw: 0, act: 'sitPhone', seat: 0.775, floor: 0.3 },
+    { x: 4.4, z: 1.15 - DECK_STOOL, yaw: Math.PI, act: 'table', seat: 0.775, floor: 0.3, lo: true },
+    { x: 4.4, z: 1.15 + DECK_STOOL, yaw: 0, act: 'table', seat: 0.775, floor: 0.3, lo: true },
+    { x: 4.4, z: 12.85 + DECK_STOOL, yaw: 0, act: 'sitPhone', seat: 0.775, floor: 0.3 },
     // 극장 앞 길가에서 이야기하는 둘(포스터 옆이 아니라 데크 쪽)
     { ...pairA, yaw: toward(pairA, pairB), act: 'talk' },
     { ...pairB, yaw: toward(pairB, pairA), act: 'listen' },
