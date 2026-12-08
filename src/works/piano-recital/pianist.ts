@@ -215,6 +215,9 @@ export class Pianist {
   private blinkAt = 2;
   private lastTime = -Infinity;
   private wristOffsets = [V(), V()];
+  private elbowYaw = [0, 0];
+  private elbowYawVel = [0, 0];
+  private elbowReady = false;
   private corrections: (number[] | undefined)[] = [];
   get wristCorrections(): readonly (number[] | undefined)[] {
     return this.corrections;
@@ -806,9 +809,6 @@ export class Pianist {
     // 팔·손·손가락
     for (const hand of [0, 1] as const) {
       const H = this.hands[hand];
-      const side = H.side;
-      const S = pose.shoulder(side);
-      const W = H.wrist;
       // 손목과 팔뚝이 같은 방향을 보도록 한 뒤 이 손등 기저에서 손가락 각을 잰다.
       const planned = poses[hand];
       const yaw = (planned?.yaw ?? 0) * (1 - rest);
@@ -820,8 +820,6 @@ export class Pianist {
       H.f.copy(f);
       H.u.copy(u);
       H.l.crossVectors(f, u).normalize();
-      const E = playingElbow(S, W, f);
-      pose.arm(side, S, E, W, f, u);
     }
     // Place the loaded fingers first, then lift free digits over nearby joints.
     const placed: PlacedFinger[] = [];
@@ -957,9 +955,31 @@ export class Pianist {
           minPhi,
           this.handQuality(pose, H, tips, placed),
         ];
-        const S = pose.shoulder(H.side);
-        pose.arm(H.side, S, playingElbow(S, H.wrist, H.f), H.wrist, H.f, H.u);
       }
+
+    // 팔꿈치 평면의 수평 방향은 손 방향을 부드럽게 따라간다(탐색 시 초기화).
+    const resetElbow = !this.elbowReady || elapsed < 0 || elapsed > 0.25;
+    for (const hand of [0, 1] as const) {
+      const H = this.hands[hand];
+      const targetYaw = Math.atan2(H.f.x, -H.f.z);
+      if (resetElbow) {
+        this.elbowYaw[hand] = targetYaw;
+        this.elbowYawVel[hand] = 0;
+      } else if (elapsed > 0) {
+        const omega = 22;
+        const d = this.elbowYaw[hand] - targetYaw;
+        const v = this.elbowYawVel[hand];
+        const e = Math.exp(-omega * elapsed);
+        const b = v + omega * d;
+        this.elbowYaw[hand] = targetYaw + (d + b * elapsed) * e;
+        this.elbowYawVel[hand] = (v - omega * b * elapsed) * e;
+      }
+      const yaw = this.elbowYaw[hand];
+      const S = pose.shoulder(H.side);
+      const E = playingElbow(S, H.wrist, V(Math.sin(yaw), 0, -Math.cos(yaw)), targetYaw);
+      pose.arm(H.side, S, E, H.wrist, H.f, H.u);
+    }
+    this.elbowReady = true;
 
     for (const p of placed) this.priorTips.set(p.side + '/' + p.finger, p.joints[2]);
     // 다리: 왼발은 바닥, 오른발은 페달
@@ -1490,12 +1510,24 @@ function restPath(out: V3, a: V3, b: V3, rest: number) {
     .addScaledVector(b, rest * rest * rest);
 }
 
+function softClamp(x: number, soft: number, hard: number) {
+  const ax = Math.abs(x);
+  if (ax <= soft) return x;
+  const span = hard - soft;
+  return Math.sign(x) * (soft + span * Math.tanh((ax - soft) / span));
+}
+
 /** Intersect the forearm circle in the wrist's vertical plane with the upper-arm sphere. */
-function playingElbow(shoulder: V3, wrist: V3, forward: V3) {
+function playingElbow(shoulder: V3, wrist: V3, forward: V3, wristYaw?: number) {
   const horizontal = V(forward.x, 0, forward.z).normalize();
   const lateral = V(-horizontal.z, 0, horizontal.x);
   const d = shoulder.clone().sub(wrist);
-  const deviation = clamp(Math.atan2(-d.dot(lateral), Math.max(0.1, -d.dot(horizontal))), -0.17, 0.17);
+  const raw = Math.atan2(-d.dot(lateral), Math.max(0.1, -d.dot(horizontal)));
+  let deviation = 0.17 * Math.tanh(raw / 0.17);
+  if (wristYaw !== undefined) {
+    const yaw = Math.atan2(horizontal.x, -horizontal.z);
+    deviation = wristYaw + softClamp(yaw + deviation - wristYaw, 0.16, 0.205) - yaw;
+  }
   horizontal.applyAxisAngle(V(0, 1, 0), -deviation);
   const depth = -d.dot(horizontal),
     height = d.y;
