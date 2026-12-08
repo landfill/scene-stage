@@ -730,7 +730,7 @@ function selectAt(v: Venue, w: Work | null) {
 
 /**
  * 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일.
- * push가 'replace'이면 새 주소를 쌓지 않고 지금 기록을 고쳐 쓴다(크게 펼친 안내판에서 고른 경우)
+ * push가 'replace'이면 새 주소를 쌓지 않고 지금 기록을 고쳐 쓴다(건물 앞에서 크게 펼친 안내판으로 고른 경우)
  */
 function go(id: VenueId, slug?: string, push: boolean | 'replace' = true, then?: () => void) {
   const v = venueById(id)!;
@@ -919,11 +919,13 @@ doorSpot.onclick = () => {
   go(v.id, undefined, true, v.game ? enter : undefined);
 };
 $('#back').onclick = () => leaveFront(true);
-/** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다 */
-function leaveFront(back: boolean) {
+/** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다. keep이면 주소 기록을 건드리지 않는다(부른 쪽이 바로 고쳐 쓴다) */
+function leaveFront(back: boolean, keep = false) {
   if (!at) return;
   const v = at;
-  if (history.state?.street === 'front') {
+  if (keep) {
+    /* 기록은 부른 쪽이 고쳐 쓴다 */
+  } else if (history.state?.street === 'front') {
     leaving = true;
     history.back();
   } else history.replaceState({}, '', placeUrl(null) + options());
@@ -1044,6 +1046,9 @@ function leaveVenue(fromHistory = false) {
 addEventListener('popstate', () => {
   if (sheetBack) {
     sheetBack = false;
+    const then = sheetThen;
+    sheetThen = null;
+    then?.();
     return;
   }
   if (!sheet.hidden) {
@@ -1078,15 +1083,6 @@ addEventListener('popstate', () => {
   const v = w ? venueById(workVenue(w))! : p.venue;
   if (!v && (mode === 'front' || mode === 'travel')) leaveFront(true);
   else if (v && (mode === 'street' || (mode === 'front' && at !== v))) go(v.id, w?.slug, false);
-  else if (v && mode === 'front') {
-    // 같은 건물의 다른 기록(건물 앞에서 크게 펼친 안내판으로 같은 건물의 다른 작품을 고른 뒤 뒤로 가기):
-    // 그 주소의 작품(건물 주소면 처음 고르는 작품)을 다시 고르고 그 자리로 옮겨 선다
-    const want = w ?? defaultWork(v);
-    if (want && want !== chosen) {
-      select(want, false);
-      goTo(w ? inspect(v, want) : overview(v), () => setMode('front'));
-    }
-  }
 });
 
 // ── 거리의 오락기 ────────────────────────────────────────────
@@ -1378,8 +1374,9 @@ let lastPointer = '';
 root.addEventListener('pointerdown', (ev) => (lastPointer = ev.pointerType), true);
 /** 펼친 안내판을 연 줄(닫으면 초점을 돌려준다) */
 let sheetFrom: HTMLElement | null = null;
-/** 펼친 안내판을 닫으며 부른 뒤로 가기: popstate에서 거른다 */
+/** 펼친 안내판을 닫으며 부른 뒤로 가기: popstate에서 거르고, 그 기록으로 돌아온 뒤 sheetThen을 한다 */
 let sheetBack = false;
+let sheetThen: (() => void) | null = null;
 signOpen.onclick = () => {
   if (mode === 'street' || mode === 'front') openSheet(null);
 };
@@ -1434,18 +1431,38 @@ function openSheet(from: HTMLElement | null) {
   }
   sheet.focus({ preventScroll: true });
 }
-/** 펼친 안내판을 닫는다. back이면 연 기록을 뒤로 가기로 거둔다(뒤로 가기로 닫았거나, 고른 곳의 주소로 고쳐 쓸 때는 false) */
-function closeSheet(back = true, refocus = true) {
+/**
+ * 펼친 안내판을 닫는다. back이면 연 기록을 뒤로 가기로 거둔다(뒤로 가기로 닫았으면 false).
+ * then은 연 기록을 거두고 그 아래 기록으로 돌아온 뒤에 한다
+ */
+function closeSheet(back = true, refocus = true, then?: () => void) {
   if (sheet.hidden) return;
   sheet.hidden = true;
   sheet.replaceChildren();
   root.inert = false;
-  if (back && history.state?.street === 'sign') {
-    sheetBack = true;
-    history.back();
-  }
   if (refocus && sheetFrom && !sheetFrom.hidden) sheetFrom.focus({ preventScroll: true });
   sheetFrom = null;
+  if (back && history.state?.street === 'sign') {
+    sheetBack = true;
+    sheetThen = then ?? null;
+    history.back();
+  } else then?.();
+}
+/**
+ * 펼친 안내판에서 고른 곳으로 걷는다. 판의 줄을 바로 누른 것과 같은 기록을 남긴다: 거리에서 건물 앞으로 온 기록이면
+ * 그 기록을 고른 곳으로 고쳐 쓰고, 주소로 바로 들어온 건물 앞이면 거리로 고쳐 쓴 뒤 고른 곳을 쌓는다.
+ * (처음 건물 앞 기록이 뒤에 남으면 화면의 ‘거리로 돌아가기’·Esc가 그 주소로 가면서 화면은 거리에 남았다)
+ */
+function pick(id: VenueId, slug?: string) {
+  if (mode === 'front') {
+    if (history.state?.street === 'front') {
+      leaveFront(false, true);
+      go(id, slug, 'replace');
+      return;
+    }
+    leaveFront(false);
+  }
+  go(id, slug);
 }
 sheet.addEventListener('click', (ev) => {
   const t = ev.target as Element;
@@ -1456,11 +1473,10 @@ sheet.addEventListener('click', (ev) => {
   }
   const b = t.closest<HTMLElement>('button[data-go]');
   if (!b) return;
-  // 연 기록을 고른 곳의 주소로 고쳐 쓴다: 뒤로 가기는 안내판을 연 자리로 돌아간다
-  const opened = history.state?.street === 'sign';
-  closeSheet(false, false);
-  if (mode === 'front') leaveFront(false);
-  go(b.dataset.go as VenueId, b.dataset.work, opened ? 'replace' : true);
+  // 연 기록을 거둔 다음 고른 곳으로 걷는다
+  const id = b.dataset.go as VenueId,
+    slug = b.dataset.work;
+  closeSheet(true, false, () => pick(id, slug));
 });
 sheet.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape') return;
