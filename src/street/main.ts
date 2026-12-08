@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, slotBlocked, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -781,6 +781,18 @@ function inspect(v: Venue, w: Work): Pose {
   let d = clamp(Math.max(need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)), 2.6, v.stand - 1);
   let p = onFacade(v, s.u, d);
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
+  if (!slotBlocked(v, s, p.x, p.z)) return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
+  // 앞에 세운 입간판이 포스터·명판을 가리면(12번가 재즈바 바깥 포스터) 가까운 옆으로 비켜 서서 포스터 쪽으로 고개를 조금 돌린다.
+  // 같은 거리면 문 쪽(정면 가운데)부터
+  const c = onFacade(v, s.u, 0);
+  const door = s.u > 0 ? -1 : 1;
+  for (let k = 1; k <= 16; k++)
+    for (const side of [door, -door]) {
+      const q = onFacade(v, s.u + side * k * 0.15, d);
+      if (!walkable(q.x, q.z) || slotBlocked(v, s, q.x, q.z)) continue;
+      const dist = Math.hypot(c.x - q.x, c.z - q.z);
+      return { x: q.x, z: q.z, yaw: yawToward(c.x - q.x, c.z - q.z), pitch: 0, lift: (mid - EYE) / dist };
+    }
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람·계측). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */

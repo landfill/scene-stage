@@ -524,6 +524,61 @@ export const START = { x: 0.3, z: 29, yaw: 0, pitch: 0.02 };
 const inRect = (r: Rect, x: number, z: number, m = 0) => x >= r.x0 + m && x <= r.x1 - m && z >= r.z0 + m && z <= r.z1 - m;
 export const walkable = (x: number, z: number) => WALK.some((r) => inRect(r, x, z)) && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) >= o.r);
 
+// ── 포스터 앞의 시선을 가리는 것 ─────────────────────────────
+/**
+ * 건물 앞에 세운 판(district.ts·props.ts의 치수). board: 입간판 판 한 장(쇠 틀까지), post: 칠판 입간판(두 판이 A자로
+ * 벌어져 서 있어 둥근 기둥으로 본다. 12번가 재즈바 것은 1.65배로 크다)
+ */
+type Occluder =
+  | { kind: 'board'; x: number; z: number; nx: number; nz: number; half: number; y0: number; y1: number }
+  | { kind: 'post'; x: number; z: number; r: number; y1: number };
+const STAND_H = STAND.h + STAND.head + STAND.foot;
+export const OCCLUDERS: Occluder[] = [
+  ...[...HALL_STANDS, ...BAR_STANDS].map((s) => {
+    const L = Math.hypot(s.face.x, s.face.z);
+    return { kind: 'board' as const, x: s.x, z: s.z, nx: s.face.x / L, nz: s.face.z / L, half: (STAND.w + 0.07) / 2, y0: STAND.bottom - 0.035, y1: STAND.bottom + STAND_H + 0.035 };
+  }),
+  { kind: 'post', x: AFRAME.x, z: AFRAME.z, r: 0.34, y1: 0.95 },
+  { kind: 'post', x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.53, y1: 1.57 },
+];
+/** 눈(x, EYE, z)에서 점 p로 가는 시선을 판이 가리는지 */
+export function sightBlocked(x: number, z: number, p: { x: number; y: number; z: number }) {
+  const dx = p.x - x,
+    dy = p.y - EYE,
+    dz = p.z - z;
+  return OCCLUDERS.some((o) => {
+    if (o.kind === 'board') {
+      const de = (x - o.x) * o.nx + (z - o.z) * o.nz,
+        dp = (p.x - o.x) * o.nx + (p.z - o.z) * o.nz;
+      if (de * dp >= 0) return false;
+      const t = de / (de - dp);
+      const side = (x + dx * t - o.x) * -o.nz + (z + dz * t - o.z) * o.nx;
+      const y = EYE + dy * t;
+      return Math.abs(side) <= o.half && y >= o.y0 && y <= o.y1;
+    }
+    // 기둥: 시선이 기둥에 가장 가까이 지나는 곳의 높이가 기둥보다 낮으면 가린다
+    const t = ((o.x - x) * dx + (o.z - z) * dz) / (dx * dx + dz * dz);
+    if (t <= 0 || t >= 1) return false;
+    return Math.hypot(x + dx * t - o.x, z + dz * t - o.z) < o.r && EYE + dy * t < o.y1;
+  });
+}
+/** 건물 정면의 포스터 자리 s(포스터와 그 아래 명판)를 (x, z)에서 볼 때 가려진 몫(0…1) */
+export function slotBlocked(v: Venue, s: Slot, x: number, z: number) {
+  let n = 0,
+    hit = 0;
+  for (const [cy, w, h] of [
+    [s.y, s.w, s.h],
+    [s.ly ?? v.label.y, v.label.w, v.label.h],
+  ])
+    for (let i = 0; i <= 4; i++)
+      for (let j = 0; j <= 4; j++) {
+        const c = onFacade(v, s.u + (i / 4 - 0.5) * w, 0.03);
+        n++;
+        if (sightBlocked(x, z, { x: c.x, y: cy + (j / 4 - 0.5) * h, z: c.z })) hit++;
+      }
+  return hit / n;
+}
+
 /** (x,z)에서 (nx,nz)로 가려 할 때 갈 수 있는 곳까지: 축을 나눠 미끄러지고, 둥근 장애물에서는 밀려난다 */
 export function slide(x: number, z: number, nx: number, nz: number) {
   let px = x,

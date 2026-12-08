@@ -1,7 +1,7 @@
 // 문화예술 거리: 들머리 안내판 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기. 끌어서 둘러보고 바라보는 쪽으로 걷는다
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
-import { BAR_STANDS, HALL_STANDS } from '../src/street/layout.ts';
+import { BAR_STANDS, HALL_STANDS, VENUES, slotBlocked } from '../src/street/layout.ts';
 
 // src/street/layout.ts의 venueOf·directoryEntries와 같다
 const ROOMS = ['hall', 'bar', 'cinema', 'gallery'];
@@ -356,6 +356,44 @@ test('건물 앞에서 옆 포스터로 옮겨 설 때 돌아서 걷지 않고 �
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   expect(errors).toEqual([]);
 });
+
+for (const [id, path] of [
+  ['hall', '/piano-hall'],
+  ['bar', '/jazz-bar'],
+  ['cinema', '/cinema'],
+]) {
+  test(`${id}: 정면 전체와 벽 포스터마다 선 자리에서 입간판이 그 포스터·명판을 가리지 않는다`, async ({ page }) => {
+    const v = VENUES.find((x) => x.id === id);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, `${path}?q=low&npc=0`);
+    await expect(street(page)).toHaveAttribute('data-mode', 'front');
+    const pose = () => page.evaluate(() => ({ x: +document.querySelector('#street').dataset.x, z: +document.querySelector('#street').dataset.z, yaw: +document.querySelector('#street').dataset.yaw }));
+    const here = await pose();
+    for (const slot of v.posters) expect(slotBlocked(v, slot, here.x, here.z), `정면 전체에서 u=${slot.u}, y=${slot.y}`).toBe(0);
+    // ]로 벽 포스터를 한 바퀴 돈다. 바라보는 쪽(가로)에 있는 포스터가 고른 포스터다
+    const seen = new Set();
+    for (let k = 0; k < v.posters.length + 1; k++) {
+      const before = page.url();
+      await page.keyboard.press(']');
+      await expect.poll(() => page.url()).not.toBe(before);
+      await expect(street(page)).toHaveAttribute('data-mode', 'front');
+      const slug = page.url().match(/\/works\/([a-z0-9-]+)/)[1];
+      if (seen.has(slug)) break;
+      seen.add(slug);
+      const p = await pose();
+      const off = (slot) => {
+        const r = { x: v.nz, z: -v.nx };
+        const c = { x: v.x + r.x * slot.u, z: v.z + r.z * slot.u };
+        const a = Math.atan2(-(c.x - p.x), -(c.z - p.z)) - p.yaw;
+        return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      };
+      const best = Math.min(...v.posters.map(off));
+      const target = v.posters.filter((slot) => off(slot) < best + 0.02);
+      for (const slot of target) expect(slotBlocked(v, slot, p.x, p.z), `${slug} 앞(${p.x}, ${p.z}): u=${slot.u}, y=${slot.y}`).toBe(0);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+}
 
 test('건물 앞에서도 방향키는 걷기·돌기다: ←→로 돌고 ↑↓로 걷고, 등지거나 걸어 나가면 거리로 돌아간다', async ({ page }) => {
   const errors = collectErrors(page);
