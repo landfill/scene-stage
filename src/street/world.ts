@@ -19,7 +19,7 @@ import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type UV } from './labels';
+import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
@@ -57,6 +57,8 @@ export class StreetWorld {
   cabinet!: Quad[];
   /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
   private dirs: Directory[] = [];
+  /** 안내판마다 판에 적힌 것(지금 여기, 건물 줄, 작은 지도): 휴대폰에서 크게 펼친 안내판이 같은 글을 쓴다 */
+  private signInfo: { here: string; groups: DirectoryGroup[]; map: SignMap }[] = [];
   /** 안내판마다 판 전체·건물 이름·작품 줄이 세계에 놓인 자리(움직이지 않으므로 한 번만 셈) */
   private signQuads: { board: Quad; heads: Map<string, Quad>; lines: Map<string, Quad> }[] = [];
   /** 버튼과 강조가 올라가는 안내판(가까이 마주 선 판, 없으면 -1) */
@@ -342,18 +344,16 @@ export class StreetWorld {
         }
         return { venue: v, arrow: arrowFor(deg), dist: Math.max(1, Math.round(len)), here: sg.venue === v.id, works: linesOf(v) };
       });
-      return directory(groups, SIGN.w / SIGN.h, {
-        here: sg.here,
-        res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512,
-        map: {
-          me,
-          ahead: f,
-          blocks: blocks.map((b) => ({ pts: b.pts, name: b.v.number, here: sg.venue === b.v.id })),
-          walk: WALK,
-          sculpture: { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth },
-          signs: SIGNS.filter((o) => o !== sg).map((o) => ({ x: o.x, z: o.z })),
-        },
-      });
+      const map: SignMap = {
+        me,
+        ahead: f,
+        blocks: blocks.map((b) => ({ pts: b.pts, name: b.v.number, here: sg.venue === b.v.id })),
+        walk: WALK,
+        sculpture: { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth },
+        signs: SIGNS.filter((o) => o !== sg).map((o) => ({ x: o.x, z: o.z })),
+      };
+      this.signInfo[i] = { here: sg.here, groups, map };
+      return directory(groups, SIGN.w / SIGN.h, { here: sg.here, res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512, map });
     });
     perf.end('signs');
     const covers = this.covers.textures;
@@ -756,6 +756,10 @@ export class StreetWorld {
   signUV(key: string): UV | null {
     const d = this.dirs[0];
     return d.lines.get(key) ?? d.heads.get(key) ?? null;
+  }
+  /** 안내판 i에 적힌 것(지금 여기, 건물마다 방향·거리·작품 줄, 작은 지도) */
+  signText(i: number) {
+    return this.signInfo[i];
   }
   /** 안내판 i의 판 전체·건물 이름·작품 줄의 세계 자리 */
   signAnchors(i: number) {

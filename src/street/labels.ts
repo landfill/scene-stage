@@ -117,6 +117,23 @@ export interface SignMap {
 /** 판의 짜임(1024 단위 폭 기준). 모든 판이 같은 짜임이라 줄의 자리(UV)가 같다 */
 const DIR_W = 1024;
 const DIR_TOP = 448;
+/** 판 오른쪽 위 작은 지도의 자리(1024 단위) */
+const MAP_BOX = { x: 676, y: 76, w: DIR_W - 70 - 676, h: 330 };
+/** 작은 지도의 가로:세로 */
+export const SIGN_MAP_ASPECT = MAP_BOX.w / MAP_BOX.h;
+/**
+ * 안내판의 작은 지도만 다른 캔버스에 크게 다시 그린다(휴대폰에서 크게 펼친 안내판, #120).
+ * 판 텍스처를 잘라 키우면 흐려서 같은 그림을 캔버스 크기에 맞춰 새로 그린다. 캔버스 비율은 SIGN_MAP_ASPECT.
+ */
+export function drawSignMap(c: HTMLCanvasElement, map: SignMap) {
+  const g = c.getContext('2d')!;
+  const s = c.width / MAP_BOX.w;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, c.width, c.height);
+  g.setTransform(s, 0, 0, s, -MAP_BOX.x * s, -MAP_BOX.y * s);
+  signMap(g, MAP_BOX, map);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
 function dirRows(groups: { works: unknown[] }[], H: number) {
   const need = groups.reduce((a, g) => a + 96 + 26 + g.works.length * 62, 0);
   return Math.min(1, (H - 120 - DIR_TOP) / need);
@@ -174,7 +191,7 @@ export function directory(groups: DirectoryGroup[], aspect: number, opt: { here:
   g.fillStyle = '#fbf3e4';
   fit(g, `· ${opt.here}`, (px) => `400 ${px}px ${SANS}`, 34, 600 - kw - 60);
   g.fillText(`· ${opt.here}`, pad + 44 + kw + 14, 372);
-  signMap(g, { x: 676, y: 76, w: W - pad - 676, h: 330 }, opt.map);
+  signMap(g, MAP_BOX, opt.map);
 
   const heads = new Map<string, UV>(),
     lines = new Map<string, UV>();

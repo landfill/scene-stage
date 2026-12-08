@@ -7,7 +7,7 @@ import { escape as e, runtimeText, works as catalogWorks, type Work } from '../c
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
-import { fontsReady } from './labels';
+import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
 import { StreetSound } from './sound';
@@ -63,6 +63,8 @@ document.querySelector('#app')!.innerHTML = `
     ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
   <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
+  <!-- 휴대폰에서 판의 글자·지도 자리를 눌러도 크게 펼친다(줄 버튼이 위에 겹친다). 키보드·화면 낭독기는 아래 표지판 줄로 다닌다 -->
+  <div class="spots"><button class="spot sign-open" id="sign-open" tabindex="-1" aria-hidden="true" hidden></button></div>
   <nav class="spots" id="sign" aria-label="표지판">
     <ul>${VENUES.map(
       (v) => `<li>
@@ -121,6 +123,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="curtain" id="curtain" aria-hidden="true"></div>
   <p class="sr" id="announce" aria-live="polite" aria-atomic="true"></p>
 </main>
+<section class="sign-sheet" id="sign-sheet" role="dialog" aria-modal="true" aria-labelledby="sign-sheet-title" tabindex="-1" hidden></section>
 <section class="venue" id="venue" hidden></section>
 <section class="arcade" id="arcade" role="dialog" aria-modal="true" aria-label="StepChase" tabindex="-1" hidden></section>`;
 
@@ -725,15 +728,19 @@ function selectAt(v: Venue, w: Work | null) {
   select(w, false);
 }
 
-/** 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일 */
-function go(id: VenueId, slug?: string, push = true, then?: () => void) {
+/**
+ * 안내판·건물에서 고른 곳으로 걸어간다(작품을 고르면 그 포스터 앞으로). then은 그 앞에 선 다음 할 일.
+ * push가 'replace'이면 새 주소를 쌓지 않고 지금 기록을 고쳐 쓴다(건물 앞에서 크게 펼친 안내판으로 고른 경우)
+ */
+function go(id: VenueId, slug?: string, push: boolean | 'replace' = true, then?: () => void) {
   const v = venueById(id)!;
   if (root.inert || mode === 'travel' || mode === 'venue') return;
   speech?.clear(performance.now() / 1000);
   if (push) sound.wake();
   const w = bySlug(slug) ?? (at === v ? chosen : null) ?? defaultWork(v);
   // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
-  if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
+  if (push === 'replace') history.replaceState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
+  else if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
   selectAt(v, w);
   goTo(slug && w ? inspect(v, w) : overview(v), () => {
@@ -912,11 +919,13 @@ doorSpot.onclick = () => {
   go(v.id, undefined, true, v.game ? enter : undefined);
 };
 $('#back').onclick = () => leaveFront(true);
-/** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다 */
-function leaveFront(back: boolean) {
+/** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다. keep이면 주소 기록을 건드리지 않는다(부른 쪽이 바로 고쳐 쓴다) */
+function leaveFront(back: boolean, keep = false) {
   if (!at) return;
   const v = at;
-  if (history.state?.street === 'front') {
+  if (keep) {
+    /* 기록은 부른 쪽이 고쳐 쓴다 */
+  } else if (history.state?.street === 'front') {
     leaving = true;
     history.back();
   } else history.replaceState({}, '', placeUrl(null) + options());
@@ -1035,6 +1044,17 @@ function leaveVenue(fromHistory = false) {
   focusSelection();
 }
 addEventListener('popstate', () => {
+  if (sheetBack) {
+    sheetBack = false;
+    const then = sheetThen;
+    sheetThen = null;
+    then?.();
+    return;
+  }
+  if (!sheet.hidden) {
+    closeSheet(false);
+    return;
+  }
   if (leaving) {
     leaving = false;
     return;
@@ -1147,6 +1167,8 @@ function put(el: HTMLElement, r: ScreenRect | null, pad = 0) {
 const near = (q: Quad, max: number) => q.some((p) => Math.hypot(p.x - rig.x, p.z - rig.z) < max);
 /** 버튼을 올릴 안내판: 17m 안에서 판 앞쪽에 서 있고, 판 가운데가 화면 안에 든 것 중 가장 가까운 판(없으면 -1) */
 let signAt = -1;
+/** 그 판의 작품 줄 가운데 화면에서 가장 작은 줄 높이(px) */
+let signRow = Infinity;
 function pickSign() {
   let best = -1,
     bestD = 17;
@@ -1165,23 +1187,27 @@ function pickSign() {
   });
   return best;
 }
-/** 비스듬히 선 판 위의 띠(안내판의 줄): 버튼을 그 평행사변형에 꼭 맞춘다(이웃 줄을 덮지 않게) */
+/**
+ * 비스듬히 선 판 위의 띠(안내판의 줄): 버튼을 그 평행사변형에 꼭 맞춘다(이웃 줄을 덮지 않게).
+ * 화면에 놓인 띠의 높이(px, 윗변에 수직)를 돌려준다. 숨기면 0
+ */
 function putQuad(el: HTMLElement, q: Quad | null) {
   const p = q ? world.project(q, innerWidth, innerHeight) && world.projectPts(q, innerWidth, innerHeight) : null;
   if (!p) {
     el.hidden = true;
-    return;
+    return 0;
   }
   const [bl, , tr, tl] = p;
   const area = Math.abs((tr.x - tl.x) * (bl.y - tl.y) - (tr.y - tl.y) * (bl.x - tl.x));
   if (area < 60 || Math.max(tl.x, tr.x, bl.x) < 0 || Math.min(tl.x, tr.x, bl.x) > innerWidth) {
     el.hidden = true;
-    return;
+    return 0;
   }
   el.hidden = false;
   el.style.width = el.style.height = '100px';
   const f = (n: number) => (n / 100).toFixed(4);
   el.style.transform = `matrix(${f(tr.x - tl.x)}, ${f(tr.y - tl.y)}, ${f(bl.x - tl.x)}, ${f(bl.y - tl.y)}, ${tl.x.toFixed(1)}, ${tl.y.toFixed(1)})`;
+  return area / Math.hypot(tr.x - tl.x, tr.y - tl.y);
 }
 function place() {
   if (!world) return;
@@ -1200,7 +1226,13 @@ function place() {
   world.setActiveSign(signAt);
   const S = signAt >= 0 ? world.signAnchors(signAt) : null;
   root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => putQuad(b, S ? S.heads.get(b.dataset.go!)! : null));
-  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => putQuad(b, S ? S.lines.get(b.dataset.line!)! : null));
+  let row = Infinity;
+  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => {
+    const h = putQuad(b, S ? S.lines.get(b.dataset.line!)! : null);
+    if (h) row = Math.min(row, h);
+  });
+  signRow = row;
+  putQuad(signOpen, coarse && S && (mode === 'street' || mode === 'front') ? S.board : null);
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
   root.querySelectorAll<HTMLElement>('.facade').forEach((b) => {
     const id = b.dataset.go as VenueId;
@@ -1311,6 +1343,11 @@ root.addEventListener('click', (ev) => {
     if (mode === 'travel' && travel?.free) cancelTravel();
   }
   if (mode !== 'street' && mode !== 'front') return;
+  // 손가락으로 누르기에 줄이 작은 안내판이면 그 판을 크게 펼친다(마우스·키보드는 그대로 그 줄로 간다)
+  if (b.closest('#sign') && ev.detail > 0 && (lastPointer === 'touch' || lastPointer === 'pen') && signRow < FINGER) {
+    openSheet(b);
+    return;
+  }
   if (mode === 'front') leaveFront(false);
   go(b.dataset.go as VenueId, b.dataset.work);
 });
@@ -1322,6 +1359,130 @@ root.addEventListener('focusin', (ev) => {
     Object.assign(rig, startPose(), { vx: 0, vz: 0 });
     place();
   }
+});
+
+// ── 크게 펼친 안내판(휴대폰, #120) ───────────────────────────
+// 휴대폰 첫 화면의 안내판은 줄이 7~11px라 손가락으로 고르기 어렵다. 손가락으로 판을 누르면
+// 그 판에 적힌 글(지금 여기, 작은 지도, 건물마다 방향·거리, 작품 줄)이 화면 아래에서 크게 올라온다.
+// 줄을 누르면 판의 줄을 누른 것과 같이 그 건물·작품 앞으로 걷고, 바깥·닫기·Esc·뒤로 가기로 닫는다.
+/** 손가락으로 누를 만한 줄의 높이(px). 판의 줄이 이보다 낮으면 크게 펼친다 */
+const FINGER = 44;
+const sheet = $('#sign-sheet');
+const signOpen = $<HTMLButtonElement>('#sign-open');
+/** 마지막으로 누른 것(mouse, touch, pen) */
+let lastPointer = '';
+root.addEventListener('pointerdown', (ev) => (lastPointer = ev.pointerType), true);
+/** 펼친 안내판을 연 줄(닫으면 초점을 돌려준다) */
+let sheetFrom: HTMLElement | null = null;
+/** 펼친 안내판을 닫으며 부른 뒤로 가기: popstate에서 거르고, 그 기록으로 돌아온 뒤 sheetThen을 한다 */
+let sheetBack = false;
+let sheetThen: (() => void) | null = null;
+signOpen.onclick = () => {
+  if (mode === 'street' || mode === 'front') openSheet(null);
+};
+function openSheet(from: HTMLElement | null) {
+  const info = signAt >= 0 ? world.signText(signAt) : null;
+  if (!info || !sheet.hidden) return;
+  const navText = (sel: string) => root.querySelector(sel)?.textContent ?? '';
+  sheet.innerHTML = `
+    <div class="sheet-panel">
+      <header class="sheet-top">
+        <div class="sheet-title">
+          <p class="sheet-kicker" aria-hidden="true">Art Street</p>
+          <h2 id="sign-sheet-title">아트스트리트<span class="sr"> 안내판</span></h2>
+          <p class="sheet-here"><b>지금 여기</b> · ${e(info.here)}</p>
+        </div>
+        <canvas class="sheet-map" aria-hidden="true" style="aspect-ratio: ${SIGN_MAP_ASPECT.toFixed(4)}"></canvas>
+        <button class="sheet-close" type="button"><span aria-hidden="true">×</span><span class="sr">안내판 닫기</span></button>
+      </header>
+      <ul class="sheet-list">${info.groups
+        .map(
+          (g) => `<li class="sheet-group"${g.here ? ' data-here' : ''}>
+          <button class="sheet-head" type="button" data-go="${g.venue.id}">
+            <span class="sheet-name" aria-hidden="true"><i>${g.arrow}</i>${e(g.venue.name)}</span>
+            <span class="sheet-meta" aria-hidden="true">${e(g.venue.kind)} · ${g.here ? '바로 앞' : `${g.dist} M`}</span>
+            <span class="sr">${e(navText(`#sign .head[data-go="${g.venue.id}"]`))}</span>
+          </button>
+          <ul>${g.works
+            .map((w) => {
+              const line = root.querySelector<HTMLElement>(`#sign .line[data-line="${CSS.escape(w.slug)}"]`);
+              const work = line?.dataset.work ? ` data-work="${e(line.dataset.work)}"` : '';
+              return `<li><button class="sheet-line" type="button" data-go="${g.venue.id}"${work}><span aria-hidden="true">${e(w.label)}</span><span class="sr">${e(line?.textContent ?? w.label)}</span></button></li>`;
+            })
+            .join('')}</ul>
+        </li>`,
+        )
+        .join('')}</ul>
+    </div>`;
+  keys.clear();
+  rig.vx = rig.vz = rig.turn = 0;
+  wheelV = yawFling = 0;
+  sheetFrom = from;
+  sheet.hidden = false;
+  root.inert = true;
+  // 같은 주소에 기록 하나: 뒤로 가기는 안내판만 닫는다
+  history.pushState({ street: 'sign' }, '', location.pathname + location.search);
+  const map = sheet.querySelector<HTMLCanvasElement>('.sheet-map')!;
+  const w = map.getBoundingClientRect().width;
+  if (w > 0) {
+    map.width = Math.round(w * Math.min(devicePixelRatio || 1, 3));
+    map.height = Math.round(map.width / SIGN_MAP_ASPECT);
+    drawSignMap(map, info.map);
+  }
+  sheet.focus({ preventScroll: true });
+}
+/**
+ * 펼친 안내판을 닫는다. back이면 연 기록을 뒤로 가기로 거둔다(뒤로 가기로 닫았으면 false).
+ * then은 연 기록을 거두고 그 아래 기록으로 돌아온 뒤에 한다
+ */
+function closeSheet(back = true, refocus = true, then?: () => void) {
+  if (sheet.hidden) return;
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  root.inert = false;
+  if (refocus && sheetFrom && !sheetFrom.hidden) sheetFrom.focus({ preventScroll: true });
+  sheetFrom = null;
+  if (back && history.state?.street === 'sign') {
+    sheetBack = true;
+    sheetThen = then ?? null;
+    history.back();
+  } else then?.();
+}
+/**
+ * 펼친 안내판에서 고른 곳으로 걷는다. 판의 줄을 바로 누른 것과 같은 기록을 남긴다: 거리에서 건물 앞으로 온 기록이면
+ * 그 기록을 고른 곳으로 고쳐 쓰고, 주소로 바로 들어온 건물 앞이면 거리로 고쳐 쓴 뒤 고른 곳을 쌓는다.
+ * (처음 건물 앞 기록이 뒤에 남으면 화면의 ‘거리로 돌아가기’·Esc가 그 주소로 가면서 화면은 거리에 남았다)
+ */
+function pick(id: VenueId, slug?: string) {
+  if (mode === 'front') {
+    if (history.state?.street === 'front') {
+      leaveFront(false, true);
+      go(id, slug, 'replace');
+      return;
+    }
+    leaveFront(false);
+  }
+  go(id, slug);
+}
+sheet.addEventListener('click', (ev) => {
+  const t = ev.target as Element;
+  // 판 바깥(어두운 거리)이나 닫기
+  if (t === sheet || t.closest('.sheet-close')) {
+    closeSheet();
+    return;
+  }
+  const b = t.closest<HTMLElement>('button[data-go]');
+  if (!b) return;
+  // 연 기록을 거둔 다음 고른 곳으로 걷는다
+  const id = b.dataset.go as VenueId,
+    slug = b.dataset.work;
+  closeSheet(true, false, () => pick(id, slug));
+});
+sheet.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  closeSheet();
 });
 
 // ── 안내 문구 ────────────────────────────────────────────────
@@ -1336,7 +1497,7 @@ function showHint(kind: 'street' | 'front' | 'cafe') {
         : '아래 ‘테이블에 앉기’나 불 켜진 문을 누르면 카드 테이블에 앉습니다 · <span class="k">Esc</span> 물러서기'
       : kind === 'street'
       ? coarse
-        ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 그 건물로'
+        ? '끌어서 둘러보기 · 바닥을 누르면 그곳으로 걸어갑니다 · 안내판을 누르면 크게 펼쳐집니다'
         : '끌어서 둘러보기 · <span class="k">↑↓←→</span> 걷기 · 바닥을 누르면 그곳으로 · 안내판을 누르면 그 건물로'
       : coarse
         ? '작품이나 ‹ ›로 다른 작품 · 아래 ‘입장’을 누르면 들어갑니다'
