@@ -732,27 +732,36 @@ test('작품 표지를 기다리지 않고 거리가 열리고, 늦게 온 표�
   const poster = page.locator('.poster[data-work="evening-chorale"]');
   await expect(poster).toBeVisible();
   // 피아노홀 벽 포스터는 곡마다 짠 바탕 위에 표지 사진을 넣는다(#109). 바탕은 표지 없이도 밝으므로
-  // 사진이 들어가는 자리(저녁 종소리는 왼쪽 긴 띠)만 잰다
-  const brightness = async () => {
+  // 사진이 들어가는 자리(저녁 종소리는 왼쪽 긴 띠)만 잰다. 표지는 곡마다 빛깔이 달라(#112) 어두운 표지도 있으니
+  // 밝아지는지가 아니라, 표지가 오기 전(고른 어두운 칸)과 화소가 얼마나 달라졌는지 본다
+  const shot = async () => {
     const b = await poster.boundingBox();
     const png = await page.screenshot({ clip: { x: b.x + b.width * 0.14, y: b.y + b.height * 0.15, width: b.width * 0.36, height: b.height * 0.7 } });
-    // PNG를 풀지 않고 캔버스로 읽는다
-    return page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = 'data:image/png;base64,' + b64;
-      await img.decode();
-      const c = new OffscreenCanvas(img.width, img.height);
-      const g = c.getContext('2d');
-      g.drawImage(img, 0, 0);
-      const d = g.getImageData(0, 0, img.width, img.height).data;
-      let s = 0;
-      for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
-      return s / (d.length / 4) / 3;
-    }, png.toString('base64'));
+    return png.toString('base64');
   };
-  const before = await brightness();
+  /** 두 장(같은 크기 PNG)의 화소 차이 평균(0..255). PNG를 풀지 않고 캔버스로 읽는다 */
+  const diff = (a, b) =>
+    page.evaluate(async ([a, b]) => {
+      const read = async (b64) => {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + b64;
+        await img.decode();
+        const c = new OffscreenCanvas(img.width, img.height);
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        return g.getImageData(0, 0, img.width, img.height).data;
+      };
+      const [x, y] = await Promise.all([read(a), read(b)]);
+      const n = Math.min(x.length, y.length);
+      let s = 0;
+      for (let i = 0; i < n; i += 4) s += Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]);
+      return s / (n / 4) / 3;
+    }, [a, b]);
+  const before = await shot();
+  // 표지가 오기 전에는 그대로다(움직이는 것이 이 칸을 흔들지 않는다)
+  expect(await diff(before, await shot())).toBeLessThan(4);
   release();
-  await expect.poll(brightness, { timeout: 20_000 }).toBeGreaterThan(before + 15);
+  await expect.poll(async () => diff(before, await shot()), { timeout: 20_000 }).toBeGreaterThan(10);
   expect(errors).toEqual([]);
 });
 

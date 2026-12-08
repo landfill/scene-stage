@@ -192,7 +192,8 @@ export function recital(slug: string): Mount {
       if (follow) W.follow.place(camera, m, dt);
       else {
         const sh = shotFor(m, W.P);
-        const c = shotAt(sh.id, Math.min(1, Math.max(0, sh.u)), W.handX);
+        // 표지 시점(scripts/piano-covers.mjs가 고른다. 시점 메뉴에는 없다)
+        const c = camMode === 'cover' ? { p: V(...S.cover.p), t: V(...S.cover.t), fov: S.cover.fov } : shotAt(sh.id, Math.min(1, Math.max(0, sh.u)), W.handX);
         camera.up.set(0, 1, 0);
         camera.position.copy(c.p);
         camera.lookAt(c.t);
