@@ -53,6 +53,41 @@ const UPPER = 0.29,
   FORE = 0.262;
 const THIGH = 0.44,
   SHIN = 0.45;
+/** 다리 살의 단면 반지름 [옆, 위]. k: 엉덩관절에서 다리를 따라 잰 길이 */
+function legProfile(k: number): [number, number] {
+  if (k < 0) return [0.088, 0.082];
+  if (k < THIGH) return [lerp(0.088, 0.058, k / THIGH), lerp(0.08, 0.056, k / THIGH)];
+  return [lerp(0.058, 0.044, (k - THIGH) / SHIN), lerp(0.056, 0.042, (k - THIGH) / SHIN)];
+}
+/** 긴 치마의 무릎판(허리 → 두 무릎 가운데). k 0…1에서의 가운데와 반지름 [옆, 위] */
+function skirtLap(k: number, knee: V3) {
+  return {
+    c: V(0, HIP_Y + 0.03, 0.06).lerp(V(knee.x, knee.y + 0.025, knee.z - 0.02), k),
+    rx: lerp(0.19, 0.2, k),
+    ry: lerp(0.1, 0.075, k),
+  };
+}
+/** 무릎 앞으로 떨어지는 치마 자락의 앞뒤 반지름(무릎 높이) */
+const SKIRT_FALL = 0.085;
+/** 손목 뼈에서 손바닥 아랫면까지의 깊이(손 메시 data/hands/mesh.json을 잰 값): [손목에서 손끝 쪽으로 간 거리, 깊이] */
+const PALM: [number, number][] = [
+  [0, 0.022],
+  [0.02, 0.037],
+  [0.04, 0.039],
+  [0.06, 0.03],
+  [0.08, 0.028],
+  [0.1, 0.024],
+];
+/** 무릎에 얹은 손목의 앞뒤 자리(뿌리 좌표). 손끝이 건반 받침 앞끝(연주자에게서 0.41) 밑으로 들어가지 않을 만큼 몸 쪽 */
+const LAP_Z = -0.22;
+/** 손바닥 반폭(옆으로 이만큼 떨어진 곳도 무릎에 닿는지 본다) */
+const PALM_HALF = 0.035;
+/** 무릎 위에 얹은 손바닥·손끝 살과 옷 사이의 틈(옷 면의 facet 들썩임 0.003을 넘게) */
+const LAP_CLEAR = 0.005;
+/** 무릎에 얹은 손끝: 손끝 뼈 끝에서 살 아랫면까지 */
+const TIP_PAD = 0.011;
+/** 손끝 살이 손끝 뼈 끝에서 옆·앞뒤로 퍼진 반경 */
+const TIP_REACH = 0.014;
 
 // ── 뼈대 ─────────────────────────────────────────────────
 class Rig {
@@ -226,6 +261,10 @@ export class Pianist {
 
   private priorTips = new Map<string, V3>();
   private maxTravel = Infinity;
+  /** 이번 프레임의 두 다리(엉덩관절·무릎, 뿌리 좌표): 무릎 윗면 높이를 잰다 */
+  private legs: { hip: V3; knee: V3 }[] = [];
+  /** 긴 치마 무릎판이 향하는 무릎(바인드 자세 두 무릎의 가운데). 치마가 아니면 없다 */
+  private skirtKnee?: V3;
 
   private disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
 
@@ -485,12 +524,7 @@ export class Pianist {
         pts: [H.clone().add(V(-side * 0.01, 0.03, 0.05)), H, K, A],
         bones: [pelvis, R.i('thigh' + s), R.i('shin' + s)],
         up: V(0, 1, 0).lerp(V(0, 0, -1), 0.3).normalize(),
-        prof: (sv) => {
-          const k = sv - 0.06;
-          if (k < 0) return [0.088, 0.082];
-          if (k < THIGH) return [lerp(0.088, 0.058, k / THIGH), lerp(0.08, 0.056, k / THIGH)];
-          return [lerp(0.058, 0.044, (k - THIGH) / SHIN), lerp(0.056, 0.042, (k - THIGH) / SHIN)];
-        },
+        prof: (sv) => legProfile(sv - 0.06),
         step: 0.05,
         blend: 0.05,
       });
@@ -510,19 +544,19 @@ export class Pianist {
       const kneeL = P.get('shinL').p,
         kneeR = P.get('shinR').p;
       const knee = kneeL.clone().lerp(kneeR, 0.5);
+      this.skirtKnee = knee.clone();
       const skirtM = this.mats.get(L.bottom, 'velvet');
       const lapRings: Ring[] = [];
       for (let i = 0; i <= 8; i++) {
-        const k = i / 8;
-        const c = V(0, HIP_Y + 0.03, 0.06).lerp(V(knee.x, knee.y + 0.025, knee.z - 0.02), k);
-        lapRings.push({ c, dir: V(0, -0.05, -1).normalize(), up: V(0, 1, 0), rx: lerp(0.19, 0.2, k), ry: lerp(0.1, 0.075, k), w: [pelvis, pelvis, 0] });
+        const { c, rx, ry } = skirtLap(i / 8, knee);
+        lapRings.push({ c, dir: V(0, -0.05, -1).normalize(), up: V(0, 1, 0), rx, ry, w: [pelvis, pelvis, 0] });
       }
       // 무릎에서 바닥까지: 앞이 조금 나오며 퍼진다
       const fall: Ring[] = [];
       for (let i = 0; i <= 6; i++) {
         const k = i / 6;
         const y = lerp(knee.y + 0.02, 0.012, k);
-        fall.push({ c: V(knee.x, y, knee.z - 0.02 - 0.06 * k), dir: V(0, -1, 0), up: V(0, 0, -1), rx: lerp(0.2, 0.27, k), ry: lerp(0.085, 0.16, k), w: [pelvis, pelvis, 0] });
+        fall.push({ c: V(knee.x, y, knee.z - 0.02 - 0.06 * k), dir: V(0, -1, 0), up: V(0, 0, -1), rx: lerp(0.2, 0.27, k), ry: lerp(SKIRT_FALL, 0.16, k), w: [pelvis, pelvis, 0] });
       }
       this.skinned(facet(loft(lapRings, TS, true, false), 0.003, 50), skirtM);
       this.skinned(facet(loft(fall, TS, false, false), 0.004, 51), skirtM, true);
@@ -781,11 +815,29 @@ export class Pianist {
     const pose = new Pose();
     const poses = this.paths.map((path) => path.sample(t));
 
+    // 다리: 왼발은 바닥, 오른발은 페달. 손을 무릎에 얹으려면 먼저 놓아야 한다
+    this.legs = [];
+    for (const side of [-1, 1] as const) {
+      const hip = V(side * 0.095, HIP_Y - 0.01, -0.02);
+      const ankle = side < 0 ? V(-0.17, 0.1, -0.56) : V(0.1, 0.12 - pedal * 0.01, -0.68);
+      const knee = solveElbow(hip, ankle, THIGH, SHIN, V(side * 0.15, 1, -0.3));
+      pose.leg(side, hip, knee, ankle, side > 0 ? -0.35 - pedal * 0.12 : 0.05);
+      this.legs.push({ hip, knee });
+    }
+
     // 손목 목표(건반 좌표 → 연주자 좌표)
+    const restPitch = [0, 0];
     for (const hand of [0, 1] as const) {
       const H = this.hands[hand];
       const side = H.side;
-      const lap = V(side * 0.12, HIP_Y + 0.09, -0.3);
+      const lap = V(side * 0.12, HIP_Y + 0.09, LAP_Z);
+      // 무릎 위: 손등이 허벅지(치마 무릎판) 기울기를 따르고 손바닥이 그 윗면에 얹힌다
+      const here = this.lapTop(lap.x, lap.z),
+        ahead = this.lapTop(lap.x, lap.z - 0.08);
+      restPitch[hand] = Number.isFinite(here) && Number.isFinite(ahead) ? clamp((ahead - here) / 0.08, -0.45, 0.05) : -0.3;
+      const rf = V(0, restPitch[hand], -1).normalize();
+      const lift = this.palmClearance(lap, rf, V(0, 1, 0).addScaledVector(rf, -rf.y).normalize());
+      if (Number.isFinite(lift)) lap.y = lift;
       const planned = poses[hand];
       if (planned) {
         restPath(H.wrist, planned.wrist.clone().sub(o), lap, rest);
@@ -812,7 +864,7 @@ export class Pianist {
       // 손목과 팔뚝이 같은 방향을 보도록 한 뒤 이 손등 기저에서 손가락 각을 잰다.
       const planned = poses[hand];
       const yaw = (planned?.yaw ?? 0) * (1 - rest);
-      const f = V(Math.sin(yaw), lerp(Math.tan(planned?.pitch ?? 0), -0.3, rest), -Math.cos(yaw)).normalize();
+      const f = V(Math.sin(yaw), lerp(Math.tan(planned?.pitch ?? 0), restPitch[hand], rest), -Math.cos(yaw)).normalize();
       const u = V(0, 1, 0)
         .addScaledVector(f, -f.y)
         .normalize()
@@ -820,6 +872,8 @@ export class Pianist {
       H.f.copy(f);
       H.u.copy(u);
       H.l.crossVectors(f, u).normalize();
+      // 무릎으로 내려가는 길과 무릎 위에서 손바닥이 옷 속으로 들어가지 않게
+      if (rest > 0) H.wrist.y = Math.max(H.wrist.y, this.palmClearance(H.wrist, f, u));
     }
     // Place the loaded fingers first, then lift free digits over nearby joints.
     const placed: PlacedFinger[] = [];
@@ -982,13 +1036,6 @@ export class Pianist {
     this.elbowReady = true;
 
     for (const p of placed) this.priorTips.set(p.side + '/' + p.finger, p.joints[2]);
-    // 다리: 왼발은 바닥, 오른발은 페달
-    for (const side of [-1, 1] as const) {
-      const hip = V(side * 0.095, HIP_Y - 0.01, -0.02);
-      const ankle = side < 0 ? V(-0.17, 0.1, -0.56) : V(0.1, 0.12 - pedal * 0.01, -0.68);
-      const knee = solveElbow(hip, ankle, THIGH, SHIN, V(side * 0.15, 1, -0.3));
-      pose.leg(side, hip, knee, ankle, side > 0 ? -0.35 - pedal * 0.12 : 0.05);
-    }
 
     // 눈꺼풀: 감은 채, 셀 때 가끔 살짝 뜬다
     this.blinkAt -= dt;
@@ -1212,6 +1259,60 @@ export class Pianist {
     this.pads.set(name, vertices);
   }
 
+  /** 무릎(허벅지·긴 치마 무릎판) 윗면 높이(뿌리 좌표 x, z). 그 아래에 아무것도 없으면 -Infinity */
+  private lapTop(x: number, z: number) {
+    let top = -Infinity;
+    // 축을 따라 t(0…1)인 곳의 단면 타원 윗면. 축 끝을 넘으면 끝 단면을 둥글게 닫는다(무릎머리, 무릎 앞 치마 자락)
+    const tube = (a: V3, b: V3, ring: (t: number) => { rx: number; ry: number }, cap: number) => {
+      const ax = b.x - a.x,
+        az = b.z - a.z,
+        flat = Math.hypot(ax, az);
+      const t = ((x - a.x) * ax + (z - a.z) * az) / (flat * flat);
+      if (t < 0) return;
+      const { rx, ry } = ring(Math.min(t, 1));
+      const side = Math.abs((x - a.x) * az - (z - a.z) * ax) / flat;
+      const past = t > 1 ? ((t - 1) * flat) / cap : 0;
+      const q = (side / rx) ** 2 + past * past;
+      if (q >= 1) return;
+      const y = lerp(a.y, b.y, Math.min(t, 1));
+      top = Math.max(top, y + (ry * Math.sqrt(1 - q) * a.distanceTo(b)) / flat);
+    };
+    for (const { hip, knee } of this.legs) {
+      const len = hip.distanceTo(knee);
+      tube(hip, knee, (t) => {
+        const [rx, ry] = legProfile(t * len);
+        return { rx, ry };
+      }, legProfile(len)[1]);
+    }
+    if (this.skirtKnee) {
+      const knee = this.skirtKnee;
+      tube(skirtLap(0, knee).c, skirtLap(1, knee).c, (t) => skirtLap(t, knee), SKIRT_FALL);
+    }
+    return top;
+  }
+
+  /** (x, z) 둘레 r 안에서 가장 높은 무릎 윗면: 손끝 살은 뼈 끝보다 넓게 퍼져 허벅지 옆 비탈에 걸친다 */
+  private lapTopNear(x: number, z: number, r: number) {
+    let top = this.lapTop(x, z);
+    for (let k = 0; k < 8; k++) top = Math.max(top, this.lapTop(x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4)));
+    return top;
+  }
+
+  /** 손목이 w에 있고 손등이 f(손끝 쪽)·u(손등 쪽)를 볼 때, 손바닥 아랫면이 무릎 윗면에 닿지 않는 가장 낮은 손목 높이.
+   *  손바닥 아래에 무릎이 없으면 -Infinity */
+  private palmClearance(w: V3, f: V3, u: V3) {
+    const l = V().crossVectors(f, u).normalize();
+    const p = V();
+    let need = -Infinity;
+    for (const [along, depth] of PALM)
+      for (const s of [-PALM_HALF, 0, PALM_HALF]) {
+        p.copy(w).addScaledVector(f, along).addScaledVector(u, -depth).addScaledVector(l, s);
+        const top = this.lapTop(p.x, p.z);
+        if (Number.isFinite(top)) need = Math.max(need, top + LAP_CLEAR + (w.y - p.y));
+      }
+    return need;
+  }
+
   /** 목표를 포함하는 평면에서 세 마디를 푼다. 엄지의 첫 마디는 손허리뼈다. */
   private contactFingers(
     pose: Pose,
@@ -1242,6 +1343,8 @@ export class Pianist {
       .addScaledVector(l, i ? 0 : -side * 0.055)
       .addScaledVector(u, i ? -drop - 0.006 : -0.008);
     relaxed.y = lerp(Math.max(relaxed.y, KEY_TOP + 0.03 - this.root.position.y), relaxed.y, rest);
+    // 무릎 위에서는 늘어진 손끝도 허벅지(치마) 윗면에 얹힌다
+    if (rest > 0) relaxed.y = Math.max(relaxed.y, this.lapTopNear(relaxed.x, relaxed.z, TIP_REACH) + TIP_PAD);
     const surface = relaxed.sub(base);
     if (tip) {
       const target = tip.point.clone().sub(this.root.position).sub(base);
@@ -1307,13 +1410,29 @@ export class Pianist {
         .addScaledVector(l, side * Math.sin(yaw));
       const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
       bend = lerp(i ? (40 * Math.PI) / 180 : 0.38, fitted?.[1] ?? tip?.bend ?? 0.65, travel);
-      const along = a + b * Math.cos(bend) + c * Math.cos(1.7 * bend),
-        down = b * Math.sin(bend) + c * Math.sin(1.7 * bend);
-      const radius = Math.hypot(along, down);
-      const ideal =
-        Math.atan2(forward.y, u.y) +
-        Math.asin(clamp(-d.y / (radius * Math.hypot(forward.y, u.y)), -1, 1)) -
-        Math.atan2(down, along);
+      const solve = (bend: number) => {
+        const along = a + b * Math.cos(bend) + c * Math.cos(1.7 * bend),
+          down = b * Math.sin(bend) + c * Math.sin(1.7 * bend);
+        const radius = Math.hypot(along, down);
+        return (
+          Math.atan2(forward.y, u.y) +
+          Math.asin(clamp(-d.y / (radius * Math.hypot(forward.y, u.y)), -1, 1)) -
+          Math.atan2(down, along)
+        );
+      };
+      let ideal = solve(bend);
+      if (rest > 0 && ideal < minPhi) {
+        // 무릎 위: 손허리 관절을 더 젖힐 수 없으면 굽힌 손가락을 펴서 손끝을 옷 위에 얹는다(rest만큼, 건반을 떠나는 순간 튀지 않게)
+        let lo = 0,
+          hi = bend;
+        for (let k = 0; k < 14; k++) {
+          const mid = (lo + hi) / 2;
+          if (solve(mid) < minPhi) hi = mid;
+          else lo = mid;
+        }
+        bend = lerp(bend, lo, rest);
+        ideal = solve(bend);
+      }
       phi = clamp(ideal, minPhi, i ? 1.12 : 0.95);
       if (pass === 5) break;
       const angle = phi + 1.7 * bend;

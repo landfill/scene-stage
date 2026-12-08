@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { MathUtils, Vector3 } from 'three';
-import { Pianist, HIP_Y } from '../src/works/piano-recital/pianist.ts';
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
@@ -10,6 +10,8 @@ import { KEY_TOP } from '../src/works/piano-recital/piano.ts';
 const ss = MathUtils.smoothstep;
 const AT = new Vector3(-0.03, 0, 0.44);
 const HAND = /^(hand|t\d|f\d\d)[LR]$/;
+/** 무릎: 골반·허벅지·정강이 뼈에만 붙은 살(바지 다리, 치마 무릎판과 자락) */
+const LAP = /^(pelvis|thigh[LR]|shin[LR])$/;
 
 /** 건반(윗면 KEY_TOP)·앞 키 슬립(앞끝 z 0.022)·건반 받침(앞끝 z 0.03, 바닥 0.64) 안으로 들어간 깊이(piano.ts) */
 function depth(v) {
@@ -41,6 +43,49 @@ function handVertices(man) {
   };
 }
 
+/** 무릎 살(지금 자세)과, 손 정점마다 그 무릎 속으로 들어간 깊이(위로 쏜 광선이 면을 홀수 번 지나면 속)·무릎 위 틈 */
+function lapCheck(man) {
+  man.root.updateMatrixWorld(true);
+  const tri = [],
+    hand = [];
+  const v = new Vector3();
+  for (const mesh of man.root.children.filter((c) => c.isSkinnedMesh)) {
+    mesh.skeleton.update();
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    const bone = (i) => mesh.skeleton.bones[skinIndex.getX(i)].name;
+    const at = (i) => {
+      v.fromBufferAttribute(position, i);
+      mesh.applyBoneTransform(i, v);
+      return v.applyMatrix4(mesh.matrixWorld);
+    };
+    for (let i = 0; i < position.count; i++) if (skinWeight.getX(i) >= 0.5 && HAND.test(bone(i))) hand.push(at(i).clone());
+    const index = mesh.geometry.index;
+    const count = index ? index.count : position.count;
+    for (let k = 0; k < count; k += 3) {
+      const ids = [0, 1, 2].map((j) => (index ? index.getX(k + j) : k + j));
+      if (ids.every((i) => LAP.test(bone(i)))) for (const i of ids) tri.push(...at(i).toArray());
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(tri, 3));
+  const lap = new Mesh(g, new MeshBasicMaterial({ side: DoubleSide }));
+  const up = new Raycaster(),
+    down = new Raycaster();
+  up.ray.direction.set(0, 1, 0);
+  down.ray.direction.set(0, -1, 0);
+  const out = { depth: 0, gap: Infinity };
+  for (const p of hand) {
+    up.ray.origin.copy(p);
+    const hits = up.intersectObject(lap);
+    if (hits.length % 2 && hits[0].distance > out.depth) Object.assign(out, { depth: hits[0].distance, at: p.toArray() });
+    down.ray.origin.copy(p);
+    const below = down.intersectObject(lap);
+    if (below.length) out.gap = Math.min(out.gap, below[0].distance);
+  }
+  g.dispose();
+  return out;
+}
+
 for (const [slug, stage] of Object.entries(STAGING)) {
   test(slug + ' lifts both hands over the key slip between the lap and the keys at 60 Hz', () => {
     test.setTimeout(120000);
@@ -54,7 +99,8 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     // index.ts와 같은 rest 곡선
     const lastNote = Math.max(...piece.notes.map((n) => n.t + n.d));
     const rest = (m) => Math.max(1 - ss(m, -1.6, -0.25), ss(m, lastNote + 1.0, lastNote + 2.8));
-    const worst = { depth: -Infinity };
+    const worst = { depth: -Infinity },
+      sunk = { depth: 0 };
     for (const [from, to] of [
       [-1.7, 0],
       [lastNote + 0.9, lastNote + 2.9],
@@ -70,15 +116,27 @@ for (const [slug, stage] of Object.entries(STAGING)) {
           const d = depth(v);
           if (d > worst.depth) worst.depth = d, worst.m = m, worst.rest = r, worst.at = v.toArray();
         }
+        // 내려가고 올라오는 길에서도 손이 허벅지·치마 속을 지나지 않는다(#130)
+        if (frame % 6 === 0) {
+          const lap = lapCheck(man);
+          if (lap.depth > sunk.depth) Object.assign(sunk, lap, { m, rest: r });
+        }
       }
     expect(worst.depth, JSON.stringify(worst)).toBeLessThan(0.0005);
+    expect(sunk.depth, JSON.stringify(sunk)).toBeLessThan(0.001);
 
-    // 끝난 뒤에는 두 손이 무릎 위에 놓인다
-    man.update(lastNote + 3.5, 1 / 60, 1, 0);
-    man.root.updateMatrixWorld(true);
-    for (const [hand, wrist] of wrists.entries()) {
-      const p = man.root.worldToLocal(new Vector3().setFromMatrixPosition(wrist.matrixWorld));
-      expect(p.distanceTo(new Vector3((hand ? 1 : -1) * 0.12, HIP_Y + 0.09, -0.3))).toBeLessThan(0.03);
+    // 끝난 뒤와 시작 전에는 두 손이 무릎(허벅지, 치마) 위에 얹힌다: 속에 파묻히지도, 뜨지도 않는다(#130)
+    for (const m of [lastNote + 3.5, -2]) {
+      man.update(m, 1 / 60, 1, 0);
+      const lap = lapCheck(man);
+      expect(lap.depth, JSON.stringify(lap)).toBeLessThan(0.001);
+      expect(lap.gap, JSON.stringify(lap)).toBeLessThan(0.012);
+      // 두 손이 저마다 제 쪽 무릎에 있다
+      for (const [hand, wrist] of wrists.entries()) {
+        const p = man.root.worldToLocal(new Vector3().setFromMatrixPosition(wrist.matrixWorld));
+        expect(p.x * (hand ? 1 : -1), p.toArray().join()).toBeGreaterThan(0.06);
+        expect(p.z, p.toArray().join()).toBeLessThan(-0.15);
+      }
     }
   });
 }
