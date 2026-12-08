@@ -176,6 +176,7 @@ const speech = speechAllowed ? new StreetSpeech(
   ),
   speechKind,
   options,
+  reduced,
 ) : null;
 let speechStart = Infinity;
 const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue(), onPhase: (p) => world?.room?.setPhase(p) });
@@ -383,6 +384,7 @@ function frame(now: number) {
     const walkingStreet = mode === 'street' || (mode === 'travel' && travel?.free);
     if (walkingStreet && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
     else speech.clear(now / 1000);
+    world.holdSpeaker(speech.speaker);
   }
   sound.update(cam.position);
   sound.sigh(now / 1000, world.nearBustedPlayer && !reduced());

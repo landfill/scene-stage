@@ -14,7 +14,7 @@ import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { Crowd } from './people';
 import { loadCloseAssets } from './npc-close';
-import { SPEECH_DISTANCE, type SpeechVisitor } from './speech';
+import { SPEECH_KEEP_DISTANCE, type SpeechPoint, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
@@ -652,14 +652,14 @@ export class StreetWorld {
 
   speechVisitors(W: number, H: number): SpeechVisitor[] {
     const eye = this.camera.position;
-    const visitors: SpeechVisitor[] = (this.crowd?.nearbySpeakers(eye, SPEECH_DISTANCE) ?? []).map((item) => ({
+    const visitors: SpeechVisitor[] = (this.crowd?.nearbySpeakers(eye, SPEECH_KEEP_DISTANCE) ?? []).map((item) => ({
       ...item,
       point: () => this.speakerPoint(item.id, W, H),
     }));
     const busted = this.busted;
     if (busted) {
       const distance = Math.hypot(busted.group.position.x - eye.x, busted.group.position.z - eye.z);
-      if (distance <= SPEECH_DISTANCE) visitors.unshift({
+      if (distance <= SPEECH_KEEP_DISTANCE) visitors.unshift({
         id: -1,
         kind: 'cards',
         distance,
@@ -669,16 +669,23 @@ export class StreetWorld {
     return visitors;
   }
 
-  private speakerPoint(id: number, W: number, H: number) {
+  /** 머리 위 화면 자리. 화면 밖이면 가장자리에 붙이고, 카메라 뒤면 null */
+  private speakerPoint(id: number, W: number, H: number): SpeechPoint | null {
     const head = id < 0 ? this.busted!.head(this.speakerHead) : this.crowd!.speechHead(id, this.speakerHead);
     const p = this.v.copy(head).project(this.camera);
-    if (Math.abs(p.x) >= 1 || Math.abs(p.y) >= 1 || p.z < -1 || p.z > 1) return null;
+    if (p.z < -1 || p.z > 1) return null;
     const eye = this.camera.position;
-    if (this.speechVisibility?.blocked(eye, head) || this.crowd?.coversSpeaker(id, eye, head)) return null;
+    const seen = Math.abs(p.x) < 1 && Math.abs(p.y) < 1
+      && !this.speechVisibility?.blocked(eye, head) && !this.crowd?.coversSpeaker(id, eye, head);
     if (id < 0) this.busted!.head(head, true);
     else this.crowd!.speechHead(id, head, true);
     p.copy(head).project(this.camera);
-    return { x: THREE.MathUtils.clamp((p.x + 1) * W / 2, 0, W), y: THREE.MathUtils.clamp((1 - p.y) * H / 2, 0, H) };
+    return { x: THREE.MathUtils.clamp((p.x + 1) * W / 2, 0, W), y: THREE.MathUtils.clamp((1 - p.y) * H / 2, 0, H), seen };
+  }
+
+  /** 말하는 동안 걷던 사람을 세워 이쪽을 보게 한다 */
+  holdSpeaker(id: number | null) {
+    this.crowd?.hold(id !== null && id >= 0 ? id : null);
   }
 
   private transomAspect(id: VenueId) {
