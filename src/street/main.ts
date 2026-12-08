@@ -605,12 +605,17 @@ interface Pose {
   /** 렌즈 시프트(rig.lift). 없으면 0 */
   lift?: number;
 }
+/** 걷지 않고 그 자리에 곧바로 선다. 렌즈 시프트도 지금 값과 목표를 함께 맞춘다(목표만 남으면 예전 높이로 미끄러진다) */
+function standAt(to: Pose) {
+  Object.assign(rig, { x: to.x, z: to.z, yaw: to.yaw, pitch: to.pitch, lift: to.lift ?? 0, liftTo: to.lift ?? 0 });
+}
 interface Travel { pts: { x: number; z: number }[]; i: number; to: Pose; v: number; done: () => void; settle: number; free: boolean }
 let travel: Travel | null = null;
 function goTo(to: Pose, done: () => void, free = false) {
   if (reduced()) {
     curtainFlash(() => {
-      Object.assign(rig, { x: to.x, z: to.z, yaw: to.yaw, pitch: to.pitch, lift: to.lift ?? 0, liftTo: to.lift ?? 0, vx: 0, vz: 0 });
+      standAt(to);
+      rig.vx = rig.vz = 0;
       done();
     });
     return;
@@ -738,8 +743,7 @@ function go(id: VenueId, slug?: string, push = true, then?: () => void) {
 /** 주소로 바로 들어왔을 때: 그 포스터 앞에 선다 */
 function arrive(v: Venue, w: Work | null, fromUrl = false) {
   selectAt(v, w);
-  const pose = fromUrl && w ? inspect(v, w) : overview(v);
-  Object.assign(rig, pose, { lift: pose.lift ?? 0, liftTo: pose.lift ?? 0 });
+  standAt(fromUrl && w ? inspect(v, w) : overview(v));
   setMode('front');
   showFront(false);
 }
@@ -1019,7 +1023,7 @@ function leaveVenue(fromHistory = false) {
   sound.pause(false);
   root.classList.remove('inside');
   world.setDoorOpen(null);
-  if (at) Object.assign(rig, chosen ? inspect(at, chosen) : overview(at));
+  if (at) standAt(chosen ? inspect(at, chosen) : overview(at));
   setMode('front');
   start();
   requestAnimationFrame(() => curtain.classList.remove('on'));
@@ -1359,7 +1363,7 @@ syncSound();
 function resize() {
   if (!world) return;
   world.resize(innerWidth, innerHeight);
-  if (mode === 'front' && at && chosen && !travel) Object.assign(rig, inspect(at, chosen));
+  if (mode === 'front' && at && chosen && !travel) standAt(inspect(at, chosen));
   place();
 }
 addEventListener('resize', resize);
