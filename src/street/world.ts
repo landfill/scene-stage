@@ -19,7 +19,7 @@ import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
+import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
@@ -64,6 +64,9 @@ export class StreetWorld {
   /** 버튼과 강조가 올라가는 안내판(가까이 마주 선 판, 없으면 -1) */
   private activeSign = -1;
   private specs: WorkSpec[] = [];
+  private watched = new Set<string>();
+  /** 본 작품이 하나 이상 생길 때만 만드는 포스터 모서리 반쪽 입장권 공유 자원 */
+  private stub: { tex: THREE.CanvasTexture; geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial } | null = null;
   private posterGlow = new Map<string, { cur: number; hover: number; sel: number }>();
   private doorState = new Map<VenueId, { cur: number; open: number; hover: number; glow: number }>();
   private signTarget: UV | null = null;
@@ -154,8 +157,9 @@ export class StreetWorld {
   }
 
   /** 재질을 그리고, 거리를 짓는다. progress(0..1) */
-  async build(specs: WorkSpec[], progress: (p: number) => void) {
+  async build(specs: WorkSpec[], progress: (p: number) => void, watched?: ReadonlySet<string>) {
     this.specs = specs;
+    this.watched = new Set(watched ?? []);
     // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
     // 작품 표지는 기다리지 않는다: 텍스처를 그리는 동안 나란히 받고, 거리는 표지 없이 먼저 짓는다(#99).
     // 표지가 오면 three가 그 텍스처를 올리고, 표지를 그려 넣은 판(입간판·기획전 배너)은 다시 그린다
@@ -353,7 +357,7 @@ export class StreetWorld {
         signs: SIGNS.filter((o) => o !== sg).map((o) => ({ x: o.x, z: o.z })),
       };
       this.signInfo[i] = { here: sg.here, groups, map };
-      return directory(groups, SIGN.w / SIGN.h, { here: sg.here, res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512, map });
+      return directory(groups, SIGN.w / SIGN.h, { here: sg.here, res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512, map, watched: this.watched });
     });
     perf.end('signs');
     const covers = this.covers.textures;
@@ -474,6 +478,7 @@ export class StreetWorld {
       list,
       this.high,
     );
+    this.syncWatchedMarks();
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
     // 가로등 그림자: 움직이지 않는 것들이라 짓고 나서 한 번만 그린다(높음에서만)
@@ -727,6 +732,74 @@ export class StreetWorld {
   }
   setDoorOpen(id: VenueId | null) {
     for (const [k, s] of this.doorState) s.open = k === id ? 1 : 0;
+  }
+  private ensureStub() {
+    if (!this.stub) {
+      const tex = watchedStub();
+      this.stub = {
+        tex,
+        geo: new THREE.PlaneGeometry(1, 1),
+        mat: new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: true,
+          color: new THREE.Color(0.84, 0.8, 0.74),
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        }),
+      };
+    }
+    return this.stub;
+  }
+  /** 본 작품이 있는 포스터·입간판에만 반쪽 입장권 메쉬를 만들어 올린다(기록이 없는 첫 방문에는 텍스처를 만들지 않는다) */
+  private syncWatchedMarks() {
+    const sync = (item: { markMatrix: THREE.Matrix4; watchedMark: THREE.Mesh | null }, show: boolean, name: string) => {
+      if (item.watchedMark) {
+        item.watchedMark.visible = show;
+        return;
+      }
+      if (!show) return;
+      const stub = this.ensureStub();
+      const mark = new THREE.Mesh(stub.geo, stub.mat);
+      mark.applyMatrix4(item.markMatrix);
+      mark.name = name;
+      this.scene.add(mark);
+      item.watchedMark = mark;
+    };
+    for (const [slug, p] of this.district.posters) sync(p, this.watched.has(slug), `watched-${slug}`);
+    for (const f of this.district.features) sync(f, this.watched.has(f.slug), `watched-${f.key}`);
+  }
+  /** 끝까지 본 작품 표식을 갱신한다: 포스터 모서리는 필요 시 생성·토글, 안내판은 표시 줄이 바뀌면 다시 그린다 */
+  setWatched(next: ReadonlySet<string>) {
+    const changed: string[] = [];
+    for (const slug of next) if (!this.watched.has(slug)) changed.push(slug);
+    for (const slug of this.watched) if (!next.has(slug)) changed.push(slug);
+    if (!changed.length) return;
+    this.watched = new Set(next);
+    this.syncWatchedMarks();
+    if (changed.some((slug) => this.dirs[0]?.lines.has(slug))) {
+      for (const d of this.dirs) d.redraw(this.watched);
+    }
+  }
+  /** 반쪽 입장권 공유 텍스처·재질·기하와 메쉬를 안전하게 정리한다 */
+  disposeWatchedStub() {
+    for (const p of this.district?.posters.values() ?? []) {
+      if (!p.watchedMark) continue;
+      this.scene.remove(p.watchedMark);
+      p.watchedMark = null;
+    }
+    for (const f of this.district?.features ?? []) {
+      if (!f.watchedMark) continue;
+      this.scene.remove(f.watchedMark);
+      f.watchedMark = null;
+    }
+    if (!this.stub) return;
+    this.stub.tex.dispose();
+    this.stub.mat.dispose();
+    this.stub.geo.dispose();
+    this.stub = null;
   }
   setTransom(id: VenueId, title: string) {
     const d = this.district.doors.get(id)!;

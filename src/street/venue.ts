@@ -10,6 +10,7 @@ import { syncControls } from '../player/controls';
 import { keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
+import { stamp } from '../room/rental';
 import type { Venue } from './layout';
 import { HOLDEM } from '../games/holdem/meta';
 import type { GameInstance } from '../games/holdem/index';
@@ -48,6 +49,7 @@ export class VenueRoom {
   private hideAt = 0;
   private swallowAt = -1e9;
   private seeking = false;
+  private stamped = false;
   /** 조작 줄 높이를 끝 화면 글줄의 자리(--bar-h)로 넘긴다: 좁은 화면에서 줄이 세 줄로 늘어도 겹치지 않게 */
   private barSize: ResizeObserver | null = null;
   private statusAt = 0;
@@ -64,7 +66,7 @@ export class VenueRoom {
 
   constructor(
     private el: HTMLElement,
-    private hooks: { reduced(): boolean; onExit(): void; onPhase?(p: Phase): void; onNext?(work: Work): void },
+    private hooks: { reduced(): boolean; onExit(): void; onPhase?(p: Phase): void; onNext?(work: Work): void; onStamped?(work: Work, iso: string): void },
   ) {
     // 위임: 안의 내용은 열 때마다 새로 그리지만 듣는 곳은 하나
     el.addEventListener('click', (ev) => {
@@ -205,6 +207,7 @@ export class VenueRoom {
     this.game?.dispose();
     this.game = null;
     this.seeking = false;
+    this.stamped = false;
     this.statusAt = 0;
     this.work = work;
     this.venue = venue;
@@ -293,6 +296,7 @@ export class VenueRoom {
   openGame(venue: Venue) {
     const token = ++this.token;
     this.work = null;
+    this.stamped = false;
     const el = this.el;
     el.hidden = false;
     el.dataset.venue = venue.id;
@@ -349,6 +353,7 @@ export class VenueRoom {
     this.nextWork = null;
     this.frameRect = null;
     this.seeking = false;
+    this.stamped = false;
     this.statusAt = 0;
     this.readyRes();
     if (this.muted) setMuted(false);
@@ -511,6 +516,7 @@ export class VenueRoom {
   }
   private again() {
     if (!this.inst) return;
+    this.stamped = false;
     void this.inst.seek(0);
     this.el.classList.add('lit');
     void this.play();
@@ -633,8 +639,15 @@ export class VenueRoom {
       // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있으면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
       const focusIn = keyFocusIn(this.el.querySelector('.v-bar'));
       if (this.phase === 'playing' && now > this.hideAt && !focusIn && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
-      if (this.phase === 'playing' && inst.isEnded()) {
+      const ended = inst.isEnded();
+      if (!ended) this.stamped = false;
+      if (this.phase === 'playing' && ended) {
         this.setPhase('ended');
+        if (this.work && !this.stamped) {
+          this.stamped = true;
+          const iso = stamp(this.work.slug);
+          this.hooks.onStamped?.(this.work, iso);
+        }
         this.el.classList.remove('lit');
         this.el.querySelector('.v-over-line')!.textContent = ({ cinema: '상영이 끝났습니다', gallery: '전시를 다 보았습니다' } as Record<string, string>)[this.el.dataset.venue ?? ''] ?? '막이 내렸습니다';
         this.placeOver();
