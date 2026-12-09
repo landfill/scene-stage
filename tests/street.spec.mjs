@@ -622,7 +622,9 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   await expect(venue.locator('.v-over-line')).toHaveText('막이 내렸습니다');
   const again = venue.getByRole('button', { name: '다시 보기', exact: true });
   await expect(again).toBeFocused();
-  await expect(venue.locator('.v-live')).toHaveText('끝났습니다. 다시 보거나 나갈 수 있습니다.');
+  await expect(venue.locator('.v-next')).toBeVisible();
+  await expect(venue.locator('.v-next')).toHaveText('다음 곡 ›');
+  await expect(venue.locator('.v-live')).toHaveText('끝났습니다. 다시 보거나 다음 곡으로 넘어가거나 나갈 수 있습니다.');
   const vp = page.viewportSize();
   for (const [w, h] of isMobile ? [[vp.width, vp.height], [390, 664], [844, 390]] : [[vp.width, vp.height], [844, 390]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -637,10 +639,11 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   await expectEndedBar(page, '전체 화면');
   await venue.getByRole('button', { name: '전체 화면', exact: true }).click();
   await expect(venue.getByRole('button', { name: '전체 화면', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  // 끝난 상태에서 조작 줄의 −10초를 누르면 끝을 벗어나 다시 재생 이름으로
+  // 끝난 상태에서 조작 줄의 −10초를 누르면 끝을 벗어나 다시 재생 이름으로(다음 곡 버튼도 숨긴다)
   await venue.getByRole('button', { name: '10초 뒤로', exact: true }).click();
   await expect(venue).not.toHaveAttribute('data-phase', 'ended');
   await expect(venue.locator('.v-over')).toBeHidden();
+  await expect(venue.locator('.v-next')).toBeHidden();
   await expect(venue.locator('.v-play')).toHaveAccessibleName(/^(재생|일시정지)$/);
   // 다시 끝낸 뒤 다시 보기: 처음부터 재생
   await seekToEnd(page);
