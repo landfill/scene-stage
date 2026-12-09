@@ -651,7 +651,20 @@ function glideFor(to: Pose, pts: { x: number; z: number }[]): Glide | undefined 
   // 가는 쪽(정면 기준 왼쪽·오른쪽)으로 살짝: 옆으로 갈수록, 멀리 갈수록 조금 더
   const side = dist > 1e-3 ? wrapAngle(yawToward(dx, dz) - yaw) : 0;
   const lean = clamp(side, -1, 1) * Math.min(1, dist / 6) * GLIDE_LEAN;
-  return { from: { x: rig.x, z: rig.z, yaw: rig.yaw, pitch: rig.pitch }, yaw, v0: { ...glideVel }, t: 0, dur, lean };
+  // 이어받은 속도 때문에 곡선은 곧은 길에서 벗어난다(가던 쪽을 되돌릴 때 특히). 그 곡선이 입간판 같은 것에 걸리면
+  // 이어받는 속도를 줄여 본다. 곧은 길(0)마저 막히면 미끄러지지 않고 걸어서 간다
+  for (const k of [1, 0.5, 0.25, 0]) {
+    const v0 = { x: glideVel.x * k, z: glideVel.z * k, yaw: glideVel.yaw * k };
+    if (glideClear(rig.x, rig.z, v0, to, dur)) return { from: { x: rig.x, z: rig.z, yaw: rig.yaw, pitch: rig.pitch }, yaw, v0, t: 0, dur, lean };
+  }
+}
+/** (x, z)에서 속도 v0로 출발해 to에 서는 에르미트 곡선이 처음부터 끝까지 걸을 수 있는 곳 위로만 지나는지 */
+function glideClear(x: number, z: number, v0: { x: number; z: number }, to: Pose, dur: number) {
+  for (let i = 1; i <= 32; i++) {
+    const s = i / 32;
+    if (!walkable(hermite(x, v0.x, to.x, s, dur)[0], hermite(z, v0.z, to.z, s, dur)[0])) return false;
+  }
+  return true;
 }
 /** 3차 에르미트(끝 속도 0): 값과 초당 변화량 */
 function hermite(a: number, va: number, b: number, s: number, dur: number) {
@@ -667,15 +680,17 @@ function glideStep(tr: Travel, g: Glide, dt: number) {
   const s = g.t / g.dur;
   const [x, vx] = hermite(g.from.x, g.v0.x, tr.to.x, s, g.dur);
   const [z, vz] = hermite(g.from.z, g.v0.z, tr.to.z, s, g.dur);
-  const [yaw] = hermite(g.from.yaw, g.v0.yaw, g.yaw, s, g.dur);
-  // 가는 쪽으로 돌렸다가 돌아오는 고개: sin²라 처음과 끝에서 고개가 갑자기 돌지 않는다.
-  // 이어 누르면 앞 길에서 돌린 고개에 또 더해지므로, 도착 고개에서 벗어난 만큼을 GLIDE_LEAN 안으로 부드럽게 누른다
+  // 고개 = 처음 고개에서 도착 고개로 가는 곡선(넘치지 않는다) + 더해지는 몫.
+  // 더해지는 몫: 이어받은 회전 속도가 남기는 만큼과, 가는 쪽으로 돌렸다가 돌아오는 고개(sin²라 처음과 끝에서 갑자기 돌지 않는다).
+  // 이어 누르면 앞 길에서 돌린 고개에 또 더해지므로 이 몫만 GLIDE_LEAN 안으로 부드럽게 누른다.
+  // 처음 고개는 건드리지 않으므로 둘러보던 고개 그대로, 같은 회전 속도로 출발한다(tanh는 0에서 기울기 1)
+  const [base] = hermite(g.from.yaw, 0, g.yaw, s, g.dur);
   const bump = Math.sin(Math.PI * s);
-  const off = yaw + g.lean * bump * bump - g.yaw;
+  const extra = s * (1 - s) * (1 - s) * g.dur * g.v0.yaw + g.lean * bump * bump;
   const before = rig.yaw;
   rig.x = x;
   rig.z = z;
-  rig.yaw = g.yaw + GLIDE_LEAN * Math.tanh(off / GLIDE_LEAN);
+  rig.yaw = base + GLIDE_LEAN * Math.tanh(extra / GLIDE_LEAN);
   rig.pitch = g.from.pitch + (tr.to.pitch - g.from.pitch) * s * s * (3 - 2 * s);
   Object.assign(glideVel, { x: vx, z: vz, yaw: dt > 0 ? (rig.yaw - before) / dt : 0 });
   // 옆걸음: 발소리는 걷는 속도보다 가볍게

@@ -1,7 +1,7 @@
 // 문화예술 거리: 들머리 안내판 → 건물 앞(포스터·명판·문) → 입장 → 감상 → 나오기. 끌어서 둘러보고 바라보는 쪽으로 걷는다
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
-import { BAR_STANDS, HALL_STANDS, VENUES, slotBlocked } from '../src/street/layout.ts';
+import { BAR_STANDS, HALL_STANDS, VENUES, slotBlocked, walkable } from '../src/street/layout.ts';
 
 // src/street/layout.ts의 venueOf·directoryEntries와 같다
 const ROOMS = ['hall', 'bar', 'cinema', 'gallery'];
@@ -355,6 +355,42 @@ test('건물 앞에서 옆 포스터로 옮겨 설 때 돌아서 걷지 않고 �
   expect(Math.max(...jumps)).toBeLessThan(0.45);
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   expect(errors).toEqual([]);
+});
+
+test('건물 앞에서 고개를 돌려 둘러보다가 옆 포스터를 고르면 그 고개에서 끊김 없이 옮겨 선다(#131 리뷰)', async ({ page }) => {
+  await open(page, '/piano-hall');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  const facing = Number(await street(page).getAttribute('data-yaw'));
+  // 왼쪽으로 약 37° 돌아본다(미끄러져 옮겨 서는 한계 0.7 rad 안)
+  await turnTo(page, facing + 0.62, 0.06);
+  await page.waitForTimeout(400);
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  const looked = Number(await street(page).getAttribute('data-yaw'));
+  expect(Math.abs(looked - facing)).toBeGreaterThan(0.5);
+  await recordSteps(page);
+  await page.keyboard.press(']');
+  const log = await stepLog(page);
+  // 예전에는 첫 프레임에 고개가 약 23° 튀었다(처음 고개까지 GLIDE_LEAN 안으로 눌렀다)
+  const spins = log.slice(1).map((r, k) => Math.abs(Math.atan2(Math.sin(r.yaw - log[k].yaw), Math.cos(r.yaw - log[k].yaw))));
+  expect(Math.max(...spins), JSON.stringify(log.slice(0, 12))).toBeLessThan(0.1);
+  // 돌아서 걷지 않고 미끄러져 와서 정면을 본다
+  expect(turned(log, facing)).toBeLessThan(0.7);
+  expect(Math.abs(log.at(-1).yaw - facing)).toBeLessThan(0.01);
+});
+
+test('옆 포스터로 미끄러지는 중에 반대쪽을 고르면 되돌아오는 곡선이 입간판에 들어가지 않는다(#131 리뷰)', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 800 });
+  await open(page, '/piano-hall');
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await recordSteps(page);
+  await page.keyboard.press(']');
+  // 입간판 바로 앞(x≈3.7m)까지 미끄러졌을 때 되돌아간다. 예전에는 이어받은 속도 때문에 입간판 중심에서 0.36m까지 들어갔다
+  await page.waitForFunction(() => +document.querySelector('#street').dataset.x > 3.7, null, { timeout: 30_000, polling: 'raf' });
+  await page.keyboard.press('[');
+  const log = await stepLog(page);
+  expect(log.filter((r) => !walkable(r.x, r.z))).toEqual([]);
+  const near = Math.min(...log.map((r) => Math.min(...HALL_STANDS.map((s) => Math.hypot(r.x - s.x, r.z - s.z)))));
+  expect(near).toBeGreaterThanOrEqual(0.55);
 });
 
 for (const [id, path] of [
