@@ -93,6 +93,8 @@ export interface Directory {
   texture: THREE.CanvasTexture;
   heads: Map<string, UV>;
   lines: Map<string, UV>;
+  /** 본 작품이 바뀌면 같은 캔버스에 다시 그려 텍스처만 갱신한다 */
+  redraw(watched?: ReadonlySet<string>): void;
 }
 export interface DirectoryGroup {
   venue: Venue;
@@ -138,104 +140,268 @@ function dirRows(groups: { works: unknown[] }[], H: number) {
   const need = groups.reduce((a, g) => a + 96 + 26 + g.works.length * 62, 0);
   return Math.min(1, (H - 120 - DIR_TOP) / need);
 }
+/** 안내판 작품 줄 끝에 그리는 작은 입장권 표식 */
+function drawDirectoryMark(g: CanvasRenderingContext2D, cx: number, cy: number, f: number) {
+  const hw = 18 * f,
+    hh = 11 * f,
+    nr = 4.2 * f;
+  g.save();
+  g.translate(cx, cy);
+  g.beginPath();
+  g.moveTo(-hw, -hh);
+  g.lineTo(hw, -hh);
+  g.lineTo(hw, -nr);
+  g.arc(hw, 0, nr, -Math.PI / 2, Math.PI / 2, true);
+  g.lineTo(hw, hh);
+  g.lineTo(-hw, hh);
+  g.lineTo(-hw, nr);
+  g.arc(-hw, 0, nr, Math.PI / 2, -Math.PI / 2, true);
+  g.closePath();
+  g.fillStyle = 'rgba(201,119,61,0.26)';
+  g.fill();
+  g.strokeStyle = 'rgba(232,168,100,0.9)';
+  g.lineWidth = 2 * f;
+  g.stroke();
+  g.strokeStyle = '#ffd7a3';
+  g.lineWidth = 2.6 * f;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(-hw * 0.34, hh * 0.04);
+  g.lineTo(-hw * 0.08, hh * 0.36);
+  g.lineTo(hw * 0.36, -hh * 0.34);
+  g.stroke();
+  g.restore();
+}
 /**
  * 검은 유리판에 흰 글자가 뒤에서 빛나는 안내판. 건물마다 이름·방향·거리, 그 아래 작품 이름들.
  * 위에는 '지금 여기'와 그 자리를 가운데 둔 작은 지도. res는 텍스처 폭(px)이고 짜임은 res와 관계없다.
  */
-export function directory(groups: DirectoryGroup[], aspect: number, opt: { here: string; map: SignMap; res: number }): Directory {
+export function directory(groups: DirectoryGroup[], aspect: number, opt: { here: string; map: SignMap; res: number; watched?: ReadonlySet<string> }): Directory {
   const W = DIR_W,
     H = Math.round(W / aspect);
   const sc = opt.res / W;
   const c = canvas(Math.round(W * sc), Math.round(H * sc));
   const g = c.getContext('2d')!;
-  g.scale(sc, sc);
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#15161b');
-  bg.addColorStop(1, '#0c0d11');
-  g.fillStyle = bg;
-  g.fillRect(0, 0, W, H);
-  // 유리 반사 한 줄
-  const gl = g.createLinearGradient(0, 0, W, H);
-  gl.addColorStop(0.28, 'rgba(255,255,255,0)');
-  gl.addColorStop(0.34, 'rgba(255,255,255,0.035)');
-  gl.addColorStop(0.4, 'rgba(255,255,255,0)');
-  g.fillStyle = gl;
-  g.fillRect(0, 0, W, H);
-  const pad = 70;
-  g.fillStyle = '#c9773d';
-  g.fillRect(pad, 88, 64, 5);
-  g.fillStyle = '#d8d2c6';
-  g.font = `600 30px ${CAPS}`;
-  spaced(g, 'Art Street', pad, 150, 6);
-  g.fillStyle = '#fbf3e4';
-  g.font = `700 76px ${SERIF}`;
-  g.fillText('아트스트리트', pad, 252);
-  g.fillStyle = 'rgba(216,210,198,0.72)';
-  const sub = '광장에서 다섯 거리가 만납니다';
-  fit(g, sub, (px) => `400 ${px}px ${SANS}`, 28, 560);
-  g.fillText(sub, pad, 304);
-  // 지금 여기
-  g.fillStyle = '#ff9a4a';
-  g.beginPath();
-  g.arc(pad + 11, 360, 11, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = 'rgba(255,154,74,0.45)';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(pad + 11, 360, 19, 0, Math.PI * 2);
-  g.stroke();
-  g.fillStyle = '#ffc48a';
-  g.font = `700 34px ${SANS}`;
-  g.fillText('지금 여기', pad + 44, 372);
-  const kw = g.measureText('지금 여기').width;
-  g.fillStyle = '#fbf3e4';
-  fit(g, `· ${opt.here}`, (px) => `400 ${px}px ${SANS}`, 34, 600 - kw - 60);
-  g.fillText(`· ${opt.here}`, pad + 44 + kw + 14, 372);
-  signMap(g, MAP_BOX, opt.map);
-
   const heads = new Map<string, UV>(),
     lines = new Map<string, UV>();
+  const pad = 70;
   const k = dirRows(groups, H);
   const f = Math.max(0.78, k);
-  let y = DIR_TOP;
   const uv = (x0: number, y0: number, x1: number, y1: number): UV => ({ u0: x0 / W, v0: y0 / H, u1: x1 / W, v1: y1 / H });
-  for (const grp of groups) {
-    const top = y;
-    if (grp.here) {
-      // 이 판이 선 건물: 줄 전체를 은은하게 밝히고 왼쪽에 주황 막대
-      g.fillStyle = 'rgba(201,119,61,0.16)';
-      g.fillRect(pad - 16, top - 6, W - pad * 2 + 32, 90 * k);
-      g.fillStyle = '#ff9a4a';
-      g.fillRect(pad - 16, top - 6, 6, 90 * k);
-    } else {
-      g.fillStyle = 'rgba(255,255,255,0.14)';
-      g.fillRect(pad, y - 8, W - pad * 2, 2);
+
+  const draw = (watched?: ReadonlySet<string>) => {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(sc, 0, 0, sc, 0, 0);
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#15161b');
+    bg.addColorStop(1, '#0c0d11');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    // 유리 반사 한 줄
+    const gl = g.createLinearGradient(0, 0, W, H);
+    gl.addColorStop(0.28, 'rgba(255,255,255,0)');
+    gl.addColorStop(0.34, 'rgba(255,255,255,0.035)');
+    gl.addColorStop(0.4, 'rgba(255,255,255,0)');
+    g.fillStyle = gl;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#c9773d';
+    g.fillRect(pad, 88, 64, 5);
+    g.fillStyle = '#d8d2c6';
+    g.font = `600 30px ${CAPS}`;
+    spaced(g, 'Art Street', pad, 150, 6);
+    g.fillStyle = '#fbf3e4';
+    g.font = `700 76px ${SERIF}`;
+    g.fillText('아트스트리트', pad, 252);
+    g.fillStyle = 'rgba(216,210,198,0.72)';
+    const sub = '광장에서 다섯 거리가 만납니다';
+    fit(g, sub, (px) => `400 ${px}px ${SANS}`, 28, 560);
+    g.fillText(sub, pad, 304);
+    // 지금 여기
+    g.fillStyle = '#ff9a4a';
+    g.beginPath();
+    g.arc(pad + 11, 360, 11, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(255,154,74,0.45)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(pad + 11, 360, 19, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#ffc48a';
+    g.font = `700 34px ${SANS}`;
+    g.fillText('지금 여기', pad + 44, 372);
+    const kw = g.measureText('지금 여기').width;
+    g.fillStyle = '#fbf3e4';
+    fit(g, `· ${opt.here}`, (px) => `400 ${px}px ${SANS}`, 34, 600 - kw - 60);
+    g.fillText(`· ${opt.here}`, pad + 44 + kw + 14, 372);
+    signMap(g, MAP_BOX, opt.map);
+
+    let y = DIR_TOP;
+    for (const grp of groups) {
+      const top = y;
+      if (grp.here) {
+        // 이 판이 선 건물: 줄 전체를 은은하게 밝히고 왼쪽에 주황 막대
+        g.fillStyle = 'rgba(201,119,61,0.16)';
+        g.fillRect(pad - 16, top - 6, W - pad * 2 + 32, 90 * k);
+        g.fillStyle = '#ff9a4a';
+        g.fillRect(pad - 16, top - 6, 6, 90 * k);
+      } else {
+        g.fillStyle = 'rgba(255,255,255,0.14)';
+        g.fillRect(pad, y - 8, W - pad * 2, 2);
+      }
+      g.fillStyle = grp.here ? '#ffe2b8' : '#ffd9a0';
+      g.font = `700 ${Math.round(52 * f)}px ${SERIF}`;
+      g.fillText(`${grp.arrow}  ${grp.venue.name}`, pad, y + 62 * k);
+      g.font = `600 ${Math.round(34 * f)}px ${CAPS}`;
+      g.fillStyle = grp.here ? '#ffc48a' : '#d8d2c6';
+      spaced(g, `${grp.venue.kind}  ${grp.here ? '바로 앞' : `${grp.dist} M`}`, W - pad, y + 58 * k, 3, 'right');
+      heads.set(grp.venue.id, uv(pad - 16, top, W - pad + 16, y + 84 * k));
+      y += 96 * k;
+      for (const w of grp.works) {
+        const seen = !!watched?.has(w.slug);
+        g.fillStyle = '#f4efe6';
+        const s = fit(g, w.label, (px) => `400 ${px}px ${SANS}`, Math.round(40 * f), W - pad * 2 - (seen ? 112 : 60));
+        g.fillText(w.label, pad + 40, y + 42 * k);
+        g.fillStyle = '#c9773d';
+        g.beginPath();
+        g.arc(pad + 12, y + 42 * k - s * 0.32, 5, 0, Math.PI * 2);
+        g.fill();
+        if (seen) drawDirectoryMark(g, W - pad - 20, y + 42 * k - s * 0.32, f);
+        lines.set(w.slug, uv(pad - 12, y - 4 * k, W - pad + 12, y + 58 * k));
+        y += 62 * k;
+      }
+      y += 26 * k;
     }
-    g.fillStyle = grp.here ? '#ffe2b8' : '#ffd9a0';
-    g.font = `700 ${Math.round(52 * f)}px ${SERIF}`;
-    g.fillText(`${grp.arrow}  ${grp.venue.name}`, pad, y + 62 * k);
-    g.font = `600 ${Math.round(34 * f)}px ${CAPS}`;
-    g.fillStyle = grp.here ? '#ffc48a' : '#d8d2c6';
-    spaced(g, `${grp.venue.kind}  ${grp.here ? '바로 앞' : `${grp.dist} M`}`, W - pad, y + 58 * k, 3, 'right');
-    heads.set(grp.venue.id, uv(pad - 16, top, W - pad + 16, y + 84 * k));
-    y += 96 * k;
-    for (const w of grp.works) {
-      g.fillStyle = '#f4efe6';
-      const s = fit(g, w.label, (px) => `400 ${px}px ${SANS}`, Math.round(40 * f), W - pad * 2 - 60);
-      g.fillText(w.label, pad + 40, y + 42 * k);
-      g.fillStyle = '#c9773d';
-      g.beginPath();
-      g.arc(pad + 12, y + 42 * k - s * 0.32, 5, 0, Math.PI * 2);
-      g.fill();
-      lines.set(w.slug, uv(pad - 12, y - 4 * k, W - pad + 12, y + 58 * k));
-      y += 62 * k;
+    g.fillStyle = 'rgba(216,210,198,0.6)';
+    g.font = `400 26px ${SANS}`;
+    g.fillText('끌어서 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다', pad, H - 64);
+  };
+
+  draw(opt.watched);
+  const texture = texOf(c);
+  return {
+    texture,
+    heads,
+    lines,
+    redraw(watched) {
+      draw(watched);
+      texture.needsUpdate = true;
+    },
+  };
+}
+
+/** 포스터 모서리에 얹는 반쪽 입장권(공유 텍스처 1장, #124) */
+export function watchedStub() {
+  const W = 256,
+    H = 160;
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  const x0 = 26,
+    x1 = 234,
+    y0 = 22,
+    y1 = 138,
+    midY = (y0 + y1) / 2;
+  const notchR = 14;
+  const teeth = 9;
+  const stepY = (y1 - y0) / teeth;
+
+  // 왼쪽은 잘린 톱니, 오른쪽은 반원 홈
+  const traceStub = () => {
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1 - 6, y0);
+    g.quadraticCurveTo(x1, y0, x1, y0 + 6);
+    g.lineTo(x1, midY - notchR);
+    g.arc(x1, midY, notchR, -Math.PI / 2, Math.PI / 2, true);
+    g.lineTo(x1, y1 - 6);
+    g.quadraticCurveTo(x1, y1, x1 - 6, y1);
+    g.lineTo(x0, y1);
+    for (let i = teeth; i > 0; i--) {
+      const yb = y0 + i * stepY;
+      const ym = yb - stepY * 0.5;
+      const yt = yb - stepY;
+      g.lineTo(x0 - 6, ym);
+      g.lineTo(x0 + (i % 2 ? 2 : -1), yt);
     }
-    y += 26 * k;
+    g.closePath();
+  };
+
+  g.save();
+  g.shadowColor = 'rgba(8,5,3,0.58)';
+  g.shadowBlur = 14;
+  g.shadowOffsetX = 3;
+  g.shadowOffsetY = 6;
+  const paper = g.createLinearGradient(x0, y0, x1, y1);
+  paper.addColorStop(0, '#ebd5ab');
+  paper.addColorStop(0.55, '#dcc08b');
+  paper.addColorStop(1, '#cba96f');
+  g.fillStyle = paper;
+  traceStub();
+  g.fill();
+  g.restore();
+
+  g.save();
+  traceStub();
+  g.clip();
+  const r = rng(124);
+  for (let i = 0; i < 120; i++) {
+    g.fillStyle = r() < 0.6 ? `rgba(76,44,20,${0.05 + r() * 0.06})` : `rgba(255,244,220,${0.04 + r() * 0.07})`;
+    g.fillRect(x0 - 6 + r() * (x1 - x0 + 8), y0 + r() * (y1 - y0), 2 + r() * 4, 1 + r() * 3);
   }
-  g.fillStyle = 'rgba(216,210,198,0.6)';
-  g.font = `400 26px ${SANS}`;
-  g.fillText('끌어서 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다', pad, H - 64);
-  return { texture: texOf(c), heads, lines };
+  // 왼쪽 점선과 이중 테두리
+  g.strokeStyle = 'rgba(104,58,24,0.55)';
+  g.lineWidth = 2.2;
+  g.setLineDash([4, 5]);
+  g.beginPath();
+  g.moveTo(x0 + 14, y0 + 8);
+  g.lineTo(x0 + 14, y1 - 8);
+  g.stroke();
+  g.setLineDash([]);
+  g.strokeStyle = '#6f3f1a';
+  g.lineWidth = 2.8;
+  g.strokeRect(x0 + 22, y0 + 10, x1 - x0 - 44, y1 - y0 - 20);
+  g.strokeStyle = 'rgba(111,63,26,0.5)';
+  g.lineWidth = 1.2;
+  g.strokeRect(x0 + 26, y0 + 14, x1 - x0 - 52, y1 - y0 - 28);
+
+  // 글자: ADMIT / 입장권
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  g.fillStyle = '#6b3b18';
+  g.font = `600 18px ${CAPS}`;
+  spaced(g, 'ADMIT', x0 + 35, y0 + 38, 3);
+  g.fillStyle = '#24140a';
+  g.font = `700 34px ${SERIF}`;
+  g.fillText('입장권', x0 + 33, y0 + 82);
+
+  // 오른쪽 붉은 도장(살짝 기울인 이중 원과 표식)
+  g.save();
+  g.translate(x1 - 48, midY + 4);
+  g.rotate(-0.16);
+  g.strokeStyle = 'rgba(148,30,24,0.92)';
+  g.lineWidth = 3.2;
+  g.beginPath();
+  g.arc(0, 0, 22, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(0, 0, 17, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 4;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(-8, 1);
+  g.lineTo(-2, 7.5);
+  g.lineTo(9, -6.5);
+  g.stroke();
+  g.restore();
+
+  g.restore();
+  return texOf(c);
 }
 
 /** 판 위 지도: 걸을 수 있는 땅, 건물(이 판의 건물은 주황), 조각, 다른 안내판, 지금 여기와 북쪽 */

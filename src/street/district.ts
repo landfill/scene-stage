@@ -51,6 +51,8 @@ export interface PosterIn {
 export interface PosterOut {
   lightbox: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   label: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+  /** 끝까지 본 작품 표식(포스터 모서리의 반쪽 입장권). 공유 텍스처 1장을 visible로만 켜고 끈다 */
+  watchedMark: THREE.Mesh;
   quad: Quad;
   labelQuad: Quad;
   linkQuad: Quad;
@@ -68,6 +70,7 @@ export interface FeatureOut {
   slug: string;
   venue: VenueId;
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  watchedMark: THREE.Mesh;
   quad: Quad;
   /** 평소 밝기 */
   base: number;
@@ -816,8 +819,16 @@ function signBoard(b: Batch, scene: THREE.Scene, s: Sign, boardTex: THREE.Textur
   return { board, place: P, w, h, bottom };
 }
 
+const STUB_ASPECT = 160 / 256;
 // ── 포스터 라이트박스와 명판, 문 ───────────────────────────────
-function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list: PosterIn[]) {
+function posters(
+  b: Batch,
+  scene: THREE.Scene,
+  places: Map<VenueId, Place>,
+  list: PosterIn[],
+  stub: { geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial },
+  watched: ReadonlySet<string>,
+) {
   const out = new Map<string, PosterOut>();
   for (const v of VENUES) {
     const P = places.get(v.id)!;
@@ -848,6 +859,18 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
         const lb = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: p.cover, toneMapped: true }));
         lb.applyMatrix4(P.m(s.u, s.y, 0.135));
         scene.add(lb);
+        // 포스터 오른쪽 위 모서리에 반쪽 입장권(공유 재질·기하 1벌, 본 작품만 보인다)
+        const mw = s.w * 0.28,
+          mh = mw * STUB_ASPECT;
+        const watchedMark = new THREE.Mesh(stub.geo, stub.mat);
+        watchedMark.applyMatrix4(
+          P.m(s.u + s.w / 2 - mw * 0.34, s.y + s.h / 2 - mh * 0.34, 0.144)
+            .multiply(new THREE.Matrix4().makeRotationZ(-0.14))
+            .multiply(new THREE.Matrix4().makeScale(mw, mh, 1)),
+        );
+        watchedMark.visible = watched.has(p.slug);
+        watchedMark.name = `watched-${p.slug}`;
+        scene.add(watchedMark);
         // 라이트박스가 벽에 번지는 빛
         b.put('wash', glowQuad(s.w + 1.1, s.h + 1.1, SOFT, 0.18, false), P.m(s.u, s.y, 0.03));
         const L = { ...v.label, y: s.ly ?? v.label.y };
@@ -864,6 +887,7 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
         out.set(p.slug, {
           lightbox: lb as PosterOut['lightbox'],
           label: lm as PosterOut['label'],
+          watchedMark,
           quad: P.quad(s.u - s.w / 2, s.u + s.w / 2, s.y - s.h / 2, s.y + s.h / 2, 0.13),
           labelQuad: P.quad(s.u - L.w / 2, s.u + L.w / 2, L.y - L.h / 2, L.y + L.h / 2, 0.03),
           linkQuad: P.quad(lx(lk.u0), lx(lk.u1), ly(lk.v1), ly(lk.v0), 0.03),
@@ -960,10 +984,13 @@ export function buildDistrict(
     barGhost: THREE.Texture;
     /** 88번가 피아노홀 입간판·극장 큰 포스터의 그림(key: stand:0, stand:1, bill:0, bill:1) */
     features: FeatureIn[];
+    /** 포스터 모서리용 반쪽 입장권(공유 텍스처 1장) */
+    watchedStub: THREE.Texture;
     props: PropTex;
   },
   list: PosterIn[],
   high: boolean,
+  watched: ReadonlySet<string> = new Set(),
 ): DistrictOut {
   const lamps: THREE.Light[] = [];
   ground(b);
@@ -1004,7 +1031,20 @@ export function buildDistrict(
   );
   signHighlight.matrixAutoUpdate = false;
   scene.add(signHighlight);
-  const ps = posters(b, scene, places, list);
+  const stub = {
+    geo: new THREE.PlaneGeometry(1, 1),
+    mat: new THREE.MeshBasicMaterial({
+      map: tex.watchedStub,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: true,
+      color: new THREE.Color(0.84, 0.8, 0.74),
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    }),
+  };
+  const ps = posters(b, scene, places, list, stub, watched);
   const ds = doors(b, scene, places, tex.transoms);
   // 이름들
   const hp = places.get('hall')!;
@@ -1074,7 +1114,18 @@ export function buildDistrict(
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, H), new THREE.MeshBasicMaterial({ map: f.map, toneMapped: true, color: new THREE.Color(0.92, 0.92, 0.92) }));
       mesh.applyMatrix4(SP.m(0, bottom + H / 2, 0.002));
       scene.add(mesh);
-      features.push({ ...f, mesh: mesh as FeatureOut['mesh'], quad: SP.quad(-w / 2, w / 2, bottom, bottom + H, 0.002), base: 0.92 });
+      const mw = w * 0.3,
+        mh = mw * STUB_ASPECT;
+      const watchedMark = new THREE.Mesh(stub.geo, stub.mat);
+      watchedMark.applyMatrix4(
+        SP.m(w / 2 - mw * 0.34, bottom + foot + h - mh * 0.36, 0.008)
+          .multiply(new THREE.Matrix4().makeRotationZ(-0.14))
+          .multiply(new THREE.Matrix4().makeScale(mw, mh, 1)),
+      );
+      watchedMark.visible = watched.has(f.slug);
+      watchedMark.name = `watched-${f.key}`;
+      scene.add(watchedMark);
+      features.push({ ...f, mesh: mesh as FeatureOut['mesh'], watchedMark, quad: SP.quad(-w / 2, w / 2, bottom, bottom + H, 0.002), base: 0.92 });
     } else if (kind === 'bill' && BILLBOARD.u[i] !== undefined) {
       const P = places.get('cinema')!;
       const u = BILLBOARD.u[i],
@@ -1082,7 +1133,18 @@ export function buildDistrict(
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: f.map, toneMapped: true }));
       mesh.applyMatrix4(P.m(u, y, 0.145));
       scene.add(mesh);
-      features.push({ ...f, mesh: mesh as FeatureOut['mesh'], quad: P.quad(u - w / 2, u + w / 2, y - h / 2, y + h / 2, 0.145), base: 1 });
+      const mw = w * 0.24,
+        mh = mw * STUB_ASPECT;
+      const watchedMark = new THREE.Mesh(stub.geo, stub.mat);
+      watchedMark.applyMatrix4(
+        P.m(u + w / 2 - mw * 0.34, y + h / 2 - mh * 0.34, 0.155)
+          .multiply(new THREE.Matrix4().makeRotationZ(-0.14))
+          .multiply(new THREE.Matrix4().makeScale(mw, mh, 1)),
+      );
+      watchedMark.visible = watched.has(f.slug);
+      watchedMark.name = `watched-${f.key}`;
+      scene.add(watchedMark);
+      features.push({ ...f, mesh: mesh as FeatureOut['mesh'], watchedMark, quad: P.quad(u - w / 2, u + w / 2, y - h / 2, y + h / 2, 0.145), base: 1 });
     }
   }
   // 12번가 재즈바: 문 위 음표 네온, 남쪽 JAZZ 세로 간판, 처마 띠 아래 바랜 음반점 간판

@@ -12,6 +12,7 @@ import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
 import { StreetSound } from './sound';
 import { wake } from '../room/sound';
+import { lastStamp, watchedMap, watchedText } from '../room/rental';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
 import { perf } from './perf';
@@ -50,6 +51,12 @@ const FEATURES = [
 ];
 /** 안내판 작품 줄의 이름: 아티스트가 있으면 '아티스트 · 곡', 없으면 옆면 제목 */
 const plateLabel = (w: Work) => (w.artist ? `${w.title} · ${w.subtitle}` : w.spine);
+/** 브라우저 대여 카드(ss-rental)에서 읽은 끝까지 본 작품 기록(slug → 마지막 관람 날짜 ISO) */
+const watched = watchedMap();
+const watchedNote = (slug: string) => {
+  const iso = watched.get(slug);
+  return iso ? watchedText(iso) : null;
+};
 
 // ── 화면 뼈대 ─────────────────────────────────────────────────
 document.querySelector('#app')!.innerHTML = `
@@ -190,7 +197,60 @@ const room = new VenueRoom($('#venue'), {
     if (p === 'error') stopRoomHush(enterToken);
   },
   onNext: (w) => switchVenueWork(w),
+  onStamped: (w) => syncWatchedWork(w.slug),
 });
+
+function syncWatchedDom() {
+  root.querySelectorAll<HTMLElement>('#sign .line[data-work]').forEach((b) => {
+    const slug = b.dataset.work!;
+    const w = bySlug(slug);
+    const v = venueById(b.dataset.go);
+    if (!w || !v) return;
+    const note = watchedNote(slug);
+    if (note) b.dataset.watched = watched.get(slug)!;
+    else delete b.dataset.watched;
+    b.querySelector('.sr')!.textContent = note ? `${plateLabel(w)} — ${v.name}에서 보기, ${note}` : `${plateLabel(w)} — ${v.name}에서 보기`;
+  });
+  root.querySelectorAll<HTMLElement>('.poster[data-work]').forEach((b) => {
+    const slug = b.dataset.work!;
+    const w = bySlug(slug);
+    const v = venueById(b.dataset.venue);
+    if (!w || !v) return;
+    const note = watchedNote(slug);
+    if (note) b.dataset.watched = watched.get(slug)!;
+    else delete b.dataset.watched;
+    const kind = v.id === 'gallery' ? '작품' : '포스터';
+    b.querySelector('.sr')!.textContent = `${kind}: ${w.title}, ${v.kind}, ${runtimeText(w.runtime)}${note ? `, ${note}` : ''}`;
+  });
+  root.querySelectorAll<HTMLElement>('.chalk-line[data-work]').forEach((b) => {
+    const slug = b.dataset.work!;
+    const w = bySlug(slug);
+    if (!w) return;
+    const note = watchedNote(slug);
+    if (note) b.dataset.watched = watched.get(slug)!;
+    else delete b.dataset.watched;
+    b.querySelector('.sr')!.textContent = `셋 리스트: ${w.title}, ${venueById('bar')!.kind}, ${runtimeText(w.runtime)}${note ? `, ${note}` : ''}`;
+  });
+  root.querySelectorAll<HTMLElement>('.feature[data-work]').forEach((b) => {
+    const slug = b.dataset.work!;
+    const w = bySlug(slug);
+    if (!w) return;
+    const note = watchedNote(slug);
+    if (note) b.dataset.watched = watched.get(slug)!;
+    else delete b.dataset.watched;
+    b.setAttribute('aria-label', `${w.title} 감상실 입장${note ? `, ${note}` : ''}`);
+  });
+  if (at) renderBill();
+}
+
+function syncWatchedWork(slug: string) {
+  // 저장소가 막혀 쓰지 못한 경우(lastStamp가 null)에는 표식을 올리지 않는다
+  const iso = lastStamp(slug);
+  if (!iso) return;
+  watched.set(slug, iso);
+  syncWatchedDom();
+  world?.setWatched(new Set(watched.keys()));
+}
 
 // ── 카메라 받침 ──────────────────────────────────────────────
 // yaw 0 = 북쪽(-z)을 본다, + = 왼쪽으로 돈다
@@ -208,6 +268,7 @@ const startPose = () => {
 // ── 시작 ─────────────────────────────────────────────────────
 async function boot() {
   perf.end('bundle');
+  syncWatchedDom();
   await fontsReady();
   const q0 = new URLSearchParams(location.search).get('q');
   perf.start('world-init');
@@ -224,6 +285,7 @@ async function boot() {
   await world.build(
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
     (p) => loading.set(p),
+    new Set(watched.keys()),
   );
   root.toggleAttribute('data-busted-player', world.hasBustedPlayer);
   if (eggsAllowed && (forcedGhost || (!navigator.webdriver && !ghostSeen()))) world.addHillGhost(forcedGhost);
@@ -979,13 +1041,14 @@ function renderBill() {
     bill.innerHTML = '';
     return;
   }
+  const seen = watchedNote(w.slug);
   bill.innerHTML = `
     <p>${e(at.name)} · ${e(at.kind)}</p>
     <h3>${e(w.title)}</h3>
     <p lang="en">${e(w.subtitle)}</p>
     <p>“${e(w.backline)}”</p>
     <p>${e(w.description)}</p>
-    <p>상영 시간 ${runtimeText(w.runtime)}, ${w.artist ? '아티스트' : '원작'} ${e(w.artist || w.sourceTitle)}</p>`;
+    <p>상영 시간 ${runtimeText(w.runtime)}, ${w.artist ? '아티스트' : '원작'} ${e(w.artist || w.sourceTitle)}</p>${seen ? `\n    <p class="bill-watched">${e(seen)}</p>` : ''}`;
 }
 root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
   const b = (ev.target as Element).closest<HTMLButtonElement>('button[data-work]');
@@ -1605,7 +1668,11 @@ function openSheet(from: HTMLElement | null) {
             .map((w) => {
               const line = root.querySelector<HTMLElement>(`#sign .line[data-line="${CSS.escape(w.slug)}"]`);
               const work = line?.dataset.work ? ` data-work="${e(line.dataset.work)}"` : '';
-              return `<li><button class="sheet-line" type="button" data-go="${g.venue.id}"${work}><span aria-hidden="true">${e(w.label)}</span><span class="sr">${e(line?.textContent ?? w.label)}</span></button></li>`;
+              const seen = line?.dataset.watched ? ` data-watched="${e(line.dataset.watched)}"` : '';
+              const mark = seen
+                ? '<span class="sheet-mark" aria-hidden="true"><svg viewBox="0 0 24 16" width="22" height="15"><path class="stub" d="M2 2h20v3.2a2.8 2.8 0 0 0 0 5.6V14H2v-3.2a2.8 2.8 0 0 0 0-5.6Z"/><path class="chk" d="m8.2 8.2 2.6 2.6 5.2-5.4"/></svg></span>'
+                : '';
+              return `<li><button class="sheet-line" type="button" data-go="${g.venue.id}"${work}${seen}><span class="sheet-label" aria-hidden="true">${e(w.label)}</span>${mark}<span class="sr">${e(line?.textContent ?? w.label)}</span></button></li>`;
             })
             .join('')}</ul>
         </li>`,

@@ -19,7 +19,7 @@ import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
+import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
@@ -64,6 +64,7 @@ export class StreetWorld {
   /** 버튼과 강조가 올라가는 안내판(가까이 마주 선 판, 없으면 -1) */
   private activeSign = -1;
   private specs: WorkSpec[] = [];
+  private watched = new Set<string>();
   private posterGlow = new Map<string, { cur: number; hover: number; sel: number }>();
   private doorState = new Map<VenueId, { cur: number; open: number; hover: number; glow: number }>();
   private signTarget: UV | null = null;
@@ -154,8 +155,9 @@ export class StreetWorld {
   }
 
   /** 재질을 그리고, 거리를 짓는다. progress(0..1) */
-  async build(specs: WorkSpec[], progress: (p: number) => void) {
+  async build(specs: WorkSpec[], progress: (p: number) => void, watched?: ReadonlySet<string>) {
     this.specs = specs;
+    this.watched = new Set(watched ?? []);
     // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
     // 작품 표지는 기다리지 않는다: 텍스처를 그리는 동안 나란히 받고, 거리는 표지 없이 먼저 짓는다(#99).
     // 표지가 오면 three가 그 텍스처를 올리고, 표지를 그려 넣은 판(입간판·기획전 배너)은 다시 그린다
@@ -353,7 +355,7 @@ export class StreetWorld {
         signs: SIGNS.filter((o) => o !== sg).map((o) => ({ x: o.x, z: o.z })),
       };
       this.signInfo[i] = { here: sg.here, groups, map };
-      return directory(groups, SIGN.w / SIGN.h, { here: sg.here, res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512, map });
+      return directory(groups, SIGN.w / SIGN.h, { here: sg.here, res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512, map, watched: this.watched });
     });
     perf.end('signs');
     const covers = this.covers.textures;
@@ -437,6 +439,7 @@ export class StreetWorld {
         // 재즈바 벽에 남겨 둔 옛 음반점 간판
         barGhost: ghostSign('12번가 음반점', '12TH ST. RECORDS', 4.4 / 0.78),
         features,
+        watchedStub: watchedStub(),
         props: {
           banners: [banner('아트스트리트', '가을 밤 프로그램', '#7a2a2a'), banner(hallV.name, '오늘의 공연', '#33395f'), banner(galV.name, '이별하는 돌', '#2f4f45')],
           chalk: chalkboard(cafeV.en),
@@ -473,6 +476,7 @@ export class StreetWorld {
       },
       list,
       this.high,
+      this.watched,
     );
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
@@ -727,6 +731,19 @@ export class StreetWorld {
   }
   setDoorOpen(id: VenueId | null) {
     for (const [k, s] of this.doorState) s.open = k === id ? 1 : 0;
+  }
+  /** 끝까지 본 작품 표식을 갱신한다: 포스터 모서리는 visible 토글, 안내판은 표시 줄이 바뀌면 다시 그린다 */
+  setWatched(next: ReadonlySet<string>) {
+    const changed: string[] = [];
+    for (const slug of next) if (!this.watched.has(slug)) changed.push(slug);
+    for (const slug of this.watched) if (!next.has(slug)) changed.push(slug);
+    if (!changed.length) return;
+    this.watched = new Set(next);
+    for (const [slug, p] of this.district.posters) p.watchedMark.visible = this.watched.has(slug);
+    for (const f of this.district.features) f.watchedMark.visible = this.watched.has(f.slug);
+    if (changed.some((slug) => this.dirs[0]?.lines.has(slug))) {
+      for (const d of this.dirs) d.redraw(this.watched);
+    }
   }
   setTransom(id: VenueId, title: string) {
     const d = this.district.doors.get(id)!;
