@@ -448,7 +448,7 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-seek { flex-basis: 80px; min-width: 80px; }
   .v-bar::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
   .v-bar > [data-act] { order: 2; }
-  .v-bar > .v-play { order: 0; }
+  .v-bar > .v-play, .v-bar > .v-next { order: 0; }
   .v-ctrls { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
   .v-ctrls::-webkit-scrollbar { display: none; }
   /* 옆으로 더 있음을 알리게 오른쪽 끝을 흐리게 */

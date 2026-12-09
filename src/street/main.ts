@@ -185,7 +185,10 @@ let speechStart = Infinity;
 const room = new VenueRoom($('#venue'), {
   reduced,
   onExit: () => leaveVenue(),
-  onPhase: (p) => world?.room?.setPhase(p),
+  onPhase: (p) => {
+    world?.room?.setPhase(p);
+    if (p === 'error') stopRoomHush(enterToken);
+  },
   onNext: (w) => switchVenueWork(w),
 });
 
@@ -1116,11 +1119,11 @@ function enter() {
   const three = !v.game && !!w;
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
+  const token = ++enterToken;
   if (v.game) room.openGame(v);
   else if (w) room.open(w, v, { stage: three ? stage : undefined, nextWork: nextWorkOf(v, w) });
   root.classList.add('inside');
   curtain.classList.add('on');
-  const token = ++enterToken;
   setTimeout(async () => {
     if (mode !== 'venue' || token !== enterToken) return;
     sound.pause(true);
@@ -1136,22 +1139,17 @@ function enter() {
     roomFrame(performance.now(), 0);
     requestAnimationFrame(() => curtain.classList.remove('on'));
     // 작품이 준비될 때까지: 88번가 피아노홀은 객석이 웅성이고 차임이 울린다, 12번가 재즈바는 베이스 주자가 줄을 고른다
-    if (v.id === 'hall' || v.id === 'bar') roomHush = sound.roomWait(v.id);
+    if (!room.failed && (v.id === 'hall' || v.id === 'bar')) startRoomHush(token, v.id);
     await Promise.all([r.arrive(reduced()), room.whenReady()]);
-    if (mode !== 'venue' || token !== enterToken || room.failed) {
-      stopRoomHush();
-      return;
-    }
-    stopRoomHush();
+    if (mode !== 'venue' || token !== enterToken) return;
+    stopRoomHush(token);
+    if (room.failed) return;
     // 극장은 조명이 낮아지며 영사기가 돌고, 카운트다운이 끝나면 잦아든다
-    if (v.id === 'cinema') {
-      roomHush = sound.roomWait('cinema');
-      const hush = roomHush;
-      roomHushTimer = window.setTimeout(() => hush(), reduced() ? 0 : 4800);
-    }
+    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : 4800);
     await r.stage(reduced());
-    if (mode !== 'venue' || token !== enterToken || room.failed) {
-      stopRoomHush();
+    if (mode !== 'venue' || token !== enterToken) return;
+    if (room.failed) {
+      stopRoomHush(token);
       return;
     }
     staged();
@@ -1172,36 +1170,39 @@ function switchVenueWork(next: Work) {
   room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true });
   if (!r) return;
   void (async () => {
-    if (v.id === 'hall' || v.id === 'bar') roomHush = sound.roomWait(v.id);
+    if (!room.failed && (v.id === 'hall' || v.id === 'bar')) startRoomHush(token, v.id);
     await Promise.all([r.intermission(reduced()), room.whenReady()]);
-    if (mode !== 'venue' || token !== enterToken || room.failed) {
-      stopRoomHush();
-      return;
-    }
-    stopRoomHush();
-    if (v.id === 'cinema') {
-      roomHush = sound.roomWait('cinema');
-      const hush = roomHush;
-      roomHushTimer = window.setTimeout(() => hush(), reduced() ? 0 : 4800);
-    }
+    if (mode !== 'venue' || token !== enterToken) return;
+    stopRoomHush(token);
+    if (room.failed) return;
+    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : 4800);
     await r.stage(reduced());
-    if (mode !== 'venue' || token !== enterToken || room.failed) {
-      stopRoomHush();
+    if (mode !== 'venue' || token !== enterToken) return;
+    if (room.failed) {
+      stopRoomHush(token);
       return;
     }
     staged();
   })();
 }
 let enterToken = 0;
-let roomHush: (() => void) | null = null;
-let roomHushTimer = 0;
+let roomHush: { token: number; stop: () => void; timer: number } | null = null;
 let venueSwitched = false;
 let venueBackUrl: string | null = null;
-function stopRoomHush() {
-  clearTimeout(roomHushTimer);
-  roomHushTimer = 0;
-  roomHush?.();
+function startRoomHush(token: number, kind: 'hall' | 'bar' | 'cinema', autoStopMs?: number) {
+  if (mode !== 'venue' || token !== enterToken) return;
+  stopRoomHush();
+  const entry = { token, stop: sound.roomWait(kind), timer: 0 };
+  if (autoStopMs !== undefined) entry.timer = window.setTimeout(() => stopRoomHush(token), autoStopMs);
+  roomHush = entry;
+}
+function stopRoomHush(token?: number) {
+  if (!roomHush) return;
+  if (token !== undefined && roomHush.token !== token) return;
+  clearTimeout(roomHush.timer);
+  const stop = roomHush.stop;
   roomHush = null;
+  stop();
 }
 function leaveVenue(fromHistory = false) {
   if (mode !== 'venue') return;

@@ -242,3 +242,139 @@ test('키보드 접근성: 끝난 뒤 Tab으로 다음 곡 버튼에 닿아 Ente
   await expect(page.locator('.poster[data-work="la-rue-des-souvenirs"]')).toBeFocused();
   expect(errors).toEqual([]);
 });
+
+/** StreetSound.roomWait의 fade-in(0.6s) / fade-out(0.35s)을 AudioParam 단위로 기록한다 */
+async function installRoomWaitTracker(page) {
+  await page.addInitScript(() => {
+    const map = new WeakMap();
+    const list = (window.__roomWaits = []);
+    const orig = AudioParam.prototype.setTargetAtTime;
+    AudioParam.prototype.setTargetAtTime = function (target, startTime, timeConstant) {
+      if (target === 1 && Math.abs(timeConstant - 0.6) < 1e-6) {
+        const rec = { id: list.length + 1, startedAt: performance.now(), stoppedAt: null };
+        map.set(this, rec);
+        list.push(rec);
+      } else if (target === 0 && Math.abs(timeConstant - 0.35) < 1e-6) {
+        const rec = map.get(this);
+        if (rec && rec.stoppedAt === null) rec.stoppedAt = performance.now();
+      }
+      return orig.call(this, target, startTime, timeConstant);
+    };
+  });
+}
+
+test('회귀(P2): 다음 작품 mount()가 동기 예외를 던져도 로딩에 멈추지 않고 오류 상태로 전환되며 대기와 자원이 정리된다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '오류 처리 회귀 검증: 데스크톱 한 번');
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await installRoomWaitTracker(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, '/works/evening-chorale');
+  await page.locator('#enter').click();
+
+  const venue = page.locator('#venue');
+  await expectPlaying(page);
+  await seekToEnd(page);
+
+  // 다음 피아노 작품의 WebGLRenderer 생성 시 동기 예외가 발생하도록 .v-host 안의 WebGL 컨텍스트만 차단한다
+  await page.evaluate(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if ((type === 'webgl2' || type === 'webgl') && this.closest('#venue .v-host')) return null;
+      return orig.call(this, type, ...args);
+    };
+  });
+
+  await venue.locator('.v-next').click();
+  await expect(venue).toHaveAttribute('data-phase', 'error', { timeout: 20_000 });
+  await expect(venue.locator('.v-over')).toBeVisible();
+  await expect(venue.locator('.v-over-line')).toHaveText('작품을 불러오지 못했습니다');
+  await expect(venue.locator('.v-host > *')).toHaveCount(0);
+  await expect(venue.locator('.v-next')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.__roomWaits.filter((w) => w.stoppedAt === null).length), { timeout: 10_000 })
+    .toBe(0);
+  expect(pageErrors).toEqual([]);
+
+  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await expect(venue).toBeHidden();
+  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+});
+
+test('회귀(P2): 일반 모션에서 다음 곡 전환 막간 중 Esc로 나갔다가 같은 방에 재입장해도 새 입장 대기음이 끊기지 않는다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '막간 중 이탈·재입장 대기음 회귀 검증: 데스크톱 한 번');
+  const errors = collectErrors(page);
+  await installRoomWaitTracker(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, '/works/evening-chorale');
+  await page.locator('#enter').click();
+
+  const venue = page.locator('#venue');
+  await expectPlaying(page);
+  await seekToEnd(page);
+
+  const before = await page.evaluate(() => window.__roomWaits.length);
+  expect(before).toBeGreaterThanOrEqual(1);
+
+  // 다음 곡 전환 시작 → 막간 대기음이 켜진 직후 Esc로 이탈
+  await venue.locator('.v-next').click();
+  await expect.poll(() => page.evaluate(() => window.__roomWaits.length), { timeout: 10_000 }).toBe(before + 1);
+  await page.keyboard.press('Escape');
+  await expect(venue).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__roomWaits.at(-1)?.stoppedAt !== null), { timeout: 5_000 }).toBe(true);
+
+  // 같은 공연장에 바로 재입장: 캐시된 방의 arrive()가 이전 막간을 취소해도 새 입장 대기음은 유지돼야 한다
+  await page.locator('#enter').click();
+  await expect.poll(() => page.evaluate(() => window.__roomWaits.length), { timeout: 10_000 }).toBe(before + 2);
+  await page.waitForTimeout(700);
+  const reenterWait = await page.evaluate(() => window.__roomWaits.at(-1));
+  expect(reenterWait.stoppedAt, '이전 전환 토큰이 새 입장 대기음을 끄지 않아야 한다').toBeNull();
+
+  // 입장 연출이 끝나고 재생이 시작되면 새 입장 대기음도 정상 종료된다
+  await expectPlaying(page);
+  await expect.poll(() => page.evaluate(() => window.__roomWaits.at(-1)?.stoppedAt !== null), { timeout: 10_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('회귀(P3): 720px 이하에서 다음 곡 버튼이 다시 보기와 같은 줄·시각 순서·Tab 순서로 놓이고 끝 화면 글줄과 겹치지 않는다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '좁은 화면 뷰포트 순회·키보드 Tab 검증: 데스크톱 한 번');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/works/evening-chorale');
+  await page.locator('#enter').click();
+
+  const venue = page.locator('#venue');
+  await expectPlaying(page);
+  await seekToEnd(page);
+
+  for (const [w, h] of [
+    [390, 664],
+    [320, 640],
+  ]) {
+    await page.setViewportSize({ width: w, height: h });
+    const bar = venue.locator('.v-bar');
+    const play = venue.locator('.v-play');
+    const next = venue.locator('.v-next');
+    const seek = venue.locator('.v-seek');
+    await expect
+      .poll(async () => {
+        const [b, l] = await Promise.all([bar.boundingBox(), venue.locator('.v-over-line').boundingBox()]);
+        return !!b && !!l && l.y + l.height <= b.y;
+      }, { message: `${w}×${h} 끝 화면 글줄이 조작 줄 위에` })
+      .toBe(true);
+
+    const [pBox, nBox, sBox] = await Promise.all([play.boundingBox(), next.boundingBox(), seek.boundingBox()]);
+    expect(Math.abs(pBox.y - nBox.y), `${w}×${h} 다시 보기와 다음 곡이 같은 줄`).toBeLessThan(4);
+    expect(nBox.x, `${w}×${h} 다음 곡이 다시 보기 오른쪽`).toBeGreaterThanOrEqual(pBox.x + pBox.width - 1);
+    expect(sBox.y + 4, `${w}×${h} 탐색 슬라이더가 다음 곡보다 위로 올라가지 않는다`).toBeGreaterThanOrEqual(nBox.y);
+
+    // Tab 순서가 시각 순서(다시 보기 → 다음 곡 → 탐색 슬라이더)와 일치한다
+    await play.focus();
+    await expect(play).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(seek).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});

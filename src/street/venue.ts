@@ -257,21 +257,25 @@ export class VenueRoom {
       if (token !== this.token) return;
       this.setPhase('loading');
       const host = el.querySelector<HTMLElement>('.v-host')!;
-      const inst = mod.mount(host, {
-        audio: bus.ctx,
-        output: bus.work,
-        reducedMotion: reduced,
-        onProgress: () => {},
-      });
-      this.inst = inst;
-      inst.unlock?.();
-      inst.ready.then(() => token === this.token && this.readyRes()).catch(() => {});
-      this.renderControls();
-      this.loop();
+      let inst: WorkInstance | null = null;
       try {
+        inst = mod.mount(host, {
+          audio: bus.ctx,
+          output: bus.work,
+          reducedMotion: reduced,
+          onProgress: () => {},
+        });
+        this.inst = inst;
+        inst.unlock?.();
+        inst.ready.then(() => token === this.token && this.readyRes()).catch(() => {});
+        this.renderControls();
+        this.loop();
         await Promise.all([inst.ready, intro]);
       } catch {
-        if (token === this.token) this.fail();
+        if (token === this.token) {
+          this.cleanupWork(host);
+          this.fail();
+        }
         return;
       }
       if (token !== this.token) return;
@@ -526,6 +530,25 @@ export class VenueRoom {
     // 이름은 그대로 두고 눌림 표시로 켜짐을 알린다(아이콘은 펼치기 ↔ 접기)
     b.setAttribute('aria-pressed', String(on));
     b.title = on ? '전체 화면 끄기 (F)' : '전체 화면 (F)';
+  }
+  private cleanupWork(host?: HTMLElement | null) {
+    clearTimeout(this.introTimer);
+    this.introTimer = 0;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    const prev = this.inst;
+    this.inst = null;
+    try {
+      prev?.dispose();
+    } catch {
+      /* 정리 중 예외는 무시 */
+    }
+    host?.replaceChildren();
+    const ctrls = this.el.querySelector<HTMLElement>('.v-ctrls');
+    if (ctrls) {
+      ctrls.hidden = true;
+      ctrls.replaceChildren();
+    }
   }
   private fail() {
     this.setPhase('error');
