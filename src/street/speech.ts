@@ -1,6 +1,6 @@
 import type { Work } from '../catalog';
 import { HOLDEM } from '../games/holdem/meta';
-import { VENUES, particle, placeUrl, venueById, venueOf, yawToward, type Venue } from './layout';
+import { VENUES, particle, placeUrl, venueById, venueOf, yawToward, type Venue, type VenueId } from './layout';
 
 type Kind = 'guide' | 'recommendation';
 export type SpeechPreviewKind = Kind | 'cards';
@@ -15,54 +15,154 @@ export interface SpeechLine {
   weight: number;
 }
 
-const directions = {
-  hall: '광장 북쪽 끝에',
-  bar: '광장 서쪽 앞마당 너머에',
-  cinema: '들머리에서 광장으로 오는 길 오른쪽에',
-  gallery: '들머리에서 광장으로 오는 길 왼쪽에',
-  cafe: '광장 동쪽 화단 사이 길 끝에',
+const directions: Record<VenueId, string> = {
+  hall: '광장 북쪽 끝',
+  bar: '광장 서쪽 앞마당',
+  cinema: '들머리 오른쪽',
+  gallery: '들머리 왼쪽',
+  cafe: '광장 동쪽 화단 끝',
+};
+
+type LinePart = { before: string; after: string };
+type WorkLineBuilder = (venue: Venue, title: string) => LinePart;
+
+const guideBuilders: Record<VenueId, ((venue: Venue, dir: string) => LinePart)[]> = {
+  hall: [
+    () => ({ before: '오늘 저녁엔 ', after: '에서 귀 좀 호강시켜 보세요.' }),
+    (_, dir) => ({ before: '피아노 소리에 쉬어 가려면 ', after: ` 어때요? ${dir}이에요.` }),
+  ],
+  bar: [
+    (venue) => {
+      const subject = particle(venue.name, 'subject');
+      return { before: '오늘 밤 분위기 잡으려면 ', after: subject ? `${subject} 제격이에요.` : ' 어때요?' };
+    },
+    (_, dir) => ({ before: '밤이 좀 심심하다 싶으면 ', after: ` 들러 보세요. ${dir}이에요.` }),
+  ],
+  cinema: [
+    () => ({ before: '오늘도 괜찮은 작품 걸렸대요. ', after: ' 상영표 보고 가세요.' }),
+    (_, dir) => ({ before: '불 꺼지기 전에 ', after: ` 자리 잡으세요. ${dir}이에요.` }),
+  ],
+  gallery: [
+    () => ({ before: '눈과 마음이 쉴 곳이 필요하면 ', after: ' 들어가 보세요. 시간 가는 줄 몰라요.' }),
+    (_, dir) => ({ before: '잠시 걸음을 늦추고 싶다면 ', after: ` 들러 보세요. ${dir}이에요.` }),
+  ],
+  cafe: [
+    () => ({ before: '', after: '에서 한몫 땡겨 보실래요? 저는 어제 다 잃었지만.' }),
+    (venue, dir) => {
+      const topic = particle(venue.name, 'topic');
+      return { before: '오늘 운 좀 믿어 보실래요? ', after: topic ? `${topic} ${dir}이에요.` : `, ${dir}이에요.` };
+    },
+  ],
+};
+
+const workBuilders: Record<Exclude<VenueId, 'cafe'>, WorkLineBuilder[]> = {
+  hall: [
+    (venue, title) => {
+      const object = particle(title, 'object');
+      return {
+        before: `${venue.name}에서 `,
+        after: object ? `${object} 들어 보세요. 하루 피로가 싹 풀려요.` : ' 한 곡 들어 보세요. 하루 피로가 싹 풀려요.',
+      };
+    },
+    (venue, title) => {
+      const topic = particle(title, 'topic');
+      return topic
+        ? { before: '', after: `${topic} ${venue.name}에서 들어야 제맛이에요.` }
+        : { before: `${venue.name}, `, after: ' 한 곡이면 마음이 차분해져요.' };
+    },
+  ],
+  bar: [
+    (venue, title) => {
+      const subject = particle(title, 'subject');
+      return { before: `${venue.name}, `, after: `${subject ?? ''} 나올 때쯤 들어가면 딱이에요.` };
+    },
+    (venue, title) => {
+      const object = particle(title, 'object');
+      return object
+        ? { before: `${venue.name}에서 `, after: `${object} 틀어 놓으면 발길이 안 떨어져요.` }
+        : { before: `${venue.name}, `, after: ' 흐르는 밤엔 그냥 지나치기 아쉽죠.' };
+    },
+  ],
+  cinema: [
+    (venue, title) => {
+      const object = particle(title, 'object');
+      return object
+        ? { before: `${venue.name}에서 지금 `, after: `${object} 상영 중이래요. 팝콘은 각자.` }
+        : { before: `${venue.name}, 지금 `, after: ' 상영 중이래요. 팝콘은 각자.' };
+    },
+    (venue, title) => {
+      const subject = particle(title, 'subject');
+      return { before: `지금 ${venue.name}에 `, after: `${subject ?? ''} 걸렸대요. 막 내리기 전에 보고 가세요.` };
+    },
+  ],
+  gallery: [
+    (venue, title) => {
+      const subject = particle(title, 'subject');
+      return { before: `${venue.name}에 `, after: `${subject ?? ''} 걸렸던데, 한참 서 있게 되더라고요.` };
+    },
+    (venue, title) => {
+      const object = particle(title, 'object');
+      return object
+        ? { before: `${venue.name}에서 `, after: `${object} 보고 나면 여운이 꽤 오래 남아요.` }
+        : { before: `${venue.name}, `, after: ' 앞에 서면 여운이 꽤 오래 남아요.' };
+    },
+  ],
 };
 
 export const CARD_LINE: SpeechLine = { kind: 'cards', before: '…거기서 콜만 안 했어도.', weight: 1 };
 
 export function speechLines(works: Work[], displayed: Set<string>, featured: Set<string>): SpeechLine[] {
-  const guides = VENUES.map((venue): SpeechLine => {
-    const subject = particle(venue.name, 'subject');
-    const direction = directions[venue.id];
-    return {
+  const guides = VENUES.flatMap((venue) => {
+    const dir = directions[venue.id];
+    return guideBuilders[venue.id].map((build): SpeechLine => ({
       kind: 'guide',
-      before: subject ? `${direction} ` : '',
+      ...build(venue, dir),
       name: venue.name,
-      after: subject ? `${subject} 있어요.` : `? ${direction} 있어요.`,
       venue,
       weight: 1,
-    };
+    }));
   });
-  const action = { hall: '들어 보세요', bar: '들어 보세요', cinema: '보고 가세요', gallery: '만나 보세요', cafe: '앉아 보세요' };
-  const recommend = (venue: Venue, title: string, work?: Work): SpeechLine => {
-    const suffix = venue.game ? '에' : particle(title, 'object');
-    return {
+  const venueCounts = new Map<VenueId, number>();
+  const recommendations: SpeechLine[] = [];
+  for (const work of works) {
+    const venueId = venueOf(work);
+    const rank = venueCounts.get(venueId) ?? 0;
+    venueCounts.set(venueId, rank + 1);
+    if (!displayed.has(work.slug) || venueId === 'cafe') continue;
+    const venue = venueById(venueId)!;
+    const templates = workBuilders[venueId];
+    const part = templates[rank % templates.length](venue, work.title);
+    recommendations.push({
       kind: 'recommendation',
-      before: suffix ? `${venue.name}에서 ` : '',
-      name: `〈${title}〉`,
-      after: suffix ? `${suffix} ${action[venue.id]}.` : `, ${venue.name}에서 ${action[venue.id]}.`,
+      ...part,
+      name: `〈${work.title}〉`,
       venue,
       work,
-      weight: work && featured.has(work.slug) ? 4 : 1,
-    };
-  };
-  const recommendations = works.filter((work) => displayed.has(work.slug))
-    .map((work) => recommend(venueById(venueOf(work))!, work.title, work));
+      weight: featured.has(work.slug) ? 4 : 1,
+    });
+  }
   const cardRoom = VENUES.find((venue) => venue.game === 'holdem');
-  if (cardRoom) recommendations.push(recommend(cardRoom, HOLDEM.title));
+  if (cardRoom) {
+    recommendations.push({
+      kind: 'recommendation',
+      before: `${cardRoom.name} `,
+      name: `〈${HOLDEM.title}〉`,
+      after: '에 앉아 보실래요? 한 판만 이겨도 본전이에요.',
+      venue: cardRoom,
+      weight: 1,
+    });
+  }
   return [...guides, ...recommendations];
 }
 
+/** 보행자가 작품 추천 대신 장소 권유(안내)를 고르는 비중 */
+const GUIDE_RATIO = 0.3;
+
 export function pickSpeech(lines: SpeechLine[], kind: Speaker, heard: Set<SpeechLine>, random = Math.random): SpeechLine | undefined {
   if (kind === 'cards') return heard.has(CARD_LINE) ? undefined : CARD_LINE;
-  // 보행자는 안내와 추천을 반반 고른다. 다 들은 종류는 남은 쪽으로 넘긴다.
+  // 보행자는 작품 추천을 더 자주(7:3) 고른다. 다 들은 종류는 남은 쪽으로 넘긴다.
   if (kind === 'walker') {
-    const first = random() < 0.5 ? 'guide' : 'recommendation';
+    const first = random() < GUIDE_RATIO ? 'guide' : 'recommendation';
     return pickSpeech(lines, first, heard, random) ?? pickSpeech(lines, first === 'guide' ? 'recommendation' : 'guide', heard, random);
   }
   const available = lines.filter((line) => line.kind === kind && !heard.has(line));
