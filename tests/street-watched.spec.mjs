@@ -254,3 +254,153 @@ test('localStorage가 차단된 환경에서도 오류 없이 표식만 생략�
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
   expect(errors).toEqual([]);
 });
+
+test('회귀(P2): 서울 자정 이후(UTC 전날) 관람 종료 시 UTC가 아닌 현지 달력 날짜로 저장·표시된다', async ({ browser, isMobile }) => {
+  test.skip(isMobile, '현지 시간대 자정 경계 회귀 검증: 데스크톱 한 번');
+  const context = await browser.newContext({
+    timezoneId: 'Asia/Seoul',
+    viewport: { width: 1440, height: 900 },
+    locale: 'ko-KR',
+  });
+  // UTC 2026-12-09 15:30:00 = Asia/Seoul 2026-12-10 00:30:00
+  await context.addInitScript(() => {
+    const OrigDate = Date;
+    const FIXED_MS = OrigDate.parse('2026-12-09T15:30:00Z');
+    window.Date = new Proxy(OrigDate, {
+      construct(target, args, newTarget) {
+        return args.length === 0 ? Reflect.construct(target, [FIXED_MS], newTarget) : Reflect.construct(target, args, newTarget);
+      },
+      apply() {
+        return new OrigDate(FIXED_MS).toString();
+      },
+    });
+  });
+
+  const page = await context.newPage();
+  const errors = collectErrors(page);
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, '/works/parting-stone?q=low&npc=0');
+    await page.locator('#enter').click();
+    const venue = page.locator('#venue');
+    await expectPlaying(page);
+    await seekToEnd(page);
+
+    const card = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-rental') || '{}'));
+    expect(card['parting-stone']).toEqual(['2026-12-10']);
+
+    await venue.getByRole('button', { name: '나가기', exact: true }).click();
+    await expect(venue).toBeHidden();
+    await expect(page.locator('#bill .bill-watched')).toHaveText('12월 10일에 봄');
+    await expect(page.locator('.poster[data-work="parting-stone"]')).toHaveAttribute('data-watched', '2026-12-10');
+    await expect(page.locator('#sign .line[data-work="parting-stone"] .sr')).toHaveText('이별하는 돌 — 1번가 갤러리에서 보기, 12월 10일에 봄');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('회귀(P3): 손상된 날짜 문자열은 무시하고 실제 달력의 마지막 유효 날짜만 표식에 사용한다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '손상 날짜 필터링 회귀 검증: 데스크톱 한 번');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'ss-rental',
+      JSON.stringify({
+        'love-affair': ['2026-12-08', '2026-02-31'],
+        'evening-chorale': ['2024-02-29'],
+        '1917': ['2026-02-31', '2026-02-29', 'not-a-date', '2026-13-01'],
+      }),
+    );
+  });
+
+  await open(page, '/?q=low&npc=0');
+  const nav = page.getByRole('navigation', { name: '표지판' });
+  await expect(nav.getByRole('button', { name: 'Love Affair — 24번가 극장에서 보기, 12월 8일에 봄', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '저녁 종소리 · Evening Chorale — 88번가 피아노홀에서 보기, 2월 29일에 봄', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '1917 — 24번가 극장에서 보기', exact: true })).toBeVisible();
+  await expect(page.locator('#sign .line[data-work="1917"]')).not.toHaveAttribute('data-watched', /.+/);
+
+  await open(page, '/works/love-affair?q=low&npc=0');
+  await expect(page.locator('#bill .bill-watched')).toHaveText('12월 8일에 봄');
+  await expect(page.locator('.poster[data-work="love-affair"]')).toHaveAttribute('data-watched', '2026-12-08');
+  await expect(page.locator('.poster[data-work="1917"]')).not.toHaveAttribute('data-watched', /.+/);
+
+  await open(page, '/works/1917?q=low&npc=0');
+  await expect(page.locator('#bill .bill-watched')).toHaveCount(0);
+  await expect(page.locator('.poster[data-work="1917"]')).not.toHaveAttribute('data-watched', /.+/);
+
+  await open(page, '/works/evening-chorale?q=low&npc=0');
+  await expect(page.locator('#bill .bill-watched')).toHaveText('2월 29일에 봄');
+
+  // /video 대여 카드에서도 손상된 날짜는 제외되고 유효 기록 1건만 보인다
+  await page.goto('/video/works/love-affair');
+  await expect(page.locator('.face.back .stamp-cell b')).toHaveText(['12.08']);
+  expect(errors).toEqual([]);
+});
+
+test('회귀(P3): 빈 기록 첫 로딩에서는 반쪽 입장권 텍스처 생성·GPU 업로드가 0회이고 관람 완료 후에만 지연 생성·표시된다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '지연 텍스처 생성·GPU 업로드 회귀 검증: 데스크톱 한 번');
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const stubCanvases = new Set();
+    const stats = (window.__watchedStubStats = { draws: 0, uploads: 0 });
+    const origFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+      if (String(text) === '입장권') {
+        stubCanvases.add(this.canvas);
+        stats.draws++;
+      }
+      return origFillText.call(this, text, ...rest);
+    };
+    for (const Ctor of [window.WebGL2RenderingContext, window.WebGLRenderingContext].filter(Boolean)) {
+      for (const method of ['texImage2D', 'texSubImage2D']) {
+        const orig = Ctor.prototype[method];
+        if (typeof orig !== 'function') continue;
+        Ctor.prototype[method] = function (...args) {
+          const src = args[args.length - 1];
+          if (src && stubCanvases.has(src)) stats.uploads++;
+          return orig.apply(this, args);
+        };
+      }
+    }
+  });
+
+  const coverLoaded = page.waitForResponse((r) => r.url().includes('/covers/love-affair.webp') && r.status() === 200);
+  await open(page, '/works/love-affair?q=low&npc=0');
+  await coverLoaded;
+  await waitFrames(page, 6);
+
+  // 빈 카드 첫 로딩: 배지 캔버스 생성 0회, GPU 업로드 0회
+  const beforeStats = await page.evaluate(() => ({ ...window.__watchedStubStats }));
+  expect(beforeStats).toEqual({ draws: 0, uploads: 0 });
+
+  const posterBox = await page.locator('.poster[data-work="love-affair"]').boundingBox();
+  expect(posterBox).not.toBeNull();
+  const cornerClip = {
+    x: Math.max(0, Math.floor(posterBox.x + posterBox.width * 0.52)),
+    y: Math.max(0, Math.floor(posterBox.y)),
+    width: Math.max(16, Math.ceil(posterBox.width * 0.48)),
+    height: Math.max(16, Math.ceil(posterBox.height * 0.34)),
+  };
+  const beforeCorner = await page.locator('#view').screenshot({ clip: cornerClip });
+
+  // 감상 완료 후 복귀: 배지가 지연 생성·업로드되고 화면에 표시된다
+  await page.locator('#enter').click();
+  const venue = page.locator('#venue');
+  await expectPlaying(page);
+  await seekToEnd(page);
+  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await expect(venue).toBeHidden();
+  await expect(page.locator('#curtain')).not.toHaveClass(/on/);
+  await waitFrames(page, 6);
+
+  const afterStats = await page.evaluate(() => ({ ...window.__watchedStubStats }));
+  expect(afterStats.draws).toBe(1);
+  expect(afterStats.uploads).toBeGreaterThanOrEqual(1);
+  const afterCorner = await page.locator('#view').screenshot({ clip: cornerClip });
+  expect(afterCorner.equals(beforeCorner), '지연 생성된 반쪽 입장권 표식이 포스터 모서리에 그려져야 한다').toBe(false);
+  expect(errors).toEqual([]);
+});
