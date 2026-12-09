@@ -6,7 +6,7 @@
 import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, slotBlocked, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
 import { VenueRoom, preloadGame } from './venue';
 import { HOLDEM } from '../games/holdem/meta';
@@ -363,6 +363,8 @@ function frame(now: number) {
   }
   if (mode === 'street' || mode === 'front') walk(dt);
   if (mode === 'travel') travelStep(dt);
+  // 옮겨 서다 멈춘 속도는 곧바로 이어 가는 다음 포스터 고르기에만 쓴다
+  else if (glideVel.x || glideVel.z || glideVel.yaw) Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
   const cam = world.camera;
   const bob = reduced() ? 0 : Math.sin(rig.stride * 2) * 0.028 * Math.min(1, rig.bob);
   cam.position.set(rig.x, EYE + bob, rig.z);
@@ -614,9 +616,93 @@ interface Pose {
 function standAt(to: Pose) {
   Object.assign(rig, { x: to.x, z: to.z, yaw: to.yaw, pitch: to.pitch, lift: to.lift ?? 0, liftTo: to.lift ?? 0 });
 }
-interface Travel { pts: { x: number; z: number }[]; i: number; to: Pose; v: number; done: () => void; settle: number; free: boolean }
+/**
+ * 건물 앞에서 옆 포스터로 옮겨 설 때: 돌아서 걷지 않고 정면을 본 채 옆으로 미끄러진다(#131).
+ * from에서 to까지 dur초 동안 3차 에르미트 곡선으로 간다. 처음 속도는 직전 움직임(옮겨 서는 중에 또 누른 경우)을 잇는다.
+ * lean: 가는 쪽으로 살짝 돌렸다가 돌아오는 고개의 크기(라디안)
+ */
+interface Glide {
+  from: { x: number; z: number; yaw: number; pitch: number };
+  yaw: number;
+  v0: { x: number; z: number; yaw: number };
+  t: number;
+  dur: number;
+  lean: number;
+}
+interface Travel { pts: { x: number; z: number }[]; i: number; to: Pose; v: number; done: () => void; settle: number; free: boolean; glide?: Glide }
 let travel: Travel | null = null;
-function goTo(to: Pose, done: () => void, free = false) {
+/** 옆으로 미끄러지는 중의 속도(초당 x·z·yaw). 옮겨 서는 중에 다음 포스터를 고르면 새 길이 이 속도에서 이어진다 */
+const glideVel = { x: 0, z: 0, yaw: 0 };
+/** 미끄러져 옮겨 설 수 있는 거리(가장 넓은 88번가 피아노홀 정면의 끝 포스터끼리 18.7m)와, 처음 고개와 도착 고개의 차이(이보다 크면 돌아서 걷는다) */
+const GLIDE_MAX = 20,
+  GLIDE_TURN = 0.7;
+/** 가는 쪽으로 돌리는 고개의 상한(라디안). 짧게 옮길수록 작다 */
+const GLIDE_LEAN = 0.24;
+function glideFor(to: Pose, pts: { x: number; z: number }[]): Glide | undefined {
+  // 건물 앞에 서서(정면을 보며) 같은 정면의 다른 자리로, 가로막는 것 없이 곧게 갈 수 있을 때만
+  if (mode !== 'front' || pts.length !== 1) return;
+  const dx = to.x - rig.x,
+    dz = to.z - rig.z;
+  const dist = Math.hypot(dx, dz);
+  const yaw = rig.yaw + wrapAngle(to.yaw - rig.yaw);
+  if (dist > GLIDE_MAX || Math.abs(yaw - rig.yaw) > GLIDE_TURN) return;
+  // 거리에 따라 0.7초(바로 옆 1.3m는 1.3초) ~ 3.7초(정면 끝에서 끝)
+  const dur = clamp(0.45 + 0.75 * Math.sqrt(dist), 0.7, 3.7);
+  // 가는 쪽(정면 기준 왼쪽·오른쪽)으로 살짝: 옆으로 갈수록, 멀리 갈수록 조금 더
+  const side = dist > 1e-3 ? wrapAngle(yawToward(dx, dz) - yaw) : 0;
+  const lean = clamp(side, -1, 1) * Math.min(1, dist / 6) * GLIDE_LEAN;
+  // 이어받은 속도 때문에 곡선은 곧은 길에서 벗어난다(가던 쪽을 되돌릴 때 특히). 그 곡선이 입간판 같은 것에 걸리면
+  // 이어받는 속도를 줄여 본다. 곧은 길(0)마저 막히면 미끄러지지 않고 걸어서 간다
+  for (const k of [1, 0.5, 0.25, 0]) {
+    const v0 = { x: glideVel.x * k, z: glideVel.z * k, yaw: glideVel.yaw * k };
+    if (glideClear(rig.x, rig.z, v0, to, dur)) return { from: { x: rig.x, z: rig.z, yaw: rig.yaw, pitch: rig.pitch }, yaw, v0, t: 0, dur, lean };
+  }
+}
+/** (x, z)에서 속도 v0로 출발해 to에 서는 에르미트 곡선이 처음부터 끝까지 걸을 수 있는 곳 위로만 지나는지 */
+function glideClear(x: number, z: number, v0: { x: number; z: number }, to: Pose, dur: number) {
+  for (let i = 1; i <= 32; i++) {
+    const s = i / 32;
+    if (!walkable(hermite(x, v0.x, to.x, s, dur)[0], hermite(z, v0.z, to.z, s, dur)[0])) return false;
+  }
+  return true;
+}
+/** 3차 에르미트(끝 속도 0): 값과 초당 변화량 */
+function hermite(a: number, va: number, b: number, s: number, dur: number) {
+  const s2 = s * s,
+    s3 = s2 * s;
+  return [
+    (2 * s3 - 3 * s2 + 1) * a + (s3 - 2 * s2 + s) * dur * va + (3 * s2 - 2 * s3) * b,
+    ((6 * s2 - 6 * s) * a + (3 * s2 - 4 * s + 1) * dur * va + (6 * s - 6 * s2) * b) / dur,
+  ];
+}
+function glideStep(tr: Travel, g: Glide, dt: number) {
+  g.t = Math.min(g.dur, g.t + dt);
+  const s = g.t / g.dur;
+  const [x, vx] = hermite(g.from.x, g.v0.x, tr.to.x, s, g.dur);
+  const [z, vz] = hermite(g.from.z, g.v0.z, tr.to.z, s, g.dur);
+  // 고개 = 처음 고개에서 도착 고개로 가는 곡선(넘치지 않는다) + 더해지는 몫.
+  // 더해지는 몫: 이어받은 회전 속도가 남기는 만큼과, 가는 쪽으로 돌렸다가 돌아오는 고개(sin²라 처음과 끝에서 갑자기 돌지 않는다).
+  // 이어 누르면 앞 길에서 돌린 고개에 또 더해지므로 이 몫만 GLIDE_LEAN 안으로 부드럽게 누른다.
+  // 처음 고개는 건드리지 않으므로 둘러보던 고개 그대로, 같은 회전 속도로 출발한다(tanh는 0에서 기울기 1)
+  const [base] = hermite(g.from.yaw, 0, g.yaw, s, g.dur);
+  const bump = Math.sin(Math.PI * s);
+  const extra = s * (1 - s) * (1 - s) * g.dur * g.v0.yaw + g.lean * bump * bump;
+  const before = rig.yaw;
+  rig.x = x;
+  rig.z = z;
+  rig.yaw = base + GLIDE_LEAN * Math.tanh(extra / GLIDE_LEAN);
+  rig.pitch = g.from.pitch + (tr.to.pitch - g.from.pitch) * s * s * (3 - 2 * s);
+  Object.assign(glideVel, { x: vx, z: vz, yaw: dt > 0 ? (rig.yaw - before) / dt : 0 });
+  // 옆걸음: 발소리는 걷는 속도보다 가볍게
+  stepSound(Math.hypot(vx, vz) * 0.6, dt);
+  if (s < 1) return;
+  Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
+  Object.assign(rig, { x: tr.to.x, z: tr.to.z, yaw: tr.to.yaw, pitch: tr.to.pitch, liftTo: tr.to.lift ?? 0 });
+  travel = null;
+  tr.done();
+}
+/** sameFront: 지금 선 건물 앞의 다른 자리로 옮겨 서는 길(옆 포스터 고르기). 그럴 때만 옆으로 미끄러질 수 있다 */
+function goTo(to: Pose, done: () => void, free = false, sameFront = false) {
   if (reduced()) {
     curtainFlash(() => {
       standAt(to);
@@ -625,17 +711,23 @@ function goTo(to: Pose, done: () => void, free = false) {
     });
     return;
   }
-  travel = { pts: route(rig.x, rig.z, to.x, to.z), i: 0, to, v: Math.hypot(rig.vx, rig.vz), done, settle: 0, free };
+  const pts = route(rig.x, rig.z, to.x, to.z);
+  const glide = sameFront && !free ? glideFor(to, pts) : undefined;
+  if (!glide) Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
+  travel = { pts, i: 0, to, v: Math.hypot(rig.vx, rig.vz), done, settle: 0, free, glide };
   rig.vx = rig.vz = 0;
   setMode('travel');
 }
 function cancelTravel() {
+  // 미끄러지던 속도(glideVel)는 남긴다: 곧바로 다음 포스터로 이어 가면 그 속도에서 출발한다
+  if (!travel?.glide) Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
   travel = null;
   setMode(at ? 'front' : 'street');
 }
 function travelStep(dt: number) {
   if (!travel) return;
   const tr = travel;
+  if (tr.glide) return glideStep(tr, tr.glide, dt);
   const target = tr.pts[tr.i];
   if (target) {
     const dx = target.x - rig.x,
@@ -704,6 +796,18 @@ function inspect(v: Venue, w: Work): Pose {
   let d = clamp(Math.max(need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)), 2.6, v.stand - 1);
   let p = onFacade(v, s.u, d);
   while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
+  if (!slotBlocked(v, s, p.x, p.z)) return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
+  // 앞에 세운 입간판이 포스터·명판을 가리면(12번가 재즈바 바깥 포스터) 가까운 옆으로 비켜 서서 포스터 쪽으로 고개를 조금 돌린다.
+  // 같은 거리면 문 쪽(정면 가운데)부터
+  const c = onFacade(v, s.u, 0);
+  const door = s.u > 0 ? -1 : 1;
+  for (let k = 1; k <= 16; k++)
+    for (const side of [door, -door]) {
+      const q = onFacade(v, s.u + side * k * 0.15, d);
+      if (!walkable(q.x, q.z) || slotBlocked(v, s, q.x, q.z)) continue;
+      const dist = Math.hypot(c.x - q.x, c.z - q.z);
+      return { x: q.x, z: q.z, yaw: yawToward(c.x - q.x, c.z - q.z), pitch: 0, lift: (mid - EYE) / dist };
+    }
   return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람·계측). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
@@ -742,12 +846,18 @@ function go(id: VenueId, slug?: string, push: boolean | 'replace' = true, then?:
   if (push === 'replace') history.replaceState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   else if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
+  const here = mode === 'front' && at === v;
   selectAt(v, w);
-  goTo(slug && w ? inspect(v, w) : overview(v), () => {
-    setMode('front');
-    showFront(true);
-    then?.();
-  });
+  goTo(
+    slug && w ? inspect(v, w) : overview(v),
+    () => {
+      setMode('front');
+      showFront(true);
+      then?.();
+    },
+    false,
+    here,
+  );
 }
 /** 주소로 바로 들어왔을 때: 그 포스터 앞에 선다 */
 function arrive(v: Venue, w: Work | null, fromUrl = false) {
@@ -795,10 +905,16 @@ function select(w: Work | null, move = true, done?: () => void) {
   if (move && mode === 'front') history.replaceState(history.state, '', frontUrl(at, w));
   if (move && (mode === 'front' || mode === 'street')) {
     const v = at;
-    goTo(inspect(v, w), () => {
-      setMode('front');
-      done?.();
-    });
+    // 건물 앞에 선 채 고르면(포스터를 누르거나 [ ]) 같은 정면의 다른 자리로 옮겨 선다
+    goTo(
+      inspect(v, w),
+      () => {
+        setMode('front');
+        done?.();
+      },
+      false,
+      mode === 'front',
+    );
   }
 }
 /** 포스터를 바꾸며 옮겨 서는 걸음(그동안에도 이전·다음 작품 버튼과 입장 버튼을 그대로 둔다) */
