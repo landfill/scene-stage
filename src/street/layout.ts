@@ -322,13 +322,14 @@ export function ro(word: string) {
 }
 
 /** 제목 뒤 문장부호를 빼고 받침을 본다. 숫자는 끝자리의 한자음, 발음을 모르는 글자는 null. */
-export function particle(word: string, kind: 'subject' | 'object') {
+export function particle(word: string, kind: 'subject' | 'object' | 'topic') {
   const last = word.normalize('NFC').match(/([\p{L}\p{N}])[^\p{L}\p{N}]*$/u)?.[1];
   if (!last) return null;
   const jong = jongseong(last.charCodeAt(0));
   if (jong === null && !/^[0-9]$/.test(last)) return null;
   const closed = jong === null ? '013678'.includes(last) : jong !== 0;
   if (kind === 'subject') return closed ? '이' : '가';
+  if (kind === 'topic') return closed ? '은' : '는';
   return closed ? '을' : '를';
 }
 

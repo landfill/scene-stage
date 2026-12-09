@@ -30,51 +30,123 @@ test.describe.configure({ timeout: 90_000 });
 
 test('조사는 한글 받침과 숫자의 한자음을 따르고 발음을 모르는 끝에는 붙이지 않는다', () => {
   expect(['피아노홀', '재즈바', '1917', '5?', '10', 'A.I.', '〈기억의 거리〉'].map((name) =>
-    [particle(name, 'subject'), particle(name, 'object')],
-  )).toEqual([['이', '을'], ['가', '를'], ['이', '을'], ['가', '를'], ['이', '을'], [null, null], ['가', '를']]);
+    [particle(name, 'subject'), particle(name, 'object'), particle(name, 'topic')],
+  )).toEqual([
+    ['이', '을', '은'],
+    ['가', '를', '는'],
+    ['이', '을', '은'],
+    ['가', '를', '는'],
+    ['이', '을', '은'],
+    [null, null, null],
+    ['가', '를', '는'],
+  ]);
 });
 
-test('다섯 건물과 현재 작품 전체 및 카드룸 게임의 문장을 짓는다', () => {
+test('다섯 장소 모두 위트 있는 대사를 2개 이상 갖고, 현재 작품과 카드룸 문장을 짓는다', () => {
   const lines = speechLines(works, new Set(works.map((work) => work.slug)), new Set());
   const sentence = ({ before, name, after }) => `${before}${name}${after}`;
   const guides = lines.filter((line) => line.kind === 'guide');
-  expect(Object.fromEntries(guides.map((line) => [line.venue.id, sentence(line)]))).toEqual({
-    hall: '광장 북쪽 끝에 88번가 피아노홀이 있어요.',
-    bar: '광장 서쪽 앞마당 너머에 12번가 재즈바가 있어요.',
-    cinema: '들머리에서 광장으로 오는 길 오른쪽에 24번가 극장이 있어요.',
-    gallery: '들머리에서 광장으로 오는 길 왼쪽에 1번가 갤러리가 있어요.',
-    cafe: '광장 동쪽 화단 사이 길 끝에 52번가 카드룸이 있어요.',
+  const guidesByVenue = Object.fromEntries(
+    ['hall', 'bar', 'cinema', 'gallery', 'cafe'].map((id) => [
+      id,
+      guides.filter((line) => line.venue.id === id).map(sentence),
+    ]),
+  );
+  for (const list of Object.values(guidesByVenue)) expect(list.length).toBeGreaterThanOrEqual(2);
+  expect(guidesByVenue).toEqual({
+    hall: [
+      '오늘 저녁엔 88번가 피아노홀에서 귀 좀 호강시켜 보세요.',
+      '피아노 소리에 쉬어 가려면 88번가 피아노홀 어때요? 광장 북쪽 끝이에요.',
+    ],
+    bar: [
+      '오늘 밤 분위기 잡으려면 12번가 재즈바가 제격이에요.',
+      '밤이 좀 심심하다 싶으면 12번가 재즈바 들러 보세요. 광장 서쪽 앞마당이에요.',
+    ],
+    cinema: [
+      '오늘도 괜찮은 작품 걸렸대요. 24번가 극장 상영표 보고 가세요.',
+      '불 꺼지기 전에 24번가 극장 자리 잡으세요. 들머리 오른쪽이에요.',
+    ],
+    gallery: [
+      '눈과 마음이 쉴 곳이 필요하면 1번가 갤러리 들어가 보세요. 시간 가는 줄 몰라요.',
+      '잠시 걸음을 늦추고 싶다면 1번가 갤러리 들러 보세요. 들머리 왼쪽이에요.',
+    ],
+    cafe: [
+      '52번가 카드룸에서 한몫 땡겨 보실래요? 저는 어제 다 잃었지만.',
+      '오늘 운 좀 믿어 보실래요? 52번가 카드룸은 광장 동쪽 화단 끝이에요.',
+    ],
   });
   const recommendations = lines.filter((line) => line.kind === 'recommendation');
   expect(Object.fromEntries(recommendations.map((line) => [line.work?.slug ?? line.venue.id, sentence(line)]))).toEqual({
-    'kenny-g': '〈Kenny G〉, 12번가 재즈바에서 들어 보세요.',
-    'love-affair': '〈Love Affair〉, 24번가 극장에서 보고 가세요.',
-    'claude-artifact': '〈After the Last Word〉, 12번가 재즈바에서 들어 보세요.',
-    '1917': '24번가 극장에서 〈1917〉을 보고 가세요.',
-    'small-hours': '〈Who Gets the Last Word?〉, 12번가 재즈바에서 들어 보세요.',
-    'ai-popup-book': '〈A.I.〉, 24번가 극장에서 보고 가세요.',
-    whitney: '〈I Will Always Love You〉, 12번가 재즈바에서 들어 보세요.',
-    'parting-stone': '1번가 갤러리에서 〈이별하는 돌〉을 만나 보세요.',
-    'window-light': '88번가 피아노홀에서 〈창가에 접어 둔 햇살〉을 들어 보세요.',
-    'sunlight-in-the-fold': '88번가 피아노홀에서 〈볕이 접힌 편지〉를 들어 보세요.',
-    'la-lampe': '88번가 피아노홀에서 〈창가의 등불〉을 들어 보세요.',
-    'evening-chorale': '88번가 피아노홀에서 〈저녁 종소리〉를 들어 보세요.',
-    'slow-afternoon-waltz': '88번가 피아노홀에서 〈느린 오후의 왈츠〉를 들어 보세요.',
-    'la-rue-des-souvenirs': '88번가 피아노홀에서 〈기억의 거리〉를 들어 보세요.',
-    cafe: '52번가 카드룸에서 〈홀덤 복기 테이블〉에 앉아 보세요.',
+    'kenny-g': '12번가 재즈바, 〈Kenny G〉 나올 때쯤 들어가면 딱이에요.',
+    'love-affair': '24번가 극장, 지금 〈Love Affair〉 상영 중이래요. 팝콘은 각자.',
+    'claude-artifact': '12번가 재즈바, 〈After the Last Word〉 흐르는 밤엔 그냥 지나치기 아쉽죠.',
+    '1917': '지금 24번가 극장에 〈1917〉이 걸렸대요. 막 내리기 전에 보고 가세요.',
+    'small-hours': '12번가 재즈바, 〈Who Gets the Last Word?〉 나올 때쯤 들어가면 딱이에요.',
+    'ai-popup-book': '24번가 극장, 지금 〈A.I.〉 상영 중이래요. 팝콘은 각자.',
+    whitney: '12번가 재즈바, 〈I Will Always Love You〉 흐르는 밤엔 그냥 지나치기 아쉽죠.',
+    'parting-stone': '1번가 갤러리에 〈이별하는 돌〉이 걸렸던데, 한참 서 있게 되더라고요.',
+    'window-light': '88번가 피아노홀에서 〈창가에 접어 둔 햇살〉을 들어 보세요. 하루 피로가 싹 풀려요.',
+    'sunlight-in-the-fold': '〈볕이 접힌 편지〉는 88번가 피아노홀에서 들어야 제맛이에요.',
+    'la-lampe': '88번가 피아노홀에서 〈창가의 등불〉을 들어 보세요. 하루 피로가 싹 풀려요.',
+    'evening-chorale': '〈저녁 종소리〉는 88번가 피아노홀에서 들어야 제맛이에요.',
+    'slow-afternoon-waltz': '88번가 피아노홀에서 〈느린 오후의 왈츠〉를 들어 보세요. 하루 피로가 싹 풀려요.',
+    'la-rue-des-souvenirs': '〈기억의 거리〉는 88번가 피아노홀에서 들어야 제맛이에요.',
+    cafe: '52번가 카드룸 〈홀덤 복기 테이블〉에 앉아 보실래요? 한 판만 이겨도 본전이에요.',
+  });
+  for (const line of lines) {
+    const sec = speechSeconds(sentence(line));
+    expect(sec).toBeGreaterThanOrEqual(6);
+    expect(sec).toBeLessThanOrEqual(10);
+  }
+});
+
+test('영문과 한글 제목 모두 조사 유무에 따라 자연스러운 추천 문장을 짓는다', () => {
+  const sample = [
+    { slug: 'h0', title: 'Nocturne', category: 'music', venue: 'hall', featuredOrder: 1 },
+    { slug: 'h1', title: 'Prelude', category: 'music', venue: 'hall', featuredOrder: 2 },
+    { slug: 'b0', title: '밤의 스윙', category: 'music', venue: 'bar', featuredOrder: 3 },
+    { slug: 'b1', title: '푸른 안개', category: 'music', venue: 'bar', featuredOrder: 4 },
+    { slug: 'c0', title: '기생충', category: 'scene', venue: 'cinema', featuredOrder: 5 },
+    { slug: 'c1', title: 'Inception', category: 'scene', venue: 'cinema', featuredOrder: 6 },
+    { slug: 'g0', title: 'Blue Hour', category: 'scene', venue: 'gallery', featuredOrder: 7 },
+    { slug: 'g1', title: '달빛 초상화', category: 'scene', venue: 'gallery', featuredOrder: 8 },
+    { slug: 'g2', title: 'Stone', category: 'scene', venue: 'gallery', featuredOrder: 9 },
+    { slug: 'g3', title: 'Still Life', category: 'scene', venue: 'gallery', featuredOrder: 10 },
+  ];
+  const lines = speechLines(sample, new Set(sample.map((work) => work.slug)), new Set());
+  const sentence = ({ before, name, after }) => `${before}${name}${after}`;
+  const recs = Object.fromEntries(
+    lines.filter((line) => line.work).map((line) => [line.work.slug, sentence(line)]),
+  );
+  expect(recs).toEqual({
+    h0: '88번가 피아노홀에서 〈Nocturne〉 한 곡 들어 보세요. 하루 피로가 싹 풀려요.',
+    h1: '88번가 피아노홀, 〈Prelude〉 한 곡이면 마음이 차분해져요.',
+    b0: '12번가 재즈바, 〈밤의 스윙〉이 나올 때쯤 들어가면 딱이에요.',
+    b1: '12번가 재즈바에서 〈푸른 안개〉를 틀어 놓으면 발길이 안 떨어져요.',
+    c0: '24번가 극장에서 지금 〈기생충〉을 상영 중이래요. 팝콘은 각자.',
+    c1: '지금 24번가 극장에 〈Inception〉 걸렸대요. 막 내리기 전에 보고 가세요.',
+    g0: '1번가 갤러리에 〈Blue Hour〉 걸렸던데, 한참 서 있게 되더라고요.',
+    g1: '1번가 갤러리에서 〈달빛 초상화〉를 보고 나면 여운이 꽤 오래 남아요.',
+    g2: '1번가 갤러리에 〈Stone〉 걸렸던데, 한참 서 있게 되더라고요.',
+    g3: '1번가 갤러리, 〈Still Life〉 앞에 서면 여운이 꽤 오래 남아요.',
   });
 });
 
-test('작품 배정과 최신 입간판 가중치를 반영하고 한 말을 다시 고르지 않는다', () => {
+test('작품 배정과 최신 입간판 가중치, 보행자 추천 비중을 반영하고 한 말을 다시 고르지 않는다', () => {
   const older = works.find((work) => work.slug === 'kenny-g');
   const recent = works.find((work) => work.slug === 'la-rue-des-souvenirs');
   const lines = speechLines(works, new Set([older.slug, recent.slug]), new Set([recent.slug]));
   const recommendations = lines.filter((line) => line.kind === 'recommendation');
+  const guides = lines.filter((line) => line.kind === 'guide');
   expect(recommendations.map((line) => [line.work?.slug, line.venue.id])).toEqual([[older.slug, 'bar'], [recent.slug, 'hall'], [undefined, 'cafe']]);
   expect(pickSpeech(lines, 'recommendation', new Set(), () => 0.15).work).toBe(older);
   expect(pickSpeech(lines, 'recommendation', new Set(), () => 0.18).work).toBe(recent);
   expect(pickSpeech(lines, 'recommendation', new Set(recommendations.slice(1)), () => 0.99).work).toBe(older);
   expect(pickSpeech(lines, 'recommendation', new Set(recommendations))).toBeUndefined();
+  expect(pickSpeech(lines, 'walker', new Set(), () => 0.25).kind).toBe('guide');
+  expect(pickSpeech(lines, 'walker', new Set(), () => 0.35).kind).toBe('recommendation');
+  expect(pickSpeech(lines, 'walker', new Set(guides), () => 0.05).kind).toBe('recommendation');
+  expect(pickSpeech(lines, 'walker', new Set(recommendations), () => 0.95).kind).toBe('guide');
 });
 
 test('말풍선은 글자 수에 따라 6초에서 10초까지 뜨고, 띄어쓰기는 세지 않는다', () => {
@@ -216,7 +288,7 @@ test('키보드로 안내를 선택하면 감상실을 열지 않고 건물 앞�
   await open(page, '/?q=low&speech=guide');
   const link = bubble(page).getByRole('link', { name: '12번가 재즈바' });
   await expect(link).toBeVisible();
-  await expect(live(page)).toHaveText('광장 서쪽 앞마당 너머에 12번가 재즈바가 있어요.');
+  await expect(live(page)).toHaveText('오늘 밤 분위기 잡으려면 12번가 재즈바가 제격이에요.');
   await expect(page.locator('.street-speech:visible')).toHaveCount(1);
   await expect(bubble(page).locator('p')).toHaveCSS('animation-name', 'none');
   for (let i = 0; i < 30 && !(await link.evaluate((a) => a === document.activeElement)); i++) await page.keyboard.press('Tab');
@@ -232,7 +304,7 @@ test('키보드로 안내를 선택하면 감상실을 열지 않고 건물 앞�
 test('추천 작품을 눌러 포스터 앞으로 걸어간 뒤 감상실에 들어가도 말풍선은 없다', async ({ page }) => {
   await open(page, '/?q=low&speech=recommendation', 'no-preference');
   await expect(bubble(page).locator('p')).toHaveCSS('animation-name', 'speech-rise');
-  await expect(live(page)).toHaveText('88번가 피아노홀에서 〈기억의 거리〉를 들어 보세요.');
+  await expect(live(page)).toHaveText('〈기억의 거리〉는 88번가 피아노홀에서 들어야 제맛이에요.');
   await bubble(page).getByRole('link', { name: '〈기억의 거리〉' }).click();
   await expect(page).toHaveURL(/\/works\/la-rue-des-souvenirs\?q=low&speech=recommendation$/);
   await expect(street(page)).toHaveAttribute('data-mode', 'travel');
@@ -280,7 +352,7 @@ test('말을 건 4.6m를 벗어나도 같은 사람을 보고 있으면 말풍�
   await tapUntil(page, 'ArrowDown', () => expect.poll(() => coord(page, 'x'), { timeout: 15_000 }).toBeLessThan(-12.6));
   expect(await coord(page, 'yaw')).toBe(yaw);
   await expect(bubble(page)).toBeVisible();
-  await expect(live(page)).toHaveText('광장 서쪽 앞마당 너머에 12번가 재즈바가 있어요.');
+  await expect(live(page)).toHaveText('오늘 밤 분위기 잡으려면 12번가 재즈바가 제격이에요.');
 });
 
 for (const [name, url, busted] of [
