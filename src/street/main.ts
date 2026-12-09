@@ -182,7 +182,15 @@ const speech = speechAllowed ? new StreetSpeech(
   reduced,
 ) : null;
 let speechStart = Infinity;
-const room = new VenueRoom($('#venue'), { reduced, onExit: () => leaveVenue(), onPhase: (p) => world?.room?.setPhase(p) });
+const room = new VenueRoom($('#venue'), {
+  reduced,
+  onExit: () => leaveVenue(),
+  onPhase: (p) => {
+    world?.room?.setPhase(p);
+    if (p === 'error') stopRoomHush(enterToken);
+  },
+  onNext: (w) => switchVenueWork(w),
+});
 
 // ── 카메라 받침 ──────────────────────────────────────────────
 // yaw 0 = 북쪽(-z)을 본다, + = 왼쪽으로 돈다
@@ -839,6 +847,7 @@ function selectAt(v: Venue, w: Work | null) {
 function go(id: VenueId, slug?: string, push: boolean | 'replace' = true, then?: () => void) {
   const v = venueById(id)!;
   if (root.inert || mode === 'travel' || mode === 'venue') return;
+  venueBackUrl = null;
   speech?.clear(performance.now() / 1000);
   if (push) sound.wake();
   const w = bySlug(slug) ?? (at === v ? chosen : null) ?? defaultWork(v);
@@ -920,6 +929,20 @@ function select(w: Work | null, move = true, done?: () => void) {
 /** 포스터를 바꾸며 옮겨 서는 걸음(그동안에도 이전·다음 작품 버튼과 입장 버튼을 그대로 둔다) */
 let stepTravel: Travel | null = null;
 const stepping = () => mode === 'travel' && !!travel && travel === stepTravel;
+/** 건물 앞 벽 포스터 순서: 화면 왼쪽에서 오른쪽(u), 같은 열이면 위에서 아래로 */
+function venuePosterOrder(venue: Venue): Work[] {
+  return venueAssignment
+    .get(venue.id)!
+    .wall.flatMap((work, i) => (venue.posters[i] ? [{ work, slot: venue.posters[i] }] : []))
+    .sort((a, b) => a.slot.u - b.slot.u || b.slot.y - a.slot.y)
+    .map(({ work }) => work);
+}
+/** 같은 건물의 다음 작품(마지막 작품이거나 벽 포스터 밖이면 null) */
+function nextWorkOf(venue: Venue, work: Work): Work | null {
+  const order = venuePosterOrder(venue);
+  const i = order.indexOf(work);
+  return i >= 0 && i + 1 < order.length ? order[i + 1] : null;
+}
 /** 같은 건물의 이전·다음 벽 포스터를 고르고 그 앞으로 옮겨 선다. from은 누른 화면 버튼(초점을 그 버튼에 남긴다) */
 function stepPoster(dir: 1 | -1, from?: HTMLButtonElement) {
   if (!at || !chosen) return;
@@ -929,24 +952,19 @@ function stepPoster(dir: 1 | -1, from?: HTMLButtonElement) {
     cancelTravel();
   }
   if (mode !== 'front') return;
-  const venue = at;
-  // 화면 왼쪽에서 오른쪽 순서(정면의 u), 같은 열이면 위에서 아래로(벽 포스터만 순회)
-  const order = venueAssignment
-    .get(venue.id)!
-    .wall.flatMap((work, i) => (venue.posters[i] ? [{ work, slot: venue.posters[i] }] : []))
-    .sort((a, b) => a.slot.u - b.slot.u || b.slot.y - a.slot.y);
-  const i = order.findIndex(({ work }) => work === chosen);
+  const order = venuePosterOrder(at);
+  const i = order.indexOf(chosen);
   const next = order[i + dir] ?? (dir === 1 ? order[0] : order[order.length - 1]);
   // 벽 포스터가 하나뿐인 건물(1번가 갤러리)에서는 옮겨 갈 곳이 없다
-  if (!next || next.work === chosen) return;
-  select(next.work, true, () => {
+  if (!next || next === chosen) return;
+  select(next, true, () => {
     frame(performance.now());
     if (from && !from.hidden) from.focus({ preventScroll: true });
     else focusSelection();
   });
   stepTravel = travel;
   if (from) return;
-  const btn = root.querySelector<HTMLButtonElement>(`.poster[data-work="${next.work.slug}"]`);
+  const btn = root.querySelector<HTMLButtonElement>(`.poster[data-work="${next.slug}"]`);
   if (btn && !btn.hidden) btn.focus({ preventScroll: true });
 }
 posterPrev.onclick = () => stepPoster(-1, posterPrev);
@@ -1038,6 +1056,7 @@ $('#back').onclick = () => leaveFront(true);
 /** 건물 앞을 떠난다. back이면 한 걸음 물러서 거리 쪽을 본다. keep이면 주소 기록을 건드리지 않는다(부른 쪽이 바로 고쳐 쓴다) */
 function leaveFront(back: boolean, keep = false) {
   if (!at) return;
+  venueBackUrl = null;
   const v = at;
   if (keep) {
     /* 기록은 부른 쪽이 고쳐 쓴다 */
@@ -1067,6 +1086,9 @@ function enter() {
     w = chosen;
   travel = null;
   clearTimeout(flashTimer);
+  stopRoomHush();
+  venueSwitched = false;
+  venueBackUrl = null;
   // 걷다가 바로 들어간 경우에도 나올 때는 고른 포스터 앞에 멈춰 선다.
   keys.clear();
   rig.vx = rig.vz = rig.turn = 0;
@@ -1097,11 +1119,11 @@ function enter() {
   const three = !v.game && !!w;
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
+  const token = ++enterToken;
   if (v.game) room.openGame(v);
-  else if (w) room.open(w, v, three ? { stage } : undefined);
+  else if (w) room.open(w, v, { stage: three ? stage : undefined, nextWork: nextWorkOf(v, w) });
   root.classList.add('inside');
   curtain.classList.add('on');
-  const token = ++enterToken;
   setTimeout(async () => {
     if (mode !== 'venue' || token !== enterToken) return;
     sound.pause(true);
@@ -1117,28 +1139,78 @@ function enter() {
     roomFrame(performance.now(), 0);
     requestAnimationFrame(() => curtain.classList.remove('on'));
     // 작품이 준비될 때까지: 88번가 피아노홀은 객석이 웅성이고 차임이 울린다, 12번가 재즈바는 베이스 주자가 줄을 고른다
-    if (v.id === 'hall' || v.id === 'bar') roomHush = sound.roomWait(v.id);
+    if (!room.failed && (v.id === 'hall' || v.id === 'bar')) startRoomHush(token, v.id);
     await Promise.all([r.arrive(reduced()), room.whenReady()]);
     if (mode !== 'venue' || token !== enterToken) return;
-    roomHush?.();
+    stopRoomHush(token);
+    if (room.failed) return;
     // 극장은 조명이 낮아지며 영사기가 돌고, 카운트다운이 끝나면 잦아든다
-    if (v.id === 'cinema') {
-      roomHush = sound.roomWait('cinema');
-      const hush = roomHush;
-      setTimeout(() => hush(), reduced() ? 0 : 4800);
-    }
+    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : 4800);
     await r.stage(reduced());
     if (mode !== 'venue' || token !== enterToken) return;
+    if (room.failed) {
+      stopRoomHush(token);
+      return;
+    }
     staged();
   }, reduced() ? 0 : 900);
 }
+/** 같은 감상실 안에서 다음 작품으로 바꾼다: 방을 나가지 않고 작품·주소·선택 상태만 교체한다 */
+function switchVenueWork(next: Work) {
+  if (mode !== 'venue' || !at || at.game) return;
+  const v = at;
+  const token = ++enterToken;
+  stopRoomHush();
+  venueSwitched = true;
+  select(next, false);
+  history.replaceState(history.state, '', frontUrl(v, next, true));
+  const r = world.room;
+  let staged: () => void = () => {};
+  const stage = new Promise<void>((ok) => (staged = ok));
+  room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true });
+  if (!r) return;
+  void (async () => {
+    if (!room.failed && (v.id === 'hall' || v.id === 'bar')) startRoomHush(token, v.id);
+    await Promise.all([r.intermission(reduced()), room.whenReady()]);
+    if (mode !== 'venue' || token !== enterToken) return;
+    stopRoomHush(token);
+    if (room.failed) return;
+    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : 4800);
+    await r.stage(reduced());
+    if (mode !== 'venue' || token !== enterToken) return;
+    if (room.failed) {
+      stopRoomHush(token);
+      return;
+    }
+    staged();
+  })();
+}
 let enterToken = 0;
-let roomHush: (() => void) | null = null;
+let roomHush: { token: number; stop: () => void; timer: number } | null = null;
+let venueSwitched = false;
+let venueBackUrl: string | null = null;
+function startRoomHush(token: number, kind: 'hall' | 'bar' | 'cinema', autoStopMs?: number) {
+  if (mode !== 'venue' || token !== enterToken) return;
+  stopRoomHush();
+  const entry = { token, stop: sound.roomWait(kind), timer: 0 };
+  if (autoStopMs !== undefined) entry.timer = window.setTimeout(() => stopRoomHush(token), autoStopMs);
+  roomHush = entry;
+}
+function stopRoomHush(token?: number) {
+  if (!roomHush) return;
+  if (token !== undefined && roomHush.token !== token) return;
+  clearTimeout(roomHush.timer);
+  const stop = roomHush.stop;
+  roomHush = null;
+  stop();
+}
 function leaveVenue(fromHistory = false) {
   if (mode !== 'venue') return;
   enterToken++;
-  roomHush?.();
-  roomHush = null;
+  stopRoomHush();
+  const switched = venueSwitched;
+  venueSwitched = false;
+  venueBackUrl = null;
   // 방에서 나올 때 잠깐 어두워졌다가 거리가 밝아진다
   if (world.inRoom) {
     curtain.classList.add('on');
@@ -1154,8 +1226,12 @@ function leaveVenue(fromHistory = false) {
   setMode('front');
   start();
   requestAnimationFrame(() => curtain.classList.remove('on'));
-  if (!fromHistory && history.state?.street === 'venue') history.back();
-  else if (!fromHistory && at) history.replaceState({ street: 'front' }, '', frontUrl(at, chosen));
+  if (!fromHistory && history.state?.street === 'venue') {
+    if (switched && at && chosen) venueBackUrl = frontUrl(at, chosen);
+    history.back();
+  } else if (at && (switched || !fromHistory)) {
+    history.replaceState(history.state ?? { street: 'front' }, '', frontUrl(at, chosen));
+  }
   frame(performance.now());
   focusSelection();
 }
@@ -1173,6 +1249,12 @@ addEventListener('popstate', () => {
   }
   if (leaving) {
     leaving = false;
+    return;
+  }
+  if (venueBackUrl) {
+    const url = venueBackUrl;
+    venueBackUrl = null;
+    if (mode === 'front' && at) history.replaceState(history.state, '', url);
     return;
   }
   if (mode === 'venue') {

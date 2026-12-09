@@ -46,6 +46,7 @@ interface Spec {
   levels: { staged: number; playing: number; paused: number };
 }
 interface Tween {
+  key?: string;
   t: number;
   dur: number;
   fn: (k: number) => void;
@@ -74,6 +75,7 @@ export class Room {
   private levelWant = 0;
   private houseK = 1;
   private stageK = 0;
+  private curtainK = 0;
 
   constructor(
     readonly id: VenueId,
@@ -84,7 +86,7 @@ export class Room {
     this.screen = [new THREE.Vector3(cx - w / 2, cy - h / 2, z), new THREE.Vector3(cx + w / 2, cy - h / 2, z), new THREE.Vector3(cx + w / 2, cy + h / 2, z), new THREE.Vector3(cx - w / 2, cy + h / 2, z)];
     this.setHouse(1);
     this.setStage(0);
-    s.curtains?.(0);
+    this.setCurtains(0);
     this.camera.position.copy(s.entry.pos);
     this.camera.rotation.set(0, s.entry.yaw, 0, 'YXZ');
   }
@@ -113,29 +115,73 @@ export class Room {
 
   /** 문에서 자리까지 걸어간다 */
   arrive(reduced: boolean) {
+    this.cancel('cam', 'house', 'stage', 'curtain', 'intermission');
+    this.setHouse(1);
+    this.setStage(0);
+    this.setCurtains(0);
+    this.col.setRGB(0.02, 0.02, 0.025);
+    this.colWant.setRGB(0.02, 0.02, 0.025);
+    this.level = this.levelWant = 0;
     return new Promise<void>((ok) => {
       const cam = this.camera;
       const from = this.s.entry.pos.clone(),
         y0 = this.s.entry.yaw;
       if (reduced) {
+        this.moving = false;
         this.arrived = true;
         cam.position.copy(this.seat);
         cam.rotation.set(0, 0, 0, 'YXZ');
         return ok();
       }
       this.moving = true;
-      this.tween(2.6, (k) => {
-        const e = ease(k);
-        cam.position.lerpVectors(from, this.seat, e);
-        cam.position.y += Math.sin(k * Math.PI * 7) * 0.025 * (1 - k); // 걸음
-        cam.rotation.set(0, y0 * (1 - ease(Math.min(1, k * 1.3))), 0, 'YXZ');
-      }, () => {
-        this.moving = false;
-        this.arrived = true;
-        cam.position.copy(this.seat);
-        cam.rotation.set(0, 0, 0, 'YXZ');
-        ok();
-      });
+      this.tween(
+        2.6,
+        (k) => {
+          const e = ease(k);
+          cam.position.lerpVectors(from, this.seat, e);
+          cam.position.y += Math.sin(k * Math.PI * 7) * 0.025 * (1 - k); // 걸음
+          cam.rotation.set(0, y0 * (1 - ease(Math.min(1, k * 1.3))), 0, 'YXZ');
+        },
+        () => {
+          this.moving = false;
+          this.arrived = true;
+          cam.position.copy(this.seat);
+          cam.rotation.set(0, 0, 0, 'YXZ');
+          ok();
+        },
+        'cam',
+      );
+    });
+  }
+
+  /** 같은 방에서 다음 작품으로 넘어갈 때: 막이 닫히고 객석 불이 잠깐 켜진다 */
+  intermission(reduced: boolean) {
+    this.colWant.setRGB(0.02, 0.02, 0.025);
+    this.levelWant = 0;
+    return new Promise<void>((ok) => {
+      this.cancel('house', 'stage', 'curtain', 'intermission');
+      if (reduced) {
+        this.setHouse(1);
+        this.setStage(0);
+        this.setCurtains(0);
+        this.col.setRGB(0.02, 0.02, 0.025);
+        this.level = 0;
+        return ok();
+      }
+      const h0 = this.houseK;
+      const s0 = this.stageK;
+      const c0 = this.curtainK;
+      const houseDur = this.id === 'cinema' ? Math.max(0.25, (1 - h0) * 0.6) : Math.max(0.35, (1 - h0) * 1.0);
+      const stageDur = this.id === 'cinema' ? 0.35 : Math.max(0.35, s0 * 0.8);
+      const curtainDur = this.s.curtains && c0 > 0.01 ? Math.max(0.4, c0 * 1.4) : 0;
+      this.tween(houseDur, (k) => this.setHouse(h0 + (1 - h0) * ease(k)), undefined, 'house');
+      this.tween(stageDur, (k) => this.setStage(s0 * (1 - ease(k))), undefined, 'stage');
+      if (this.s.curtains) {
+        if (curtainDur > 0) this.tween(curtainDur, (k) => this.setCurtains(c0 * (1 - ease(k))), undefined, 'curtain');
+        else this.setCurtains(0);
+      }
+      const beat = this.id === 'cinema' ? Math.max(0.45, houseDur) : Math.max(0.8, curtainDur + 0.45, houseDur + 0.3);
+      this.tween(beat, () => {}, ok, 'intermission');
     });
   }
 
@@ -143,21 +189,21 @@ export class Room {
   stage(reduced: boolean) {
     return new Promise<void>((ok) => {
       const h0 = this.houseK;
+      const s0 = this.stageK;
+      const c0 = this.curtainK;
       const target = this.s.levels.staged;
       if (reduced) {
+        this.cancel('house', 'stage', 'curtain', 'intermission');
         this.setHouse(target);
         this.setStage(1);
-        this.s.curtains?.(1);
+        this.setCurtains(1);
         return ok();
       }
-      this.tween(1.4, (k) => {
-        this.setHouse(h0 + (target - h0) * ease(k));
-        this.setStage(ease(k));
-      });
+      this.tween(1.4, (k) => this.setHouse(h0 + (target - h0) * ease(k)), this.s.curtains ? undefined : ok, 'house');
+      this.tween(1.4, (k) => this.setStage(s0 + (1 - s0) * ease(k)), undefined, 'stage');
       if (this.s.curtains) {
-        const c = this.s.curtains;
-        this.tween(2.2, (k) => c(ease(Math.max(0, (k - 0.2) / 0.8))), ok);
-      } else this.tween(1.4, () => {}, ok);
+        this.tween(2.2, (k) => this.setCurtains(c0 + (1 - c0) * ease(Math.max(0, (k - 0.2) / 0.8))), ok, 'curtain');
+      }
     });
   }
 
@@ -166,10 +212,11 @@ export class Room {
     const h0 = this.houseK;
     const to = p === 'playing' ? L.playing : p === 'paused' ? L.paused : p === 'ended' ? 1 : null;
     if (to === null) return;
-    this.tween(1.6, (k) => this.setHouse(h0 + (to - h0) * ease(k)));
-    if (p === 'ended' && this.s.curtains) {
-      const c = this.s.curtains;
-      this.tween(2.4, (k) => c(1 - ease(k)));
+    this.tween(1.6, (k) => this.setHouse(h0 + (to - h0) * ease(k)), undefined, 'house');
+    if (this.s.curtains) {
+      const c0 = this.curtainK;
+      if (p === 'ended' && c0 > 0) this.tween(2.4, (k) => this.setCurtains(c0 * (1 - ease(k))), undefined, 'curtain');
+      else if ((p === 'playing' || p === 'paused') && c0 < 1) this.tween(1.4, (k) => this.setCurtains(c0 + (1 - c0) * ease(k)), undefined, 'curtain');
     }
   }
 
@@ -182,10 +229,13 @@ export class Room {
   /** 매 프레임. 움직이는 중이면 true(그때는 프레임마다 그린다) */
   update(dt: number) {
     for (const tw of [...this.tweens]) {
+      const idx = this.tweens.indexOf(tw);
+      if (idx < 0) continue;
       tw.t = Math.min(tw.dur, tw.t + dt);
       tw.fn(tw.t / tw.dur);
       if (tw.t >= tw.dur) {
-        this.tweens.splice(this.tweens.indexOf(tw), 1);
+        const j = this.tweens.indexOf(tw);
+        if (j >= 0) this.tweens.splice(j, 1);
         tw.done?.();
       }
     }
@@ -208,8 +258,22 @@ export class Room {
     });
   }
 
-  private tween(dur: number, fn: (k: number) => void, done?: () => void) {
-    this.tweens.push({ t: 0, dur, fn, done });
+  private cancel(...keys: string[]) {
+    for (let i = this.tweens.length - 1; i >= 0; i--) {
+      if (this.tweens[i].key && keys.includes(this.tweens[i].key!)) {
+        const [old] = this.tweens.splice(i, 1);
+        old.done?.();
+      }
+    }
+  }
+  private tween(dur: number, fn: (k: number) => void, done?: () => void, key?: string) {
+    if (key) this.cancel(key);
+    if (dur <= 0) {
+      fn(1);
+      done?.();
+      return;
+    }
+    this.tweens.push({ key, t: 0, dur, fn, done });
   }
   private setHouse(k: number) {
     this.houseK = k;
@@ -218,6 +282,10 @@ export class Room {
   private setStage(k: number) {
     this.stageK = k;
     for (const d of this.s.stage) d.set(k);
+  }
+  private setCurtains(k: number) {
+    this.curtainK = k;
+    this.s.curtains?.(k);
   }
 }
 

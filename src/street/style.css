@@ -355,6 +355,10 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 /* 재생(끝나면 다시 보기): 거리의 입장 단추와 같은 불 켜진 알약 */
 .v-play { min-width: 88px; font-weight: 700; color: #2a1606; background: linear-gradient(180deg, #ffd59a, #f3b25e); box-shadow: 0 0 0 1px rgba(255, 228, 180, 0.5); }
 .v-play:hover:not(:disabled) { color: #2a1606; background: linear-gradient(180deg, #ffe2b4, #f7bf72); }
+/* 다음 곡·다음 상영: 끝났을 때만 나타나는 보조 알약(다시 보기 옆) */
+.v-next { font-weight: 600; color: var(--lamp); background: rgba(255, 207, 143, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 207, 143, 0.42); white-space: nowrap; }
+.v-next:hover:not(:disabled) { color: #fff2d6; background: rgba(255, 207, 143, 0.24); box-shadow: inset 0 0 0 1px rgba(255, 228, 180, 0.7); }
+.v-next[hidden] { display: none; }
 .v-exit { margin-left: auto; }
 /* 아이콘 단추(10초 뒤·앞, 소리, 전체 화면): 손가락으로 누를 만한 둥근 단추 */
 .v-icon { min-width: 40px; padding: 0 8px; display: inline-grid; place-items: center; }
@@ -444,7 +448,7 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-seek { flex-basis: 80px; min-width: 80px; }
   .v-bar::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
   .v-bar > [data-act] { order: 2; }
-  .v-bar > .v-play { order: 0; }
+  .v-bar > .v-play, .v-bar > .v-next { order: 0; }
   .v-ctrls { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
   .v-ctrls::-webkit-scrollbar { display: none; }
   /* 옆으로 더 있음을 알리게 오른쪽 끝을 흐리게 */

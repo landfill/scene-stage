@@ -37,6 +37,10 @@ const ICON = {
 export class VenueRoom {
   private inst: WorkInstance | null = null;
   private work: Work | null = null;
+  private venue: Venue | null = null;
+  private nextWork: Work | null = null;
+  private frameRect: { x: number; y: number; w: number; h: number } | null = null;
+  private introTimer = 0;
   private token = 0;
   private raf = 0;
   private muted = false;
@@ -60,7 +64,7 @@ export class VenueRoom {
 
   constructor(
     private el: HTMLElement,
-    private hooks: { reduced(): boolean; onExit(): void; onPhase?(p: Phase): void },
+    private hooks: { reduced(): boolean; onExit(): void; onPhase?(p: Phase): void; onNext?(work: Work): void },
   ) {
     // 위임: 안의 내용은 열 때마다 새로 그리지만 듣는 곳은 하나
     el.addEventListener('click', (ev) => {
@@ -68,6 +72,7 @@ export class VenueRoom {
       if (!b) return;
       const act = b.classList.contains('v-start') ? 'play' : b.dataset.act;
       if (act === 'play') this.toggle();
+      else if (act === 'next') this.goNext();
       else if (act === 'back') this.skip(-10);
       else if (act === 'fwd') this.skip(10);
       else if (act === 'mute') this.toggleMute();
@@ -98,6 +103,9 @@ export class VenueRoom {
   get playing() {
     return this.phase === 'playing';
   }
+  get failed() {
+    return this.phase === 'error';
+  }
 
   private readyP: Promise<void> = Promise.resolve();
   private readyRes: () => void = () => {};
@@ -107,6 +115,7 @@ export class VenueRoom {
   }
   /** 작품 화면을 방 스크린의 화면 사각형에 맞춘다 */
   placeFrame(r: { x: number; y: number; w: number; h: number } | null) {
+    this.frameRect = r;
     const f = this.el.querySelector<HTMLElement>('.v-frame');
     if (!f || !this.el.dataset.d3) return;
     if (!r) {
@@ -181,18 +190,41 @@ export class VenueRoom {
     return Math.min(1, Math.sqrt(s / this.wave.length) * 3.2);
   }
 
-  /** 제스처 안에서 부른다: 오디오를 깨우고, 받아 둔 작품이면 바로 올린다 */
-  open(work: Work, venue: Venue, opts?: { stage?: Promise<void> }) {
+  /** 제스처 안에서 부른다: 오디오를 깨우고, 받아 둔 작품이면 바로 올린다. 같은 방에서 작품을 바꿀 때도 쓴다 */
+  open(work: Work, venue: Venue, opts?: { stage?: Promise<void>; nextWork?: Work | null; switching?: boolean }) {
     const token = ++this.token;
+    clearTimeout(this.introTimer);
+    this.introTimer = 0;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.barSize?.disconnect();
+    this.barSize = null;
+    // 이전 작품 자원을 확실히 정리한 뒤 다음 작품을 올린다
+    this.inst?.dispose();
+    this.inst = null;
+    this.game?.dispose();
+    this.game = null;
+    this.seeking = false;
+    this.statusAt = 0;
     this.work = work;
+    this.venue = venue;
+    this.nextWork = opts?.nextWork ?? null;
     const el = this.el;
     el.hidden = false;
     el.dataset.venue = venue.id;
+    delete el.dataset.kind;
     const d3 = !!opts?.stage;
     if (d3) el.dataset.d3 = '1';
-    el.innerHTML = this.template(work, venue, d3);
+    else delete el.dataset.d3;
+    el.classList.remove('staged', 'lit');
+    if (opts?.switching && !d3) el.classList.remove('dim');
+    el.innerHTML = this.template(work, venue, d3, this.nextWork);
+    if (d3 && this.frameRect) this.placeFrame(this.frameRect);
+    this.syncMute();
+    this.syncFull();
     this.setPhase('enter');
     this.bind();
+    removeEventListener('keydown', this.gameKey, true);
     addEventListener('keydown', this.keyHandler);
     const bus = wake();
     const reduced = this.hooks.reduced();
@@ -206,14 +238,14 @@ export class VenueRoom {
               if (token !== this.token) return ok();
               el.classList.add('staged');
               if (reduced || venue.id !== 'cinema') return ok();
-              setTimeout(ok, 3200);
+              this.introTimer = window.setTimeout(ok, 3200);
             }),
         )
       : new Promise<void>((ok) => {
           if (reduced) return ok();
-          setTimeout(ok, venue.id === 'cinema' ? 3200 : venue.id === 'gallery' ? 1400 : 2000);
+          this.introTimer = window.setTimeout(ok, venue.id === 'cinema' ? 3200 : venue.id === 'gallery' ? 1400 : 2000);
         });
-    requestAnimationFrame(() => el.classList.add('dim'));
+    requestAnimationFrame(() => token === this.token && el.classList.add('dim'));
     const go = async () => {
       let mod = peekWork(work.slug);
       try {
@@ -225,21 +257,25 @@ export class VenueRoom {
       if (token !== this.token) return;
       this.setPhase('loading');
       const host = el.querySelector<HTMLElement>('.v-host')!;
-      const inst = mod.mount(host, {
-        audio: bus.ctx,
-        output: bus.work,
-        reducedMotion: reduced,
-        onProgress: () => {},
-      });
-      this.inst = inst;
-      inst.unlock?.();
-      inst.ready.then(() => token === this.token && this.readyRes()).catch(() => {});
-      this.renderControls();
-      this.loop();
+      let inst: WorkInstance | null = null;
       try {
+        inst = mod.mount(host, {
+          audio: bus.ctx,
+          output: bus.work,
+          reducedMotion: reduced,
+          onProgress: () => {},
+        });
+        this.inst = inst;
+        inst.unlock?.();
+        inst.ready.then(() => token === this.token && this.readyRes()).catch(() => {});
+        this.renderControls();
+        this.loop();
         await Promise.all([inst.ready, intro]);
       } catch {
-        if (token === this.token) this.fail();
+        if (token === this.token) {
+          this.cleanupWork(host);
+          this.fail();
+        }
         return;
       }
       if (token !== this.token) return;
@@ -249,6 +285,7 @@ export class VenueRoom {
       await this.play();
     };
     void go();
+    if (opts?.switching) this.say(`${this.nextLabel(venue)}, ${work.title} 준비 중`);
     el.querySelector<HTMLElement>('.v-title')?.focus({ preventScroll: true });
   }
 
@@ -290,6 +327,8 @@ export class VenueRoom {
 
   close() {
     this.token++;
+    clearTimeout(this.introTimer);
+    this.introTimer = 0;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     removeEventListener('keydown', this.keyHandler);
@@ -306,6 +345,12 @@ export class VenueRoom {
     this.inst?.dispose();
     this.inst = null;
     this.work = null;
+    this.venue = null;
+    this.nextWork = null;
+    this.frameRect = null;
+    this.seeking = false;
+    this.statusAt = 0;
+    this.readyRes();
     if (this.muted) setMuted(false);
     this.muted = false;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -314,9 +359,17 @@ export class VenueRoom {
     this.el.hidden = true;
   }
 
-  private template(w: Work, v: Venue, d3 = false) {
+  private nextLabel(v: Venue | null) {
+    return v?.id === 'cinema' ? '다음 상영' : v?.id === 'gallery' ? '다음 작품' : '다음 곡';
+  }
+
+  private template(w: Work, v: Venue, d3 = false, next: Work | null = null) {
     const cinema = v.id === 'cinema',
       gallery = v.id === 'gallery';
+    const nextLbl = this.nextLabel(v);
+    const nextBtn = next
+      ? `<button class="v-btn v-next" data-act="next" aria-label="${e(`${nextLbl}: ${next.title}`)}" title="${e(`${nextLbl}: ${next.title}`)}" hidden>${e(nextLbl)}<span aria-hidden="true"> ›</span></button>`
+      : '';
     // 3D 방에서는 막·객석·빛을 방이 그린다. 극장은 카운트다운(상영 전)과 엔딩 크레딧(끝난 뒤)을 스크린 위에
     const leader = '<div class="v-leader" aria-hidden="true"><i></i><span class="n3">3</span><span class="n2">2</span><span class="n1">1</span></div>';
     const credits = `<div class="v-credits" aria-hidden="true"><div><small>${e(v.name)}</small><b>${e(w.title)}</b><span>${e(w.credits)}</span><span>${e(w.rights)}</span></div></div>`;
@@ -335,6 +388,7 @@ export class VenueRoom {
     <h2 class="v-title" tabindex="-1"><small>${e(v.name)}</small>${e(w.title)}</h2>
     <div class="v-bar" role="group" aria-label="감상 조작">
       <button class="v-btn v-play" data-act="play" aria-label="재생" disabled>재생</button>
+      ${nextBtn}
       <span class="v-time"><span class="v-now">0:00</span><span aria-hidden="true"> / </span><span class="v-end-time">${clock(w.runtime, false)}</span></span>
       <input class="v-seek" type="range" min="0" max="${w.runtime}" step="0.1" value="0" aria-label="재생 위치" disabled>
       <button class="v-btn v-icon" data-act="back" aria-label="10초 뒤로" title="10초 뒤로 (←)">${ICON.back}</button>
@@ -345,7 +399,7 @@ export class VenueRoom {
       <button class="v-btn v-exit" data-act="exit">나가기</button>
     </div>
     <p class="v-status" aria-hidden="true"></p>
-    <!-- 끝 화면은 글줄만 띄운다. 다시 보기(재생 자리)와 나가기는 조작 줄에 하나씩 -->
+    <!-- 끝 화면은 글줄만 띄운다. 다시 보기(재생 자리)·다음 곡·나가기는 조작 줄에 -->
     <div class="v-over" hidden>
       <p class="v-over-line"></p>
     </div>
@@ -398,12 +452,14 @@ export class VenueRoom {
 
   private async play() {
     const inst = this.inst;
+    const token = this.token;
     if (!inst) return;
     wake();
     inst.unlock?.();
     try {
       await inst.play();
     } catch {
+      if (token !== this.token) return;
       // 소리를 막는 브라우저: 한 번 더 눌러 시작한다
       const s = this.el.querySelector<HTMLButtonElement>('.v-start');
       if (s) {
@@ -413,9 +469,16 @@ export class VenueRoom {
       this.setPhase('paused');
       return;
     }
+    if (token !== this.token) return;
     this.el.querySelector<HTMLButtonElement>('.v-start')!.hidden = true;
     this.setPhase('playing');
     this.say(`${this.work?.title} 시작`);
+  }
+  private goNext() {
+    if (this.phase !== 'ended' || !this.nextWork) return;
+    const next = this.nextWork;
+    this.nextWork = null;
+    this.hooks.onNext?.(next);
   }
   private toggle() {
     if (!this.inst) return;
@@ -437,8 +500,12 @@ export class VenueRoom {
   private toggleMute() {
     this.muted = !this.muted;
     setMuted(this.muted);
+    this.syncMute();
+  }
+  private syncMute() {
     // 이름은 그대로 두고 눌림 표시로 꺼짐을 알린다(아이콘은 눌림 표시를 따라 스피커 ↔ 스피커에 ×)
-    const b = this.el.querySelector<HTMLButtonElement>('[data-act="mute"]')!;
+    const b = this.el.querySelector<HTMLButtonElement>('[data-act="mute"]');
+    if (!b) return;
     b.setAttribute('aria-pressed', String(this.muted));
     b.title = this.muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
   }
@@ -464,8 +531,28 @@ export class VenueRoom {
     b.setAttribute('aria-pressed', String(on));
     b.title = on ? '전체 화면 끄기 (F)' : '전체 화면 (F)';
   }
+  private cleanupWork(host?: HTMLElement | null) {
+    clearTimeout(this.introTimer);
+    this.introTimer = 0;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    const prev = this.inst;
+    this.inst = null;
+    try {
+      prev?.dispose();
+    } catch {
+      /* 정리 중 예외는 무시 */
+    }
+    host?.replaceChildren();
+    const ctrls = this.el.querySelector<HTMLElement>('.v-ctrls');
+    if (ctrls) {
+      ctrls.hidden = true;
+      ctrls.replaceChildren();
+    }
+  }
   private fail() {
     this.setPhase('error');
+    this.readyRes();
     const over = this.el.querySelector<HTMLElement>('.v-over')!;
     over.hidden = false;
     over.querySelector('.v-over-line')!.textContent = '작품을 불러오지 못했습니다';
@@ -487,6 +574,8 @@ export class VenueRoom {
       playBtn.setAttribute('aria-label', name);
       this.el.querySelector<HTMLInputElement>('.v-seek')!.disabled = !ready;
     }
+    const nextBtn = this.el.querySelector<HTMLButtonElement>('.v-next');
+    if (nextBtn) nextBtn.hidden = p !== 'ended' || !this.nextWork;
     const over = this.el.querySelector<HTMLElement>('.v-over');
     if (over && p !== 'error') over.hidden = p !== 'ended';
   }
@@ -549,7 +638,8 @@ export class VenueRoom {
         this.el.classList.remove('lit');
         this.el.querySelector('.v-over-line')!.textContent = ({ cinema: '상영이 끝났습니다', gallery: '전시를 다 보았습니다' } as Record<string, string>)[this.el.dataset.venue ?? ''] ?? '막이 내렸습니다';
         this.placeOver();
-        this.say('끝났습니다. 다시 보거나 나갈 수 있습니다.');
+        const next = this.nextWork;
+        this.say(next ? `끝났습니다. 다시 보거나 ${this.nextLabel(this.venue)}으로 넘어가거나 나갈 수 있습니다.` : '끝났습니다. 다시 보거나 나갈 수 있습니다.');
         this.el.querySelector<HTMLButtonElement>('.v-play')?.focus({ preventScroll: true });
         this.showBar();
       }
