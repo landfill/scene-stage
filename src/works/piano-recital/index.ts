@@ -7,6 +7,7 @@
 // · 모든 곡이 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
 //   곡마다 빛의 색과 연주자의 차림만 다르고, 카메라는 대부분 객석에서 본 넓은 장면에 머문다.
 // · 따라 치기(카메라): 건반을 바로 위에서 보고, 내려오는 음표와 손가락 번호·손 색으로 물든 건반을 함께 그린다(follow.ts). 빠르기로 늦출 수 있다.
+//   손(양손·오른손·왼손)을 고르면 그 손의 음만 소리 내고(어느 시점에서나), 따라 치기에서는 다른 손을 흐리게 그린다. 피아니스트는 그대로 양손으로 친다.
 // · 소리는 Salamander 그랜드 피아노 표본으로 그 자리에서 연주한다(셈여림·페달·잔향). 녹음 파일은 없다.
 import '@fontsource/cormorant-garamond/500-italic.css';
 import '@fontsource/gowun-batang/400.css';
@@ -18,7 +19,7 @@ import { Piano } from './audio';
 import { autoKeyPressure, buildBench, buildPiano, keyX } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
-import { dynName, keyPressure, PEDAL_CHANGE, readPiece, type RawPiece } from './piece';
+import { dynName, HANDS_ONLY, keyPressure, PEDAL_CHANGE, readPiece, type Hands, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
 import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
@@ -53,6 +54,8 @@ export function recital(slug: string): Mount {
     let camMode = 'auto';
     /** 빠르기(따라 치기를 위해 느리게): 피아노가 준비되기 전에 고르면 여기 두었다가 건넨다 */
     let rate = 1;
+    /** 소리 내고 또렷이 그릴 손: 빠르기처럼 준비 전에 고르면 두었다가 건넨다 */
+    let hands: Hands = 'both';
     let piano: Piano | null = null;
     let duration = LEAD + 60 + TAIL;
     let frameT = performance.now();
@@ -110,6 +113,7 @@ export function recital(slug: string): Mount {
         glow = new Float32Array(88);
       const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
       const follow = new FollowView(P, ctx.reducedMotion);
+      follow.setHands(hands);
       root.insertBefore(follow.canvas, titleEl);
       return { P, pn, man, set, prop, press, glow, lastNote, follow, hit: 0, prevM: -1, handX: 0 };
     }
@@ -261,6 +265,7 @@ export function recital(slug: string): Mount {
       ctx.onProgress(0.3);
       piano = new Piano(ctx.audio, ctx.output, world.P, LEAD, (p) => ctx.onProgress(0.3 + p * 0.7));
       piano.setRate(rate);
+      piano.setHands(hands);
       size();
       renderer.compile(scene, camera);
       await piano.ready;
@@ -305,7 +310,8 @@ export function recital(slug: string): Mount {
         const m = piano.now() - LEAD;
         if (m < 0) return '연주 전';
         if (m > world.lastNote + 0.5) return '마지막 울림';
-        return `${world.P.barAt(m) + 1}마디 · ${dynName(world.P.level(m))}`;
+        const only = HANDS_ONLY[hands];
+        return `${world.P.barAt(m) + 1}마디 · ${dynName(world.P.level(m))}${only ? ' · ' + only : ''}`;
       },
       controls: [
         {
@@ -339,6 +345,23 @@ export function recital(slug: string): Mount {
             rate = Number(v) || 1;
             piano?.setRate(rate);
             frameT = performance.now();
+            dirty = true;
+          },
+        },
+        {
+          kind: 'choice',
+          id: 'hand',
+          label: '손',
+          options: [
+            { value: 'both', label: '양손' },
+            { value: 'right', label: '오른손' },
+            { value: 'left', label: '왼손' },
+          ],
+          value: () => hands,
+          set(v) {
+            hands = v === 'right' || v === 'left' ? v : 'both';
+            piano?.setHands(hands);
+            world?.follow.setHands(hands);
             dirty = true;
           },
         },

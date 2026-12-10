@@ -4,7 +4,8 @@
 // · 공연장 잔향은 만든 임펄스(2.6초, 앞쪽 반사 몇 개 + 지수 감쇠 잡음)로 컨볼루션한다.
 // · 스케줄러는 지금부터 0.35초 앞까지를 미리 예약한다. 멈춤·탐색은 울리는 소리를 모두 짧게 거둔다.
 // · 빠르기(따라 치기): 작품 시각이 오디오 시계보다 느리게(0.5배 등) 흐를 수 있다. 음높이는 그대로, 음 사이와 길이만 늘어난다.
-import type { Note, Piece } from './piece';
+// · 손(따라 치기): 한 손만 고르면 다른 손의 음은 예약하지 않는다. 재생 중에 바꾸면 끄는 손의 소리만 거두고, 켜는 손은 지금 울려야 할 음부터 잇는다.
+import { hears, type Hands, type Note, type Piece } from './piece';
 
 const SAMPLES = [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108];
 const BASE = '/media/piano/';
@@ -56,6 +57,7 @@ interface Voice {
   src: AudioBufferSourceNode;
   amp: GainNode;
   end: number;
+  hand: 0 | 1;
 }
 
 export class Piano {
@@ -76,6 +78,8 @@ export class Piano {
   private at = 0;
   /** 작품 시각이 흐르는 빠르기(1 = 악보대로) */
   private speed = 1;
+  /** 소리를 내는 손 */
+  private heard: Hands = 'both';
   playing = false;
 
   constructor(
@@ -137,15 +141,34 @@ export class Piano {
     this.start(t);
   }
 
+  /** 소리를 낼 손을 바꾼다. 재생 중이면 남는 손은 끊지 않는다 */
+  setHands(h: Hands) {
+    const was = this.heard;
+    if (h === was) return;
+    this.heard = h;
+    if (!this.playing) return;
+    this.silence(0.08, (v) => !hears(h, v.hand));
+    // 다시 켠 손: 이미 예약을 지나친 음 가운데 지금 울리고 있어야 할 것부터 그 자리에서 잇는다
+    const t = this.now();
+    const ns = this.piece.notes;
+    for (let i = this.firstAt(t); i < this.next; i++) {
+      const n = ns[i];
+      if (hears(h, n.hand) && !hears(was, n.hand) && n.ring + this.lead > t) this.voice(n, t);
+    }
+  }
+
+  /** t에 울리고 있을 수 있는 첫 음: 이미 눌린 채 울리는 음(1.5초 안에 시작한 것)은 그 지점부터 이어서 */
+  private firstAt(t: number) {
+    const i = this.piece.notes.findIndex((n) => (this.piece.reviewed ? n.ring + this.lead > t : n.t + this.lead >= t - 1.5));
+    return i < 0 ? this.piece.notes.length : i;
+  }
+
   start(t: number) {
     this.silence(0.03);
     this.at = t;
     this.wall0 = this.ac.currentTime + 0.05;
     this.playing = true;
-    // 이미 눌린 채 울리는 음(1.5초 안에 시작한 것)은 그 지점부터 이어서
-    this.next = this.piece.notes.findIndex((n) =>
-      this.piece.reviewed ? n.ring + this.lead > t : n.t + this.lead >= t - 1.5);
-    if (this.next < 0) this.next = this.piece.notes.length;
+    this.next = this.firstAt(t);
     this.pump();
   }
   /** 멈춘 채 자리만 옮긴다 */
@@ -167,7 +190,7 @@ export class Piano {
     const ns = this.piece.notes;
     while (this.next < ns.length && ns[this.next].t + this.lead < t + AHEAD * this.speed) {
       const n = ns[this.next++];
-      if (n.ring + this.lead <= t) continue;
+      if (n.ring + this.lead <= t || !hears(this.heard, n.hand)) continue;
       this.voice(n, t);
     }
     // 끝난 목소리 정리
@@ -212,7 +235,7 @@ export class Piano {
     src.start(startAt, offset * rate);
     const end = Math.min(off + dmp * 2, startAt + bufLeft);
     src.stop(end + 0.05);
-    const vo: Voice = { src, amp, end };
+    const vo: Voice = { src, amp, end, hand: n.hand };
     src.onended = () => {
       src.disconnect();
       lp.disconnect();
@@ -222,10 +245,12 @@ export class Piano {
     this.voices.add(vo);
   }
 
-  /** 울리는 소리를 모두 짧게 거둔다 */
-  private silence(fade: number) {
+  /** 울리는 소리를 모두(which가 있으면 고른 것만) 짧게 거둔다 */
+  private silence(fade: number, which?: (v: Voice) => boolean) {
     const now = this.ac.currentTime;
     for (const v of this.voices) {
+      if (which && !which(v)) continue;
+      this.voices.delete(v);
       try {
         v.amp.gain.cancelScheduledValues(now);
         v.amp.gain.setValueAtTime(v.amp.gain.value, now);
@@ -235,7 +260,6 @@ export class Piano {
         /* 이미 멈춘 소리 */
       }
     }
-    this.voices.clear();
   }
 
   dispose() {

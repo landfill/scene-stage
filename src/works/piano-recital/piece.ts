@@ -42,6 +42,12 @@ export interface Note {
   ring: number;
 }
 
+/** 듣고 보는 손(따라 치기 연습): 고르지 않은 손은 소리를 내지 않고 따라 치기 화면에서 흐리게 그린다. 무대의 피아니스트는 늘 양손으로 친다 */
+export type Hands = 'both' | 'right' | 'left';
+export const hears = (hands: Hands, hand: 0 | 1) => hands === 'both' || (hands === 'right') === (hand === 1);
+/** 한 손만 고를 때 상태 줄과 따라 치기 머리글에 붙이는 말 */
+export const HANDS_ONLY: Record<Hands, string> = { both: '', right: '오른손만', left: '왼손만' };
+
 export interface Piece {
   title: string;
   reviewed: boolean;
