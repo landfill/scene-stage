@@ -6,7 +6,7 @@
 import { clock, escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, slotBlocked, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
 import { parseSceneTime, resumeAt, sceneStart } from '../player/resume';
@@ -430,7 +430,9 @@ document.addEventListener('visibilitychange', () => (document.hidden ? stop() : 
 
 function frame(now: number) {
   if (mode === 'arcade') return;
-  const raw = (now - last) / 1000 || 0;
+  // rAF 시각은 그 프레임이 시작한 때라, 무거운 첫 프레임(셰이더 미리 컴파일) 뒤에 오면 앞서 잰 시각보다 이를 수 있다.
+  // 음수를 그대로 두면 걷는 사람이 한 프레임에 몇 초 거꾸로 걸어 건물 앞 시야 안으로 들어선다(#125)
+  const raw = Math.max(0, (now - last) / 1000) || 0;
   const dt = Math.min(0.05, raw);
   last = now;
   if (mode === 'venue') {
@@ -458,7 +460,9 @@ function frame(now: number) {
     cam.setViewOffset(cam.aspect, 1, 0, -shift / 2, cam.aspect, 1);
   }
   cam.updateMatrixWorld();
-  world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : null);
+  // 건물 앞으로 걸어가는 중(옆 포스터로 옮겨 서는 중도)이면 그 건물과 도착할 자리를 알린다: 걷는 사람이 도착 전에 그 앞을 비운다(#125)
+  const bound = mode === 'travel' && travel && !travel.free && at ? { id: at.id, to: travel.to } : null;
+  world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : (bound?.id ?? null), bound?.to ?? null);
   world.render();
   if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
   place();
@@ -853,39 +857,12 @@ function curtainFlash(mid: () => void) {
 
 // ── 건물 앞 ──────────────────────────────────────────────────
 /** 정면 전체를 보는 자리 */
-function overview(v: Venue): Pose {
-  const p = onFacade(v, 0, v.stand);
-  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: ((v.id === 'hall' ? 4.4 : 3.2) - EYE) / v.stand };
-}
+const overview = (v: Venue): Pose => overviewPose(v);
 /** 포스터와 명판을 읽는 자리(12번가 재즈바 칠판 곡은 칠판 앞) */
 function inspect(v: Venue, w: Work): Pose {
   if (v.id === 'bar' && barChalkSet.has(w.slug)) return BAR_BOARD_POSE;
   const s = posterSlot(v, w);
-  if (!s) return overview(v);
-  const cam = world.camera;
-  const tv = Math.tan((cam.fov * Math.PI) / 360),
-    th = tv * cam.aspect;
-  const top = s.y + s.h / 2 + 0.2,
-    bottom = (s.ly ?? v.label.y) - v.label.h / 2 - 0.15;
-  const mid = (top + bottom) / 2;
-  const need = Math.max((top - bottom) / 2 / tv, (Math.max(s.w, v.label.w) / 2 + 0.35) / th);
-  // 높이 걸린 포스터(88번가 피아노홀 윗줄)는 시선을 35°보다 더 올려 잡지 않게 조금 물러서서 본다
-  let d = clamp(Math.max(need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)), 2.6, v.stand - 1);
-  let p = onFacade(v, s.u, d);
-  while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
-  if (!slotBlocked(v, s, p.x, p.z)) return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
-  // 앞에 세운 입간판이 포스터·명판을 가리면(12번가 재즈바 바깥 포스터) 가까운 옆으로 비켜 서서 포스터 쪽으로 고개를 조금 돌린다.
-  // 같은 거리면 문 쪽(정면 가운데)부터
-  const c = onFacade(v, s.u, 0);
-  const door = s.u > 0 ? -1 : 1;
-  for (let k = 1; k <= 16; k++)
-    for (const side of [door, -door]) {
-      const q = onFacade(v, s.u + side * k * 0.15, d);
-      if (!walkable(q.x, q.z) || slotBlocked(v, s, q.x, q.z)) continue;
-      const dist = Math.hypot(c.x - q.x, c.z - q.z);
-      return { x: q.x, z: q.z, yaw: yawToward(c.x - q.x, c.z - q.z), pitch: 0, lift: (mid - EYE) / dist };
-    }
-  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
+  return s ? inspectPose(v, s, world.camera.fov, world.camera.aspect) : overview(v);
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람·계측). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
 const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech', 'perf'];

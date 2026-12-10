@@ -335,6 +335,14 @@ export function particle(word: string, kind: 'subject' | 'object' | 'topic') {
 
 /** 정면을 바라볼 때의 오른쪽 */
 export const rightOf = (v: Venue) => ({ x: v.nz, z: -v.nx });
+/** 건물 앞에 세운 입간판(88번가 피아노홀·12번가 재즈바)의 정면 좌표(u: 오른쪽, w: 정면에서 바깥쪽) */
+export function standsOf(v: Venue) {
+  const r = rightOf(v);
+  return (v.id === 'hall' ? HALL_STANDS : v.id === 'bar' ? BAR_STANDS : []).map((s) => ({
+    u: (s.x - v.x) * r.x + (s.z - v.z) * r.z,
+    w: (s.x - v.x) * v.nx + (s.z - v.z) * v.nz,
+  }));
+}
 /** 정면 좌표(u: 오른쪽, off: 정면에서 바깥쪽) → 세계 좌표 */
 export function onFacade(v: Venue, u: number, off = 0) {
   const r = rightOf(v);
@@ -578,6 +586,46 @@ export function slotBlocked(v: Venue, s: Slot, x: number, z: number) {
         if (sightBlocked(x, z, { x: c.x, y: cy + (j / 4 - 0.5) * h, z: c.z })) hit++;
       }
   return hit / n;
+}
+
+/** 건물 앞에 서는 자리와 고개(main.ts의 카메라 받침). lift: 렌즈 시프트(화면 가운데에 올 높이의 올려본각 tan) */
+export interface FrontPose {
+  x: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  lift?: number;
+}
+/** 정면 전체를 보는 자리 */
+export function overviewPose(v: Venue): FrontPose {
+  const p = onFacade(v, 0, v.stand);
+  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: ((v.id === 'hall' ? 4.4 : 3.2) - EYE) / v.stand };
+}
+/** 포스터 자리 s(포스터와 명판)를 읽는 자리. fov는 카메라의 세로 시야각(도), aspect는 화면비 */
+export function inspectPose(v: Venue, s: Slot, fov: number, aspect: number): FrontPose {
+  const tv = Math.tan((fov * Math.PI) / 360),
+    th = tv * aspect;
+  const top = s.y + s.h / 2 + 0.2,
+    bottom = (s.ly ?? v.label.y) - v.label.h / 2 - 0.15;
+  const mid = (top + bottom) / 2;
+  const need = Math.max((top - bottom) / 2 / tv, (Math.max(s.w, v.label.w) / 2 + 0.35) / th);
+  // 높이 걸린 포스터(88번가 피아노홀 윗줄)는 시선을 35°보다 더 올려 잡지 않게 조금 물러서서 본다
+  let d = Math.min(v.stand - 1, Math.max(2.6, need * 1.3 + 0.3, (mid - EYE) / Math.tan(0.62)));
+  let p = onFacade(v, s.u, d);
+  while (!walkable(p.x, p.z) && d < v.stand + 2) p = onFacade(v, s.u, (d += 0.2));
+  if (!slotBlocked(v, s, p.x, p.z)) return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
+  // 앞에 세운 입간판이 포스터·명판을 가리면(12번가 재즈바 바깥 포스터) 가까운 옆으로 비켜 서서 포스터 쪽으로 고개를 조금 돌린다.
+  // 같은 거리면 문 쪽(정면 가운데)부터
+  const c = onFacade(v, s.u, 0);
+  const door = s.u > 0 ? -1 : 1;
+  for (let k = 1; k <= 16; k++)
+    for (const side of [door, -door]) {
+      const q = onFacade(v, s.u + side * k * 0.15, d);
+      if (!walkable(q.x, q.z) || slotBlocked(v, s, q.x, q.z)) continue;
+      const dist = Math.hypot(c.x - q.x, c.z - q.z);
+      return { x: q.x, z: q.z, yaw: yawToward(c.x - q.x, c.z - q.z), pitch: 0, lift: (mid - EYE) / dist };
+    }
+  return { x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0, lift: (mid - EYE) / d };
 }
 
 /** (x,z)에서 (nx,nz)로 가려 할 때 갈 수 있는 곳까지: 축을 나눠 미끄러지고, 둥근 장애물에서는 밀려난다 */
