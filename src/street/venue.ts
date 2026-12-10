@@ -614,7 +614,8 @@ export class VenueRoom {
     if (!inst || !w) return;
     const t = Math.floor(inst.time());
     const url = new URL(placeUrl(null, w.slug, true), location.origin);
-    if (t > 0) url.searchParams.set('t', String(t));
+    // 첫 장면도 t=0을 붙인다: 받은 사람에게 이어 보기 자리가 있어도 링크가 앞서 처음부터 튼다
+    url.searchParams.set('t', String(t));
     const ok = await copyText(url.href);
     if (inst !== this.inst) return;
     const at = clock(t, false);

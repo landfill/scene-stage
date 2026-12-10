@@ -198,6 +198,17 @@ test('장면 링크(?t=)로 들어와 그 시각부터 보고, 나가면 이어 
   await expect(venue.locator('.v-play')).toBeFocused();
   expect(seconds(await venue.locator('.v-now').textContent())).toBeLessThan(3);
   expect(await saved(page)).toEqual({});
+  // 첫 장면(0초)에서 복사해도 t=0을 붙인다(받은 사람의 이어 보기 자리보다 링크가 앞서게)
+  await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  await venue.locator('.v-seek').evaluate((s) => {
+    s.value = '0';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await venue.locator('.v-link').click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/works\/parting-stone\/play\?t=0$/);
+  await expect(venue.locator('.v-status')).toHaveText('0:00 장면 링크를 복사했습니다');
   await exitVenue(page);
   // 15초 전에 나왔으니 적지 않는다
   expect(await saved(page)).toEqual({});
@@ -205,7 +216,7 @@ test('장면 링크(?t=)로 들어와 그 시각부터 보고, 나가면 이어 
   expect(errors).toEqual([]);
 });
 
-test('끝까지 보면 이어 볼 자리를 지우고, ?t=가 음수·숫자 아님·작품 길이 넘음이면 적어 둔 자리가 있어도 처음부터', async ({ page, isMobile }) => {
+test('끝까지 보면 이어 볼 자리를 지우고, ?t=가 0·음수·숫자 아님·작품 길이 넘음이면 적어 둔 자리가 있어도 처음부터', async ({ page, isMobile }) => {
   test.skip(isMobile, '잘못된 ?t=와 끝까지 보기: 데스크톱 한 번');
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -216,7 +227,7 @@ test('끝까지 보면 이어 볼 자리를 지우고, ?t=가 음수·숫자 아
     }
   });
   const venue = page.locator('#venue');
-  for (const t of ['-5', 'abc', '9999', '85', '']) {
+  for (const t of ['0', '-5', 'abc', '9999', '85', '']) {
     await open(page, `/works/parting-stone/play?t=${encodeURIComponent(t)}&q=low&npc=0`);
     await expect(page.locator('#enter .go-from')).toBeHidden();
     const s = await enter(page);
