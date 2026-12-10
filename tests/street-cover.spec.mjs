@@ -37,11 +37,9 @@ function simulate({ venue, W, H, high, scene, dt }) {
   const cam = new THREE.PerspectiveCamera(aspect < 0.8 ? 68 : aspect < 1.25 ? 58 : 50, aspect, 0.08, 1400);
   const tv = Math.tan((cam.fov * Math.PI) / 360);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  // 건물 앞의 자리(거리 화면과 같은 셈): 정면 전체, 그리고 가장 오른쪽·왼쪽 포스터 앞
+  // 건물 앞의 자리(거리 화면과 같은 셈): 정면 전체, 그리고 포스터마다 그 앞(오른쪽 끝부터 왼쪽 끝까지)
   const overview = overviewPose(v);
-  const outer = [...v.posters].sort((a, b) => b.u - a.u);
-  const right = outer.length ? inspectPose(v, outer[0], cam.fov, aspect) : overview,
-    left = outer.length ? inspectPose(v, outer[outer.length - 1], cam.fov, aspect) : overview;
+  const slots = [...v.posters].sort((a, b) => b.u - a.u).map((s) => ({ name: `포스터 ${v.posters.indexOf(s)} 앞`, pose: inspectPose(v, s, cam.fov, aspect) }));
   const setCam = (x, z, yaw, lift) => {
     cam.position.set(x, EYE, z);
     cam.rotation.set(0, yaw, 0, 'YXZ');
@@ -161,7 +159,7 @@ function simulate({ venue, W, H, high, scene, dt }) {
     }
   };
   if (scene === 'direct') {
-    // 주소로 바로 들어와 정면 앞에 선다 → 가장 오른쪽 포스터로 옮겨 선다 → 가장 왼쪽 포스터로 옮겨 선다.
+    // 주소로 바로 들어와 정면 앞에 선다 → 포스터마다 옮겨 서며 읽는다 → 왼쪽 끝에서 오른쪽 끝으로 한 번에 옮겨 선다.
     // 거리 화면은 무거운 첫 프레임(셰이더 미리 컴파일) 다음 프레임에 시간이 거꾸로(-4초쯤) 올 수 있었다: 그 프레임도 넣는다
     setCam(overview.x, overview.z, overview.yaw, overview.lift);
     crowd.update(dt, t, cam, v.id, () => 1);
@@ -169,10 +167,16 @@ function simulate({ venue, W, H, high, scene, dt }) {
     crowd.update(-4.1, t, cam, v.id, () => 1);
     check(t, '정면 거꾸로 온 프레임');
     stay(overview, 12, '정면');
-    travel(overview, right, 1.6);
-    stay(right, 10, '오른쪽 포스터 앞');
-    travel(right, left, 3.4);
-    stay(left, 10, '왼쪽 포스터 앞');
+    let here = overview;
+    for (const s of slots) {
+      travel(here, s.pose, 1.2);
+      stay(s.pose, 4, s.name);
+      here = s.pose;
+    }
+    if (slots.length > 1) {
+      travel(here, slots[0].pose, 3.4);
+      stay(slots[0].pose, 8, `다시 ${slots[0].name}`);
+    }
   } else {
     // 광장에서 걷다가(그 건물 앞에 서지 않은 채) 안내판으로 그 건물 앞까지 간다
     const plaza = { x: 0, z: -6, yaw: overview.yaw, lift: 0 };

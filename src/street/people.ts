@@ -529,8 +529,9 @@ function stays(): Stay[] {
     // 극장 앞 길가에서 이야기하는 둘(포스터 옆이 아니라 데크 쪽)
     { ...pairA, yaw: toward(pairA, pairB), act: 'talk' },
     { ...pairB, yaw: toward(pairB, pairA), act: 'listen' },
-    // 갤러리 테라스에서 진열창 너머를 보는 사람(포스터 사이), 계단 끝에 앉은 사람
-    { x: -6.0, z: 14.03, yaw: yawToward(-1, 0.5), act: 'pocket', floor: 0.45, lo: true },
+    // 갤러리 테라스 남쪽 끝에서 진열창 너머를 보는 사람, 계단 끝에 앉은 사람.
+    // 포스터 사이(1.25m)에 서면 옆 포스터 앞에 다가선 자리에서 그 포스터를 가린다: 끝 포스터 바깥에 선다(#125)
+    { x: -5.95, z: 3.05, yaw: yawToward(-1, 0.5), act: 'pocket', floor: 0.45, lo: true },
     { x: -5.0, z: 19.4, yaw: yawToward(1, 0), act: 'sitPhone', seat: 0.3, floor: 0.15 },
     // 88번가 피아노홀 로비 안(유리 너머)과 앞에서 누군가를 기다리는 사람
     { ...lobA, yaw: toward(lobA, lobB), act: 'talk' },
