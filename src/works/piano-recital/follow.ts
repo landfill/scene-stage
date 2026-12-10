@@ -5,9 +5,10 @@
 //   음표가 건반 뒤끝 선에 닿는 순간 그 건반이 눌리고, 음표 안의 숫자가 그 건반을 누르는 손가락(1 엄지 … 5 새끼)이다.
 //   오른손은 호박색, 왼손은 하늘색. 음표 길이는 손가락이 건반을 누르고 있는 시간(손을 옮겨야 하면 일찍 떼고 페달이 소리를 잇는다).
 // · 지금 눌린 건반은 3D 건반 윗면도 손 색으로 칠한다(PianoParts.mark).
+// · 한 손만 고르면(손: 오른손·왼손) 다른 손의 음표는 흐리게(손가락 번호 없이) 그리고 건반도 칠하지 않는다. 카메라 폭은 고른 손의 음에 맞춘다.
 import * as THREE from 'three';
 import { BW, KEY_TOP, WL, WW, isBlack, keyX } from './piano';
-import type { Note, Piece } from './piece';
+import { HANDS_ONLY, hears, type Hands, type Note, type Piece } from './piece';
 
 /** 내려오는 음표가 보이는 시간(곡 시각, 초) */
 const LOOK = 3;
@@ -28,6 +29,8 @@ const HAND_RGB = [
   [1.0, 0.5, 0.12],
 ];
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+/** 고르지 않은 손의 음표 불투명도: 어디서 무엇을 치는지 자리만 보이게 */
+const OFF_ALPHA = 0.2;
 
 export class FollowView {
   readonly canvas = document.createElement('canvas');
@@ -44,6 +47,10 @@ export class FollowView {
   private v = new THREE.Vector3();
   private lanes = new Float32Array(88 * 2);
   private keyLine = 0;
+  private hands: Hands = 'both';
+  /** 손을 바꾼 뒤 다음 자리 잡기에서 폭을 새로 맞춘다(snap이면 천천히 옮기지 않고 바로) */
+  private refit = false;
+  private snap = false;
 
   constructor(
     private P: Piece,
@@ -68,6 +75,14 @@ export class FollowView {
     if (!on) this.cur = null;
   }
 
+  /** snap: 멈춘 동안처럼 다음 그림이 한 장뿐일 때는 새 구도로 바로 옮긴다(천천히 옮기면 몇 %만 가다 멈춘다) */
+  setHands(h: Hands, snap = false) {
+    if (h === this.hands) return;
+    this.hands = h;
+    this.refit = true;
+    this.snap = snap;
+  }
+
   /** 음 하나가 그 순간 건반 위에 있는가(누르기 직전 조금부터 뗄 때까지) */
   private down(n: Note, m: number) {
     return m >= n.t - (this.P.reviewed ? 0 : 0.02) && m < n.up;
@@ -81,7 +96,7 @@ export class FollowView {
     for (let i = firstFrom(ns, m - 8); i < ns.length; i++) {
       const n = ns[i];
       if (n.t > m + LOOK + 0.6) break;
-      if (n.up < m - 0.1) continue;
+      if (n.up < m - 0.1 || !hears(this.hands, n.hand)) continue;
       lo = Math.min(lo, n.midi);
       hi = Math.max(hi, n.midi);
     }
@@ -114,15 +129,18 @@ export class FollowView {
       // 한동안 훨씬 좁은 곳만 치면 다시 다가간다
       const narrow = tgt.x1 - tgt.x0 < (this.goal.x1 - this.goal.x0) * 0.5;
       this.narrowFor = narrow ? this.narrowFor + dt : 0;
-      if (out || jump || this.narrowFor > 3) {
+      if (out || jump || this.refit || this.narrowFor > 3) {
         this.goal = this.fit(tgt, aspect, 1.08);
         this.narrowFor = 0;
+        this.refit = false;
       }
     }
     // 화면 비가 바뀌면(크기 조절) 같은 가운데로 다시 맞춘다
     this.goal = this.fit(this.goal, aspect);
-    if (!this.cur || jump || this.reducedMotion) this.cur = { ...this.goal };
-    else {
+    if (!this.cur || jump || this.reducedMotion || this.snap) {
+      this.cur = { ...this.goal };
+      this.snap = false;
+    } else {
       const k = 1 - Math.exp(-dt * 2.2);
       this.cur.x0 += (this.goal.x0 - this.cur.x0) * k;
       this.cur.x1 += (this.goal.x1 - this.cur.x1) * k;
@@ -150,7 +168,7 @@ export class FollowView {
     for (let i = firstFrom(ns, m - 8); i < ns.length; i++) {
       const n = ns[i];
       if (n.t > m + 0.05) break;
-      if (!this.down(n, m)) continue;
+      if (!this.down(n, m) || !hears(this.hands, n.hand)) continue;
       const k = (n.midi - 21) * 3,
         rgb = HAND_RGB[n.hand];
       c[k] = rgb[0];
@@ -206,6 +224,8 @@ export class FollowView {
     // 마디선과 마디 번호
     const P = this.P;
     g.font = `500 ${Math.round(clamp(h * 0.022, 9, 12))}px system-ui, sans-serif`;
+    // 정렬은 앞 장의 머리글(오른쪽 맞춤)이 남긴 값을 물려받지 않게 늘 정한다: 안 그러면 마디 번호가 왼쪽 끝에서 잘린다
+    g.textAlign = 'left';
     g.textBaseline = 'bottom';
     for (let b = P.barAt(Math.max(0, m)); b < P.bars.length; b++) {
       const bt = P.bars[b];
@@ -240,9 +260,16 @@ export class FollowView {
         const yb = Math.min(line, line - (n.t - m) * pps);
         const yt = Math.max(top - 40, line - (n.up - m) * pps);
         if (yb - yt < 1) continue;
+        const C = HAND_CSS[n.hand];
+        if (!hears(this.hands, n.hand)) {
+          g.globalAlpha = OFF_ALPHA;
+          g.fillStyle = isBlack(n.midi) ? C.dark : C.fill;
+          roundRect(g, x0, yt, x1 - x0, yb - yt, Math.min(4, (x1 - x0) / 3));
+          g.fill();
+          continue;
+        }
         const on = this.down(n, m);
         if (on) active.push(n);
-        const C = HAND_CSS[n.hand];
         g.globalAlpha = on ? 1 : 0.92;
         g.fillStyle = isBlack(n.midi) ? C.dark : C.fill;
         roundRect(g, x0, yt, x1 - x0, yb - yt, Math.min(4, (x1 - x0) / 3));
@@ -313,6 +340,7 @@ export class FollowView {
       [1, '오른손'],
       [0, '왼손'],
     ] as const) {
+      g.globalAlpha = hears(this.hands, hand) ? 1 : 0.35;
       g.fillStyle = HAND_CSS[hand].fill;
       roundRect(g, x, y - ls * 0.4, ls * 0.8, ls * 0.8, 2);
       g.fill();
@@ -321,12 +349,17 @@ export class FollowView {
       g.fillText(label, x, y);
       x += g.measureText(label).width + ls;
     }
+    g.globalAlpha = 1;
+    const right = [HANDS_ONLY[this.hands], rate !== 1 ? `빠르기 ${Math.round(rate * 100)}%` : ''].filter(Boolean).join(' · ');
+    const rightW = right ? g.measureText(right).width + ls : 0;
+    // 손가락 번호 풀이는 오른쪽 글과 겹치지 않을 만큼 자리가 있을 때만
+    const legend = '숫자는 손가락 · 1 엄지  2 검지  3 가운데  4 약지  5 새끼';
     g.fillStyle = 'rgba(255,240,220,0.6)';
-    if (w > 420) g.fillText('숫자는 손가락 · 1 엄지  2 검지  3 가운데  4 약지  5 새끼', x, y);
-    if (rate !== 1) {
+    if (x + g.measureText(legend).width + rightW < w - 10) g.fillText(legend, x, y);
+    if (right) {
       g.textAlign = 'right';
       g.fillStyle = 'rgba(255,240,220,0.85)';
-      g.fillText(`빠르기 ${Math.round(rate * 100)}%`, w - 10, y);
+      g.fillText(right, w - 10, y);
     }
   }
 
