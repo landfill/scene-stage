@@ -195,6 +195,12 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .go-in::before { content: '▶'; font-size: 11px; }
 .go-in .go-title { font-weight: 500; opacity: 0.78; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .go-in .go-title:not(:empty)::before { content: '· '; }
+/* 이어 볼 자리·링크의 장면 시각(#123): 입장 버튼 끝의 작은 알약. 제목이 길면 제목이 먼저 줄어든다 */
+.go-in .go-from { flex: none; padding: 3px 9px; border-radius: 999px; background: rgba(42, 22, 6, 0.13); box-shadow: inset 0 0 0 1px rgba(42, 22, 6, 0.18);
+  font-family: var(--label); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
+.go-in .go-from[hidden] { display: none; }
+/* 휴대폰 폭에서는 제목이 몇 글자만 남으므로 시각이 붙으면 제목을 뺀다(제목은 포스터·명판에 보인다) */
+@media (max-width: 480px) { .go-in[data-from] .go-title { display: none; } }
 .go-in:hover, .go-in:focus-visible { background: linear-gradient(180deg, #ffe2b4, #f7bf72); }
 .go-in:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }
 @keyframes go-in-glow { 50% { box-shadow: 0 0 0 1px rgba(255, 228, 180, 0.9), 0 8px 36px rgba(255, 176, 80, 0.7); } }
@@ -331,6 +337,8 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 @keyframes count2 { 0%, 33.2% { opacity: 0; } 33.3% { opacity: 1; } 66.6% { opacity: 0; } }
 @keyframes count1 { 0%, 66.5% { opacity: 0; } 66.6% { opacity: 1; } 99% { opacity: 1; } 100% { opacity: 0; } }
 .venue.lit .v-leader { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
+/* 중간부터 트는 상영(이어 보기·장면 링크)은 카운트다운 없이 바로 시작한다 */
+.venue[data-from] .v-leader { display: none; }
 .v-beam { position: absolute; left: 50%; top: -10%; width: 140%; height: 70%; transform: translateX(-50%); background: conic-gradient(from 160deg at 50% 0%, transparent 0deg, rgba(200, 215, 255, 0.05) 18deg, rgba(200, 215, 255, 0.08) 20deg, rgba(200, 215, 255, 0.05) 22deg, transparent 40deg); pointer-events: none; mix-blend-mode: screen; }
 .v-seats { position: absolute; left: -5%; right: -5%; bottom: -2vh; height: max(90px, 13vh); pointer-events: none; background:
   radial-gradient(60px 46px at 50% 100%, #000 98%, transparent) 0 0 / 120px 100% repeat-x,
@@ -360,10 +368,11 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 /* 재생(끝나면 다시 보기): 거리의 입장 단추와 같은 불 켜진 알약 */
 .v-play { min-width: 88px; font-weight: 700; color: #2a1606; background: linear-gradient(180deg, #ffd59a, #f3b25e); box-shadow: 0 0 0 1px rgba(255, 228, 180, 0.5); }
 .v-play:hover:not(:disabled) { color: #2a1606; background: linear-gradient(180deg, #ffe2b4, #f7bf72); }
-/* 다음 곡·다음 상영: 끝났을 때만 나타나는 보조 알약(다시 보기 옆) */
-.v-next { font-weight: 600; color: var(--lamp); background: rgba(255, 207, 143, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 207, 143, 0.42); white-space: nowrap; }
-.v-next:hover:not(:disabled) { color: #fff2d6; background: rgba(255, 207, 143, 0.24); box-shadow: inset 0 0 0 1px rgba(255, 228, 180, 0.7); }
-.v-next[hidden] { display: none; }
+/* 다음 곡·다음 상영: 끝났을 때만 나타나는 보조 알약(다시 보기 옆).
+   처음부터: 이어서(또는 링크의 장면부터) 트는 동안 재생 옆에 나타나는 같은 모양의 알약(#123) */
+.v-next, .v-restart { font-weight: 600; color: var(--lamp); background: rgba(255, 207, 143, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 207, 143, 0.42); white-space: nowrap; }
+.v-next:hover:not(:disabled), .v-restart:hover:not(:disabled) { color: #fff2d6; background: rgba(255, 207, 143, 0.24); box-shadow: inset 0 0 0 1px rgba(255, 228, 180, 0.7); }
+.v-next[hidden], .v-restart[hidden] { display: none; }
 .v-exit { margin-left: auto; }
 /* 아이콘 단추(10초 뒤·앞, 소리, 전체 화면): 손가락으로 누를 만한 둥근 단추 */
 .v-icon { min-width: 40px; padding: 0 8px; display: inline-grid; place-items: center; }
@@ -453,7 +462,7 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-seek { flex-basis: 80px; min-width: 80px; }
   .v-bar::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
   .v-bar > [data-act] { order: 2; }
-  .v-bar > .v-play, .v-bar > .v-next { order: 0; }
+  .v-bar > .v-play, .v-bar > .v-next, .v-bar > .v-restart { order: 0; }
   .v-ctrls { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
   .v-ctrls::-webkit-scrollbar { display: none; }
   /* 옆으로 더 있음을 알리게 오른쪽 끝을 흐리게 */
