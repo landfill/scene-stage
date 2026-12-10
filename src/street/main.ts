@@ -3,12 +3,13 @@
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 사람의 말풍선도 거리 안 인물의 머리 위에 둔다.
 // 글꼴·스타일과 불 켜는 막은 진입점(entry.ts)이 먼저 받아 띄운다.
-import { escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
+import { clock, escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, isCabinetPath, newest, onFacade, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, slotBlocked, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
-import { VenueRoom, preloadGame } from './venue';
+import { VenueRoom, preloadGame, type StartAt } from './venue';
+import { parseSceneTime, resumeAt, sceneStart } from '../player/resume';
 import { HOLDEM } from '../games/holdem/meta';
 import { StreetSound } from './sound';
 import { wake } from '../room/sound';
@@ -114,7 +115,7 @@ document.querySelector('#app')!.innerHTML = `
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
     <div class="front-bar">
       <button class="poster-step" id="poster-prev" aria-keyshortcuts="[" hidden><span class="sr">이전 작품</span><span aria-hidden="true">‹</span></button>
-      <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span></button>
+      <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span><span class="go-from" aria-hidden="true" hidden></span></button>
       <button class="poster-step" id="poster-next" aria-keyshortcuts="]" hidden><span class="sr">다음 작품</span><span aria-hidden="true">›</span></button>
     </div>
     <article class="sr" id="bill" aria-live="polite"></article>
@@ -259,6 +260,8 @@ function syncWatchedWork(slug: string) {
 const rig = { x: START.x, z: START.z, yaw: START.yaw, pitch: START.pitch, lift: 0, liftTo: 0, vx: 0, vz: 0, turn: 0, bob: 0, stride: 0 };
 let at: Venue | null = null; // 지금 서 있는 건물 앞
 let chosen: Work | null = null; // 고른 포스터
+/** 장면 시각 링크(/works/{slug}/play?t=95)로 들어왔을 때: 그 작품에 처음 들어갈 때 이 시각부터 튼다(#123) */
+let sceneLink: { slug: string; t: number } | null = null;
 const startPose = () => {
   // 세로 화면은 안내판이 시야에 들도록 그쪽으로 고개를 돌린다
   const narrow = innerWidth / innerHeight < 0.8;
@@ -300,6 +303,10 @@ async function boot() {
   const cabinetVenue = (new URLSearchParams(location.search).get('at') as VenueId) || 'bar';
   const named = bySlug(place.work) ?? null;
   const v = atCabinet ? null : named ? venueById(workVenue(named))! : place.venue;
+  // 장면 시각(?t=)은 작품 주소에서만 읽고, 주소에서는 지운다(입장 버튼에 그 시각을 보인다).
+  // 링크가 적어 둔 이어 보기 자리보다 앞선다: 값을 읽을 수 없어도 링크로 들어온 것이니 처음부터 튼다
+  const linkT = new URLSearchParams(location.search).get('t');
+  if (named && linkT !== null) sceneLink = { slug: named.slug, t: parseSceneTime(linkT) };
   // 감상 주소(…/play)로 들어오면 건물 앞에 선다: 작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있다.
   // 옛 주소(/street?at=&work=)나 남은 쿼리는 지금 주소로 고쳐 쓴다
   const here = atCabinet ? cabinetUrl(cabinetVenue) : placeUrl(v, named?.slug) + options();
@@ -952,6 +959,36 @@ function focusSelection() {
   const selector = chosen && barChalkSet.has(chosen.slug) ? '.chalk-line' : '.poster';
   (root.querySelector<HTMLButtonElement>(`${selector}[data-work="${chosen?.slug}"]`) ?? door).focus({ preventScroll: true });
 }
+/** 이 작품에 들어가면 어디서부터 트는가: 링크의 장면 시각 → 적어 둔 이어 보기 자리 → 처음(감상실이 작품 길이로 다시 확인한다) */
+function startFor(w: Work): StartAt | undefined {
+  if (sceneLink?.slug === w.slug) return { t: sceneLink.t, from: 'link' };
+  const t = resumeAt(w.slug);
+  return t === null ? undefined : { t, from: 'resume' };
+}
+/** 입장 버튼 끝에 붙일 시작 시각: '3:12부터 이어서', '1:35 장면부터'. 처음부터면 빈 글 */
+function doorFrom(w: Work) {
+  const s = startFor(w);
+  if (!s) return '';
+  if (s.from === 'link') {
+    const t = sceneStart(s.t, w.runtime);
+    return t > 0 ? `${clock(t, false)} 장면부터` : '';
+  }
+  return `${clock(s.t, false)}부터 이어서`;
+}
+/** 입장 버튼의 글: 고른 작품과 그 작품을 어디서부터 트는지 */
+function syncDoor() {
+  const w = chosen;
+  if (!w || !at) return;
+  const from = doorFrom(w);
+  door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} ${from ? `${from} ` : ''}보기`;
+  door.querySelector('.go-label')!.textContent = '입장';
+  door.querySelector('.go-title')!.textContent = w.title;
+  const tag = door.querySelector<HTMLElement>('.go-from')!;
+  tag.textContent = from;
+  tag.hidden = !from;
+  if (from) door.dataset.from = '1';
+  else delete door.dataset.from;
+}
 function select(w: Work | null, move = true, done?: () => void) {
   chosen = w;
   world.setSelected(w?.slug ?? null);
@@ -961,14 +998,14 @@ function select(w: Work | null, move = true, done?: () => void) {
     door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${HOLDEM.title} 하기`;
     door.querySelector('.go-label')!.textContent = '테이블에 앉기';
     door.querySelector('.go-title')!.textContent = HOLDEM.title;
+    door.querySelector<HTMLElement>('.go-from')!.hidden = true;
+    delete door.dataset.from;
     renderBill();
     return;
   }
   if (!w || !at) return;
   world.setTransom(at.id, w.title);
-  door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} 보기`;
-  door.querySelector('.go-label')!.textContent = '입장';
-  door.querySelector('.go-title')!.textContent = w.title;
+  syncDoor();
   origin.href = w.originalUrl;
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
@@ -1183,8 +1220,11 @@ function enter() {
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
   const token = ++enterToken;
+  // 링크의 장면 시각은 그 작품에 처음 들어갈 때 한 번만 쓴다(다시 들어오면 이어 보기 자리를 따른다)
+  const start = w ? startFor(w) : undefined;
+  if (w && sceneLink?.slug === w.slug) sceneLink = null;
   if (v.game) room.openGame(v);
-  else if (w) room.open(w, v, { stage: three ? stage : undefined, nextWork: nextWorkOf(v, w) });
+  else if (w) room.open(w, v, { stage: three ? stage : undefined, nextWork: nextWorkOf(v, w), start });
   root.classList.add('inside');
   curtain.classList.add('on');
   setTimeout(async () => {
@@ -1207,8 +1247,8 @@ function enter() {
     if (mode !== 'venue' || token !== enterToken) return;
     stopRoomHush(token);
     if (room.failed) return;
-    // 극장은 조명이 낮아지며 영사기가 돌고, 카운트다운이 끝나면 잦아든다
-    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : 4800);
+    // 극장은 조명이 낮아지며 영사기가 돌고, 카운트다운이 끝나면 잦아든다(중간부터 트는 상영은 카운트다운이 없어 짧게)
+    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : room.midway ? 1400 : 4800);
     await r.stage(reduced());
     if (mode !== 'venue' || token !== enterToken) return;
     if (room.failed) {
@@ -1230,7 +1270,9 @@ function switchVenueWork(next: Work) {
   const r = world.room;
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
-  room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true });
+  const start = startFor(next);
+  if (sceneLink?.slug === next.slug) sceneLink = null;
+  room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true, start });
   if (!r) return;
   void (async () => {
     if (!room.failed && (v.id === 'hall' || v.id === 'bar')) startRoomHush(token, v.id);
@@ -1238,7 +1280,7 @@ function switchVenueWork(next: Work) {
     if (mode !== 'venue' || token !== enterToken) return;
     stopRoomHush(token);
     if (room.failed) return;
-    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : 4800);
+    if (v.id === 'cinema') startRoomHush(token, 'cinema', reduced() ? 0 : room.midway ? 1400 : 4800);
     await r.stage(reduced());
     if (mode !== 'venue' || token !== enterToken) return;
     if (room.failed) {
@@ -1280,6 +1322,8 @@ function leaveVenue(fromHistory = false) {
     void curtain.offsetWidth;
   }
   room.close();
+  // 나올 때 적은 이어 보기 자리를 입장 버튼에 보인다
+  syncDoor();
   world.leaveRoom();
   root.dataset.render = raf ? 'on' : 'off';
   sound.pause(false);
