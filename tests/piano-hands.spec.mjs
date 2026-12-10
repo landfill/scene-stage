@@ -2,6 +2,7 @@
 // 재생 중에 바꾸면 끄는 손의 울림만 거두고(남는 손은 끊지 않는다), 다시 켠 손은 지금 울려야 할 음부터 잇는다. 피아니스트는 그대로 양손으로 친다.
 // 소리는 페이지 안에서 표본 버퍼(/media/piano/{n}.mp3)와 재생 빠르기로 음높이를 되짚어, 시작·멈춤마다 MIDI 번호를 적어 악보의 손과 맞춘다.
 import { readFileSync } from 'node:fs';
+import { build } from 'esbuild';
 import { test, expect } from '@playwright/test';
 import { hears, readPiece } from '../src/works/piano-recital/piece.ts';
 
@@ -163,6 +164,95 @@ for (const [slug, at] of Object.entries(PIECES)) {
     expect(errors).toEqual([]);
   });
 }
+
+test('손을 끄면 예약만 하고 아직 시작하지 않은 그 손의 음은 실제로 소리 나지 않는다(오프라인 렌더링)', async ({ page, isMobile }) => {
+  test.skip(isMobile, '소리 렌더링은 데스크톱에서 한 번');
+  // 작품의 소리 엔진(audio.ts)을 그대로 묶어 빈 쪽에 싣고, OfflineAudioContext로 실제 출력 표본을 만든다
+  const { outputFiles } = await build({
+    entryPoints: [new URL('../src/works/piano-recital/audio.ts', import.meta.url).pathname],
+    bundle: true,
+    format: 'iife',
+    globalName: 'PianoAudio',
+    write: false,
+    platform: 'browser',
+  });
+  await page.route('**/__piano-audio', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><title>piano audio</title>' }));
+  await page.goto('/__piano-audio');
+  await page.addScriptTag({ content: outputFiles[0].text });
+  const peaks = await page.evaluate(async () => {
+    const RATE = 48000;
+    // 왼손 음 하나(곡 시각 0.25초). start(0)은 오디오 시계 0.05초를 곡 0초로 삼고 0.35초 앞까지 바로 예약하므로, 소리는 0.30초에 시작한다
+    const piece = { reviewed: true, notes: [{ midi: 60, t: 0.25, d: 0.5, hand: 0, v: 0.9, finger: 0, up: 0.75, ring: 0.75 }] };
+    async function render(offAt) {
+      const ac = new OfflineAudioContext(2, Math.round(RATE * 1.2), RATE);
+      const piano = new PianoAudio.Piano(ac, ac.destination, piece, 0, () => {});
+      await piano.ready;
+      piano.start(0);
+      // 시작 39ms 전(예약은 끝났고 아직 울리기 전, 렌더 단위 128표본의 98번째 끝)에 오른손만으로 바꾼다
+      if (offAt !== null) ac.suspend(offAt).then(() => (piano.setHands('right'), ac.resume()));
+      const buf = await ac.startRendering();
+      let peak = 0;
+      for (let c = 0; c < buf.numberOfChannels; c++) for (const x of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(x));
+      return peak;
+    }
+    return { kept: await render(null), off: await render((98 * 128) / RATE) };
+  });
+  expect(peaks.kept, '그대로 두면 들리는 음').toBeGreaterThan(0.01);
+  expect(peaks.off, '끈 손의 예약된 음').toBeLessThan(1e-4);
+});
+
+test('길게 누른 화음 위에서 손을 다시 켜면 그 화음이 이어 울린다(느린 오후의 왈츠 124.3초 오른손 68·72·75)', async ({ page, isMobile }) => {
+  test.skip(isMobile, '소리 검사는 데스크톱에서 한 번');
+  const errors = collectErrors(page);
+  const P = pieceOf('slow-afternoon-waltz');
+  const chord = P.notes.filter((n) => n.hand === 1 && Math.abs(n.t - 124.345) < 0.01).map((n) => n.midi);
+  expect(chord).toEqual([68, 72, 75]);
+  // 곡 126.4초로 옮기자마자 왼손만으로 바꾸고, 1.2초 뒤 양손으로: 화음은 3초쯤 전에 시작해 130.06초까지 누르고 있다.
+  // 재생이 시작된 걸 Playwright가 늦게 알아채 몇 초가 흘러 있을 수 있어, 자리 옮기기와 손 바꾸기를 페이지 안에서 한 번에 한다
+  await enterVenue(page, 'slow-afternoon-waltz', 120);
+  await page.evaluate((at) => new Promise((done) => {
+    const seek = document.querySelector('#venue .v-seek');
+    seek.value = String(at);
+    seek.dispatchEvent(new Event('change'));
+    const b = (v) => document.querySelector(`#venue .v-ctrls button[data-c="hand"][data-v="${v}"]`);
+    b('left').click();
+    setTimeout(() => (b('both').click(), done()), 1200);
+  }), 126.4 + LEAD);
+  const { starts, marks } = await page.evaluate(() => ({ starts: window.__starts, marks: window.__marks }));
+  expect(marks.map((m) => m.v)).toEqual(['left', 'both']);
+  const song = seconds(marks[1].now) - LEAD;
+  expect(song).toBeGreaterThan(124.345 + 1.5);
+  expect(song).toBeLessThan(130);
+  expect(starts.slice(marks[1].before.starts, marks[1].after.starts)).toEqual(expect.arrayContaining(chord));
+  expect(errors).toEqual([]);
+});
+
+test('일시정지 중 손을 바꾸면 따라 치기 카메라가 그 자리에서 새 구도로 옮겨 간다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '데스크톱에서 한 번');
+  const errors = collectErrors(page);
+  const venue = await enterVenue(page, 'la-lampe', 40);
+  const b = (c, v) => venue.locator(`.v-ctrls button[data-c="${c}"][data-v="${v}"]`);
+  const roll = page.locator('#venue .pr-roll');
+  const shot = () => roll.evaluate((c) => c.toDataURL());
+  await b('camera', 'follow').click();
+  await page.waitForTimeout(1500);
+  await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  await page.waitForTimeout(300);
+  const before = await shot();
+  await venue.evaluate((v) => (v.dataset.ui = 'show'));
+  await b('hand', 'left').click();
+  await page.waitForTimeout(600);
+  const switched = await shot();
+  expect(switched, '손을 바꾼 그림').not.toBe(before);
+  // 다른 시점에 갔다가 돌아오면 따라 치기가 지금 손에 맞춰 처음부터 자리를 잡는다: 멈춘 채 바꾼 뒤의 그림이 그것과 같아야 한다
+  await b('camera', 'auto').click();
+  await page.waitForTimeout(300);
+  await b('camera', 'follow').click();
+  await page.waitForTimeout(600);
+  expect(await shot(), '새로 자리 잡은 구도').toBe(switched);
+  expect(errors).toEqual([]);
+});
 
 test('휴대폰: 옆으로 넘기는 리모컨 줄에서 손을 고르면 따라 치기가 그 손만 또렷이', async ({ page, isMobile }) => {
   test.skip(!isMobile, '좁은 화면에서 한 번');

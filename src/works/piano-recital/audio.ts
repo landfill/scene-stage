@@ -4,7 +4,8 @@
 // · 공연장 잔향은 만든 임펄스(2.6초, 앞쪽 반사 몇 개 + 지수 감쇠 잡음)로 컨볼루션한다.
 // · 스케줄러는 지금부터 0.35초 앞까지를 미리 예약한다. 멈춤·탐색은 울리는 소리를 모두 짧게 거둔다.
 // · 빠르기(따라 치기): 작품 시각이 오디오 시계보다 느리게(0.5배 등) 흐를 수 있다. 음높이는 그대로, 음 사이와 길이만 늘어난다.
-// · 손(따라 치기): 한 손만 고르면 다른 손의 음은 예약하지 않는다. 재생 중에 바꾸면 끄는 손의 소리만 거두고, 켜는 손은 지금 울려야 할 음부터 잇는다.
+// · 손(따라 치기): 한 손만 고르면 다른 손의 음은 예약하지 않는다. 재생 중에 바꾸면 끄는 손의 소리만 거두고(아직 시작 전인 음은 바로 지운다),
+//   켜는 손은 지금 울리고 있어야 할 음(누르고 있거나 페달이 잡은 것)을 모두 그 자리에서 잇는다.
 import { hears, type Hands, type Note, type Piece } from './piece';
 
 const SAMPLES = [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108];
@@ -56,6 +57,8 @@ function hallImpulse(ac: BaseAudioContext, secs = 2.6) {
 interface Voice {
   src: AudioBufferSourceNode;
   amp: GainNode;
+  /** 오디오 시계로 소리가 시작하는 때와 끝나는 때 */
+  start: number;
   end: number;
   hand: 0 | 1;
 }
@@ -148,10 +151,11 @@ export class Piano {
     this.heard = h;
     if (!this.playing) return;
     this.silence(0.08, (v) => !hears(h, v.hand));
-    // 다시 켠 손: 이미 예약을 지나친 음 가운데 지금 울리고 있어야 할 것부터 그 자리에서 잇는다
+    // 다시 켠 손: 이미 예약을 지나친 음 가운데 지금도 울리는 것(누르고 있거나 페달이 잡은 것)을 모두 그 자리에서 잇는다.
+    // 탐색(start)의 '1.5초 안에 시작한 음' 기준을 쓰면 길게 누른 화음이 빠진다. 손을 바꾸는 순간 한 번이라 처음부터 훑는다
     const t = this.now();
     const ns = this.piece.notes;
-    for (let i = this.firstAt(t); i < this.next; i++) {
+    for (let i = 0; i < this.next; i++) {
       const n = ns[i];
       if (hears(h, n.hand) && !hears(was, n.hand) && n.ring + this.lead > t) this.voice(n, t);
     }
@@ -235,7 +239,7 @@ export class Piano {
     src.start(startAt, offset * rate);
     const end = Math.min(off + dmp * 2, startAt + bufLeft);
     src.stop(end + 0.05);
-    const vo: Voice = { src, amp, end, hand: n.hand };
+    const vo: Voice = { src, amp, start: startAt, end, hand: n.hand };
     src.onended = () => {
       src.disconnect();
       lp.disconnect();
@@ -245,7 +249,7 @@ export class Piano {
     this.voices.add(vo);
   }
 
-  /** 울리는 소리를 모두(which가 있으면 고른 것만) 짧게 거둔다 */
+  /** 울리는 소리를 모두(which가 있으면 고른 것만) 짧게 거둔다. 예약만 하고 아직 시작하지 않은 음은 페이드 없이 지운다 */
   private silence(fade: number, which?: (v: Voice) => boolean) {
     const now = this.ac.currentTime;
     for (const v of this.voices) {
@@ -253,6 +257,12 @@ export class Piano {
       this.voices.delete(v);
       try {
         v.amp.gain.cancelScheduledValues(now);
+        if (v.start > now) {
+          // 페이드를 걸면 그 사이에 시작해 짧게 울린다: 크기를 0으로 두고 시작 전에 멈춘다(시작 전 멈춤은 소리를 내지 않는다)
+          v.amp.gain.setValueAtTime(0, now);
+          v.src.stop(now);
+          continue;
+        }
         v.amp.gain.setValueAtTime(v.amp.gain.value, now);
         v.amp.gain.linearRampToValueAtTime(0, now + fade);
         v.src.stop(now + fade + 0.02);

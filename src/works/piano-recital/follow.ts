@@ -48,8 +48,9 @@ export class FollowView {
   private lanes = new Float32Array(88 * 2);
   private keyLine = 0;
   private hands: Hands = 'both';
-  /** 손을 바꾼 뒤 다음 자리 잡기에서 폭을 새로 맞춘다 */
+  /** 손을 바꾼 뒤 다음 자리 잡기에서 폭을 새로 맞춘다(snap이면 천천히 옮기지 않고 바로) */
   private refit = false;
+  private snap = false;
 
   constructor(
     private P: Piece,
@@ -74,10 +75,12 @@ export class FollowView {
     if (!on) this.cur = null;
   }
 
-  setHands(h: Hands) {
+  /** snap: 멈춘 동안처럼 다음 그림이 한 장뿐일 때는 새 구도로 바로 옮긴다(천천히 옮기면 몇 %만 가다 멈춘다) */
+  setHands(h: Hands, snap = false) {
     if (h === this.hands) return;
     this.hands = h;
     this.refit = true;
+    this.snap = snap;
   }
 
   /** 음 하나가 그 순간 건반 위에 있는가(누르기 직전 조금부터 뗄 때까지) */
@@ -134,8 +137,10 @@ export class FollowView {
     }
     // 화면 비가 바뀌면(크기 조절) 같은 가운데로 다시 맞춘다
     this.goal = this.fit(this.goal, aspect);
-    if (!this.cur || jump || this.reducedMotion) this.cur = { ...this.goal };
-    else {
+    if (!this.cur || jump || this.reducedMotion || this.snap) {
+      this.cur = { ...this.goal };
+      this.snap = false;
+    } else {
       const k = 1 - Math.exp(-dt * 2.2);
       this.cur.x0 += (this.goal.x0 - this.cur.x0) * k;
       this.cur.x1 += (this.goal.x1 - this.cur.x1) * k;
@@ -219,6 +224,8 @@ export class FollowView {
     // 마디선과 마디 번호
     const P = this.P;
     g.font = `500 ${Math.round(clamp(h * 0.022, 9, 12))}px system-ui, sans-serif`;
+    // 정렬은 앞 장의 머리글(오른쪽 맞춤)이 남긴 값을 물려받지 않게 늘 정한다: 안 그러면 마디 번호가 왼쪽 끝에서 잘린다
+    g.textAlign = 'left';
     g.textBaseline = 'bottom';
     for (let b = P.barAt(Math.max(0, m)); b < P.bars.length; b++) {
       const bt = P.bars[b];

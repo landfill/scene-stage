@@ -361,7 +361,8 @@ export function recital(slug: string): Mount {
           set(v) {
             hands = v === 'right' || v === 'left' ? v : 'both';
             piano?.setHands(hands);
-            world?.follow.setHands(hands);
+            // 멈춘 동안은 그림을 한 장만 다시 그리므로 카메라를 새 구도로 바로 옮긴다
+            world?.follow.setHands(hands, !piano?.playing);
             dirty = true;
           },
         },
