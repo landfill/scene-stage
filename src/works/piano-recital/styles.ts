@@ -9,6 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { applyComicShader, type ComicShaderRole, type ComicUniforms } from './comic-shader';
 import type { StageAtmosphere } from './direction';
 
 export type MatKind = 'handSkin' | 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
@@ -21,6 +22,52 @@ export class Materials {
     let m = this.cache.get(key);
     if (!m) {
       m = make(new THREE.Color(color), kind);
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+  /**
+   * 연주자 전용 3D 코믹 재질(별도 캐시 키 격리 + 가벼운 MeshLambertMaterial 기반):
+   * PBR GGX·sheen·IBL을 쓰지 않고 셀·하프톤 셰이더를 얹어 기존 MeshPhysicalMaterial보다 GPU 부담이 낮다.
+   */
+  getComic(
+    color: THREE.ColorRepresentation,
+    kind: MatKind,
+    role: ComicShaderRole,
+    uniforms: ComicUniforms,
+  ): THREE.Material {
+    const key = `comic:${new THREE.Color(color).getHexString()}:${kind}:${role}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      const c = new THREE.Color(color);
+      if (kind === 'handSkin') {
+        const p: THREE.MeshLambertMaterialParameters = {
+          color: c,
+          normalScale: new THREE.Vector2(1.0, 1.0),
+          aoMapIntensity: 0.9,
+        };
+        if (typeof document !== 'undefined') {
+          const loader = new THREE.TextureLoader();
+          const tex = (url: string) => {
+            const map = loader.load(url);
+            map.flipY = false;
+            map.anisotropy = 4;
+            return map;
+          };
+          p.map = tex(new URL('./data/hands/Skin2-Albedo.webp', import.meta.url).href);
+          p.map.colorSpace = THREE.SRGBColorSpace;
+          p.normalMap = tex(new URL('./data/hands/Skin2-Normal.webp', import.meta.url).href);
+          p.aoMap = tex(new URL('./data/hands/Skin2-AmbientOcclusion.webp', import.meta.url).href);
+          p.aoMap.channel = 1;
+        }
+        const lm = new THREE.MeshLambertMaterial(p);
+        applyComicShader(lm, role, uniforms);
+        m = lm;
+      } else {
+        const lm = new THREE.MeshLambertMaterial({ color: c });
+        applyComicShader(lm, role, uniforms);
+        m = lm;
+      }
       this.cache.set(key, m);
     }
     return m;

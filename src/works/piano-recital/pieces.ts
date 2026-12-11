@@ -1,9 +1,11 @@
 // 곡마다의 연출표: 같은 로우폴리 공연장, 곡마다 빛의 색과 연주자가 다르다.
+import type { ComicStyleConfig } from './comic-shader';
 import type { DirectionScript, ShotId } from './direction';
 import type { Look } from './pianist';
 import type { PropKind } from './props';
 import type { Mood } from './sets';
 
+export type { ComicStyleConfig } from './comic-shader';
 export type { CameraCueOverride, CameraMove, CueEase, CueRole, DirectionScript, ExpressionProfile, ShotId, StageAtmosphere } from './direction';
 
 export interface Staging {
@@ -31,6 +33,8 @@ export interface Staging {
   prop: PropKind;
   /** 곡별 연출 대본(카메라 큐·연주자 표현 강도·무대 분위기). 없으면 기존 shots/cutBars 고정 규칙을 쓴다(#144) */
   direction?: DirectionScript;
+  /** 연주자 3D 코믹 잉크선·하프톤 표현 설정(#147). 없으면 기존 로우폴리 PBR 표현을 쓴다 */
+  comic?: ComicStyleConfig;
 }
 
 const COMPOSER = 'Surroundyou';
@@ -134,15 +138,36 @@ export const STAGING: Record<string, Staging> = {
     prop: 'streetlamp',
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡(AI 창작곡 017). 3/4 Andante, 4마디 도입 뒤 A·B·A'·코다(36마디), 끝 네 마디는 리타르단도.
-  // 빛은 비가 그친 밤의 복도: 젖은 바닥에 비친 듯한 맑은 흰빛 스포트라이트, 푸른 잿빛 업라이트와 채움빛, 물빛 테두리
+  // 3D 코믹 시범 적용(#147): 하이탑 아프로·오픈칼라 정장 남성 연주자, 호박빛 주광·깊은 남보라 그림자 대비
   'after-the-rain-corridor': {
     title: '비가 그친 복도',
     en: 'The Corridor After the Rain',
-    by: 'AI 창작곡',
-    look: { skin: '#eecaa8', lip: '#a8585a', hair: '#24180f', hairStyle: 'bun', top: '#2e3a44', topKind: 'dress', accent: '#9aa8b4', shirt: '#9aa8b4', bottom: '#28333c', skirt: true, shoe: '#121010' },
-    mood: { key: '#e8f0fa', keyI: 76, up: '#4a7aa8', fill: '#6a88b0', fillI: 0.62, rim: '#a8cce8', floor: '#4a3428', wall: '#34404c' },
-    tint: '#e8eef4',
-    exposure: 0.97,
+    by: COMPOSER,
+    look: {
+      skin: '#c47a4c',
+      lip: '#783c2a',
+      hair: '#241d36',
+      hairStyle: 'afro',
+      top: '#383452',
+      topKind: 'tuxedo',
+      accent: '#18e4ff',
+      shirt: '#f2ece4',
+      bottom: '#29263e',
+      skirt: false,
+      shoe: '#0e0c14',
+    },
+    mood: {
+      key: '#ffb464',
+      keyI: 82,
+      up: '#36488a',
+      fill: '#5668ac',
+      fillI: 0.66,
+      rim: '#ffa242',
+      floor: '#5a3622',
+      wall: '#20223c',
+    },
+    tint: '#ffe8d0',
+    exposure: 0.96,
     shots: ['hero', 'profile', 'hero', 'hands', 'hero', 'lid', 'hands', 'hero'],
     cutBars: 4,
     cutFrom: 4,
@@ -171,13 +196,23 @@ export const STAGING: Record<string, Staging> = {
         headTilt: 1.35,
         releaseScale: 1.4,
       },
-      // 비 그친 밤 복도의 서늘한 어둠·물웅덩이 반사(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
+      // 깊은 남보라 밤 무대·따뜻한 호박빛 스포트라이트(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
       atmosphere: {
-        fog: { color: '#080d14', near: 7.5, far: 16.5 },
+        fog: { color: '#0b0a18', near: 7.5, far: 16.5 },
         dustOpacity: 0.45,
-        bloom: 0.34,
+        bloom: 0.22,
         vignette: 0.56,
       },
+    },
+    // 3D 코믹 셀 셰이딩·벤데이 도트·역면 외곽선·호박빛 테두리광 시범 적용(#147)
+    comic: {
+      enabled: true,
+      halftone: 0.8,
+      ink: 0.85,
+      rimColor: '#ffaa4a',
+      shadowColor: '#1b112c',
+      inkColor: '#0c0812',
+      motionFx: true,
     },
   },
 };

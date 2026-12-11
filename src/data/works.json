@@ -483,7 +483,7 @@
     "subtitle": "The Corridor After the Rain",
     "category": "music",
     "venue": "hall",
-    "artist": "AI 창작곡",
+    "artist": "Surroundyou",
     "sourceTitle": "LilyPond 악보 · Andante, 3/4",
     "description": "젖은 바닥에 비친 듯한 흰빛과 푸른 잿빛 속에서, 청회색 드레스의 피아니스트가 내림마장조 3/4박자의 짧은 노래를 칩니다. 마루의 물웅덩이에 가끔 물방울이 떨어지고, 곡은 끝 네 마디에서 걸음을 늦추며 아주 여리게 닫힙니다. 시점을 '따라 치기'로 바꾸면 건반을 위에서 내려다보며 손가락 번호가 적힌 음표를 따라 칠 수 있습니다.",
     "backline": "비는 그쳤고, 복도 끝까지 발소리만 남았다.",
@@ -501,7 +501,7 @@
     "experienceType": "embedded",
     "originalUrl": "https://github.com/landfill/scene-stage/blob/main/integration/sources/after-the-rain-corridor/AI-20261211T124343Z-017-LY226.pdf",
     "credits": "피아노 독주회 · 비가 그친 복도(The Corridor After the Rain, 36마디)",
-    "rights": "AI 창작곡(AI-20261211T124343Z-017-LY226)의 악보(LilyPond)와 MIDI 음표·페달을 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
+    "rights": "새로 지은 창작곡(Surroundyou 작곡)의 악보(LilyPond)와 MIDI 음표·페달을 그대로 연주합니다. 녹음은 없고, 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 그 자리에서 소리를 냅니다. 연주자와 무대는 이 작품을 위해 새로 지었습니다.",
     "publishedAt": null,
     "featuredOrder": 15,
     "relatedIds": [
