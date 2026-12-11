@@ -7,7 +7,7 @@ import { hillY } from './district';
 import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
-import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, STAND, TREES, VENUES, onFacade, rng, route, slide, standsOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, STAND, TREES, VENUES, findRoute, onFacade, rng, slide, standsOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
@@ -585,7 +585,7 @@ interface Portal {
    */
   deep?: Pt;
 }
-function portals(): Portal[] {
+export function portals(): Portal[] {
   const via = (v: Venue, outW: number, inW: number, deepW: number): Portal => ({
     id: v.id,
     venue: v.id,
@@ -614,7 +614,7 @@ interface Spot extends Pt {
   acts: Act[];
   venue?: VenueId;
 }
-function spots(): Spot[] {
+export function spots(): Spot[] {
   const at = (x: number, z: number, to: Pt, acts: Act[], venue?: VenueId): Spot => ({ x, z, yaw: yawToward(to.x - x, to.z - z), acts, venue });
   const sc = { x: SCULPTURE.x, z: SCULPTURE.z };
   return [
@@ -625,7 +625,8 @@ function spots(): Spot[] {
     { x: 7.9, z: -23.3, yaw: 0, acts: ['stand', 'phone'], venue: 'hall' },
     { x: 3.05, z: 3.15, yaw: yawToward(1, 0), acts: ['stand', 'pocket'], venue: 'cinema' },
     { x: -3.75, z: 6.3, yaw: yawToward(-1, 0), acts: ['stand', 'pocket'], venue: 'gallery' },
-    { x: -3.75, z: 15.7, yaw: yawToward(-1, 0), acts: ['stand', 'phone'], venue: 'gallery' },
+    // 남쪽 포스터(u -4.7) 앞은 자전거 거치대(BIKES) 자리라 그 남쪽, 맨 끝 포스터(u -7.0) 앞에 선다
+    { x: -3.75, z: 18.0, yaw: yawToward(-1, 0), acts: ['stand', 'phone'], venue: 'gallery' },
     at(15.85, -12.65, AFRAME, ['stand', 'pocket'], 'cafe'),
     // 12번가 재즈바 포스터 앞
     at(-15.9, -9.6, onFacade(BAR_V, -2.15, 0), ['stand', 'pocket'], 'bar'),
@@ -1253,7 +1254,7 @@ export class Crowd {
   private legsTo(x: number, z: number, tx: number, tz: number): Leg[] | null {
     const v = this.focus,
       wd = this.wedge;
-    if (!v || !wd) return route(x, z, tx, tz);
+    if (!v || !wd) return findRoute(x, z, tx, tz);
     const rx = v.nz,
       rz = -v.nx;
     // 세모 안에서 출발하면 가까운 옆으로 먼저 빠져나간다(더 안쪽으로 들어가는 길을 고르지 않게)
@@ -1274,8 +1275,8 @@ export class Crowd {
       exits.sort((a, b) => Math.hypot(a.x - x, a.z - z) * a.k - Math.hypot(b.x - x, b.z - z) * b.k);
       for (const E of exits) {
         if (!walkable(E.x, E.z) || this.inWedge(E.x, E.z)) continue;
-        const exit = route(x, z, E.x, E.z);
-        if (this.crosses(x, z, exit)) continue;
+        const exit = findRoute(x, z, E.x, E.z);
+        if (!exit || this.crosses(x, z, exit)) continue;
         const rest = this.legsOutsideWedge(E.x, E.z, tx, tz, v, wd.cu);
         if (rest) return [...exit, ...rest];
       }
@@ -1285,8 +1286,20 @@ export class Crowd {
   }
   /** 이미 시야 밖에 있다. 곧은 길과 카메라 뒤를 도는 길만 차례로 검사한다. */
   private legsOutsideWedge(x: number, z: number, tx: number, tz: number, v: Venue, cu: number): Leg[] | null {
-    const legs = route(x, z, tx, tz);
-    if (!this.crosses(x, z, legs)) return legs;
+    const legs = findRoute(x, z, tx, tz);
+    if (legs && !this.crosses(x, z, legs)) return legs;
+    // 들를 곳(via)을 차례로 거쳐 가는 길. 한 토막이라도 이을 수 없으면 null
+    const through = (...via: Pt[]) => {
+      const out: Leg[] = [];
+      let at: Pt = { x, z };
+      for (const q of [...via, { x: tx, z: tz }]) {
+        const r = findRoute(at.x, at.z, q.x, q.z);
+        if (!r) return null;
+        out.push(...r);
+        at = q;
+      }
+      return out;
+    };
     const rx = v.nz, rz = -v.nx;
     const side = Math.sign((x - v.x) * rx + (z - v.z) * rz - cu) || 1;
     for (const back of [1.2, 0.5])
@@ -1295,11 +1308,11 @@ export class Crowd {
         const a = at(side),
           b = at(-side);
         if (!walkable(a.x, a.z)) continue;
-        const one = [...route(x, z, a.x, a.z), ...route(a.x, a.z, tx, tz)];
-        if (!this.crosses(x, z, one)) return one;
+        const one = through(a);
+        if (one && !this.crosses(x, z, one)) return one;
         if (!walkable(b.x, b.z)) continue;
-        const two = [...route(x, z, a.x, a.z), ...route(a.x, a.z, b.x, b.z), ...route(b.x, b.z, tx, tz)];
-        if (!this.crosses(x, z, two)) return two;
+        const two = through(a, b);
+        if (two && !this.crosses(x, z, two)) return two;
       }
     return null;
   }
@@ -1390,6 +1403,8 @@ export class Crowd {
     const p = w.p;
     p.x = a.x + ((b.x - a.x) * Math.min(d, L)) / L;
     p.z = a.z + ((b.z - a.z) * Math.min(d, L)) / L;
+    // 그 점이 걸을 수 없는 곳이면 들머리에서 시작한다. 걸을 수 없는 곳에 놓으면 벽에 막히지 않아(움직임은 걸을 수 있는 곳에서만 막힌다) 건물 안을 걷는다
+    if (!walkable(p.x, p.z)) [p.x, p.z] = [P.out.x, P.out.z];
     p.y = groundAt(p.x, p.z);
     p.yaw = yawToward(b.x - a.x, b.z - a.z);
     p.on = true;
@@ -1399,7 +1414,10 @@ export class Crowd {
   }
   /** 보이지 않는 곳: 시야 밖이거나 멀다 */
   private hidden(x: number, y: number, z: number) {
-    if (Math.hypot(x - this.cam.x, z - this.cam.z) > 16) return true;
+    return Math.hypot(x - this.cam.x, z - this.cam.z) > 16 || this.offScreen(x, y, z);
+  }
+  /** 화면 밖: 거리와 상관없이 시야에 들지 않는다(16m 밖도 그리므로 보이는 사람이 있다) */
+  private offScreen(x: number, y: number, z: number) {
     this.sphere.center.set(x, y + 0.9, z);
     this.sphere.radius = 1.2;
     return !this.frustum.intersectsSphere(this.sphere);
@@ -1458,8 +1476,14 @@ export class Crowd {
       // 머물던 곳 앞에 내가 섰으면 일찍 떠난다
       const leave = !w.retry && g?.kind === 'spot' && !this.allowed(g);
       if (w.timer <= 0 || leave) {
-        if (w.retry) this.go(w, g);
-        else this.next(w);
+        if (!w.retry) this.next(w);
+        // 어디로도 길을 못 내는 자리(장애물 뒤 틈 같은 곳)에 갇혔으면 화면 밖일 때 사라졌다가 다른 들머리에서 다시 나온다.
+        // 멀어도(hidden의 16m) 화면에 그리고 있으면 사라지지 않는다
+        else if (!this.go(w, g) && this.offScreen(p.x, p.y, p.z)) {
+          p.on = false;
+          w.state = 'gone';
+          w.timer = 2 + this.r() * 6;
+        }
       }
       return;
     }
