@@ -531,8 +531,8 @@ export class ComicMotionLines {
 
   constructor(color: THREE.ColorRepresentation = '#ffaa4a') {
     this.group.name = 'comic-motion-lines';
-    const curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 0.004, -0.5), V(0, 0, -1)]);
-    this.geo = taperedTube(curve, 8, 0.0019, 4, (u) => Math.sin(u * Math.PI));
+    const curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 0.0025, -0.5), V(0, 0, -1)]);
+    this.geo = taperedTube(curve, 8, 0.0017, 4, (u) => Math.sin(u * Math.PI));
     this.mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -560,33 +560,35 @@ export class ComicMotionLines {
     let maxIntensity = 0;
     for (let h = 0; h < 2; h++) {
       const { wrist, velocity } = hands[h];
-      const speed = velocity.length();
+      // 건반 방향(-z)으로 꼬리가 뻗지 않도록 좌우 도약(x)과 건반 진입(-z) 성분만 쓴다
+      const dx = velocity.x;
+      const dz = Math.min(0, velocity.z);
+      const speed = Math.hypot(dx, dz);
       const k = clamp((speed - 0.45) / 0.75, 0, 1);
       if (k > maxIntensity) maxIntensity = k;
       if (k <= 0.01) {
         for (let s = 0; s < 3; s++) this.lines[h * 3 + s].visible = false;
         continue;
       }
-      this.dir.copy(velocity).normalize();
+      // dir.y = 0, dir.z <= 0이므로 튜브 꼬리(-dir)는 항상 +z(연주자 몸 쪽)와 수평(±x)으로만 뻗는다
+      this.dir.set(dx / speed, 0, dz / speed);
       this.side.crossVectors(this.dir, this.up);
       if (this.side.lengthSq() < 1e-6) this.side.set(0, 0, 1);
       else this.side.normalize();
 
-      const len = 0.045 + k * 0.075;
+      const len = 0.036 + k * 0.052;
       for (let s = 0; s < 3; s++) {
         const m = this.lines[h * 3 + s];
-        const lat = (s - 1) * 0.018;
-        const elev = 0.028 + (s === 1 ? 0.012 : 0.004);
-        this.pos
-          .copy(wrist)
-          .addScaledVector(this.dir, -0.025)
-          .addScaledVector(this.side, lat);
-        this.pos.y = Math.max(0.76, wrist.y + elev);
-        this.pos.z = Math.max(this.pos.z, 0.015);
+        const backZ = 0.032 + s * 0.015;
+        const elev = 0.003 + (s === 1 ? 0.005 : 0);
+        this.pos.copy(wrist).addScaledVector(this.dir, -0.022);
+        // 선 시작점과 꼬리 전체가 건반 앞끝(z=0) 밖(+z)이자 손목·소매 높이(카메라→타건점 시선 아래)에 머물도록 배치
+        this.pos.z = Math.max(0.065, wrist.z + backZ, this.pos.z);
+        this.pos.y = clamp(wrist.y + elev, 0.755, 0.792);
         this.target.copy(this.pos).addScaledVector(this.dir, 1);
         m.position.copy(this.pos);
         m.lookAt(this.target);
-        m.scale.set(1, 1, len * (s === 1 ? 1.15 : 0.85));
+        m.scale.set(1, 1, len * (s === 1 ? 1.12 : 0.85));
         m.visible = true;
       }
     }

@@ -1603,14 +1603,15 @@ export class Pianist {
         if (motionAllowed && planned) {
           vel.copy(planned.velocity);
         }
-        const speed = vel.length();
-        const k = clamp((speed - 0.45) / 0.75, 0, 1);
+        // 동작선과 동일하게 좌우 도약(x)과 건반 진입(-z) 성분을 기준으로 빠른 이동 강도를 잰다
+        const effSpeed = Math.hypot(vel.x, Math.min(0, vel.z));
+        const k = clamp((effSpeed - 0.45) / 0.75, 0, 1);
         if (hand === 0) {
           this.comic.uniforms.uMotionL.value = k;
-          if (speed > 1e-4) this.comic.uniforms.uMotionDirL.value.copy(vel).divideScalar(speed);
+          if (effSpeed > 1e-4) this.comic.uniforms.uMotionDirL.value.set(vel.x / effSpeed, 0, Math.min(0, vel.z) / effSpeed);
         } else {
           this.comic.uniforms.uMotionR.value = k;
-          if (speed > 1e-4) this.comic.uniforms.uMotionDirR.value.copy(vel).divideScalar(speed);
+          if (effSpeed > 1e-4) this.comic.uniforms.uMotionDirR.value.set(vel.x / effSpeed, 0, Math.min(0, vel.z) / effSpeed);
         }
         motionSamples.push({ wrist: wWorld, velocity: vel });
       }

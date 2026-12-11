@@ -5,7 +5,7 @@
 // 4. 브라우저(데스크톱·모바일 ?q=low)에서 ?comic=0 비교 토글, 다른 곡 직접 진입·다음 곡 전환 시 코믹 비활성 격리
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { CatmullRomCurve3, PerspectiveCamera, Vector3 } from 'three';
 import {
   ComicKeyShadows,
   ComicMotionLines,
@@ -17,9 +17,10 @@ import {
   makeOutlineMaterial,
   updateComicCellSize,
 } from '../src/works/piano-recital/comic-shader.ts';
+import { handCenterAt, legacyShotPose } from '../src/works/piano-recital/direction.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
-import { KEY_TOP, keyX } from '../src/works/piano-recital/piano.ts';
-import { readPiece } from '../src/works/piano-recital/piece.ts';
+import { KEY_TOP, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import { keyPressure, readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
@@ -212,15 +213,81 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     expect(uniforms.uMotionR.value).toBe(0);
     expect(motionGroup.children.filter((c) => c.visible).length).toBe(0);
 
-    // 2) 실제 곡의 빠른 도약 프레임(27.9초: 오른손 도약 ≈ 1.28 m/s): 동작선 3가닥·색 어긋남이 켜지고 건반을 침범하지 않는다
+    // 2) 실제 곡의 빠른 도약 프레임(27.9초: 오른손 도약 ≈ 1.28 m/s): 동작선 3가닥·색 어긋남이 켜지고 모든 선 정점이 건반 앞에 남는다
     man.update(27.9, 1 / 60, 0, 1);
+    man.root.updateMatrixWorld(true);
     expect(uniforms.uMotionR.value).toBeGreaterThan(0.5);
     const visibleLeap = motionGroup.children.filter((c) => c.visible);
     expect(visibleLeap.length).toBe(3);
     for (const m of visibleLeap) {
-      expect(m.position.y).toBeGreaterThan(KEY_TOP + 0.03);
-      expect(m.position.z).toBeGreaterThanOrEqual(0.015);
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const v = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        expect(v.y).toBeGreaterThan(KEY_TOP + 0.02);
+        expect(v.z).toBeGreaterThanOrEqual(0.05);
+      }
     }
+
+    // 2-b) 곡 전체(60Hz, 33.350초·42.250초 포함)에서 동작선 정점이 건반 앞끝(z=0) 안으로 들어가지 않고,
+    //      390×844 세로 '건반' 시점 투영에서도 눌린 음 타건점과 겹치지 않는다
+    const cam = new PerspectiveCamera(40, 390 / 844, 0.05, 80);
+    const segDist = (px, py, ax, ay, bx, by) => {
+      const dx = bx - ax,
+        dy = by - ay;
+      const l2 = dx * dx + dy * dy;
+      const u = l2 > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+      return Math.hypot(px - (ax + u * dx), py - (ay + u * dy));
+    };
+    const vTmp = new Vector3();
+    let minVertexZ = Infinity;
+    let minPortraitStrikePx = Infinity;
+    let sawActiveMotion = 0;
+    for (let f = 0; f <= Math.ceil(piece.length * 60); f++) {
+      const t = f / 60;
+      man.update(t, 1 / 60, 0, 1);
+      const vis = motionGroup.children.filter((c) => c.visible);
+      if (!vis.length) continue;
+      sawActiveMotion++;
+      man.root.updateMatrixWorld(true);
+      for (const m of vis) {
+        const pos = m.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          vTmp.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (vTmp.z < minVertexZ) minVertexZ = vTmp.z;
+        }
+      }
+      const active = piece.notes.filter((n) => n.t <= t && t < n.up);
+      if (!active.length) continue;
+      const hx = handCenterAt(piece, t);
+      const pose = legacyShotPose('hands', 0.5, 390 / 844, hx, false);
+      cam.position.copy(pose.p);
+      cam.fov = pose.fov;
+      cam.lookAt(pose.t);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      for (const n of active) {
+        const kz = isBlack(n.midi) ? -0.083 : -0.031;
+        const q = new Vector3(keyX(n.midi), keySurface(n.midi, kz, keyPressure(n, t)), kz).project(cam);
+        const sx = (q.x * 0.5 + 0.5) * 390;
+        const sy = (-q.y * 0.5 + 0.5) * 844;
+        for (const m of vis) {
+          const p0 = new Vector3(0, 0, 0).applyMatrix4(m.matrixWorld).project(cam);
+          const p1 = new Vector3(0, 0, -1).applyMatrix4(m.matrixWorld).project(cam);
+          const d = segDist(
+            sx,
+            sy,
+            (p0.x * 0.5 + 0.5) * 390,
+            (-p0.y * 0.5 + 0.5) * 844,
+            (p1.x * 0.5 + 0.5) * 390,
+            (-p1.y * 0.5 + 0.5) * 844,
+          );
+          if (d < minPortraitStrikePx) minPortraitStrikePx = d;
+        }
+      }
+    }
+    expect(sawActiveMotion).toBeGreaterThan(20);
+    expect(minVertexZ, '모든 동작선 정점이 건반 앞끝(z=0) 밖(+z)에 머물러야 함').toBeGreaterThanOrEqual(0.05);
+    expect(minPortraitStrikePx, '390×844 건반 시점에서 동작선이 타건점과 겹치지 않아야 함').toBeGreaterThan(10);
 
     // 따라 치기(plain)나 동작 줄이기(reducedMotion)에서는 실제 도약 프레임에서도 동작선·색 어긋남이 완전히 꺼진다
     man.update(27.9, 1 / 60, 0, 1, { plain: true });
