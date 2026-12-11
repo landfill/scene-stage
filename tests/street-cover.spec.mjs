@@ -191,6 +191,59 @@ function simulate({ venue, W, H, high, scene, dt }) {
   return [...hits.values()];
 }
 
+/**
+ * 그 건물 문을 막 나온 사람이 있을 때 건물 앞에 서서 카메라를 그대로 둔다(PR #140 리뷰).
+ * 그 사람은 도로 문으로 들어가는데, 들어간 뒤 사라지고 다른 들머리에서 다시 나와야 한다.
+ * 문 안쪽(유리문 너머)에 선 채로 남으면 카메라가 정면을 보는 동안 시야를 벗어나지 않아 거리로 돌아오지 못한다.
+ */
+function doorway({ venue, high, dt }) {
+  const { THREE, Crowd, VENUES, EYE, overviewPose } = Lab;
+  const v = VENUES.find((x) => x.id === venue);
+  const cam = new THREE.PerspectiveCamera(50, 1280 / 800, 0.08, 1400);
+  const at = overviewPose(v);
+  cam.position.set(at.x, EYE, at.z);
+  cam.rotation.set(0, at.yaw, 0, 'YXZ');
+  cam.updateMatrixWorld();
+  const crowd = new Crowd({ high, blob: new THREE.MeshBasicMaterial() });
+  // 문: 걷는 사람이 드나들 때 열린다(world.ts와 같은 셈)
+  const door = new Map(VENUES.map((x) => [x.id, 0]));
+  const open = (id) => door.get(id);
+  let t = 0;
+  const tick = (focus) => {
+    crowd.update(dt, t, cam, focus, open);
+    for (const [id, cur] of door) door.set(id, cur + ((crowd.wantsDoor(id) ? 1 : 0) - cur) * Math.min(1, dt * 2.6));
+    t += dt;
+  };
+  tick(null);
+  // 한 사람을 그 건물 문 안쪽에서 나오게 한다(spawn과 같은 차림)
+  const P = crowd.portals.find((o) => o.venue === venue);
+  const w = crowd.walkers[0];
+  const p = w.p;
+  p.x = P.in.x;
+  p.z = P.in.z;
+  p.on = true;
+  w.from = P;
+  w.plan = crowd.makePlan(w);
+  w.v = 0;
+  if (!crowd.go(w, w.plan.shift() ?? crowd.exitGoal(w), [{ x: P.out.x, z: P.out.z, free: true, door: venue }])) return [`${venue}: 나올 길을 못 냈다`];
+  const wOf = () => (p.x - v.x) * v.nx + (p.z - v.z) * v.nz;
+  // 문밖으로 막 나온 순간(아직 문 앞 첫 걸음 위)
+  for (let k = 0; k < 400 && !(wOf() > v.doorInset + 0.25 && w.legs[w.li]?.free); k++) tick(null);
+  if (!(wOf() > v.doorInset + 0.25 && w.legs[w.li]?.free)) return [`${venue}: 문밖으로 나오지 않았다(${w.state}, w=${wOf().toFixed(2)})`];
+  // 건물 앞에 서서 30초: 카메라는 정면 전체를 보는 자리에 그대로
+  let gone = null,
+    back = null;
+  for (const end = t + 30; t < end; ) {
+    tick(venue);
+    if (gone === null && w.state === 'gone') gone = t;
+    if (gone !== null && back === null && w.state !== 'gone' && p.on) back = t;
+  }
+  const out = [];
+  if (gone === null) out.push(`${venue}: 문으로 되돌아간 사람이 30초 동안 사라지지 않았다(${w.state}, w=${wOf().toFixed(2)})`);
+  else if (back === null) out.push(`${venue}: 문으로 되돌아간 사람이 ${gone.toFixed(1)}초에 사라진 뒤 거리로 돌아오지 않았다`);
+  return out;
+}
+
 test.describe.configure({ timeout: 180_000 });
 const VENUE_IDS = ['hall', 'bar', 'cinema', 'gallery', 'cafe'];
 for (const [view, W, H] of [
@@ -214,3 +267,17 @@ for (const [view, W, H] of [
     });
   }
 }
+
+test('건물 앞에 섰을 때 그 문을 막 나오던 사람은 도로 들어가 사라지고, 카메라를 그대로 두어도 다른 들머리에서 다시 나온다(#140 리뷰)', async ({ page, isMobile }) => {
+  test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
+  await page.setContent('<!doctype html><meta charset="utf-8"><title>doorway lab</title>');
+  await page.addScriptTag({ content: await bundle() });
+  const all = [];
+  for (const venue of VENUE_IDS)
+    for (const high of [true, false])
+      for (const dt of [1 / 30, 0.05]) {
+        const res = await page.evaluate(doorway, { venue, high, dt });
+        all.push(...res.map((r) => `${high ? '' : '(낮음) '}${Math.round(1 / dt)}fps ${r}`));
+      }
+  expect(all).toEqual([]);
+});

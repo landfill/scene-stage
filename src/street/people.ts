@@ -577,26 +577,34 @@ interface Portal {
   /** 안쪽·거리 밖(여기서 생기고 사라진다) */
   in: Pt;
   door?: Pt;
+  /**
+   * 문 안 방(로비) 안쪽 끝 너머: 문으로 들어간 사람은 여기까지 걸어 들어가 사라진다.
+   * 문이 유리라 문 안쪽에 선 사람은 정면에서 보인다. 거기 서 있으면 건물 앞에 선 동안 시야를 벗어나지 않아 거리로 돌아오지 못한다
+   */
+  deep?: Pt;
 }
 function portals(): Portal[] {
-  const via = (v: Venue, outW: number, inW: number): Portal => ({
+  const via = (v: Venue, outW: number, inW: number, deepW: number): Portal => ({
     id: v.id,
     venue: v.id,
     out: onFacade(v, v.door.u, outW),
     in: onFacade(v, v.door.u, inW),
     door: onFacade(v, v.door.u, v.doorInset),
+    deep: onFacade(v, v.door.u, deepW),
   });
   const V = (id: VenueId) => VENUES.find((v) => v.id === id)!;
   return [
     // 남쪽 들머리: 뒤편 건물 사이 길로 나간다
     { id: 'south', out: { x: -0.4, z: 30.4 }, in: { x: -0.8, z: 47 } },
     // 광장 북서쪽 언덕 길 들머리는 비워 둔다.
-    via(V('hall'), 2.2, -2.4),
-    via(V('bar'), 1.2, -1.3),
-    via(V('cinema'), 1.1, -0.75),
+    // 안쪽 끝(district.ts): 공연장 로비 뒷벽 9.98m, 재즈바·카드룸 1층 방 3.6m, 극장 문 안 로비 0.99m, 갤러리 1층 뒷벽 4.38m.
+    // 그 벽 0.4m 너머(몸 두께보다 깊이)까지 걸어 들어가면 어느 쪽에서 보아도 벽에 가린다
+    via(V('hall'), 2.2, -2.4, -10.4),
+    via(V('bar'), 1.2, -1.3, -4.0),
+    via(V('cinema'), 1.1, -0.75, -1.4),
     // 갤러리 문 앞 계단 아래에는 가로등이 있어 조금 비켜 내려온다
-    { ...via(V('gallery'), 2.85, -0.6), out: { x: -3.85, z: 12.1 } },
-    via(V('cafe'), 0.9, -1.1),
+    { ...via(V('gallery'), 2.85, -0.6, -4.8), out: { x: -3.85, z: 12.1 } },
+    via(V('cafe'), 0.9, -1.1, -4.0),
   ];
 }
 interface Spot extends Pt {
@@ -623,9 +631,9 @@ function spots(): Spot[] {
   ];
 }
 
-/** 발이 닿는 높이: 갤러리 테라스·계단, 88번가 피아노홀 앞 단, 언덕 길 */
+/** 발이 닿는 높이: 갤러리 테라스·계단과 그 안 1층(문으로 들어가 안쪽 끝까지 걷는다), 88번가 피아노홀 앞 단, 언덕 길 */
 function groundAt(x: number, z: number) {
-  if (z > 2 && z < 20 && x < -4.3 && x > -7.6) return x < -5.2 ? 0.45 : x < -4.75 ? 0.3 : 0.15;
+  if (z > 2 && z < 20 && x < -4.3 && x > -12) return x < -5.2 ? 0.45 : x < -4.75 ? 0.3 : 0.15;
   if (z < -24.8 && z > -26 && Math.abs(x) < 9) return 0.16;
   if (x < -14 && z < -25) return hillY(z);
   return 0;
@@ -1473,6 +1481,18 @@ export class Crowd {
         w.face = g.spot.yaw;
         w.timer = 5 + this.r() * 8;
       } else {
+        // 문으로 들어간 사람은 방(로비) 안쪽 끝 너머까지 걸어 들어가 벽에 가린 뒤 사라진다(Portal.deep)
+        const deep = g.portal.deep;
+        if (deep && Math.hypot(deep.x - p.x, deep.z - p.z) > 0.1) {
+          w.legs.push({ x: deep.x, z: deep.z, free: true });
+          return;
+        }
+        if (deep) {
+          p.on = false;
+          w.state = 'gone';
+          w.timer = 2 + this.r() * 6;
+          return;
+        }
         w.state = 'exit';
         w.act = 'stand';
       }
