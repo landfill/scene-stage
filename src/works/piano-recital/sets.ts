@@ -6,6 +6,7 @@
 // 좌표: 건반 앞끝 z=0, 피아노 몸통 -z, 연주자 +z, 객석은 +x·+z 쪽.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import type { StageAtmosphere } from './direction';
 import type { Materials } from './styles';
 
 export interface Mood {
@@ -162,11 +163,19 @@ export function hallEnvironment(renderer: THREE.WebGLRenderer, mood: Mood) {
   return rt;
 }
 
-export function buildHall(scene: THREE.Scene, mats: Materials, high: boolean, mood: Mood, renderer: THREE.WebGLRenderer): SetPiece {
+export function buildHall(
+  scene: THREE.Scene,
+  mats: Materials,
+  high: boolean,
+  mood: Mood,
+  renderer: THREE.WebGLRenderer,
+  atmosphere?: StageAtmosphere,
+): SetPiece {
   const g = new THREE.Group();
   scene.add(g);
-  scene.background = new THREE.Color('#0c0705');
-  scene.fog = new THREE.Fog('#0c0705', 8, 17);
+  const fogColor = atmosphere?.fog?.color ?? '#0c0705';
+  scene.background = new THREE.Color(fogColor);
+  scene.fog = new THREE.Fog(fogColor, atmosphere?.fog?.near ?? 8, atmosphere?.fog?.far ?? 17);
   const disposers: (() => void)[] = [];
 
   // ── 바닥 ───────────────────────────────
@@ -311,7 +320,7 @@ export function buildHall(scene: THREE.Scene, mats: Materials, high: boolean, mo
   }
   mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
   const moteMap = dustTex();
-  const moteMat = new THREE.PointsMaterial({ map: moteMap, color: mood.key, size: 0.012, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const moteMat = new THREE.PointsMaterial({ map: moteMap, color: mood.key, size: 0.012, transparent: true, opacity: atmosphere?.dustOpacity ?? 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   moteMat.onBeforeCompile = (shader) => {
     const varying = 'varying float vDustFade;\n';
     // 원근 크기 계산 다음에 실제 렌더 픽셀로 제한한다. 카메라마다 자기 렌즈 깊이를 쓴다.

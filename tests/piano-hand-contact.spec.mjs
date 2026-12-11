@@ -22,7 +22,7 @@ for (const [slug, staging] of Object.entries(STAGING)) {
   test(slug + ' keeps every held fingertip on its assigned key at 120 Hz', () => {
     const url = new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url);
     const piece = readPiece(JSON.parse(readFileSync(url)));
-    const man = new Pianist(staging.look, new Materials(), piece, false);
+    const man = new Pianist(staging.look, new Materials(), piece, false, undefined, undefined, staging.direction?.expression);
     man.root.position.set(-0.03, 0, 0.44);
     const pads = fingertipPads(man);
     assert.equal(pads.length, 10);

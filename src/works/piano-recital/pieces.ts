@@ -1,9 +1,10 @@
 // 곡마다의 연출표: 같은 로우폴리 공연장, 곡마다 빛의 색과 연주자가 다르다.
+import type { DirectionScript, ShotId } from './direction';
 import type { Look } from './pianist';
 import type { PropKind } from './props';
 import type { Mood } from './sets';
 
-export type ShotId = 'hero' | 'hands' | 'profile' | 'lid';
+export type { CameraCueOverride, CameraMove, CueEase, CueRole, DirectionScript, ExpressionProfile, ShotId, StageAtmosphere } from './direction';
 
 export interface Staging {
   /** Clairkeys 악보 번호(Clairkeys에 올리지 않고 악보 파일로 받은 곡은 없다) */
@@ -28,6 +29,8 @@ export interface Staging {
   cover: { at: number; p: [number, number, number]; t: [number, number, number]; fov: number };
   /** 곡마다 무대에 더하는 소품 하나와 그 빛(props.ts, #113) */
   prop: PropKind;
+  /** 곡별 연출 대본(카메라 큐·연주자 표현 강도·무대 분위기). 없으면 기존 shots/cutBars 고정 규칙을 쓴다(#144) */
+  direction?: DirectionScript;
 }
 
 const COMPOSER = 'Surroundyou';
@@ -145,5 +148,36 @@ export const STAGING: Record<string, Staging> = {
     cutFrom: 4,
     cover: { at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 },
     prop: 'puddles',
+    direction: {
+      // 자동 기본값(1마디 도입·25마디 크레셴도 절정·33마디 리타르단도)에
+      // 곡의 단락(주제 A 물웅덩이·대비 B 부감·절정 여운·29마디 코다·33마디 감속 물러남)만 덧쓴다
+      cues: [
+        { bar: 9, shot: 'low', move: 'pan', role: 'body' },
+        { bar: 13, shot: 'overhead', move: 'pan', role: 'body' },
+        { bar: 27, shot: 'profile', move: 'pull', role: 'climax', zoomFrom: 0.96, zoomTo: 1.08, ease: 'smooth' },
+        { bar: 29, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: 1.02, zoomTo: 1.15, ease: 'linear' },
+        { bar: 33, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: 1.15, zoomTo: 1.48, ease: 'out' },
+      ],
+      // 여리고 서정적인 곡(p~ppp, 25~26마디만 mp): 4마디 프레이즈 호흡과 크레셴도 기울기, 여린 끝맺음 고개 숙임에 강도를 준다
+      expression: {
+        sway: 1.35,
+        breath: 1.45,
+        phraseBars: 4,
+        lean: 2.2,
+        crescendoLean: 0.045,
+        phraseLift: 0.022,
+        nod: 0.85,
+        softHeadBow: 0.14,
+        headTilt: 1.35,
+        releaseScale: 1.4,
+      },
+      // 비 그친 밤 복도의 서늘한 어둠·물웅덩이 반사(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
+      atmosphere: {
+        fog: { color: '#080d14', near: 7.5, far: 16.5 },
+        dustOpacity: 0.45,
+        bloom: 0.34,
+        vignette: 0.56,
+      },
+    },
   },
 };

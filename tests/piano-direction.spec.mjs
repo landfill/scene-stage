@@ -1,0 +1,374 @@
+// 피아노 독주회 곡별 연출 대본(#144) 검증:
+// 1. 악보 자동 분석과 기본 대본(비가 그친 복도 vs 셈여림·쐐기가 단출한 저녁 종소리)
+// 2. 〈비가 그친 복도〉의 마디 단위 컷 정렬(25마디 절정·29마디 코다 57.273초·33마디 감속 65.455초)과 물러남
+// 3. 결정성 및 순차 재생 vs 중간 탐색 일치
+// 4. 연주자 몸통·고개 표현의 셈여림 반응
+// 5. 데스크톱 가로·휴대폰 세로(390×844) 모든 큐에서 연주자와 건반이 화면 안에 드는지
+// 6. 브라우저에서 ?q=low 저품질 분기, 순차/탐색 전환, 따라 치기·표지 시점 유지
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
+import { PerspectiveCamera, Vector3 } from 'three';
+import {
+  analyzeScore,
+  cameraForCue,
+  compileDirection,
+  cueAt,
+  DEFAULT_EXPRESSION,
+  defaultDirection,
+  handCenterAt,
+} from '../src/works/piano-recital/direction.ts';
+import { Pianist } from '../src/works/piano-recital/pianist.ts';
+import { KEY_TOP, keyX } from '../src/works/piano-recital/piano.ts';
+import { readPiece } from '../src/works/piano-recital/piece.ts';
+import { STAGING } from '../src/works/piano-recital/pieces.ts';
+import { Materials } from '../src/works/piano-recital/styles.ts';
+
+const LEAD = 3.2;
+const PIANIST_AT = new Vector3(-0.03, 0, 0.44);
+const STAGE_CENTER = new Vector3(0, 0.75, 0);
+
+function loadPiece(slug) {
+  return readPiece(
+    JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url), 'utf8')),
+  );
+}
+
+/** 3D 점이 카메라 화면 안에 드는지 NDC 좌표로 투영 */
+function projectPoint(cam, pt) {
+  const v = pt.clone().project(cam);
+  return {
+    x: v.x,
+    y: v.y,
+    z: v.z,
+    inside: Math.abs(v.x) <= 0.96 && Math.abs(v.y) <= 0.96 && v.z >= -1 && v.z <= 1,
+  };
+}
+
+/** 뼈의 로컬 +y 방향(척추·머리 축)에서 앞으로 숙인 각(rad) */
+function forwardPitch(bone) {
+  const dir = new Vector3(0, 1, 0).applyQuaternion(bone.quaternion);
+  // 연주자는 -z(건반)를 보므로 -z 성분이 클수록 앞으로 숙인다
+  return Math.atan2(-dir.z, dir.y);
+}
+
+test.describe('곡별 연출 대본 규칙·구도·표현', () => {
+  test('비가 그친 복도 자동 분석·큐 병합·29마디 코다(57.273s)·33마디 감속(65.455s) 물러남', ({ isMobile }) => {
+    test.skip(isMobile, '순수 데이터·수학 검증은 데스크톱에서 한 번');
+    const slug = 'after-the-rain-corridor';
+    const piece = loadPiece(slug);
+    const stage = STAGING[slug];
+
+    // 원 악보 기준 시각 확인
+    expect(piece.bars[24]).toBeCloseTo(49.091, 3); // 25마디 크레셴도
+    expect(piece.bars[25]).toBeCloseTo(51.136, 3); // 26마디 mp 최고음
+    expect(piece.bars[28]).toBeCloseTo(57.273, 3); // 29마디 코다
+    expect(piece.bars[32]).toBeCloseTo(65.455, 3); // 33마디 감속 시작
+
+    // 1) 자동 기본 대본만으로도 절정(25마디)과 감속(33마디)을 찾는다
+    const auto = defaultDirection(piece, stage);
+    expect(auto.analysis.introEndBar).toBe(4);
+    expect(auto.analysis.peakBar).toBe(26);
+    expect(auto.analysis.climaxBar).toBe(25);
+    expect(auto.analysis.ritardandoBar).toBe(33);
+    expect(auto.cues.find((c) => c.bar === 25)?.role).toBe('climax');
+    expect(auto.cues.find((c) => c.bar === 33)?.role).toBe('ritardando');
+
+    // 2) 곡별 소수 마디 지정이 병합된 최종 대본 확인
+    const dir = compileDirection(piece, stage);
+    expect(dir.scripted).toBe(true);
+    const byBar = new Map(dir.cues.map((c) => [c.bar, c]));
+    expect(byBar.get(1)).toMatchObject({ shot: 'hero', role: 'intro', move: 'push', start: 0 });
+    expect(byBar.get(9)).toMatchObject({ shot: 'low', move: 'pan' });
+    expect(byBar.get(13)).toMatchObject({ shot: 'overhead', move: 'pan' });
+    expect(byBar.get(25)).toMatchObject({ shot: 'hands', role: 'climax', move: 'push' });
+    expect(byBar.get(27)).toMatchObject({ shot: 'profile', role: 'climax', move: 'pull' });
+    expect(byBar.get(29)).toMatchObject({ shot: 'hero', role: 'coda', move: 'pull' });
+    expect(byBar.get(29).start).toBeCloseTo(57.273, 3);
+    expect(byBar.get(33)).toMatchObject({ shot: 'hero', role: 'ritardando', move: 'pull' });
+    expect(byBar.get(33).start).toBeCloseTo(65.455, 3);
+
+    // 3) 29마디 코다 전환(넓은 구도 + 물러남 시작)과 33마디 감속(이어지며 더 멀리 물러남)
+    const distAt = (m, aspect = 16 / 9) => {
+      const { cue, u } = cueAt(dir.cues, m);
+      return cameraForCue(cue, u, aspect, handCenterAt(piece, m), false).p.distanceTo(STAGE_CENTER);
+    };
+    const poseAt = (m, aspect = 16 / 9) => {
+      const { cue, u } = cueAt(dir.cues, m);
+      return cameraForCue(cue, u, aspect, handCenterAt(piece, m), false);
+    };
+
+    // 28마디 끝(친밀한 profile) → 29마디 코다 시작(57.273s)에서 넓은 구도로 전환
+    expect(distAt(57.273)).toBeGreaterThan(distAt(56.5) + 1.0);
+    // 29~32마디 코다 동안 서서히 물러난다
+    expect(distAt(65.0)).toBeGreaterThan(distAt(57.5) + 0.35);
+    // 32마디 끝 → 33마디 감속 시작(65.455s) 경계는 끊김 없이 이어진다
+    expect(poseAt(65.454).p.distanceTo(poseAt(65.456).p)).toBeLessThan(0.02);
+    // 33~36마디 감속 동안 확연히 더 물러난다
+    expect(distAt(75.0)).toBeGreaterThan(distAt(65.5) + 1.1);
+    expect(distAt(71.0)).toBeGreaterThan(distAt(66.0) + 0.4);
+    // 마지막 음 뒤(꼬리)에도 기존처럼 u=0.5로 튀지 않고 멀리 물러난 자리에 머문다
+    expect(poseAt(75.476).p.distanceTo(poseAt(77.5).p)).toBeLessThan(0.01);
+
+    // 기존 고정 방식과 나란히 비교: 코다·감속 끝에서 새 대본이 확실히 멀리 물러난다
+    const legacy = compileDirection(piece, { shots: stage.shots, cutBars: stage.cutBars, cutFrom: stage.cutFrom });
+    expect(legacy.scripted).toBe(false);
+    const legacyEndDist = cameraForCue(
+      cueAt(legacy.cues, 74).cue,
+      cueAt(legacy.cues, 74).u,
+      16 / 9,
+      handCenterAt(piece, 74),
+      false,
+    ).p.distanceTo(STAGE_CENTER);
+    expect(distAt(74)).toBeGreaterThan(legacyEndDist + 1.0);
+
+    // 표지 구도(scripts/piano-covers.mjs)는 기존 고정 시점을 그대로 유지한다
+    expect(stage.cover).toEqual({ at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 });
+  });
+
+  test('저녁 종소리처럼 셈여림·쐐기가 단출한 곡은 억지 절정을 만들지 않고, 소수 마디 지정과 기존 호환을 지킨다', ({ isMobile }) => {
+    test.skip(isMobile, '순수 데이터 검증은 데스크톱에서 한 번');
+    const piece = loadPiece('evening-chorale');
+    const stage = STAGING['evening-chorale'];
+
+    // 셈여림 표지 1개·쐐기 없음 → 자동 판별은 절정/리타르단도를 비워 두고 프레이즈 컷만 둔다
+    const analysis = analyzeScore(piece, stage);
+    expect(analysis.dynamicRange).toBeLessThan(0.05);
+    expect(analysis.climaxBar).toBeNull();
+    expect(analysis.ritardandoBar).toBeNull();
+
+    const auto = defaultDirection(piece, stage);
+    expect(auto.cues.some((c) => c.role === 'climax')).toBe(false);
+    expect(auto.cues.some((c) => c.role === 'ritardando')).toBe(false);
+    expect(auto.cues.length).toBeGreaterThanOrEqual(4);
+
+    // 대본을 아직 쓰지 않은 나머지 곡은 기존 고정 규칙 유지
+    const current = compileDirection(piece, stage);
+    expect(current.scripted).toBe(false);
+
+    // 나중에 몇 마디만 지정하면 자동 기본값 위에 그대로 얹힌다
+    const withOverride = compileDirection(piece, {
+      ...stage,
+      direction: { cues: [{ bar: 13, shot: 'hero', move: 'pull', role: 'coda' }] },
+    });
+    expect(withOverride.scripted).toBe(true);
+    expect(withOverride.cues.find((c) => c.bar === 13)).toMatchObject({ shot: 'hero', role: 'coda', move: 'pull' });
+  });
+
+  test('결정성: 여러 번 컴파일해도, 순차 재생과 중간 탐색으로 같은 마디에 들어가도 같은 구도·자세가 나온다', ({ isMobile }) => {
+    test.skip(isMobile, '순수 결정성 검증은 데스크톱에서 한 번');
+    const piece = loadPiece('after-the-rain-corridor');
+    const stage = STAGING['after-the-rain-corridor'];
+    const dirA = compileDirection(piece, stage);
+    const dirB = compileDirection(piece, stage);
+    expect(dirA.cues).toEqual(dirB.cues);
+    expect(dirA.expression).toEqual(dirB.expression);
+
+    // 임의 시각·단락 시작 시각에서 순차 조회와 즉시 탐색 조회가 비트 단위로 같다
+    for (const m of [-1.5, 0, 8.182, 18.5, 28.0, 49.091, 51.5, 57.273, 65.455, 73.0]) {
+      const a = cueAt(dirA.cues, m);
+      const b = cueAt(dirB.cues, m);
+      expect(a).toEqual(b);
+      const pa = cameraForCue(a.cue, a.u, 16 / 9, handCenterAt(piece, m), false);
+      const pb = cameraForCue(b.cue, b.u, 16 / 9, handCenterAt(piece, m), false);
+      expect(pa.p.distanceTo(pb.p)).toBeLessThan(1e-9);
+      expect(pa.t.distanceTo(pb.t)).toBeLessThan(1e-9);
+      expect(pa.fov).toBe(pb.fov);
+    }
+
+    // 연주자 몸통·고개·팔꿈치: 60Hz 순차 재생 후 57.273s(코다)와 즉시 탐색 비교
+    const seq = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dirA.expression);
+    const jumped = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dirA.expression);
+    seq.root.position.copy(PIANIST_AT);
+    jumped.root.position.copy(PIANIST_AT);
+    // 55s → 57.273s 순차 진행
+    for (let t = 55; t <= 57.273 + 1e-6; t += 1 / 60) seq.update(t, 1 / 60, 0, 1);
+    seq.update(57.273, 1 / 60, 0, 1);
+    // 즉시 57.273s로 탐색
+    jumped.update(57.273, 1 / 60, 0, 1);
+    seq.root.updateMatrixWorld(true);
+    jumped.root.updateMatrixWorld(true);
+    for (const bone of ['chest', 'head']) {
+      const a = seq.root.getObjectByName(bone).getWorldPosition(new Vector3());
+      const b = jumped.root.getObjectByName(bone).getWorldPosition(new Vector3());
+      expect(a.distanceTo(b), bone).toBeLessThan(1e-6);
+    }
+    seq.dispose();
+    jumped.dispose();
+  });
+
+  test('비가 그친 복도 연주자 표현: 크레셴도·절정(mp)과 여린 끝맺음(pp·ppp)에서 몸통 숙임과 고개 각도가 뚜렷이 달라진다', ({
+    isMobile,
+  }) => {
+    test.skip(isMobile, '몸짓 수치 검증은 데스크톱에서 한 번');
+    const piece = loadPiece('after-the-rain-corridor');
+    const stage = STAGING['after-the-rain-corridor'];
+    const expr = compileDirection(piece, stage).expression;
+
+    const measure = (expression) => {
+      const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, expression);
+      man.root.position.copy(PIANIST_AT);
+      const sample = (t) => {
+        man.update(t, 1 / 60, 0, 1);
+        return {
+          chest: forwardPitch(man.root.getObjectByName('chest')),
+          head: forwardPitch(man.root.getObjectByName('head')),
+          level: piece.level(t),
+        };
+      };
+      // 25마디 크레셴도 한가운데(50.2s), 26마디 mp 절정(51.8s), 33마디 pp 감속(66.5s), 36마디 ppp 끝화음(73.5s)
+      const out = {
+        cresc: sample(50.2),
+        peak: sample(51.8),
+        pp: sample(66.5),
+        ppp: sample(73.5),
+      };
+      man.dispose();
+      return out;
+    };
+
+    const scripted = measure(expr);
+    const baseline = measure(DEFAULT_EXPRESSION);
+
+    // 셈여림 확인: 절정(mp) > pp > ppp
+    expect(scripted.peak.level).toBeGreaterThan(0.7);
+    expect(scripted.ppp.level).toBeLessThan(0.4);
+
+    // 크레셴도·절정에서 상체가 여린 끝맺음(ppp)보다 뚜렷하게 앞으로 기운다
+    expect(scripted.cresc.chest - scripted.ppp.chest).toBeGreaterThan(0.035);
+    expect(scripted.peak.chest - scripted.ppp.chest).toBeGreaterThan(0.025);
+    // 여린 끝맺음(ppp)에서 고개가 절정(mp)보다 깊게 숙여진다
+    expect(scripted.ppp.head - scripted.peak.head).toBeGreaterThan(0.08);
+    expect(scripted.pp.head - scripted.peak.head).toBeGreaterThan(0.03);
+
+    // 기존 기본 규칙보다 셈여림에 따른 몸짓 대비가 확실히 커졌다
+    const scriptedChestSpread = scripted.cresc.chest - scripted.ppp.chest;
+    const baselineChestSpread = baseline.cresc.chest - baseline.ppp.chest;
+    expect(scriptedChestSpread).toBeGreaterThan(baselineChestSpread * 2);
+
+    const scriptedHeadSpread = scripted.ppp.head - scripted.peak.head;
+    const baselineHeadSpread = baseline.ppp.head - baseline.peak.head;
+    expect(scriptedHeadSpread).toBeGreaterThan(baselineHeadSpread + 0.06);
+  });
+
+  test('모든 큐에서 가로(1440×900)와 휴대폰 세로(390×844) 모두 연주자와 건반이 화면 안에 든다', ({ isMobile }) => {
+    test.skip(isMobile, '투영 검사는 데스크톱에서 가로·세로 비율을 함께 잰다');
+    const piece = loadPiece('after-the-rain-corridor');
+    const stage = STAGING['after-the-rain-corridor'];
+    const dir = compileDirection(piece, stage);
+    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dir.expression);
+    man.root.position.copy(PIANIST_AT);
+
+    for (const [label, aspect] of [
+      ['desktop 1440x900', 1440 / 900],
+      ['mobile 390x844', 390 / 844],
+    ]) {
+      const cam = new PerspectiveCamera(40, aspect, 0.05, 80);
+      for (const cue of dir.cues) {
+        for (const u of [0, 0.5, 1]) {
+          const m = cue.start + (cue.end - cue.start) * u;
+          man.update(m, 1 / 60, 0, 1);
+          man.root.updateMatrixWorld(true);
+          const hx = handCenterAt(piece, m);
+          const pose = cameraForCue(cue, u, aspect, hx, false);
+          cam.position.copy(pose.p);
+          cam.fov = pose.fov;
+          cam.updateProjectionMatrix();
+          cam.lookAt(pose.t);
+          cam.updateMatrixWorld(true);
+
+          // 연주자 대표 점: 손 클로즈업은 양손·손목, 나머지 구도는 상체·머리까지 확인
+          const handL = man.root.getObjectByName('handL').getWorldPosition(new Vector3());
+          const handR = man.root.getObjectByName('handR').getWorldPosition(new Vector3());
+          const chest = man.root.getObjectByName('chest').getWorldPosition(new Vector3());
+          const head = man.root.getObjectByName('head').getWorldPosition(new Vector3());
+          const pianistPts = cue.shot === 'hands' ? [handL, handR] : [chest, head];
+          const pianistVisible = pianistPts.some((pt) => projectPoint(cam, pt).inside);
+          expect(pianistVisible, `${label} bar ${cue.bar} (${cue.shot}, u=${u}) 연주자 화면 밖`).toBe(true);
+          if (cue.shot !== 'hands') {
+            expect(projectPoint(cam, chest).inside, `${label} bar ${cue.bar} (${cue.shot}, u=${u}) 상체 화면 밖`).toBe(true);
+          }
+
+          // 건반 대표 점: 현재 손 중심 부근 건반과 건반 중앙 중 적어도 하나 이상이 화면 안에 든다
+          const keyMid = new Vector3(hx, KEY_TOP, -0.04);
+          const keyCenter = new Vector3(0, KEY_TOP, -0.04);
+          const keyVisible = projectPoint(cam, keyMid).inside || projectPoint(cam, keyCenter).inside;
+          expect(keyVisible, `${label} bar ${cue.bar} (${cue.shot}, u=${u}) 건반 화면 밖`).toBe(true);
+        }
+      }
+    }
+    man.dispose();
+  });
+});
+
+function collectErrors(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  return errors;
+}
+
+async function enterRecital(page, path) {
+  await page.goto(path);
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  await page.locator('#enter').click();
+  const venue = page.locator('#venue');
+  await expect(venue).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+  await venue.evaluate((v) => (v.dataset.ui = 'show'));
+  return venue;
+}
+
+test('브라우저: ?q=low 저품질 분기·순차/탐색 29마디 코다 일치·따라 치기 유지', async ({ page, isMobile }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  // 28마디 후반(56.0s + LEAD = 59.2s)으로 들어가 순차 재생하며 29마디 코다(57.273s) 진입 확인
+  const venue = await enterRecital(page, '/works/after-the-rain-corridor/play?q=low&npc=0&t=59');
+  const pr = venue.locator('.pr');
+
+  // ?q=low가 실제로 저품질 분기를 탄다(데스크톱·모바일 공통)
+  await expect(pr).toHaveAttribute('data-quality', 'low');
+
+  // 순차 재생으로 29마디 코다(57.273s + 3.2s = 60.473s)에 들어가면 hero / coda / 29마디로 전환
+  await expect(pr).toHaveAttribute('data-cue-bar', '29', { timeout: 15_000 });
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'coda');
+
+  // 일시정지 후 중간 탐색으로 25마디 절정(49.5 + 3.2) → 33마디 감속(66.0 + 3.2) → 다시 29마디 코다(58.0 + 3.2)
+  await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  const seekTo = async (songSec) => {
+    await page.evaluate((val) => {
+      const seek = document.querySelector('#venue .v-seek');
+      seek.value = String(val);
+      seek.dispatchEvent(new Event('change'));
+    }, songSec + LEAD);
+  };
+
+  await seekTo(49.5);
+  await expect(pr).toHaveAttribute('data-cue-bar', '25');
+  await expect(pr).toHaveAttribute('data-shot', 'hands');
+  await expect(pr).toHaveAttribute('data-cue-role', 'climax');
+
+  await seekTo(66.5);
+  await expect(pr).toHaveAttribute('data-cue-bar', '33');
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'ritardando');
+
+  // 중간 탐색으로 29마디 코다에 다시 진입해도 순차 재생과 같은 컷·역할·마디
+  await seekTo(58.0);
+  await expect(pr).toHaveAttribute('data-cue-bar', '29');
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'coda');
+
+  // 따라 치기 시점은 기존대로 동작한다
+  await venue.evaluate((v) => (v.dataset.ui = 'show'));
+  await venue.locator('.v-ctrls button[data-c="camera"][data-v="follow"]').click();
+  await expect(pr).toHaveAttribute('data-shot', 'follow');
+  await expect(venue.locator('.pr-roll')).toBeVisible();
+
+  if (!isMobile) {
+    // 수동 '객석' 시점으로 전환 후 오류 없는지 확인
+    await venue.locator('.v-ctrls button[data-c="camera"][data-v="wide"]').click();
+    await expect(pr).toHaveAttribute('data-shot', 'hero');
+  }
+  expect(errors).toEqual([]);
+});

@@ -17,11 +17,12 @@ import * as THREE from 'three';
 import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
-import { autoKeyPressure, buildBench, buildPiano, keyX } from './piano';
+import { cameraForCue, compileDirection, cueAt, handCenterAt, legacyShotPose, restAt } from './direction';
+import { autoKeyPressure, buildBench, buildPiano } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
 import { dynName, HANDS_ONLY, keyPressure, pedalAt, readPiece, type Hands, type RawPiece } from './piece';
-import { STAGING, type ShotId } from './pieces';
+import { STAGING } from './pieces';
 import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
 import { Materials, makePost } from './styles';
@@ -37,9 +38,11 @@ const PIANIST_AT = V(-0.03, 0, 0.44);
 export function recital(slug: string): Mount {
   const S = STAGING[slug];
   return (host, ctx) => {
-    const high = !matchMedia('(pointer: coarse)').matches && (navigator.hardwareConcurrency ?? 4) > 4;
+    const q = new URLSearchParams(location.search).get('q');
+    const high = q === 'low' ? false : q === 'high' ? true : !matchMedia('(pointer: coarse)').matches && (navigator.hardwareConcurrency ?? 4) > 4;
     const root = document.createElement('div');
     root.className = 'pr';
+    root.dataset.quality = high ? 'high' : 'low';
     root.innerHTML = `
       <canvas class="pr-canvas" aria-label="${S.title}: 무대 위 피아니스트의 연주 장면"></canvas>
       <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${S.lang ?? 'en'}">${S.en}</p><p class="by"></p></div>`;
@@ -75,7 +78,7 @@ export function recital(slug: string): Mount {
     scene.environment = envRT.texture;
     scene.environmentIntensity = 0.9;
     const mats = new Materials();
-    const post = makePost(renderer, scene, camera, S.tint);
+    const post = makePost(renderer, scene, camera, S.tint, S.direction?.atmosphere);
 
     const size = () => {
       const w = Math.max(2, root.clientWidth),
@@ -96,19 +99,20 @@ export function recital(slug: string): Mount {
     let world: ReturnType<typeof build> | null = null;
     function build(raw: RawPiece) {
       const P = readPiece(raw);
+      const dir = compileDirection(P, S);
       duration = LEAD + P.length + TAIL;
       const pn = buildPiano(high, mats);
       scene.add(pn.group);
       const bench = buildBench(mats);
       bench.position.set(PIANIST_AT.x, 0, PIANIST_AT.z + 0.04);
       scene.add(bench);
-      const man = new Pianist(S.look, mats, P, high);
+      const man = new Pianist(S.look, mats, P, high, undefined, undefined, dir.expression);
       man.root.position.copy(PIANIST_AT);
       scene.add(man.root);
       man.root.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
       });
-      const set = buildHall(scene, mats, high, S.mood, renderer);
+      const set = buildHall(scene, mats, high, S.mood, renderer, dir.atmosphere);
       const prop = buildProp(scene, mats, S.prop, S.mood);
       const press = new Float32Array(88),
         glow = new Float32Array(88);
@@ -116,44 +120,7 @@ export function recital(slug: string): Mount {
       const follow = new FollowView(P, ctx.reducedMotion);
       follow.setHands(hands);
       root.insertBefore(follow.canvas, titleEl);
-      return { P, pn, man, set, prop, press, glow, lastNote, follow, hit: 0, prevM: -1, handX: 0 };
-    }
-
-    // ── 카메라 ───────────────────────────────────
-    const shotAt = (id: ShotId, u: number, hx: number) => {
-      const d = ctx.reducedMotion ? 0.5 : u;
-      switch (id) {
-        case 'hero':
-          // 객석 앞 오른쪽 위에서: 연주자의 옆모습, 건반, 열린 뚜껑 안의 금빛 철골
-        {
-          // 화면이 세로로 좁을수록(휴대폰 세로, 표지) 뒤로 물러나 연주자와 피아노를 함께 담는다
-          const k = THREE.MathUtils.clamp((1.6 - camera.aspect) / 0.95, 0, 1);
-          return {
-            p: V(3.05 - d * 0.1, 1.85, 1.15 - d * 0.05).lerp(V(3.3, 2.5, 2.6), k),
-            t: V(-0.3, 0.74, -0.78).lerp(V(-0.12, 0.66, -0.42), k),
-            fov: 42 + 10 * k,
-          };
-        }
-        case 'hands':
-          return { p: V(hx + 0.62, 1.24, 0.36), t: V(hx - 0.02, 0.76, -0.05), fov: 34 };
-        case 'profile':
-          return { p: V(1.5, 1.15, 0.66 - d * 0.06), t: V(0.0, 0.98, 0.35), fov: 33 };
-        case 'lid':
-          return { p: V(0.5, 1.62, -2.0 + d * 0.06), t: V(-0.05, 1.08, 0.4), fov: 36 };
-      }
-    };
-    function shotFor(m: number, P: { bars: number[]; barAt(t: number): number; length: number }): { id: ShotId; u: number } {
-      if (camMode === 'wide') return { id: 'hero', u: 0.5 };
-      if (camMode === 'hands') return { id: 'hands', u: 0.5 };
-      if (m < 0 || m > P.length - 2) return { id: 'hero', u: 0.5 };
-      // 도입(cutFrom 앞)은 넓은 장면, 그 뒤로 cutBars 마디마다 한 컷
-      const from = S.cutFrom ?? 0;
-      const bar = P.barAt(m) - from;
-      if (bar < 0) return { id: 'hero', u: (m - P.bars[0]) / Math.max(0.5, (P.bars[from] ?? P.length) - P.bars[0]) };
-      const k = Math.floor(bar / S.cutBars);
-      const a = P.bars[from + k * S.cutBars] ?? 0,
-        b = P.bars[from + (k + 1) * S.cutBars] ?? P.length;
-      return { id: S.shots[k % S.shots.length], u: (m - a) / Math.max(0.5, b - a) };
+      return { P, dir, pn, man, set, prop, press, glow, lastNote, follow, hit: 0, prevM: -1 };
     }
 
     // ── 한 장면 ──────────────────────────────────
@@ -180,7 +147,7 @@ export function recital(slug: string): Mount {
       // 페달: 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다
       const pedal = pedalAt(W.P, m, W.lastNote);
       // 손: 시작 전과 끝난 뒤에는 무릎으로
-      const rest = Math.max(1 - ss(m, -1.6, -0.25), ss(m, W.lastNote + 1.0, W.lastNote + 2.8));
+      const rest = restAt(m, W.lastNote, W.dir.expression);
       W.man.update(m, dt, rest, pedal);
       // 따라 치기: 누르는 건반을 손 색으로
       const follow = camMode === 'follow';
@@ -190,14 +157,43 @@ export function recital(slug: string): Mount {
       const beat = { t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, stage };
       W.set.update(beat);
       W.prop.update(beat);
-      // 카메라: 손 가운데를 부드럽게 따라간다
-      const hx = (keyX(lowHandMidi(W.P, m, 0)) + keyX(lowHandMidi(W.P, m, 1))) / 2;
-      W.handX += (hx - W.handX) * Math.min(1, dt * 2);
-      if (follow) W.follow.place(camera, m, dt);
-      else {
-        const sh = shotFor(m, W.P);
-        // 표지 시점(scripts/piano-covers.mjs가 고른다. 시점 메뉴에는 없다)
-        const c = camMode === 'cover' ? { p: V(...S.cover.p), t: V(...S.cover.t), fov: S.cover.fov } : shotAt(sh.id, Math.min(1, Math.max(0, sh.u)), W.handX);
+      // 카메라: 곡을 열 때 만들어 둔 큐 표를 현재 곡 시각으로 조회(추가 렌더 패스 없음, 탐색·순차 재생 동일)
+      const hx = handCenterAt(W.P, m);
+      if (follow) {
+        W.follow.place(camera, m, dt);
+        root.dataset.shot = 'follow';
+        delete root.dataset.cueRole;
+        delete root.dataset.cueBar;
+      } else {
+        let c;
+        if (camMode === 'cover') {
+          // 표지 시점(scripts/piano-covers.mjs가 고른다. 시점 메뉴에는 없다)
+          c = { p: V(...S.cover.p), t: V(...S.cover.t), fov: S.cover.fov };
+          root.dataset.shot = 'cover';
+          delete root.dataset.cueRole;
+          delete root.dataset.cueBar;
+        } else if (camMode === 'wide') {
+          c = legacyShotPose('hero', 0.5, camera.aspect, hx, ctx.reducedMotion);
+          root.dataset.shot = 'hero';
+          delete root.dataset.cueRole;
+          delete root.dataset.cueBar;
+        } else if (camMode === 'hands') {
+          c = legacyShotPose('hands', 0.5, camera.aspect, hx, ctx.reducedMotion);
+          root.dataset.shot = 'hands';
+          delete root.dataset.cueRole;
+          delete root.dataset.cueBar;
+        } else if (!W.dir.scripted && (m < 0 || m > W.P.length - 2)) {
+          c = legacyShotPose('hero', 0.5, camera.aspect, hx, ctx.reducedMotion);
+          root.dataset.shot = 'hero';
+          root.dataset.cueRole = m < 0 ? 'intro' : 'ending';
+          root.dataset.cueBar = '1';
+        } else {
+          const { cue, u } = cueAt(W.dir.cues, m);
+          c = cameraForCue(cue, u, camera.aspect, hx, ctx.reducedMotion);
+          root.dataset.shot = cue.shot;
+          root.dataset.cueRole = cue.role;
+          root.dataset.cueBar = String(cue.bar);
+        }
         camera.up.set(0, 1, 0);
         camera.position.copy(c.p);
         camera.lookAt(c.t);
@@ -385,14 +381,4 @@ export function recital(slug: string): Mount {
     };
     return instance;
   };
-}
-
-/** 손이 지금(또는 곧) 치는 음: 카메라가 따라갈 건반 */
-function lowHandMidi(P: { notes: { t: number; d: number; midi: number; hand: number }[] }, m: number, hand: number) {
-  let best = hand ? 67 : 50;
-  for (const n of P.notes) {
-    if (n.t > m + 0.5) break;
-    if (n.hand === hand && n.t <= m + 0.5) best = n.midi;
-  }
-  return best;
 }

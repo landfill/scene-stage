@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BW, WW, KEY_TOP, keyX, keySurface, isBlack } from './piano';
 import type { Piece } from './piece';
+import { resolveExpression, type ExpressionProfile } from './direction';
 import { bakedHands, digits, joinWrist, type HandSide } from './hand-mesh';
 import { HandPath, type ChordLibrary, type HandFrame, yawLimits } from './hand-path';
 import { contactAngles, freeArch, blackCenters, type HandRig, type PlacedFinger, type FingerTarget } from './finger-ik';
@@ -247,7 +248,6 @@ export class Pianist {
   private hands: HandRig[] = [];
   private paths: HandPath[];
   private pads = new Map<string, V3[]>();
-  private blinkAt = 2;
   private lastTime = -Infinity;
   private wristOffsets = [V(), V()];
   private elbowYaw = [0, 0];
@@ -267,6 +267,7 @@ export class Pianist {
   private skirtKnee?: V3;
 
   private disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
+  private expression: ExpressionProfile;
 
   constructor(
     private look: Look,
@@ -275,7 +276,9 @@ export class Pianist {
     high: boolean,
     poses: ChordLibrary = chordLibrary,
     private wristTrack: WristTrack = (wristTracks as PerformanceTracks)[piece.title] ?? {},
+    expression?: Partial<ExpressionProfile>,
   ) {
+    this.expression = resolveExpression(expression);
     const R = this.rig;
     for (const n of ['pelvis', 'chest', 'neck', 'head']) R.add(n);
     for (const s of ['L', 'R']) {
@@ -849,14 +852,40 @@ export class Pianist {
       else H.wrist.copy(lap);
     }
 
-    // 몸통: 손이 간 쪽으로, 세게 칠수록 조금 앞으로, 프레이즈마다 숨
+    // 몸통: 손이 간 쪽으로, 세게 칠수록·크레셴도에서 앞으로, 프레이즈마다 숨(곡별 표현 강도 반영)
+    const exp = this.expression;
     const cx = (this.hands[0].wrist.x + this.hands[1].wrist.x) / 2;
-    const breathe = Math.sin(((bar % 2) + inBar) * Math.PI) * 0.016;
-    const lean = 0.09 + 0.05 * clamp(lvl - 0.5, 0, 0.8) + breathe * (1 - rest) - rest * 0.05;
-    pose.spine(lean, cx * 0.32, -cx * 0.16);
-    const nod = Math.exp(-inBar * bl * 3.5) * 0.05 * lvl * (1 - rest);
+    const phraseBars = Math.max(1, Math.round(exp.phraseBars));
+    const phrasePos = ((bar % phraseBars) + inBar) / phraseBars;
+    const breathe = Math.sin(phrasePos * Math.PI * 2) * 0.016 * exp.breath;
+    const dynLean =
+      0.05 * clamp(lvl - 0.5, 0, 0.8) * exp.lean -
+      (exp.lean > 1 ? 0.025 * clamp(0.55 - lvl, 0, 0.25) * (exp.lean - 1) : 0);
+    const cresc =
+      exp.crescendoLean > 0
+        ? clamp(((P.level(Math.max(0, t + 0.35)) - P.level(Math.max(0, t - 0.35))) / 0.7) / 0.08, 0, 1) *
+          exp.crescendoLean
+        : 0;
+    const phraseLift =
+      exp.phraseLift > 0
+        ? ss(phrasePos, 0.76, 0.92) * (1 - ss(phrasePos, 0.92, 1.0)) * exp.phraseLift
+        : 0;
+    const lean = clamp(
+      0.09 + dynLean + (breathe + cresc - phraseLift) * (1 - rest) - rest * 0.05,
+      0.02,
+      0.24,
+    );
+    const spineYaw = cx * 0.32 * exp.sway;
+    const spineRoll = -cx * 0.16 * exp.sway;
+    pose.spine(lean, spineYaw, spineRoll);
+    const nod = Math.exp(-inBar * bl * 3.5) * 0.05 * lvl * exp.nod * (1 - rest);
+    const softBow = exp.softHeadBow > 0 ? clamp((0.66 - lvl) / 0.3, 0, 1) * exp.softHeadBow * (1 - rest) : 0;
     const look = (this.hands[0].wrist.x * 0.4 + this.hands[1].wrist.x * 0.6) * 0.8;
-    pose.headTurn(0.32 - rest * 0.12 + nod, look - cx * 0.32, Math.sin(t * 0.37) * 0.04 - cx * 0.08);
+    pose.headTurn(
+      0.32 - rest * 0.12 + nod + softBow,
+      look - spineYaw,
+      Math.sin(t * 0.37) * 0.04 * exp.headTilt - cx * 0.08 * exp.sway,
+    );
 
     // 팔·손·손가락
     for (const hand of [0, 1] as const) {
@@ -1037,10 +1066,9 @@ export class Pianist {
 
     for (const p of placed) this.priorTips.set(p.side + '/' + p.finger, p.joints[2]);
 
-    // 눈꺼풀: 감은 채, 셀 때 가끔 살짝 뜬다
-    this.blinkAt -= dt;
-    if (this.blinkAt < -0.25) this.blinkAt = 3 + Math.random() * 4;
-    const open = this.blinkAt < 0 && lvl > 0.7 ? 0.3 : 0;
+    // 눈꺼풀: 감은 채, 셀 때 가끔 살짝 뜬다(결정적 주기: 같은 시각이면 같은 표정)
+    const blinkCycle = ((t % 5.4) + 5.4) % 5.4;
+    const open = blinkCycle > 5.15 && lvl > 0.7 ? 0.3 : 0;
     for (const lid of this.lids) lid.scale.y = 1 - open;
 
     this.applyPose(pose);

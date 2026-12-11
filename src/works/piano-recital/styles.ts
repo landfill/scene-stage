@@ -9,6 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { StageAtmosphere } from './direction';
 
 export type MatKind = 'handSkin' | 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
 
@@ -190,7 +191,13 @@ export interface Post {
   dispose(): void;
 }
 
-export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, tint: string): Post {
+export function makePost(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  tint: string,
+  atmosphere?: StageAtmosphere,
+): Post {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   // 혹시 남은 NaN 화소가 블룸으로 번지지 않게 지운다
@@ -200,12 +207,14 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
     fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b)) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = c; }`,
   });
   composer.addPass(clean);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.5, 0.88);
+  const baseBloom = atmosphere?.bloom ?? 0.3;
+  const baseVignette = atmosphere?.vignette ?? 0.62;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), baseBloom, 0.5, 0.88);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const c = new THREE.Color(tint);
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2(1, 1) }, tint: { value: new THREE.Vector3(c.r, c.g, c.b) }, vignette: { value: 0.62 } },
+    uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2(1, 1) }, tint: { value: new THREE.Vector3(c.r, c.g, c.b) }, vignette: { value: baseVignette } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: GRADE,
   });
@@ -219,8 +228,8 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       (grade.uniforms.res.value as THREE.Vector2).set(w * dpr, h * dpr);
     },
     plain(on) {
-      bloom.strength = on ? 0.08 : 0.3;
-      grade.uniforms.vignette.value = on ? 0.12 : 0.62;
+      bloom.strength = on ? 0.08 : baseBloom;
+      grade.uniforms.vignette.value = on ? 0.12 : baseVignette;
     },
     dispose() {
       grade.material.dispose();
