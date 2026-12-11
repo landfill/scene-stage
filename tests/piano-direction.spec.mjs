@@ -16,6 +16,7 @@ import {
   DEFAULT_EXPRESSION,
   defaultDirection,
   handCenterAt,
+  legacyShotPose,
 } from '../src/works/piano-recital/direction.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { KEY_TOP, keyX } from '../src/works/piano-recital/piano.ts';
@@ -101,8 +102,17 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(distAt(57.273)).toBeGreaterThan(distAt(56.5) + 1.0);
     // 29~32마디 코다 동안 서서히 물러난다
     expect(distAt(65.0)).toBeGreaterThan(distAt(57.5) + 0.35);
-    // 32마디 끝 → 33마디 감속 시작(65.455s) 경계는 끊김 없이 이어진다
+    // 32마디 끝 → 33마디 감속 시작(65.455s) 경계는 일반 모드·동작 줄이기 모두 끊김 없이 이어진다
     expect(poseAt(65.454).p.distanceTo(poseAt(65.456).p)).toBeLessThan(0.02);
+    const reducedPoseAt = (m, aspect = 1440 / 900) => {
+      const { cue, u } = cueAt(dir.cues, m);
+      return cameraForCue(cue, u, aspect, handCenterAt(piece, m), true);
+    };
+    const rBefore = reducedPoseAt(65.454);
+    const rAfter = reducedPoseAt(65.456);
+    expect(rBefore.p.distanceTo(rAfter.p)).toBeLessThan(1e-6);
+    expect(rBefore.t.distanceTo(rAfter.t)).toBeLessThan(1e-6);
+    expect(rBefore.fov).toBeCloseTo(rAfter.fov, 6);
     // 33~36마디 감속 동안 확연히 더 물러난다
     expect(distAt(75.0)).toBeGreaterThan(distAt(65.5) + 1.1);
     expect(distAt(71.0)).toBeGreaterThan(distAt(66.0) + 0.4);
@@ -123,6 +133,59 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
 
     // 표지 구도(scripts/piano-covers.mjs)는 기존 고정 시점을 그대로 유지한다
     expect(stage.cover).toEqual({ at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 });
+  });
+
+  test('연속 프레임 튐 방지(1440×900, 60Hz): 건반 시점과 같은 컷 안에서 중앙 건반 가로 이동량이 작다', ({ isMobile }) => {
+    test.skip(isMobile, '투영 프레임 이동량 검사는 데스크톱에서 한 번');
+    const W = 1440,
+      H = 900;
+    const aspect = W / H;
+    const cam = new PerspectiveCamera(40, aspect, 0.05, 80);
+    const centerKey = new Vector3(0, KEY_TOP, -0.04);
+    const screenX = (pose) => {
+      cam.position.copy(pose.p);
+      cam.fov = pose.fov;
+      cam.updateProjectionMatrix();
+      cam.lookAt(pose.t);
+      cam.updateMatrixWorld(true);
+      return ((centerKey.clone().project(cam).x + 1) * 0.5) * W;
+    };
+
+    // 1) 느린 오후의 왈츠 '건반' 시점 전 구간(특히 55.250→55.267s)
+    const waltz = loadPiece('slow-afternoon-waltz');
+    let maxWaltzDx = 0;
+    let prevX = null;
+    for (let f = 0; f <= Math.ceil(waltz.length * 60); f++) {
+      const m = f / 60;
+      const x = screenX(legacyShotPose('hands', 0.5, aspect, handCenterAt(waltz, m), false));
+      if (prevX !== null) maxWaltzDx = Math.max(maxWaltzDx, Math.abs(x - prevX));
+      prevX = x;
+    }
+    const waltzSpotDx = Math.abs(
+      screenX(legacyShotPose('hands', 0.5, aspect, handCenterAt(waltz, 55.267), false)) -
+        screenX(legacyShotPose('hands', 0.5, aspect, handCenterAt(waltz, 55.25), false)),
+    );
+    expect(waltzSpotDx, '느린 오후의 왈츠 55.250→55.267s 중앙 건반 이동(px)').toBeLessThan(8);
+    expect(maxWaltzDx, '느린 오후의 왈츠 전 구간 최대 이동(px)').toBeLessThan(8);
+
+    // 2) 시범 곡(비가 그친 복도) 연출 모드: 같은 컷 안 + 이어지는 29→33마디 경계(일반·동작 줄이기)
+    const rain = loadPiece('after-the-rain-corridor');
+    const dir = compileDirection(rain, STAGING['after-the-rain-corridor']);
+    for (const reducedMotion of [false, true]) {
+      let maxRainDx = 0;
+      let prev = null;
+      for (let f = 0; f <= Math.ceil(rain.length * 60); f++) {
+        const m = f / 60;
+        const { cue, u } = cueAt(dir.cues, m);
+        const x = screenX(cameraForCue(cue, u, aspect, handCenterAt(rain, m), reducedMotion));
+        // 같은 컷 안이거나, 이어지는 같은 시점(29마디 코다→33마디 감속 hero) 경계는 한 프레임에 튀지 않아야 한다
+        if (prev && (prev.bar === cue.bar || prev.shot === cue.shot)) {
+          maxRainDx = Math.max(maxRainDx, Math.abs(x - prev.x));
+        }
+        prev = { bar: cue.bar, shot: cue.shot, x };
+      }
+      expect(maxRainDx, `비가 그친 복도(reducedMotion=${reducedMotion}) 같은 컷/연속 시점 최대 이동(px)`).toBeLessThan(10);
+    }
   });
 
   test('저녁 종소리처럼 셈여림·쐐기가 단출한 곡은 억지 절정을 만들지 않고, 소수 마디 지정과 기존 호환을 지킨다', ({ isMobile }) => {

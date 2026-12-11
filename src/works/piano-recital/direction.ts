@@ -84,6 +84,9 @@ export interface CompiledCue {
   zoomTo: number;
   fovDelta: number;
   ease: CueEase;
+  /** 동작 줄이기(reducedMotion)용 고정 줌·화각(이어지는 같은 시점 큐가 같은 구도를 공유한다) */
+  staticZoom?: number;
+  staticFovDelta?: number;
   /** direction을 쓰지 않는 곡의 기존 고정 컷 호환 */
   legacy?: boolean;
 }
@@ -281,12 +284,15 @@ function finalizeCues(
     byBar.set(1, { bar: 1, shot: 'hero', move: 'drift', role: 'intro' });
   }
   const sorted = [...byBar.values()].sort((a, b) => a.bar - b.bar);
-  return sorted.map((c, i) => {
+  const compiled: CompiledCue[] = sorted.map((c, i) => {
     const nextBar = i + 1 < sorted.length ? sorted[i + 1].bar : barCount + 1;
     const move = c.move ?? defaultMoveFor(c.shot);
     const [dzFrom, dzTo] = defaultZoomFor(move);
     const start = i === 0 && c.bar === 1 ? 0 : (piece.bars[c.bar - 1] ?? 0);
     const end = i + 1 < sorted.length ? (piece.bars[nextBar - 1] ?? piece.length) : piece.length;
+    const zoomFrom = c.zoomFrom ?? dzFrom;
+    const zoomTo = c.zoomTo ?? dzTo;
+    const fovDelta = c.fovDelta ?? 0;
     return {
       bar: c.bar,
       endBar: Math.max(c.bar, nextBar - 1),
@@ -295,13 +301,32 @@ function finalizeCues(
       shot: c.shot,
       move,
       role: c.role ?? 'body',
-      zoomFrom: c.zoomFrom ?? dzFrom,
-      zoomTo: c.zoomTo ?? dzTo,
-      fovDelta: c.fovDelta ?? 0,
+      zoomFrom,
+      zoomTo,
+      fovDelta,
       ease: c.ease ?? (move === 'pull' ? 'out' : 'smooth'),
+      staticZoom: (zoomFrom + zoomTo) / 2,
+      staticFovDelta: fovDelta,
       ...(legacy ? { legacy: true } : {}),
     };
   });
+  // 동작 줄이기에서는 이어지는 같은 시점 큐(예: 29마디 코다→33마디 감속 hero)가 한 번에 튀지 않도록 같은 고정 구도를 공유한다
+  for (let i = 0; i < compiled.length; ) {
+    let j = i + 1;
+    while (j < compiled.length && !compiled[j].legacy && !compiled[i].legacy && compiled[j].shot === compiled[i].shot) {
+      j++;
+    }
+    if (j - i > 1) {
+      const sharedZoom = (compiled[i].zoomFrom + compiled[j - 1].zoomTo) / 2;
+      const sharedFovDelta = (compiled[i].fovDelta + compiled[j - 1].fovDelta) / 2;
+      for (let k = i; k < j; k++) {
+        compiled[k].staticZoom = sharedZoom;
+        compiled[k].staticFovDelta = sharedFovDelta;
+      }
+    }
+    i = j;
+  }
+  return compiled;
 }
 
 /** 곡 데이터에서 자동 기본 연출 대본을 만든다(셈여림·쐐기가 없는 곡도 무리 없이 프레이즈 단위로 구성) */
@@ -486,33 +511,68 @@ function easeProgress(u: number, ease: CueEase): number {
   }
 }
 
-function handMidiAt(notes: readonly Note[], m: number, hand: 0 | 1): number {
-  let lo = 0,
-    hi = notes.length;
-  const limit = m + 0.5;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (notes[mid].t <= limit) lo = mid + 1;
-    else hi = mid;
-  }
-  for (let i = lo - 1; i >= 0; i--) {
-    if (notes[i].hand === hand) return notes[i].midi;
-  }
-  return hand ? 67 : 50;
+interface HandTrack {
+  len: number;
+  init: number;
+  knots: { t: number; target: number; value: number }[];
 }
 
-const HAND_OFFSETS = [-0.8, -0.6, -0.4, -0.2, 0, 0.15, 0.3];
-const HAND_WEIGHTS = [0.06, 0.11, 0.16, 0.2, 0.22, 0.15, 0.1];
+/** 손 중심 1차 지수 저역필터 시정수(초⁻¹). 기존 카메라 추적(dt * 2)의 연속 해석해 */
+const HAND_FOLLOW_RATE = 2;
+const HAND_INIT_X = (keyX(50) + keyX(67)) / 2;
+const handTrackCache = new WeakMap<readonly Note[], HandTrack>();
 
-/** 결정적 손 가운데 x(m): 순차 재생과 중간 탐색 모두 같은 시각이면 같은 카메라 추적 위치를 돌려준다 */
-export function handCenterAt(piece: Pick<Piece, 'notes'>, m: number): number {
-  let sum = 0;
-  for (let i = 0; i < HAND_OFFSETS.length; i++) {
-    const t = m + HAND_OFFSETS[i];
-    const x = (keyX(handMidiAt(piece.notes, t, 0)) + keyX(handMidiAt(piece.notes, t, 1))) / 2;
-    sum += x * HAND_WEIGHTS[i];
+function buildHandTrack(notes: readonly Note[]): HandTrack {
+  const knots: { t: number; target: number; value: number }[] = [];
+  const lastMidi: [number, number] = [50, 67];
+  let prevT = -Infinity;
+  let prevTarget = HAND_INIT_X;
+  let prevValue = HAND_INIT_X;
+  for (let i = 0; i < notes.length; ) {
+    const nt = notes[i].t;
+    let j = i;
+    while (j < notes.length && notes[j].t === nt) {
+      lastMidi[notes[j].hand] = notes[j].midi;
+      j++;
+    }
+    const eventT = nt - 0.5;
+    const nextTarget = (keyX(lastMidi[0]) + keyX(lastMidi[1])) / 2;
+    const curValue =
+      knots.length === 0
+        ? HAND_INIT_X
+        : prevTarget + (prevValue - prevTarget) * Math.exp(-HAND_FOLLOW_RATE * Math.max(0, eventT - prevT));
+    knots.push({ t: eventT, target: nextTarget, value: curValue });
+    prevT = eventT;
+    prevTarget = nextTarget;
+    prevValue = curValue;
+    i = j;
   }
-  return sum;
+  return { len: notes.length, init: HAND_INIT_X, knots };
+}
+
+function getHandTrack(notes: readonly Note[]): HandTrack {
+  let track = handTrackCache.get(notes);
+  if (!track || track.len !== notes.length) {
+    track = buildHandTrack(notes);
+    handTrackCache.set(notes, track);
+  }
+  return track;
+}
+
+/** 결정적·연속 손 가운데 x(m): 곡 시각의 연속 해석해로 한 프레임 튐 없이 순차 재생과 탐색이 완전히 일치한다 */
+export function handCenterAt(piece: Pick<Piece, 'notes'>, m: number): number {
+  const track = getHandTrack(piece.notes);
+  const { knots, init } = track;
+  if (!knots.length || m <= knots[0].t) return init;
+  let lo = 0,
+    hi = knots.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (knots[mid].t <= m) lo = mid;
+    else hi = mid - 1;
+  }
+  const k = knots[lo];
+  return k.target + (k.value - k.target) * Math.exp(-HAND_FOLLOW_RATE * (m - k.t));
 }
 
 /** 기존 4개 시점의 고정 구도(direction 미적용 곡 및 '객석'·'건반' 수동 시점용) */
@@ -617,7 +677,8 @@ export function cameraForCue(
   }
 
   // 거리 이동(다가가기·물러나기): 세로 화면에서는 연주자가 너무 작아지지 않게 배율 폭을 살짝 다듬는다
-  const zoom = lerp(cue.zoomFrom, cue.zoomTo, d);
+  // 동작 줄이기에서는 이어지는 같은 시점 큐가 공유하는 고정 줌을 써서 경계에서 갑자기 멀어지지 않게 한다
+  const zoom = reducedMotion ? (cue.staticZoom ?? (cue.zoomFrom + cue.zoomTo) / 2) : lerp(cue.zoomFrom, cue.zoomTo, d);
   const zEff = 1 + (zoom - 1) * lerp(1, 0.72, k);
   const offset = p.clone().sub(t);
   p.copy(t).addScaledVector(offset, zEff);
@@ -629,18 +690,19 @@ export function cameraForCue(
     p.y += pullK * 0.12;
   }
 
-  // 움직임 종류별 수평 흐름
-  if (cue.move === 'drift') {
+  // 움직임 종류별 수평 흐름(동작 줄이기에서는 정지 구도 유지)
+  if (!reducedMotion && cue.move === 'drift') {
     const amt = lerp(1, 0.45, k);
     p.x -= d * 0.08 * amt;
     p.z -= d * 0.05 * amt;
-  } else if (cue.move === 'pan') {
+  } else if (!reducedMotion && cue.move === 'pan') {
     const forward = t.clone().sub(p).setY(0).normalize();
     const right = V(-forward.z, 0, forward.x);
     const sweep = (d - 0.5) * 0.4 * lerp(1, 0.5, k);
     p.addScaledVector(right, sweep);
   }
 
-  const finalFov = clamp(fov + cue.fovDelta + (zEff - 1) * 4, 24, 62);
+  const fovDelta = reducedMotion ? (cue.staticFovDelta ?? cue.fovDelta) : cue.fovDelta;
+  const finalFov = clamp(fov + fovDelta + (zEff - 1) * 4, 24, 62);
   return { p, t, fov: finalFov };
 }
