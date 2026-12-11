@@ -20,7 +20,7 @@ import { Piano } from './audio';
 import { autoKeyPressure, buildBench, buildPiano, keyX } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
-import { dynName, HANDS_ONLY, keyPressure, PEDAL_CHANGE, readPiece, type Hands, type RawPiece } from './piece';
+import { dynName, HANDS_ONLY, keyPressure, pedalAt, readPiece, type Hands, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
 import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
@@ -177,13 +177,8 @@ export function recital(slug: string): Mount {
       if (m < W.prevM || m - W.prevM > 1) hit = 0; // 탐색
       W.prevM = m;
       W.hit = Math.max(hit * 0.35, W.hit * Math.exp(-dt * 4));
-      // 페달: 갈이 직후 잠깐 뗀다
-      let pedal = m > 0 && m < W.lastNote + 1.5 ? 1 : 0;
-      for (const l of W.P.lifts)
-        if (W.P.reviewed ? m >= l && m < l + PEDAL_CHANGE : m > l - 0.06 && m < l + 0.09) {
-          pedal = 0;
-          break;
-        }
+      // 페달: 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다
+      const pedal = pedalAt(W.P, m, W.lastNote);
       // 손: 시작 전과 끝난 뒤에는 무릎으로
       const rest = Math.max(1 - ss(m, -1.6, -0.25), ss(m, W.lastNote + 1.0, W.lastNote + 2.8));
       W.man.update(m, dt, rest, pedal);

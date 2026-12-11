@@ -20,6 +20,8 @@ export interface RawPiece {
   wedges: [number, string][];
   /** 페달을 뗐다 밟는 순간(초). MIDI에 페달이 있는 곡만. 없으면 왼손 베이스에서 정한다 */
   lifts?: number[];
+  /** 페달을 뗀 채 두는 구간 [뗀 시각, 다시 밟는 시각(null이면 곡 끝까지)]. 이 사이에 건반을 놓은 음은 바로 사그라든다 */
+  pedalUp?: [number, number | null][];
 }
 
 export interface Note {
@@ -59,6 +61,8 @@ export interface Piece {
   notes: Note[];
   /** 페달을 뗐다 밟는 순간(초) */
   lifts: number[];
+  /** 페달을 뗀 채 두는 구간 [시작, 끝)(초) */
+  pedalUp: [number, number][];
   /** 시각 → 셈여림(0.35…1.3) */
   level(t: number): number;
   /** 시각 → 마디 번호(0부터) */
@@ -174,10 +178,11 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
     lastBass = n.midi;
   }
   const length = Math.max(raw.duration, ...notes.map((n) => n.t + n.d));
+  const pedalUp: [number, number][] = (raw.pedalUp ?? []).map(([a, b]) => [a, b ?? Infinity]);
   if (fingering) {
     notes = applyFingering(notes, bars, fingering);
     planReleases(notes);
-    planPedal(notes, lifts, length);
+    planPedal(notes, lifts, length, pedalUp);
   } else {
     for (const hand of [0, 1] as const) {
       const hs = notes.filter((n) => n.hand === hand);
@@ -186,11 +191,15 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
     }
     for (const n of notes) {
       const end = n.t + n.d;
-      const nxt = lifts.find((l) => l > end - 0.02 && l > n.t + 0.05);
-      n.ring = Math.max(end, Math.min(nxt ?? length + 3, end + 4));
+      if (pedalUpAt(pedalUp, end)) {
+        n.ring = end;
+        continue;
+      }
+      const nxt = Math.min(lifts.find((l) => l > end - 0.02 && l > n.t + 0.05) ?? Infinity, pedalUpFrom(pedalUp, end));
+      n.ring = Math.max(end, Math.min(nxt === Infinity ? length + 3 : nxt, end + 4));
     }
   }
-  const piece: Piece = { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, level, barAt };
+  const piece: Piece = { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, pedalUp, level, barAt };
   if (review?.whiteThumbOffset !== undefined) piece.whiteThumbOffset = review.whiteThumbOffset;
   return piece;
 }
@@ -248,7 +257,17 @@ function withinHandSpan(chord: Note[]) {
 
 /** 페달을 뗀 뒤 60ms에 다시 밟는다. 먼저 손을 뗀 성부가 이어지는 중에는 페달 갈이를 건너뛴다. */
 export const PEDAL_CHANGE = 0.06;
-function planPedal(notes: Note[], lifts: number[], length: number) {
+/** t에 페달을 뗀 채 두고 있는가 */
+export const pedalUpAt = (up: [number, number][], t: number) => up.some(([a, b]) => a <= t && t < b);
+/** t 뒤(t 포함)에 페달을 떼어 두기 시작하는 첫 시각 */
+const pedalUpFrom = (up: [number, number][], t: number) => Math.min(Infinity, ...up.filter(([a]) => a >= t).map(([a]) => a));
+/** 무대 연주자의 오른발: 1 밟음, 0 뗌. 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다 */
+export function pedalAt(P: Piece, m: number, lastNote: number) {
+  if (m <= 0 || m >= lastNote + 1.5 || pedalUpAt(P.pedalUp, m)) return 0;
+  for (const l of P.lifts) if (P.reviewed ? m >= l && m < l + PEDAL_CHANGE : m > l - 0.06 && m < l + 0.09) return 0;
+  return 1;
+}
+function planPedal(notes: Note[], lifts: number[], length: number, up: [number, number][]) {
   for (let i = lifts.length - 1; i >= 0; i--) {
     const rolled = notes.find((n) => n.scoreT === lifts[i]);
     const lift = rolled ? rolled.t - PEDAL_CHANGE : lifts[i];
@@ -258,8 +277,8 @@ function planPedal(notes: Note[], lifts: number[], length: number) {
     else lifts[i] = lift;
   }
   for (const n of notes) {
-    const open = lifts.some((l) => l <= n.up && n.up < l + PEDAL_CHANGE);
-    n.ring = open ? n.up : lifts.find((l) => l >= n.up) ?? length + 1.5;
+    const open = lifts.some((l) => l <= n.up && n.up < l + PEDAL_CHANGE) || pedalUpAt(up, n.up);
+    n.ring = open ? n.up : Math.min(lifts.find((l) => l >= n.up) ?? length + 1.5, pedalUpFrom(up, n.up));
   }
 }
 
