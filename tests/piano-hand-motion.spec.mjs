@@ -174,6 +174,7 @@ const reviewed = {
 const automatic = {
   'slow-afternoon-waltz': [19.85, 1192, 498, 342, 2550, 1510, 32, 16, 270],
   'la-rue-des-souvenirs': [12.91, 775, 68, 207, 4950, 1850, 48, 46, 180],
+  'after-the-rain-corridor': [1.54, 44, 20.2, 66, 540, 135, 26, 14, 170],
 };
 // 15 Hz elbow bounds: [maxStepMm, maxSecondDiffMm].
 const elbow15Hz = {
@@ -183,6 +184,7 @@ const elbow15Hz = {
   'evening-chorale': [60, 50],
   'slow-afternoon-waltz': [86, 85],
   'la-rue-des-souvenirs': [76, 75],
+  'after-the-rain-corridor': [78, 73],
 };
 
 for (const [slug, stage] of Object.entries(STAGING)) {

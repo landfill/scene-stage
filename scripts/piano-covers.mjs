@@ -6,7 +6,7 @@
 // 크롬 실행 파일을 따로 쓰려면 PW_EXECUTABLE=/path/to/chrome
 import { chromium } from '@playwright/test';
 
-const SLUGS = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'la-rue-des-souvenirs'];
+const SLUGS = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'la-rue-des-souvenirs', 'after-the-rain-corridor'];
 const [base = 'http://localhost:5173', ...only] = process.argv.slice(2);
 const slugs = only.length ? only : SLUGS;
 const browser = await chromium.launch({

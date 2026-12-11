@@ -130,4 +130,20 @@ export const STAGING: Record<string, Staging> = {
     cover: { at: 118, p: [1.65, 1.02, 0.95], t: [0.0, 0.98, 0.3], fov: 40 },
     prop: 'streetlamp',
   },
+  // 악보(LilyPond)·MIDI로 받은 새 곡(AI 창작곡 017). 3/4 Andante, 4마디 도입 뒤 A·B·A'·코다(36마디), 끝 네 마디는 리타르단도.
+  // 빛은 비가 그친 밤의 복도: 젖은 바닥에 비친 듯한 맑은 흰빛 스포트라이트, 푸른 잿빛 업라이트와 채움빛, 물빛 테두리
+  'after-the-rain-corridor': {
+    title: '비가 그친 복도',
+    en: 'The Corridor After the Rain',
+    by: 'AI 창작곡',
+    look: { skin: '#eecaa8', lip: '#a8585a', hair: '#24180f', hairStyle: 'bun', top: '#2e3a44', topKind: 'dress', accent: '#9aa8b4', shirt: '#9aa8b4', bottom: '#28333c', skirt: true, shoe: '#121010' },
+    mood: { key: '#e8f0fa', keyI: 76, up: '#4a7aa8', fill: '#6a88b0', fillI: 0.62, rim: '#a8cce8', floor: '#4a3428', wall: '#34404c' },
+    tint: '#e8eef4',
+    exposure: 0.97,
+    shots: ['hero', 'profile', 'hero', 'hands', 'hero', 'lid', 'hands', 'hero'],
+    cutBars: 4,
+    cutFrom: 4,
+    cover: { at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 },
+    prop: 'puddles',
+  },
 };

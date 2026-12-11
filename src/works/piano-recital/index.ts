@@ -2,6 +2,7 @@
 // 원본: clairkeys.vercel.app 공개 악보(107~110)의 음표 데이터와 MusicXML 악보(landfill/ClairKeys @ 6acfe76의 서비스),
 // 그리고 악보 파일(LilyPond·MIDI)로 받은 느린 오후의 왈츠(integration/sources/windowsill-afternoon/, 받을 때 제목은 '창가에 머문 오후').
 // 기억의 거리(La rue des souvenirs, Surroundyou)도 악보 PDF·MIDI로 받았다(integration/sources/la-rue-des-souvenirs/, 페달은 MIDI 그대로).
+// 비가 그친 복도(AI 창작곡 017)는 LilyPond 원본·MIDI로 받았다(integration/sources/after-the-rain-corridor/, 페달은 MIDI 그대로).
 // 원본에는 음악만 있다. 이 작품은 공연장에 맞게 피아니스트가 무대에서 연주하는 화면을 새로 지었다.
 // · 같은 연주 엔진: 음표마다 건반이 눌리고, 정해 둔 손가락이 그 건반을 누르며, 손목·팔·몸통·고개가 따라가고, 오른발이 페달을 간다.
 // · 모든 곡이 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).

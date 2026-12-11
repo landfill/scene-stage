@@ -967,12 +967,12 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
 test('안내판 줄 접기: 5곡 이상 건물만 최신 3곡과 외 n곡으로 접히고, 누르면 그 건물 앞으로 간다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // 실제 데이터: 피아노홀(6곡)은 접히고, 재즈바(4곡)는 그대로
+  // 실제 데이터: 피아노홀(7곡)은 접히고, 재즈바(4곡)는 그대로
   await open(page);
   const nav = page.getByRole('navigation', { name: '표지판' });
-  await expect(nav.getByRole('button', { name: '외 3곡 — 88번가 피아노홀 앞으로 가기', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '외 4곡 — 88번가 피아노홀 앞으로 가기', exact: true })).toBeVisible();
   await expect(nav.locator('[data-line="more-bar"]')).toHaveCount(0);
-  await nav.getByRole('button', { name: '외 3곡 — 88번가 피아노홀 앞으로 가기', exact: true }).click();
+  await nav.getByRole('button', { name: '외 4곡 — 88번가 피아노홀 앞으로 가기', exact: true }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'hall');
   await expect(page).toHaveURL(/\/piano-hall$/);
