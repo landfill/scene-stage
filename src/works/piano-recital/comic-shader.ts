@@ -164,7 +164,7 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   cCel = mix(cCel, mix(shadowCol * 0.56, uInkColor, 0.48), htAmt * 0.74);
 
   // 3. 강렬한 유색 테두리광(위·뒤쪽 주광을 받는 실루엣 가장자리; 아프로 머리는 바깥 윗 실루엣에만 집중)
-  float rimEdge = smoothstep(${isHair ? '0.38, 0.12' : '0.44, 0.15'}, cNdotV);
+  float rimEdge = 1.0 - smoothstep(${isHair ? '0.12, 0.38' : '0.15, 0.44'}, cNdotV);
   float rimDir = smoothstep(${isHair ? '0.10, 0.68' : '-0.22, 0.52'}, vComicWorldNormal.y * 0.74 + 0.26);
   float rimLit = ${isHair ? '0.28 + 0.72 * smoothstep(0.14, 0.65, totalI)' : '0.36 + 0.64 * smoothstep(0.08, 0.55, totalI)'};
   cCel += uRimColor * rimEdge * rimDir * rimLit * ${rimGain} * plainDamp;
@@ -189,7 +189,7 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   float aoCrease = 0.0;
   #ifdef USE_AOMAP
     float aoVal = texture2D(aoMap, vAoMapUv).r;
-    aoCrease = smoothstep(0.84, 0.44, aoVal);
+    aoCrease = 1.0 - smoothstep(0.44, 0.84, aoVal);
   #endif
   cCel = mix(cCel, uInkColor, clamp(aoCrease * uInk * 0.74 * (1.0 - 0.5 * uPlain), 0.0, 0.74));
 
@@ -205,7 +205,7 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   if (mSpeed > 0.01) {
     vec3 mDir = normalize(mix(uMotionDirL, uMotionDirR, isRight) + vec3(1e-4, 0.0, 0.0));
     float side = dot(normalize(vComicWorldNormal), mDir);
-    float mRim = smoothstep(0.45, 0.14, cNdotV) * mSpeed;
+    float mRim = (1.0 - smoothstep(0.14, 0.45, cNdotV)) * mSpeed;
     cCel += vec3(0.10, 0.90, 1.0) * max(0.0, side) * mRim * 0.48;
     cCel += vec3(1.0, 0.18, 0.58) * max(0.0, -side) * mRim * 0.48;
   }

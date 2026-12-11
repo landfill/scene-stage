@@ -14,7 +14,6 @@ import type { Piece } from './piece';
 import {
   ComicKeyShadows,
   ComicMotionLines,
-  HandVelocityTrack,
   buildComicBodyInk,
   buildComicFaceInk,
   makeInkMaterial,
@@ -301,7 +300,6 @@ export class Pianist {
   private outlineGroup?: THREE.Group;
   private keyShadows?: ComicKeyShadows;
   private motionLines?: ComicMotionLines;
-  private handVelTrack?: HandVelocityTrack;
   private handVels = [V(), V()];
   private handWristsWorld = [V(), V()];
 
@@ -357,7 +355,6 @@ export class Pianist {
       this.keyShadows.mesh.userData.noShadow = true;
       this.root.add(this.keyShadows.mesh);
       if (this.comic.config.motionFx !== false) {
-        this.handVelTrack = new HandVelocityTrack(piece.notes);
         this.motionLines = new ComicMotionLines(this.comic.uniforms.uRimColor.value);
         this.motionLines.group.userData.noShadow = true;
         this.motionLines.group.traverse((obj) => (obj.userData.noShadow = true));
@@ -1596,14 +1593,15 @@ export class Pianist {
         this.keyShadows.update(contacts, rest, plain);
       }
 
-      // 사전 계산된 HandVelocityTrack으로 결정적 수평 손 속도 조회(매 프레임 추가 IK·경로 샘플링 없음)
+      // HandPath.sample(t)의 실제 손목 곡선 해석적 속도 사용(추가 sample 호출 0회·실제 움직임과 동기)
       const motionAllowed = this.comic.config.motionFx !== false && !plain && !reducedMotion && rest < 0.1;
       const motionSamples: { wrist: V3; velocity: V3 }[] = [];
       for (const hand of [0, 1] as const) {
         const wWorld = this.handWristsWorld[hand].copy(this.hands[hand].wrist).add(o);
         const vel = this.handVels[hand].set(0, 0, 0);
-        if (motionAllowed && this.handVelTrack) {
-          vel.set(this.handVelTrack.vxAt(hand, t), 0, 0);
+        const planned = poses[hand];
+        if (motionAllowed && planned) {
+          vel.copy(planned.velocity);
         }
         const speed = vel.length();
         const k = clamp((speed - 0.45) / 0.75, 0, 1);

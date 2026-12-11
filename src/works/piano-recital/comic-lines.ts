@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BW, WW, isBlack, keySurface, keyX } from './piano';
-import type { Note } from './piece';
 import type { Look } from './pianist';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -51,7 +50,8 @@ export function taperedTube(
       const b0 = i * radialSegs + jn;
       const c = (i + 1) * radialSegs + j;
       const d = (i + 1) * radialSegs + jn;
-      idx.push(a, c, b0, b0, c, d);
+      // Frenet 프레임(T×N=B)에서 바깥쪽 법선(+N)을 향하도록 감기 순서를 맞춘다
+      idx.push(a, b0, c, b0, d, c);
     }
   }
 
@@ -121,7 +121,8 @@ export function skinnedTaperedTube(
       const b0 = i * radialSegs + jn;
       const c = (i + 1) * radialSegs + j;
       const d = (i + 1) * radialSegs + jn;
-      idx.push(a, c, b0, b0, c, d);
+      // Frenet 프레임(T×N=B)에서 바깥쪽 법선(+N)을 향하도록 감기 순서를 맞춘다
+      idx.push(a, b0, c, b0, d, c);
     }
   }
 
@@ -514,66 +515,6 @@ export class ComicKeyShadows {
   }
 }
 
-interface LeapSpan {
-  a: number;
-  b: number;
-  vx: number;
-}
-
-/**
- * 악보 음표만으로 각 손의 이동 속도 구간을 미리 계산해 둔다(매 프레임 HandPath.sample 추가 호출 0회, O(log N) 결정적 조회).
- */
-export class HandVelocityTrack {
-  private spans: [LeapSpan[], LeapSpan[]] = [[], []];
-
-  constructor(notes: readonly Note[]) {
-    for (const hand of [0, 1] as const) {
-      const groups: { t: number; x: number }[] = [];
-      for (let i = 0; i < notes.length; ) {
-        const nt = notes[i].t;
-        let sum = 0,
-          cnt = 0;
-        let j = i;
-        while (j < notes.length && notes[j].t - nt < 0.03) {
-          if (notes[j].hand === hand) {
-            sum += keyX(notes[j].midi);
-            cnt++;
-          }
-          j++;
-        }
-        if (cnt > 0) groups.push({ t: nt, x: sum / cnt });
-        i = j;
-      }
-      const list = this.spans[hand];
-      for (let i = 1; i < groups.length; i++) {
-        const dt = groups[i].t - groups[i - 1].t;
-        const dx = groups[i].x - groups[i - 1].x;
-        if (dt <= 0.02 || Math.abs(dx) < 0.04) continue;
-        const travel = Math.min(0.24, dt * 0.65);
-        list.push({ a: groups[i].t - travel, b: groups[i].t, vx: dx / travel });
-      }
-    }
-  }
-
-  /** 시각 t에서 해당 손의 수평 이동 속도(m/s, 결정적) */
-  vxAt(hand: 0 | 1, t: number): number {
-    const list = this.spans[hand];
-    if (!list.length) return 0;
-    let lo = 0,
-      hi = list.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (list[mid].a <= t) lo = mid;
-      else hi = mid - 1;
-    }
-    const s = list[lo];
-    if (t < s.a || t > s.b) return 0;
-    const u = (t - s.a) / Math.max(0.02, s.b - s.a);
-    // 시작·끝이 부드럽게 0으로 떨어지는 사인 포락선
-    return s.vx * Math.sin(u * Math.PI) * 1.35;
-  }
-}
-
 /**
  * 빠른 구절에서 움직이는 손 바깥·뒤쪽 가장자리에만 뜨는 소량의 동작선(손당 3가닥, 사전 할당).
  */
@@ -589,6 +530,7 @@ export class ComicMotionLines {
   private target = V();
 
   constructor(color: THREE.ColorRepresentation = '#ffaa4a') {
+    this.group.name = 'comic-motion-lines';
     const curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 0.004, -0.5), V(0, 0, -1)]);
     this.geo = taperedTube(curve, 8, 0.0019, 4, (u) => Math.sin(u * Math.PI));
     this.mat = new THREE.MeshBasicMaterial({

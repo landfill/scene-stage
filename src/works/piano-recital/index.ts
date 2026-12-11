@@ -43,14 +43,9 @@ export function recital(slug: string): Mount {
     const q = params.get('q');
     const high = q === 'low' ? false : q === 'high' ? true : !matchMedia('(pointer: coarse)').matches && (navigator.hardwareConcurrency ?? 4) > 4;
     const comicParam = params.get('comic');
+    // 비교 옵션(?comic=0/?comic=1)은 코믹 설정이 켜진 시범 곡에서만 적용해 다른 곡·다음 곡 전환에 번지지 않게 한다
     const comicConfig: ComicStyleConfig | undefined =
-      comicParam === '0'
-        ? undefined
-        : comicParam === '1'
-          ? (S.comic ?? { enabled: true, rimColor: S.mood.rim })
-          : S.comic?.enabled
-            ? S.comic
-            : undefined;
+      S.comic?.enabled && comicParam !== '0' ? S.comic : undefined;
     const comicUniforms = comicConfig ? createComicUniforms(comicConfig, S.mood.rim) : undefined;
     const root = document.createElement('div');
     root.className = 'pr';

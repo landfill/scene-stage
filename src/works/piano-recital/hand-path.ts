@@ -461,6 +461,18 @@ export class HandPath {
       lerp(v, hi.pose[i], u * u * (3 - 2 * u)) +
       dt * u * (1 - u) * ((1 - u) * lo.slope[i] - u * hi.slope[i]));
     const wrist = new Vector3(x, y, z);
+    // 실제 손목 Hermite 곡선의 해석적 미분 속도(m/s, 추가 sample 호출 없음·결정적)
+    const velocity = new Vector3();
+    if (dt > 0 && t > lo.t && t < hi.t) {
+      const h0 = 1 - 4 * u + 3 * u * u;
+      const h1 = 3 * u * u - 2 * u;
+      const dp = (6 * u * (1 - u)) / dt;
+      velocity.set(
+        dp * (hi.pose[0] - lo.pose[0]) + h0 * lo.slope[0] + h1 * hi.slope[0],
+        dp * (hi.pose[1] - lo.pose[1]) + h0 * lo.slope[1] + h1 * hi.slope[1],
+        dp * (hi.pose[2] - lo.pose[2]) + h0 * lo.slope[2] + h1 * hi.slope[2],
+      );
+    }
     const start = Math.max(a.t, b.t - 0.32);
     const locked = extendedChord(a);
     const releaseStart = locked ? Math.min(b.t, Math.max(start, ...a.targets.flatMap((p, i) =>
@@ -468,8 +480,13 @@ export class HandPath {
     const k = b === a || t <= releaseStart ? 0 : smootherstep(t, releaseStart, b.t);
     const release = Math.max(b.t - moveDuration(b.t - a.t), ...a.targets.flatMap(p => p ? [p.note.up] : []));
     if (release < b.t) {
-      const air = clamp((t - release) / (b.t - release), 0, 1);
-      wrist.y += 16 * (air * (1 - air)) ** 2 * Math.min(0.016, (b.t - release) ** 2 * 0.55, a.wrist.distanceTo(b.wrist) * 0.16);
+      const airSpan = b.t - release;
+      const air = clamp((t - release) / airSpan, 0, 1);
+      const liftAmp = Math.min(0.016, airSpan ** 2 * 0.55, a.wrist.distanceTo(b.wrist) * 0.16);
+      wrist.y += 16 * (air * (1 - air)) ** 2 * liftAmp;
+      if (t > release && t < b.t) {
+        velocity.y += (32 * air * (1 - air) * (1 - 2 * air) * liftAmp) / airSpan;
+      }
     }
     // A short asymmetric pulse has zero velocity at impact and on recovery.
     const age = t - a.t;
@@ -527,6 +544,6 @@ export class HandPath {
         pressure: active ? this.pressure(active.note, t) : 0,
       };
     });
-    return { wrist, seated: a, travel: k, yaw, pitch, roll, tips };
+    return { wrist, velocity, seated: a, travel: k, yaw, pitch, roll, tips };
   }
 }
