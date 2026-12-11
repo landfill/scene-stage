@@ -17,6 +17,7 @@ import {
   buildComicBodyInk,
   buildComicFaceInk,
   makeInkMaterial,
+  skullSurfacePoint,
   taperedTube,
   type FingerContactSample,
 } from './comic-lines';
@@ -727,12 +728,35 @@ export class Pianist {
       });
       this.skinned(shape(loft(rings, AS, true, true), 0.003, 30 + side), L.skirt ? skin : pants);
       // 신(발 뼈): 앞코가 둥글고 굽이 있다. 발 뼈의 +y가 발끝
-      const shoeG = mergeGeometries([
-        new THREE.CapsuleGeometry(0.042, 0.17, 3, 8).scale(1, 1, 0.72).translate(0, 0.075, -0.012),
-        new THREE.BoxGeometry(0.088, 0.25, 0.018).translate(0, 0.075, -0.047),
-        new THREE.CylinderGeometry(0.04, 0.045, 0.07, 8).rotateX(Math.PI / 2).translate(0, 0, 0.02),
-      ])!;
-      const shoe = new THREE.Mesh(shape(shoeG, 0.002, 40 + side), this.mat(L.shoe, 'shoe', 'cloth'));
+      let shoeG: THREE.BufferGeometry;
+      if (this.comic) {
+        // 코믹 정장 구두: 발밑 네모판(BoxGeometry) 없이 둥근 발 윤곽 밑창과 날렵한 앞코·낮은 굽으로 일체 성형
+        const footShape = new THREE.Shape();
+        footShape.moveTo(-0.032, -0.025);
+        footShape.quadraticCurveTo(0, -0.044, 0.032, -0.025);
+        footShape.quadraticCurveTo(0.039, 0.06, 0.036, 0.135);
+        footShape.quadraticCurveTo(0.028, 0.195, 0, 0.198);
+        footShape.quadraticCurveTo(-0.028, 0.195, -0.036, 0.135);
+        footShape.quadraticCurveTo(-0.039, 0.06, -0.032, -0.025);
+        const soleG = new THREE.ExtrudeGeometry(footShape, { depth: 0.011, bevelEnabled: false });
+        soleG.translate(0, 0, -0.044);
+        const upperG = new THREE.CapsuleGeometry(0.036, 0.142, 4, 10).scale(0.96, 1, 0.72).translate(0, 0.078, -0.014);
+        const ankleG = new THREE.CylinderGeometry(0.036, 0.041, 0.056, 10).rotateX(Math.PI / 2).translate(0, 0.002, 0.018);
+        const parts = [soleG, upperG, ankleG].map((g) => {
+          for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+          return g.index ? g.toNonIndexed() : g;
+        });
+        shoeG = mergeGeometries(parts)!;
+        parts.forEach((g) => g.dispose());
+        shoeG.computeVertexNormals();
+      } else {
+        shoeG = mergeGeometries([
+          new THREE.CapsuleGeometry(0.042, 0.17, 3, 8).scale(1, 1, 0.72).translate(0, 0.075, -0.012),
+          new THREE.BoxGeometry(0.088, 0.25, 0.018).translate(0, 0.075, -0.047),
+          new THREE.CylinderGeometry(0.04, 0.045, 0.07, 8).rotateX(Math.PI / 2).translate(0, 0, 0.02),
+        ])!;
+      }
+      const shoe = new THREE.Mesh(shape(shoeG, 0.002, 40 + side), this.mats.get(L.shoe, 'shoe'));
       shoe.castShadow = true;
       R.b('foot' + s).add(shoe);
     }
@@ -1005,46 +1029,51 @@ export class Pianist {
         dy = p.getY(i),
         dz = p.getZ(i);
       const front = ss(-dz, 0.1, 0.85);
-      const low = ss(-dy, 0.0, 1.0);
-      // 머리뼈: 위는 둥글고, 아래턱으로 좁아진다
-      const x = dx * 0.077 * (1 - 0.28 * low * low * (0.6 + 0.4 * front));
-      const y = dy * (dy > 0 ? 0.103 : 0.12);
-      let z = dz * 0.094;
-      if (dz < 0) z *= 1 - 0.06 * front;
-      // 얼굴 특징(앞에서 본 u=dx, v=dy). out은 앞으로 내미는 양(m)
       const u = dx,
         v = dy;
-      let out = 0;
-      out += 0.006 * G(u, v - 0.3, 0.42, 0.07) * front; // 이마뼈
-      out -= 0.007 * (G(u - 0.36, v - 0.12, 0.14, 0.09) + G(u + 0.36, v - 0.12, 0.14, 0.09)) * front; // 눈두덩
-      out += 0.005 * (G(u - 0.55, v + 0.08, 0.13, 0.12) + G(u + 0.55, v + 0.08, 0.13, 0.12)) * front; // 광대
-      const ridge = ss(v, 0.2, 0.05) * ss(v, -0.34, -0.2);
-      out += 0.012 * G(u, 0, 0.07, 1) * ridge * front; // 콧대
-      out += 0.012 * G(u, v + 0.25, 0.1, 0.07) * front; // 코끝
-      out += 0.004 * (G(u - 0.11, v + 0.29, 0.06, 0.05) + G(u + 0.11, v + 0.29, 0.06, 0.05)) * front; // 콧방울
-      out -= 0.003 * G(u, v + 0.38, 0.08, 0.04) * front; // 인중
-      out += 0.004 * G(u, v + 0.45, 0.22, 0.035) * front; // 윗입술
-      out -= 0.002 * G(u, v + 0.5, 0.25, 0.015) * front; // 입술 사이
-      out += 0.0035 * G(u, v + 0.55, 0.18, 0.035) * front; // 아랫입술
-      out += 0.006 * G(u, v + 0.82, 0.25, 0.1) * front; // 턱끝
-      z -= out;
-      p.setXYZ(i, x, y, z);
+      if (this.comic) {
+        const pt = skullSurfacePoint(dx, dy, dz, 0, true);
+        p.setXYZ(i, pt.x, pt.y, pt.z);
+      } else {
+        const low = ss(-dy, 0.0, 1.0);
+        // 머리뼈: 위는 둥글고, 아래턱으로 좁아진다
+        const x = dx * 0.077 * (1 - 0.28 * low * low * (0.6 + 0.4 * front));
+        const y = dy * (dy > 0 ? 0.103 : 0.12);
+        let z = dz * 0.094;
+        if (dz < 0) z *= 1 - 0.06 * front;
+        // 얼굴 특징(앞에서 본 u=dx, v=dy). out은 앞으로 내미는 양(m)
+        let out = 0;
+        out += 0.006 * G(u, v - 0.3, 0.42, 0.07) * front; // 이마뼈
+        out -= 0.007 * (G(u - 0.36, v - 0.12, 0.14, 0.09) + G(u + 0.36, v - 0.12, 0.14, 0.09)) * front; // 눈두덩
+        out += 0.005 * (G(u - 0.55, v + 0.08, 0.13, 0.12) + G(u + 0.55, v + 0.08, 0.13, 0.12)) * front; // 광대
+        const ridge = ss(v, 0.2, 0.05) * ss(v, -0.34, -0.2);
+        out += 0.012 * G(u, 0, 0.07, 1) * ridge * front; // 콧대
+        out += 0.012 * G(u, v + 0.25, 0.1, 0.07) * front; // 코끝
+        out += 0.004 * (G(u - 0.11, v + 0.29, 0.06, 0.05) + G(u + 0.11, v + 0.29, 0.06, 0.05)) * front; // 콧방울
+        out -= 0.003 * G(u, v + 0.38, 0.08, 0.04) * front; // 인중
+        out += 0.004 * G(u, v + 0.45, 0.22, 0.035) * front; // 윗입술
+        out -= 0.002 * G(u, v + 0.5, 0.25, 0.015) * front; // 입술 사이
+        out += 0.0035 * G(u, v + 0.55, 0.18, 0.035) * front; // 아랫입술
+        out += 0.006 * G(u, v + 0.82, 0.25, 0.1) * front; // 턱끝
+        z -= out;
+        p.setXYZ(i, x, y, z);
+      }
       const c = skinC.clone();
       const lip = Math.max(G(u, v + 0.45, 0.2, 0.03), G(u, v + 0.55, 0.16, 0.03)) * front;
       c.lerp(lipC, clamp(lip * 1.3, 0, 0.85));
-      c.lerp(browShade, 0.5 * (G(u - 0.36, v - 0.12, 0.16, 0.1) + G(u + 0.36, v - 0.12, 0.16, 0.1)) * front);
-      c.lerp(blushC, 0.35 * (G(u - 0.5, v + 0.2, 0.14, 0.1) + G(u + 0.5, v + 0.2, 0.14, 0.1)) * front);
-      // 하이탑 아프로 페이드 헤어라인(앞 이마 선·관자놀이·귀 위·뒷목까지 매끄러운 테이퍼 페이드)
+      c.lerp(browShade, 0.52 * (G(u - 0.36, v - 0.12, 0.16, 0.1) + G(u + 0.36, v - 0.12, 0.16, 0.1)) * front);
+      c.lerp(blushC, 0.28 * (G(u - 0.5, v + 0.2, 0.14, 0.1) + G(u + 0.5, v + 0.2, 0.14, 0.1)) * front);
+      // 깔끔한 테이퍼드 페이드 헤어라인(앞 이마 선·관자놀이·귀 뒤·뒷목 아래까지 빈틈 없이 자연스럽게 이어진다)
       if (L.hairStyle === 'afro') {
-        const backW = ss(dz, -0.22, 0.55);
+        const backW = ss(dz, -0.25, 0.42);
         const sideW = ss(Math.abs(u), 0.44, 0.78);
-        // 앞 이마(v≈0.43) → 관자놀이·귀 위(v≈0.14) → 뒷목(v≈-0.46)까지 자연스럽게 이어지는 페이드
-        const fadeBase = 0.43 - 0.30 * sideW - 0.88 * backW;
+        // 뒷목(v≈-0.68)까지 매끄럽게 내려와 뒤통수에 어색한 밝은 빈 공간이 생기지 않게 한다
+        const fadeBase = 0.42 - 0.30 * sideW - 1.05 * backW;
         const sideburn =
-          G(Math.abs(u) - 0.82, v - 0.12, 0.14, 0.16) * ss(dz, -0.62, -0.18) * (1 - ss(dz, 0.08, 0.32));
-        const fadeSpan = lerp(0.14, 0.28, backW);
+          G(Math.abs(u) - 0.82, v - 0.06, 0.14, 0.18) * ss(dz, -0.58, -0.15) * (1 - ss(dz, 0.12, 0.34));
+        const fadeSpan = lerp(0.10, 0.22, backW);
         const fadeH = clamp((v - fadeBase) / fadeSpan, 0, 1);
-        const fadeMask = clamp(Math.max(ss(fadeH, 0.0, 1.0), sideburn * 0.84), 0, 1);
+        const fadeMask = clamp(Math.max(ss(fadeH, 0.0, 1.0), sideburn * 0.86), 0, 1);
         c.lerp(hairC, fadeMask * 0.96);
       }
       col.push(c.r, c.g, c.b);
@@ -1079,8 +1108,25 @@ export class Pianist {
 
     const headOutlineParts: THREE.BufferGeometry[] = [];
     if (this.comic && this.outlineMat) {
-      const skOut = g.index ? g.toNonIndexed() : g.clone();
-      for (const k of Object.keys(skOut.attributes)) if (k !== 'position' && k !== 'normal') skOut.deleteAttribute(k);
+      // 목이 들어가는 뒤통수 밑면(y < -0.052 && z > -0.025) 삼각형은 제외해 목 뒤에 검은 가로 절단선이 생기지 않게 한다
+      const rawOut = g.index ? g.toNonIndexed() : g.clone();
+      const op = rawOut.attributes.position as THREE.BufferAttribute;
+      const on = rawOut.attributes.normal as THREE.BufferAttribute;
+      const keptPos: number[] = [];
+      const keptNorm: number[] = [];
+      for (let t = 0; t < op.count; t += 3) {
+        const cy = (op.getY(t) + op.getY(t + 1) + op.getY(t + 2)) / 3;
+        const cz = (op.getZ(t) + op.getZ(t + 1) + op.getZ(t + 2)) / 3;
+        if (cy < -0.052 && cz > -0.025) continue;
+        for (let k = 0; k < 3; k++) {
+          keptPos.push(op.getX(t + k), op.getY(t + k), op.getZ(t + k));
+          keptNorm.push(on.getX(t + k), on.getY(t + k), on.getZ(t + k));
+        }
+      }
+      rawOut.dispose();
+      const skOut = new THREE.BufferGeometry();
+      skOut.setAttribute('position', new THREE.Float32BufferAttribute(keptPos, 3));
+      skOut.setAttribute('normal', new THREE.Float32BufferAttribute(keptNorm, 3));
       headOutlineParts.push(skOut);
     }
 
@@ -1088,7 +1134,7 @@ export class Pianist {
       // 코믹 모드에서는 기본 감은 눈·기본 눈썹·기본 입 메시를 만들지 않고 빈 눈 그룹만 둔다(buildComicFaceInk가 병합 메시로 채운다)
       for (const sx of [-1, 1]) {
         const eye = new THREE.Group();
-        eye.position.set(sx * 0.03, 0.011, -0.081);
+        eye.position.set(sx * 0.03, 0.009, -0.0785);
         head.add(eye);
         this.lids.push(eye);
       }
@@ -1231,38 +1277,114 @@ export class Pianist {
     } else if (L.hairStyle === 'short') {
       parts.push(shell({ grow: 0.08, hairline: 0.55, back: -0.45, side: 0.15, puff: 0.08, part: 0.06 }));
     } else if (L.hairStyle === 'afro') {
-      // 하이탑 곱슬 아프로: 관자놀이 페이드 위 꽉 찬 크라운 코어 + 촘촘하고 자잘한 곱슬 클러스터(큰 방울 느낌 제거)
-      const crownCore = shell({ grow: 0.22, hairline: 0.46, back: -0.26, side: 0.24, puff: 0.28, part: 0 });
-      parts.push(crownCore);
-      const unitTuftRaw = new THREE.IcosahedronGeometry(1, 1);
-      for (const k of Object.keys(unitTuftRaw.attributes)) if (k !== 'position') unitTuftRaw.deleteAttribute(k);
-      const unitTuft = mergeVertices(unitTuftRaw, 1e-5);
-      unitTuftRaw.dispose();
-      unitTuft.computeVertexNormals();
-      const tuftCount = high ? 96 : 64;
-      for (let i = 0; i < tuftCount; i++) {
-        // 피보나치 나선 분포로 촘촘하고 균일한 곱슬 실루엣 형성
-        const u = (i + 0.5) / tuftCount;
-        const a = i * 2.3999632 + (rr() - 0.5) * 0.22;
-        const ca = Math.cos(a);
-        // 앞 이마(ca > 0)는 눈썹 위로 산뜻하게, 뒤통수(ca < 0)는 뒤 페이드 위까지 자연스럽게 덮는다
-        const minE = 0.28 + 0.22 * ss(ca, -0.1, 0.65) - 0.42 * ss(-ca, 0.1, 0.85);
-        const e = lerp(minE, 1.5, Math.pow(u, 0.78));
+      // 뉴 유니버스풍 세련된 테이퍼드 사이드스윕 컷: 두상을 따라 매끄럽게 감기는 베이스 + 유선형 레이어드 가닥(각진 레고 덩어리·과한 솟음 제거)
+      const baseShell = shell({ grow: 0.075, hairline: 0.43, back: -0.62, side: 0.10, puff: 0.12, part: 0.045 });
+      parts.push(baseShell);
+
+      // 유선형으로 휘어 두상을 감싸며 끝이 날렵하게 모이는 부드러운 머리카락 가닥(바깥쪽 법선, 8각 매끄러운 단면)
+      const makeStrand = (pts: THREE.Vector3[], wHalf: number, thick: number, segs = 9) => {
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const radial = 8;
+        const pos: number[] = [];
+        const idx: number[] = [];
+        const p = V(),
+          t = V(),
+          outN = V(),
+          sideV = V();
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          curve.getPointAt(u, p);
+          curve.getTangentAt(u, t).normalize();
+          outN.copy(p).normalize();
+          // 두상 바깥(outN)을 두께 축, 접선×바깥(sideV)을 너비 축으로 고정해 꼬임 없는 매끄러운 리본형 가닥을 만든다
+          sideV.crossVectors(t, outN);
+          if (sideV.lengthSq() < 1e-8) sideV.set(1, 0, 0);
+          else sideV.normalize();
+          outN.crossVectors(sideV, t).normalize();
+          const env = Math.sin(Math.pow(u, 0.68) * Math.PI);
+          const wx = wHalf * env;
+          const wy = thick * env;
+          for (let j = 0; j < radial; j++) {
+            const a = (j / radial) * Math.PI * 2;
+            const ca = Math.cos(a),
+              sa = Math.sin(a);
+            pos.push(
+              p.x + wx * ca * sideV.x + wy * sa * outN.x,
+              p.y + wx * ca * sideV.y + wy * sa * outN.y,
+              p.z + wx * ca * sideV.z + wy * sa * outN.z,
+            );
+          }
+        }
+        for (let i = 0; i < segs; i++) {
+          for (let j = 0; j < radial; j++) {
+            const jn = (j + 1) % radial;
+            const a = i * radial + j,
+              b0 = i * radial + jn,
+              c = (i + 1) * radial + j,
+              d = (i + 1) * radial + jn;
+            // (sideV, outN, t) 왼손/오른손 확인: sideV = t × outN → (dP/da) × t = +radial(바깥)
+            idx.push(a, c, b0, b0, c, d);
+          }
+        }
+        const lg = new THREE.BufferGeometry();
+        lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        lg.setIndex(idx);
+        lg.computeVertexNormals();
+        const nonIdx = lg.toNonIndexed();
+        lg.dispose();
+        return nonIdx;
+      };
+
+      const scalpPt = (a: number, e: number, rScale: number) => {
         const dx = Math.cos(e) * Math.sin(a),
           dy = Math.sin(e),
-          dz = -Math.cos(e) * ca;
-        const crownLift = 1.0 + 0.30 * ss(dy, 0.25, 0.95) + 0.10 * Math.max(0, ca) * ss(dy, 0.42, 0.9);
-        const sz = (0.017 + rr() * 0.011) * (0.85 + 0.3 * ss(dy, 0.35, 0.95));
-        const c = unitTuft.clone();
-        c.scale(sz * (0.9 + rr() * 0.24), sz * (0.85 + rr() * 0.28), sz * (0.9 + rr() * 0.24));
-        c.translate(dx * 0.095 * crownLift, dy * 0.130 * crownLift + 0.010, dz * 0.108 * crownLift);
-        const nonIdx = c.toNonIndexed();
-        c.dispose();
-        parts.push(nonIdx);
-        // 바깥 실루엣(정수리·가장자리)만 역면 헐 외곽선에 포함해 내부 방울 테두리 잡음을 없앤다
-        if (this.comic && outlineOut && i % 2 === 0) outlineOut.push(nonIdx.clone());
+          dz = -Math.cos(e) * Math.cos(a);
+        return V(dx * 0.077 * rScale, dy * (dy > 0 ? 0.103 : 0.12) * rScale, dz * 0.094 * rScale);
+      };
+
+      // 세련된 비대칭 7:3 가르마·앞쪽 자연스러운 레이어드 스윕 + 뒤로 매끄럽게 떨어지는 유선형 실루엣
+      // [a0, e0, aMid, eMid, aEnd, eEnd, crestScale, tipScale, width, thick]
+      const strandSpecs: [number, number, number, number, number, number, number, number, number, number][] = [
+        // 앞머리 메인 스윕(과한 리젠트 봉우리 없이 자연스러운 볼륨으로 앞이마를 감싸며 흐르는 5가닥)
+        [-0.45, 1.06, -0.18, 0.84, 0.14, 0.39, 1.21, 1.11, 0.024, 0.014],
+        [-0.22, 1.12, 0.08, 0.88, 0.36, 0.38, 1.23, 1.12, 0.025, 0.014],
+        [0.06, 1.15, 0.34, 0.88, 0.56, 0.4, 1.22, 1.11, 0.024, 0.014],
+        [0.32, 1.08, 0.58, 0.82, 0.78, 0.38, 1.20, 1.10, 0.022, 0.013],
+        // 가르마 반대편(왼쪽 관자놀이 위로 깔끔하게 떨어지는 3가닥)
+        [-0.52, 1.04, -0.74, 0.78, -0.84, 0.34, 1.20, 1.10, 0.022, 0.013],
+        [-0.36, 0.94, -0.58, 0.64, -0.66, 0.34, 1.19, 1.10, 0.02, 0.012],
+        [0.58, 0.94, 0.82, 0.68, 0.96, 0.32, 1.19, 1.09, 0.021, 0.012],
+        // 앞이마 페이스 프레이밍 포인트 락(직선 이마 헤어라인 경계를 자연스럽게 깨 주는 날렵한 쉼표형 앞머리 3가닥)
+        [-0.12, 0.84, 0.02, 0.56, -0.06, 0.33, 1.17, 1.10, 0.015, 0.009],
+        [0.14, 0.82, 0.28, 0.56, 0.2, 0.33, 1.18, 1.10, 0.015, 0.009],
+        [-0.4, 0.78, -0.54, 0.54, -0.46, 0.34, 1.17, 1.10, 0.014, 0.009],
+        // 정수리 상단 볼륨 웨이브(앞뒤 높이가 매끄럽게 이어지며 뒤로 넘어간다)
+        [-0.28, 1.32, -0.62, 1.08, -1.18, 0.62, 1.23, 1.13, 0.026, 0.015],
+        [0.26, 1.32, 0.62, 1.08, 1.18, 0.62, 1.23, 1.13, 0.026, 0.015],
+        [0.0, 1.38, 0.06, 1.14, 0.18, 0.76, 1.24, 1.14, 0.027, 0.015],
+        // 옆머리·귀 위 테이퍼 흐름(귀 위에서 뒤쪽으로 날렵하게 넘김)
+        [-0.86, 0.94, -1.24, 0.66, -1.62, 0.22, 1.20, 1.09, 0.023, 0.013],
+        [0.86, 0.94, 1.24, 0.66, 1.62, 0.22, 1.20, 1.09, 0.023, 0.013],
+        [-1.18, 0.80, -1.56, 0.46, -1.92, 0.04, 1.18, 1.08, 0.022, 0.012],
+        [1.18, 0.80, 1.56, 0.46, 1.92, 0.04, 1.18, 1.08, 0.022, 0.012],
+        // 뒤통수 레이어드 볼륨(뒷목으로 매끄럽게 모여 떨어지는 세련된 뒷태)
+        [-1.65, 1.00, -2.05, 0.60, -2.35, -0.06, 1.22, 1.08, 0.025, 0.014],
+        [1.65, 1.00, 2.05, 0.60, 2.35, -0.06, 1.22, 1.08, 0.025, 0.014],
+        [-2.25, 1.02, -2.58, 0.56, -2.78, -0.18, 1.21, 1.08, 0.026, 0.014],
+        [2.25, 1.02, 2.58, 0.56, 2.78, -0.18, 1.21, 1.08, 0.026, 0.014],
+        [3.12, 1.08, 3.08, 0.54, 3.12, -0.26, 1.22, 1.08, 0.027, 0.014],
+        [-2.75, 0.76, -2.92, 0.22, -3.02, -0.36, 1.16, 1.06, 0.023, 0.012],
+        [2.75, 0.76, 2.92, 0.22, 3.02, -0.36, 1.16, 1.06, 0.023, 0.012],
+      ];
+      for (const [a0, e0, am, em, a1, e1, sc, tc, w, th] of strandSpecs) {
+        const p0 = scalpPt(a0, e0, 1.03);
+        const p1 = scalpPt(am, em, sc);
+        const p2 = scalpPt(lerp(am, a1, 0.58), lerp(em, e1, 0.55), lerp(sc, tc, 0.45));
+        const p3 = scalpPt(a1, e1, tc);
+        const strand = makeStrand([p0, p1, p2, p3], w, th, high ? 10 : 7);
+        parts.push(strand);
+        if (this.comic && outlineOut) outlineOut.push(strand.clone());
       }
-      unitTuft.dispose();
     } else {
       // 물결 머리: 덮개 위에 각진 머리 덩이(앞머리는 위로 쓸어 올림)
       parts.push(shell({ grow: 0.09, hairline: 0.64, back: -0.5, side: 0.12, puff: 0.1, part: 0.05 }));

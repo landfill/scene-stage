@@ -103,6 +103,17 @@ float comicHalftone(vec2 fragPx, float cellPx, float radius) {
   float dotMask = 1.0 - smoothstep(radius - fw, radius + fw, dist);
   return mix(radius * radius * 2.1, dotMask, fade);
 }
+
+// 뉴 유니버스 스타일 그림자 면 사선 잉크 해칭(화면 공간 대각선 선화, 저해상도 감쇠 포함)
+float comicHatch(vec2 fragPx, float spacingPx, float thickness) {
+  float inv = 1.0 / max(4.2, spacingPx);
+  float diag = (fragPx.x * 0.82 + fragPx.y * 0.57) * inv;
+  float d = abs(fract(diag) - 0.5);
+  float fw = max(0.04, fwidth(diag) * 1.15);
+  float fade = smoothstep(3.8, 5.4, spacingPx);
+  float line = 1.0 - smoothstep(thickness - fw, thickness + fw, d);
+  return line * fade;
+}
 `;
 
 function fragmentEffectFor(role: ComicShaderRole): string {
@@ -112,8 +123,8 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   const isHair = role === 'hair';
   const isShirt = role === 'shirt';
 
-  const rimGain = isHair ? '1.18' : isFace ? '0.52' : isHand ? '0.42' : isShirt ? '0.22' : '0.48';
-  const dotGain = isHair ? '0.20' : isShirt ? '0.34' : isHand ? '0.72' : '0.92';
+  const rimGain = isHair ? '1.05' : isFace ? '0.62' : isHand ? '0.42' : isShirt ? '0.22' : '0.48';
+  const dotGain = isHair ? '0.18' : isShirt ? '0.34' : isFace ? '0.95' : isHand ? '0.72' : '0.90';
 
   return /* glsl */ `
 {
@@ -127,7 +138,7 @@ function fragmentEffectFor(role: ComicShaderRole): string {
     isFace || role === 'skin'
       ? /* glsl */ `
   // 건반에서 반사되어 얼굴·턱 아래를 은은히 비추는 따뜻한 호박빛 바운스(내려다보는 표정·눈·눈썹 판독성 확보)
-  float keyBounce = smoothstep(-0.25, 0.72, -vComicWorldNormal.y) * 0.34;
+  float keyBounce = smoothstep(-0.22, 0.72, -vComicWorldNormal.y) * 0.36;
   totalI += keyBounce * 0.55;
   `
       : ''
@@ -138,30 +149,54 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   float cNdotV = clamp(abs(dot(cN, cV)), 0.0, 1.0);
   float plainDamp = 1.0 - 0.7 * uPlain;
 
-  // 1. 스파이더버스 스타일의 선명한 3단 그래픽 셀 셰이딩(따뜻한 밝은 면 · 중간 면 · 깊은 남보라 그림자 면)
-  float bandMid = smoothstep(0.24, 0.34, totalI);
-  float bandHi = smoothstep(0.70, 0.84, totalI);
-  vec3 shadowCol = mix(baseAlb * ${isFace || role === 'skin' ? '0.42' : '0.32'}, uShadowColor * (0.44 + dot(baseAlb, vec3(0.33)) * 0.86), ${isShirt ? '0.36' : isFace || role === 'skin' ? '0.46' : '0.64'});
-  vec3 midCol = baseAlb * (0.82 + 0.24 * clamp(rawDirect + rawIndirect * 0.5, 0.0, 1.35));
+  // 1. 뉴 유니버스 스타일의 선명한 3단 그래픽 셀 셰이딩(얼굴은 더 또렷한 조각 면 경계)
+  ${
+    isFace
+      ? /* glsl */ `
+  // 얼굴 앞면·볼이 어둠에 잠기지 않도록 건반 반사광·무대 채움광을 균형 있게 보강해 3단 셀 면(밝은 면·중간 면·턱 그림자)을 선명히 분리한다
+  float frontLift = smoothstep(-0.35, 0.75, -vComicWorldNormal.z) * 0.24;
+  totalI += frontLift;
+  `
+      : ''
+  }
+  float bandMid = smoothstep(${isFace ? '0.26, 0.32' : '0.24, 0.34'}, totalI);
+  float bandHi = smoothstep(${isFace ? '0.58, 0.66' : '0.70, 0.84'}, totalI);
+  vec3 shadowCol = mix(baseAlb * ${isFace || role === 'skin' ? '0.44' : '0.32'}, uShadowColor * (0.46 + dot(baseAlb, vec3(0.33)) * 0.88), ${isShirt ? '0.36' : isFace || role === 'skin' ? '0.48' : '0.64'});
+  vec3 midCol = baseAlb * (0.86 + 0.22 * clamp(rawDirect + rawIndirect * 0.5, 0.0, 1.35));
   vec3 litTint = mix(vec3(1.0), clamp(rawDirect / max(directI, 0.08), 0.78, 1.42), 0.52);
-  vec3 hiCol = baseAlb * litTint * ${isHair ? '1.32' : isCloth ? '1.38' : '1.22'};
+  vec3 hiCol = baseAlb * litTint * ${isHair ? '1.55' : isCloth ? '1.38' : isFace ? '1.24' : '1.22'};
 
   vec3 cCel = mix(shadowCol, midCol, bandMid);
   cCel = mix(cCel, hiCol, bandHi);
   ${
     isFace || role === 'skin'
       ? /* glsl */ `
-  cCel += vec3(0.85, 0.44, 0.20) * keyBounce * 0.24 * plainDamp;
+  cCel += vec3(0.88, 0.46, 0.22) * keyBounce * 0.22 * plainDamp;
   `
       : ''
   }
 
-  // 2. 명암 경계(터미네이터) 벤데이 도트: 밝은 면→어두운 면 전환 띠에 또렷한 인쇄 망점을 둔다
-  float termMask = smoothstep(0.10, 0.30, totalI) * (1.0 - smoothstep(0.48, 0.88, totalI));
-  float htRadius = mix(0.16, 0.44, termMask);
-  float htDot = comicHalftone(gl_FragCoord.xy, uCellPx, htRadius);
+  // 2. 명암 경계(터미네이터) 벤데이 도트: 얼굴은 밝은 볼 면을 깨끗이 살리고 광대→턱 그림자 경계 띠에만 또렷한 망점을 둔다
+  float termMask = smoothstep(${isFace ? '0.20, 0.30' : '0.10, 0.30'}, totalI) * (1.0 - smoothstep(${isFace ? '0.38, 0.54' : '0.48, 0.88'}, totalI));
+  float htRadius = mix(0.16, ${isFace ? '0.36' : '0.44'}, termMask);
+  float htDot = comicHalftone(gl_FragCoord.xy, ${isFace ? 'uCellPx * 0.92' : 'uCellPx'}, htRadius);
   float htAmt = htDot * termMask * uHalftone * ${dotGain} * plainDamp;
-  cCel = mix(cCel, mix(shadowCol * 0.56, uInkColor, 0.48), htAmt * 0.74);
+  cCel = mix(cCel, mix(shadowCol * 0.56, uInkColor, 0.48), htAmt * ${isFace ? '0.62' : '0.74'});
+
+  ${
+    isFace
+      ? /* glsl */ `
+  // 뉴 유니버스 얼굴 시그니처: 가장 깊은 그림자 포켓(턱 밑·목 그늘·눈두덩, totalI < 0.24)에만 섬세한 사선 해칭 + 밝은 광대 인쇄 하이라이트 망점
+  float deepShadowMask = 1.0 - smoothstep(0.12, 0.25, totalI);
+  float hatch = comicHatch(gl_FragCoord.xy, uCellPx * 0.95, 0.13);
+  cCel = mix(cCel, uInkColor, hatch * deepShadowMask * uInk * 0.28 * plainDamp);
+
+  float hiSpecMask = smoothstep(0.60, 0.82, totalI) * smoothstep(0.28, 0.62, cNdotV);
+  float hiDot = comicHalftone(gl_FragCoord.xy, uCellPx * 0.88, 0.25);
+  cCel = mix(cCel, hiCol * 1.16 + uRimColor * 0.16, hiDot * hiSpecMask * uHalftone * 0.48 * plainDamp);
+  `
+      : ''
+  }
 
   // 3. 강렬한 유색 테두리광(위·뒤쪽 주광을 받는 실루엣 가장자리; 아프로 머리는 바깥 윗 실루엣에만 집중)
   float rimEdge = 1.0 - smoothstep(${isHair ? '0.12, 0.38' : '0.15, 0.44'}, cNdotV);

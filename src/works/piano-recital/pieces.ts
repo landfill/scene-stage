@@ -142,11 +142,11 @@ export const STAGING: Record<string, Staging> = {
   'after-the-rain-corridor': {
     title: '비가 그친 복도',
     en: 'The Corridor After the Rain',
-    by: 'AI 창작곡',
+    by: COMPOSER,
     look: {
-      skin: '#b86d42',
-      lip: '#6e3826',
-      hair: '#140f1c',
+      skin: '#c47a4c',
+      lip: '#783c2a',
+      hair: '#241d36',
       hairStyle: 'afro',
       top: '#383452',
       topKind: 'tuxedo',

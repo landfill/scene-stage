@@ -163,6 +163,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     expect(enabledSlugs).toEqual(['after-the-rain-corridor']);
 
     const stage = STAGING['after-the-rain-corridor'];
+    expect(stage.by).toBe('Surroundyou');
     expect(stage.look.hairStyle).toBe('afro');
     expect(stage.look.topKind).toBe('tuxedo');
     expect(stage.look.skirt).toBe(false);
