@@ -9,6 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { applyComicShader, type ComicShaderRole, type ComicUniforms } from './comic-shader';
 import type { StageAtmosphere } from './direction';
 
 export type MatKind = 'handSkin' | 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
@@ -21,6 +22,24 @@ export class Materials {
     let m = this.cache.get(key);
     if (!m) {
       m = make(new THREE.Color(color), kind);
+      this.cache.set(key, m);
+    }
+    return m;
+  }
+  /** 연주자 전용 3D 코믹 재질(별도 캐시 키를 써서 피아노·무대·다른 곡에 번지지 않게 한다) */
+  getComic(
+    color: THREE.ColorRepresentation,
+    kind: MatKind,
+    role: ComicShaderRole,
+    uniforms: ComicUniforms,
+  ): THREE.Material {
+    const key = `comic:${new THREE.Color(color).getHexString()}:${kind}:${role}`;
+    let m = this.cache.get(key);
+    if (!m) {
+      m = make(new THREE.Color(color), kind);
+      if ((m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
+        applyComicShader(m as THREE.MeshPhysicalMaterial, role, uniforms);
+      }
       this.cache.set(key, m);
     }
     return m;

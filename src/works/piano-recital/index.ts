@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
+import { createComicUniforms, updateComicCellSize, type ComicStyleConfig } from './comic-shader';
 import { cameraForCue, compileDirection, cueAt, handCenterAt, legacyShotPose, restAt } from './direction';
 import { autoKeyPressure, buildBench, buildPiano } from './piano';
 import { FollowView } from './follow';
@@ -38,11 +39,23 @@ const PIANIST_AT = V(-0.03, 0, 0.44);
 export function recital(slug: string): Mount {
   const S = STAGING[slug];
   return (host, ctx) => {
-    const q = new URLSearchParams(location.search).get('q');
+    const params = new URLSearchParams(location.search);
+    const q = params.get('q');
     const high = q === 'low' ? false : q === 'high' ? true : !matchMedia('(pointer: coarse)').matches && (navigator.hardwareConcurrency ?? 4) > 4;
+    const comicParam = params.get('comic');
+    const comicConfig: ComicStyleConfig | undefined =
+      comicParam === '0'
+        ? undefined
+        : comicParam === '1'
+          ? (S.comic ?? { enabled: true, rimColor: S.mood.rim })
+          : S.comic?.enabled
+            ? S.comic
+            : undefined;
+    const comicUniforms = comicConfig ? createComicUniforms(comicConfig, S.mood.rim) : undefined;
     const root = document.createElement('div');
     root.className = 'pr';
     root.dataset.quality = high ? 'high' : 'low';
+    root.dataset.style = comicConfig ? 'comic' : 'default';
     root.innerHTML = `
       <canvas class="pr-canvas" aria-label="${S.title}: 무대 위 피아니스트의 연주 장면"></canvas>
       <div class="pr-title"><p class="ko">${S.title}</p><p class="en" lang="${S.lang ?? 'en'}">${S.en}</p><p class="by"></p></div>`;
@@ -87,6 +100,7 @@ export function recital(slug: string): Mount {
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
       post.setSize(w, h, dpr);
+      if (comicUniforms) updateComicCellSize(comicUniforms, dpr);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       world?.follow.resize(w, h);
@@ -106,11 +120,20 @@ export function recital(slug: string): Mount {
       const bench = buildBench(mats);
       bench.position.set(PIANIST_AT.x, 0, PIANIST_AT.z + 0.04);
       scene.add(bench);
-      const man = new Pianist(S.look, mats, P, high, undefined, undefined, dir.expression);
+      const man = new Pianist(
+        S.look,
+        mats,
+        P,
+        high,
+        undefined,
+        undefined,
+        dir.expression,
+        comicConfig && comicUniforms ? { config: comicConfig, uniforms: comicUniforms } : undefined,
+      );
       man.root.position.copy(PIANIST_AT);
       scene.add(man.root);
       man.root.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
+        if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) (o as THREE.Mesh).castShadow = true;
       });
       const set = buildHall(scene, mats, high, S.mood, renderer, dir.atmosphere);
       const prop = buildProp(scene, mats, S.prop, S.mood);
@@ -148,9 +171,10 @@ export function recital(slug: string): Mount {
       const pedal = pedalAt(W.P, m, W.lastNote);
       // 손: 시작 전과 끝난 뒤에는 무릎으로
       const rest = restAt(m, W.lastNote, W.dir.expression);
-      W.man.update(m, dt, rest, pedal);
       // 따라 치기: 누르는 건반을 손 색으로
       const follow = camMode === 'follow';
+      if (comicUniforms) comicUniforms.uPlain.value = follow ? 1 : 0;
+      W.man.update(m, dt, rest, pedal, { plain: follow, reducedMotion: ctx.reducedMotion });
       W.pn.mark(follow ? W.follow.paint(m) : null);
       W.pn.update(W.press, W.glow, pedal);
       const stage = ss(t, 0.2, LEAD - 0.6) * (1 - 0.4 * ss(m, W.lastNote + 1.5, W.P.length + TAIL));

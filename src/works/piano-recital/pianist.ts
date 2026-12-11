@@ -11,11 +11,26 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BW, WW, KEY_TOP, keyX, keySurface, isBlack } from './piano';
 import type { Piece } from './piece';
+import {
+  ComicKeyShadows,
+  ComicMotionLines,
+  buildComicBodyInk,
+  buildComicFaceInk,
+  makeInkMaterial,
+  type FingerContactSample,
+} from './comic-lines';
+import {
+  applyComicShader,
+  createComicUniforms,
+  type ComicShaderRole,
+  type ComicStyleConfig,
+  type ComicUniforms,
+} from './comic-shader';
 import { resolveExpression, type ExpressionProfile } from './direction';
 import { bakedHands, digits, joinWrist, type HandSide } from './hand-mesh';
 import { HandPath, type ChordLibrary, type HandFrame, yawLimits } from './hand-path';
 import { contactAngles, freeArch, blackCenters, type HandRig, type PlacedFinger, type FingerTarget } from './finger-ik';
-import { facet, type Materials } from './styles';
+import { facet, type MatKind, type Materials } from './styles';
 
 import chordLibrary from './data/hands/key-poses.json' with { type: 'json' };
 import wristTracks from './data/hands/wrist-adjustments.json' with { type: 'json' };
@@ -141,21 +156,27 @@ function hem(rings: Ring[], rx: number, ry: number) {
 }
 function loft(rings: Ring[], seg: number, capStart = true, capEnd = true) {
   const pos: number[] = [],
+    uv: number[] = [],
     si: number[] = [],
     sw: number[] = [],
     idx: number[] = [];
   const side = V(),
     upn = V();
-  for (const r of rings) {
+  const maxJ = Math.max(1, rings.length - 1);
+  for (let j = 0; j < rings.length; j++) {
+    const r = rings[j];
+    const vCoord = j / maxJ;
     side.crossVectors(r.dir, r.up).normalize();
     upn.crossVectors(side, r.dir).normalize();
     for (let k = 0; k < seg; k++) {
-      const a = (k / seg) * Math.PI * 2;
+      const uCoord = k / seg;
+      const a = uCoord * Math.PI * 2;
       const p = r.c
         .clone()
         .addScaledVector(side, Math.cos(a) * r.rx)
         .addScaledVector(upn, Math.sin(a) * r.ry + (r.dy ?? 0) * Math.max(0, Math.sin(a)));
       pos.push(p.x, p.y, p.z);
+      uv.push(uCoord, vCoord);
       si.push(r.w[0], r.w[1], 0, 0);
       sw.push(1 - r.w[2], r.w[2], 0, 0);
     }
@@ -173,6 +194,7 @@ function loft(rings: Ring[], seg: number, capStart = true, capEnd = true) {
     const p = r.c.clone().addScaledVector(r.dir, push);
     const ci = pos.length / 3;
     pos.push(p.x, p.y, p.z);
+    uv.push(0.5, j / maxJ);
     si.push(r.w[0], r.w[1], 0, 0);
     sw.push(1 - r.w[2], r.w[2], 0, 0);
     for (let k = 0; k < seg; k++) {
@@ -186,6 +208,7 @@ function loft(rings: Ring[], seg: number, capStart = true, capEnd = true) {
   if (capEnd) cap(rings.length - 1, true, Math.min(rings[rings.length - 1].rx, rings[rings.length - 1].ry) * 0.7);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   g.setIndex(idx);
@@ -268,6 +291,12 @@ export class Pianist {
 
   private disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
   private expression: ExpressionProfile;
+  private comic?: { config: ComicStyleConfig; uniforms: ComicUniforms };
+  private inkMat?: THREE.Material;
+  private keyShadows?: ComicKeyShadows;
+  private motionLines?: ComicMotionLines;
+  private handVels = [V(), V()];
+  private handWristsWorld = [V(), V()];
 
   constructor(
     private look: Look,
@@ -277,8 +306,20 @@ export class Pianist {
     poses: ChordLibrary = chordLibrary,
     private wristTrack: WristTrack = (wristTracks as PerformanceTracks)[piece.title] ?? {},
     expression?: Partial<ExpressionProfile>,
+    comic?: ComicStyleConfig | { config: ComicStyleConfig; uniforms: ComicUniforms },
   ) {
     this.expression = resolveExpression(expression);
+    if (comic) {
+      if ('uniforms' in comic) {
+        if (comic.config.enabled) this.comic = comic;
+      } else if (comic.enabled) {
+        this.comic = { config: comic, uniforms: createComicUniforms(comic) };
+      }
+    }
+    if (this.comic) {
+      this.inkMat = makeInkMaterial(this.comic.config.inkColor ?? '#101522');
+      this.disposables.push(this.inkMat);
+    }
     const R = this.rig;
     for (const n of ['pelvis', 'chest', 'neck', 'head']) R.add(n);
     for (const s of ['L', 'R']) {
@@ -298,6 +339,17 @@ export class Pianist {
     this.buildBody(bind, high);
     this.flushSkinned();
     this.buildHead(high);
+    if (this.comic) {
+      this.keyShadows = new ComicKeyShadows();
+      this.keyShadows.mesh.userData.noShadow = true;
+      this.root.add(this.keyShadows.mesh);
+      if (this.comic.config.motionFx !== false) {
+        this.motionLines = new ComicMotionLines(this.comic.uniforms.uRimColor.value);
+        this.motionLines.group.userData.noShadow = true;
+        this.motionLines.group.traverse((obj) => (obj.userData.noShadow = true));
+        this.root.add(this.motionLines.group);
+      }
+    }
     this.paths = ([0, 1] as const).map(
       (hand) => new HandPath(piece.notes, hand, piece.reviewed, (frame) => this.seatChord(frame, hand), poses),
     );
@@ -341,7 +393,11 @@ export class Pianist {
     for (const [m, gs] of this.pending) {
       const g = mergeGeometries(
         gs.map((x) => {
-          for (const k of Object.keys(x.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) x.deleteAttribute(k);
+          for (const k of Object.keys(x.attributes))
+            if (!['position', 'normal', 'uv', 'skinIndex', 'skinWeight'].includes(k)) x.deleteAttribute(k);
+          if (!x.attributes.uv) {
+            x.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(x.attributes.position.count * 2), 2));
+          }
           return x.index ? x.toNonIndexed() : x;
         }),
       )!;
@@ -351,9 +407,16 @@ export class Pianist {
     this.pending.clear();
   }
 
+  private mat(color: THREE.ColorRepresentation, kind: MatKind = 'plain', role?: ComicShaderRole) {
+    if (this.comic && role) return this.mats.getComic(color, kind, role, this.comic.uniforms);
+    return this.mats.get(color, kind);
+  }
+
   private bindMesh(g: THREE.BufferGeometry, m: THREE.Material) {
     const mesh = new THREE.SkinnedMesh(g, m);
-    mesh.castShadow = mesh.receiveShadow = true;
+    const isInk = m === this.inkMat;
+    mesh.castShadow = mesh.receiveShadow = !isInk;
+    if (isInk) mesh.userData.noShadow = true;
     mesh.frustumCulled = false;
     this.root.add(mesh);
     mesh.bind(this.skeleton, new THREE.Matrix4());
@@ -364,9 +427,9 @@ export class Pianist {
   private buildBody(P: Pose, high: boolean) {
     const L = this.look;
     const R = this.rig;
-    const cloth = this.mats.get(L.top, L.topKind === 'dress' ? 'velvet' : 'cloth');
-    const skin = this.mats.get(L.skin, 'skin');
-    const pants = this.mats.get(L.bottom, 'cloth');
+    const cloth = this.mat(L.top, L.topKind === 'dress' ? 'velvet' : 'cloth', L.topKind === 'dress' ? 'velvet' : 'cloth');
+    const skin = this.mat(L.skin, 'skin', 'skin');
+    const pants = this.mat(L.bottom, 'cloth', 'cloth');
     const TS = high ? 14 : 12; // 몸통 둘레
     const AS = high ? 9 : 8; // 팔
 
@@ -428,6 +491,7 @@ export class Pianist {
     const forearmSkin = skin.clone() as THREE.MeshPhysicalMaterial;
     forearmSkin.flatShading = false;
     forearmSkin.sheen = 0.05;
+    if (this.comic) applyComicShader(forearmSkin, 'skin', this.comic.uniforms);
     this.disposables.push(forearmSkin);
     for (const side of [-1, 1] as const) {
       const s = side > 0 ? 'R' : 'L';
@@ -515,7 +579,7 @@ export class Pianist {
     for (const s of ['L', 'R'] as const) {
       for (const d of digits[s]) this.measurePad(hands, d.segments[2].name, d.contactLength, d.surface);
     }
-    this.bindMesh(hands, this.mats.get(0xffffff, 'handSkin'));
+    this.bindMesh(hands, this.mat(0xffffff, 'handSkin', 'hand'));
 
     // 다리, 신
     for (const side of [-1, 1] as const) {
@@ -542,13 +606,14 @@ export class Pianist {
       shoe.castShadow = true;
       R.b('foot' + s).add(shoe);
     }
+    let skirtFall: Ring[] | null = null;
     if (L.skirt) {
       // 긴 치마: 허리에서 두 허벅지를 함께 덮는 무릎판 → 무릎에서 바닥으로 떨어지는 자락. 뒤는 의자 위에 조금 퍼진다
       const kneeL = P.get('shinL').p,
         kneeR = P.get('shinR').p;
       const knee = kneeL.clone().lerp(kneeR, 0.5);
       this.skirtKnee = knee.clone();
-      const skirtM = this.mats.get(L.bottom, 'velvet');
+      const skirtM = this.mat(L.bottom, 'velvet', 'velvet');
       const lapRings: Ring[] = [];
       for (let i = 0; i <= 8; i++) {
         const { c, rx, ry } = skirtLap(i / 8, knee);
@@ -561,6 +626,7 @@ export class Pianist {
         const y = lerp(knee.y + 0.02, 0.012, k);
         fall.push({ c: V(knee.x, y, knee.z - 0.02 - 0.06 * k), dir: V(0, -1, 0), up: V(0, 0, -1), rx: lerp(0.2, 0.27, k), ry: lerp(SKIRT_FALL, 0.16, k), w: [pelvis, pelvis, 0] });
       }
+      skirtFall = fall;
       this.skinned(facet(loft(lapRings, TS, true, false), 0.003, 50), skirtM);
       this.skinned(facet(loft(fall, TS, false, false), 0.004, 51), skirtM, true);
       // 뒤·옆: 의자 위로 퍼진 엉덩이 쪽 자락
@@ -611,6 +677,11 @@ export class Pianist {
       const neckl = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.004, 4, 16).rotateX(Math.PI / 2 + 0.35), this.mats.get(L.shirt, 'metal'));
       neckl.position.copy(at(0.47, 0.014));
       C.add(neckl);
+    }
+    if (this.comic && this.inkMat) {
+      for (const stroke of buildComicBodyInk(torso, skirtFall, L)) {
+        this.skinned(stroke, this.inkMat);
+      }
     }
   }
 
@@ -670,6 +741,7 @@ export class Pianist {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
     const faceMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, flatShading: true, roughness: 0.6, sheen: 0.3, sheenColor: new THREE.Color('#ffcfb0') });
+    if (this.comic) applyComicShader(faceMat, 'face', this.comic.uniforms);
     this.disposables.push(faceMat, g);
     const skull = new THREE.Mesh(g, faceMat);
     skull.castShadow = true;
@@ -710,11 +782,17 @@ export class Pianist {
       }
     }
     this.buildHair(head, high);
+    if (this.comic && this.inkMat) {
+      const before = head.children.length;
+      buildComicFaceInk(head, this.lids, L, this.inkMat, this.disposables);
+      for (let i = before; i < head.children.length; i++) head.children[i].userData.noShadow = true;
+      for (const eye of this.lids) eye.traverse((obj) => (obj.userData.noShadow = true));
+    }
   }
 
   private buildHair(head: THREE.Group, high: boolean) {
     const L = this.look;
-    const mat = this.mats.get(L.hair, 'hair');
+    const mat = this.mat(L.hair, 'hair', 'hair');
     const seg = high ? 14 : 11;
     /** 머리카락 덮개: 둘레마다 머리선에서 정수리까지, 가장자리는 두피에 붙고 안쪽으로 부푼다 */
     const shell = (o: { grow: number; hairline: number; back: number; side: number; puff?: number; part?: number; fall?: boolean }) => {
@@ -804,7 +882,7 @@ export class Pianist {
 
   // ── 매 프레임 ───────────────────────────────────────────
   /** t: 곡 시각(초). rest(0…1): 시작 전·끝난 뒤 손을 무릎으로. pedal(0…1): 오른발 */
-  update(t: number, dt: number, rest: number, pedal: number) {
+  update(t: number, dt: number, rest: number, pedal: number, opts?: { plain?: boolean; reducedMotion?: boolean }) {
     const elapsed = t - this.lastTime;
     this.maxTravel = elapsed > 0 && elapsed < 0.05 && this.piece.reviewed ? 3.1 * elapsed : Infinity;
     this.lastTime = t;
@@ -1072,6 +1150,55 @@ export class Pianist {
     for (const lid of this.lids) lid.scale.y = 1 - open;
 
     this.applyPose(pose);
+
+    // 3D 코믹 보조 효과: 손끝-건반 접촉 그림자, 빠른 손 가장자리 색 어긋남·동작선(결정적 속도 계산)
+    if (this.comic) {
+      const plain = !!opts?.plain;
+      const reducedMotion = !!opts?.reducedMotion;
+      if (this.keyShadows) {
+        this.keyShadows.mesh.position.copy(o).negate();
+        const contacts: FingerContactSample[] = [];
+        for (const hand of [0, 1] as const) {
+          const tips = poses[hand]?.tips;
+          if (!tips) continue;
+          for (let i = 0; i < 5; i++) {
+            const tip = tips[i];
+            if (tip && tip.midi !== undefined && tip.weight > 0.45) {
+              contacts.push({ midi: tip.midi, x: tip.point.x, z: tip.point.z, pressure: tip.pressure });
+            }
+          }
+        }
+        this.keyShadows.update(contacts, rest, plain);
+      }
+
+      // 결정적 손목 속도(순차 재생·중간 탐색 모두 같은 시각이면 같은 동작선·어긋남 강도)
+      const motionAllowed = this.comic.config.motionFx !== false && !plain && !reducedMotion && rest < 0.1;
+      const eps = 1 / 120;
+      const motionSamples: { wrist: V3; velocity: V3 }[] = [];
+      for (const hand of [0, 1] as const) {
+        const wWorld = this.handWristsWorld[hand].copy(this.hands[hand].wrist).add(o);
+        const vel = this.handVels[hand].set(0, 0, 0);
+        if (motionAllowed) {
+          const a = this.paths[hand].sample(t - eps);
+          const b = this.paths[hand].sample(t + eps);
+          if (a && b) vel.copy(b.wrist).sub(a.wrist).multiplyScalar(0.5 / eps);
+        }
+        const speed = vel.length();
+        const k = clamp((speed - 0.45) / 0.75, 0, 1);
+        if (hand === 0) {
+          this.comic.uniforms.uMotionL.value = k;
+          if (speed > 1e-4) this.comic.uniforms.uMotionDirL.value.copy(vel).divideScalar(speed);
+        } else {
+          this.comic.uniforms.uMotionR.value = k;
+          if (speed > 1e-4) this.comic.uniforms.uMotionDirR.value.copy(vel).divideScalar(speed);
+        }
+        motionSamples.push({ wrist: wWorld, velocity: vel });
+      }
+      if (this.motionLines) {
+        this.motionLines.group.position.copy(o).negate();
+        this.motionLines.update(motionSamples, motionAllowed, rest);
+      }
+    }
   }
 
   // Residual in metres across the rigid pad, key footprint and free phalanges.
@@ -1560,6 +1687,8 @@ export class Pianist {
   }
 
   dispose() {
+    this.keyShadows?.dispose();
+    this.motionLines?.dispose();
     for (const d of this.disposables) d.dispose();
     this.skeleton.dispose();
   }

@@ -193,7 +193,16 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const piece = readPiece(
       JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))),
     );
-    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, stage.direction?.expression);
+    const man = new Pianist(
+      stage.look,
+      new Materials(),
+      piece,
+      false,
+      undefined,
+      undefined,
+      stage.direction?.expression,
+      stage.comic,
+    );
     man.root.position.set(-0.03, 0, 0.44);
     const pads = fingertipPads(man);
     const wrists = ['handL', 'handR'].map((name) => man.root.getObjectByName(name));
@@ -296,7 +305,16 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const piece = readPiece(
       JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))),
     );
-    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, stage.direction?.expression);
+    const man = new Pianist(
+      stage.look,
+      new Materials(),
+      piece,
+      false,
+      undefined,
+      undefined,
+      stage.direction?.expression,
+      stage.comic,
+    );
     man.root.position.set(-0.03, 0, 0.44);
     const elbows = ['foreL', 'foreR'].map((name) => man.root.getObjectByName(name));
     let prevElbows = [],

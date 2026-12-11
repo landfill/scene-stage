@@ -1,9 +1,11 @@
 // 곡마다의 연출표: 같은 로우폴리 공연장, 곡마다 빛의 색과 연주자가 다르다.
+import type { ComicStyleConfig } from './comic-shader';
 import type { DirectionScript, ShotId } from './direction';
 import type { Look } from './pianist';
 import type { PropKind } from './props';
 import type { Mood } from './sets';
 
+export type { ComicStyleConfig } from './comic-shader';
 export type { CameraCueOverride, CameraMove, CueEase, CueRole, DirectionScript, ExpressionProfile, ShotId, StageAtmosphere } from './direction';
 
 export interface Staging {
@@ -31,6 +33,8 @@ export interface Staging {
   prop: PropKind;
   /** 곡별 연출 대본(카메라 큐·연주자 표현 강도·무대 분위기). 없으면 기존 shots/cutBars 고정 규칙을 쓴다(#144) */
   direction?: DirectionScript;
+  /** 연주자 3D 코믹 잉크선·하프톤 표현 설정(#147). 없으면 기존 로우폴리 PBR 표현을 쓴다 */
+  comic?: ComicStyleConfig;
 }
 
 const COMPOSER = 'Surroundyou';
@@ -178,6 +182,16 @@ export const STAGING: Record<string, Staging> = {
         bloom: 0.34,
         vignette: 0.56,
       },
+    },
+    // 3D 코믹 잉크선·하프톤 표현 시범 적용(#147): 물빛 반사광·그림자 벤데이 도트·얼굴/의상/관절 선택적 잉크선·건반 접촉 그림자
+    comic: {
+      enabled: true,
+      halftone: 0.65,
+      ink: 0.72,
+      rimColor: '#a8cce8',
+      shadowColor: '#162238',
+      inkColor: '#0e1420',
+      motionFx: true,
     },
   },
 };
