@@ -164,7 +164,7 @@ test('다음 방문 시 ss-rental 기록이 안내판(3D 텍스처)·포스터·
       'ss-rental',
       JSON.stringify({
         'love-affair': ['2026-12-08'],
-        'evening-chorale': ['2026-03-05'],
+        'slow-afternoon-waltz': ['2026-03-05'],
       }),
     );
   });
@@ -179,7 +179,7 @@ test('다음 방문 시 ss-rental 기록이 안내판(3D 텍스처)·포스터·
   await open(page, '/?q=low&npc=0');
   const nav = page.getByRole('navigation', { name: '표지판' });
   await expect(nav.getByRole('button', { name: 'Love Affair — 24번가 극장에서 보기, 12월 8일에 봄', exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: '저녁 종소리 · Evening Chorale — 88번가 피아노홀에서 보기, 3월 5일에 봄', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '느린 오후의 왈츠 · Slow Afternoon Waltz — 88번가 피아노홀에서 보기, 3월 5일에 봄', exact: true })).toBeVisible();
   await expect(nav.getByRole('button', { name: '1917 — 24번가 극장에서 보기', exact: true })).toBeVisible();
 
   // 극장 포스터 앞: #bill에 '12월 8일에 봄'
@@ -189,9 +189,9 @@ test('다음 방문 시 ss-rental 기록이 안내판(3D 텍스처)·포스터·
   await expect(page.locator('.poster[data-work="1917"]')).not.toHaveAttribute('data-watched', /.+/);
 
   // 피아노홀(hallPoster CanvasTexture) 포스터 앞: #bill에 '3월 5일에 봄'
-  await open(page, '/works/evening-chorale?q=low&npc=0');
+  await open(page, '/works/slow-afternoon-waltz?q=low&npc=0');
   await expect(page.locator('#bill .bill-watched')).toHaveText('3월 5일에 봄');
-  await expect(page.locator('.poster[data-work="evening-chorale"]')).toHaveAttribute('data-watched', '2026-03-05');
+  await expect(page.locator('.poster[data-work="slow-afternoon-waltz"]')).toHaveAttribute('data-watched', '2026-03-05');
   expect(errors).toEqual([]);
 });
 
@@ -309,7 +309,7 @@ test('회귀(P3): 손상된 날짜 문자열은 무시하고 실제 달력의 �
       'ss-rental',
       JSON.stringify({
         'love-affair': ['2026-12-08', '2026-02-31'],
-        'evening-chorale': ['2024-02-29'],
+        'slow-afternoon-waltz': ['2024-02-29'],
         '1917': ['2026-02-31', '2026-02-29', 'not-a-date', '2026-13-01'],
       }),
     );
@@ -318,7 +318,7 @@ test('회귀(P3): 손상된 날짜 문자열은 무시하고 실제 달력의 �
   await open(page, '/?q=low&npc=0');
   const nav = page.getByRole('navigation', { name: '표지판' });
   await expect(nav.getByRole('button', { name: 'Love Affair — 24번가 극장에서 보기, 12월 8일에 봄', exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: '저녁 종소리 · Evening Chorale — 88번가 피아노홀에서 보기, 2월 29일에 봄', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '느린 오후의 왈츠 · Slow Afternoon Waltz — 88번가 피아노홀에서 보기, 2월 29일에 봄', exact: true })).toBeVisible();
   await expect(nav.getByRole('button', { name: '1917 — 24번가 극장에서 보기', exact: true })).toBeVisible();
   await expect(page.locator('#sign .line[data-work="1917"]')).not.toHaveAttribute('data-watched', /.+/);
 
@@ -331,7 +331,7 @@ test('회귀(P3): 손상된 날짜 문자열은 무시하고 실제 달력의 �
   await expect(page.locator('#bill .bill-watched')).toHaveCount(0);
   await expect(page.locator('.poster[data-work="1917"]')).not.toHaveAttribute('data-watched', /.+/);
 
-  await open(page, '/works/evening-chorale?q=low&npc=0');
+  await open(page, '/works/slow-afternoon-waltz?q=low&npc=0');
   await expect(page.locator('#bill .bill-watched')).toHaveText('2월 29일에 봄');
 
   // /video 대여 카드에서도 손상된 날짜는 제외되고 유효 기록 1건만 보인다

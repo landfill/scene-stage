@@ -2,6 +2,7 @@
 // 원본: clairkeys.vercel.app 공개 악보(107~110)의 음표 데이터와 MusicXML 악보(landfill/ClairKeys @ 6acfe76의 서비스),
 // 그리고 악보 파일(LilyPond·MIDI)로 받은 느린 오후의 왈츠(integration/sources/windowsill-afternoon/, 받을 때 제목은 '창가에 머문 오후').
 // 기억의 거리(La rue des souvenirs, Surroundyou)도 악보 PDF·MIDI로 받았다(integration/sources/la-rue-des-souvenirs/, 페달은 MIDI 그대로).
+// 비가 그친 복도(AI 창작곡 017)는 LilyPond 원본·MIDI로 받았다(integration/sources/after-the-rain-corridor/, 페달은 MIDI 그대로).
 // 원본에는 음악만 있다. 이 작품은 공연장에 맞게 피아니스트가 무대에서 연주하는 화면을 새로 지었다.
 // · 같은 연주 엔진: 음표마다 건반이 눌리고, 정해 둔 손가락이 그 건반을 누르며, 손목·팔·몸통·고개가 따라가고, 오른발이 페달을 간다.
 // · 모든 곡이 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
@@ -19,7 +20,7 @@ import { Piano } from './audio';
 import { autoKeyPressure, buildBench, buildPiano, keyX } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
-import { dynName, HANDS_ONLY, keyPressure, PEDAL_CHANGE, readPiece, type Hands, type RawPiece } from './piece';
+import { dynName, HANDS_ONLY, keyPressure, pedalAt, readPiece, type Hands, type RawPiece } from './piece';
 import { STAGING, type ShotId } from './pieces';
 import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
@@ -176,13 +177,8 @@ export function recital(slug: string): Mount {
       if (m < W.prevM || m - W.prevM > 1) hit = 0; // 탐색
       W.prevM = m;
       W.hit = Math.max(hit * 0.35, W.hit * Math.exp(-dt * 4));
-      // 페달: 갈이 직후 잠깐 뗀다
-      let pedal = m > 0 && m < W.lastNote + 1.5 ? 1 : 0;
-      for (const l of W.P.lifts)
-        if (W.P.reviewed ? m >= l && m < l + PEDAL_CHANGE : m > l - 0.06 && m < l + 0.09) {
-          pedal = 0;
-          break;
-        }
+      // 페달: 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다
+      const pedal = pedalAt(W.P, m, W.lastNote);
       // 손: 시작 전과 끝난 뒤에는 무릎으로
       const rest = Math.max(1 - ss(m, -1.6, -0.25), ss(m, W.lastNote + 1.0, W.lastNote + 2.8));
       W.man.update(m, dt, rest, pedal);

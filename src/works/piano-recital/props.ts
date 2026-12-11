@@ -5,12 +5,13 @@
 // · 종(저녁 종소리): 피아노 뒤쪽 높이 매단 종 셋. 소리가 커지면 아주 조금 흔들린다
 // · 가로등(기억의 거리): 피아노 뒤쪽에 선 옛 가로등과 그 아래 빛 웅덩이
 // · 도는 빛(느린 오후의 왈츠): 무대 뒤 벽을 따라 천천히 흘러가는 빛 셋(세 박자)
+// · 물웅덩이(비가 그친 복도): 마루에 고인 물웅덩이 셋이 빛을 비추고, 처마에서 떨어지는 듯한 물방울이 가끔 물결을 낸다
 // 가볍게: 소품마다 메시 몇 개와 작은 캔버스 텍스처 하나, 실제 빛은 많아야 하나. 낮은 품질에서도 같은 모습(더하기 합성 판으로 빛을 그린다).
 import * as THREE from 'three';
 import type { Beat, Mood, SetPiece } from './sets';
 import type { Materials } from './styles';
 
-export type PropKind = 'letter' | 'lamp' | 'window' | 'bells' | 'streetlamp' | 'waltz';
+export type PropKind = 'letter' | 'lamp' | 'window' | 'bells' | 'streetlamp' | 'waltz' | 'puddles';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -32,6 +33,33 @@ function poolTex() {
     gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr;
     g.fillRect(0, 0, 128, 128);
+  });
+}
+/** 물웅덩이: 가장자리가 고르지 않게 흐려지는 납작한 얼룩 */
+function puddleTex() {
+  return canvasTex(256, 128, (g) => {
+    g.filter = 'blur(6px)';
+    g.fillStyle = '#fff';
+    for (const [x, y, rx, ry] of [
+      [128, 64, 92, 34],
+      [84, 58, 46, 26],
+      [176, 72, 50, 24],
+    ]) {
+      g.beginPath();
+      g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+}
+/** 물결 한 겹: 가는 고리 */
+function rippleTex() {
+  return canvasTex(128, 128, (g) => {
+    g.filter = 'blur(1.5px)';
+    g.strokeStyle = '#fff';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(64, 64, 56, 0, Math.PI * 2);
+    g.stroke();
   });
 }
 /** 창틀 무늬 빛: 세로 둘 × 가로 셋 칸, 가장자리가 흐리다 */
@@ -283,6 +311,51 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
           p.lookAt(C.x, p.position.y, C.z);
           (p.material as THREE.MeshBasicMaterial).opacity = 0.6 * k * Math.sin(u * Math.PI) * (0.85 + 0.15 * b.level);
         });
+      };
+      break;
+    }
+    case 'puddles': {
+      // 객석에서 보이는 마루 앞쪽과 피아노 너머에 고인 물웅덩이 셋. 위의 빛(스포트라이트·테두리빛)을 옅게 비춘다.
+      // 물방울은 웅덩이마다 다른 간격(4.3~6.1초)으로 떨어져 물결 두 겹이 1.8초 동안 퍼지며 사라진다(같은 시각이면 늘 같은 모습)
+      const ptx = tex(puddleTex());
+      const rtx = tex(rippleTex());
+      const sheen = new THREE.Color(mood.key).lerp(new THREE.Color(mood.rim), 0.5);
+      const spots: [number, number, number, number, number, number][] = [
+        // x, z, 너비, 깊이, 돌림, 물방울 간격(초)
+        [1.75, 1.35, 1.5, 0.75, 0.35, 4.3],
+        [-1.9, 1.05, 1.2, 0.6, -0.5, 5.2],
+        [1.2, -1.7, 1.3, 0.62, 0.15, 6.1],
+      ];
+      const pools: { pool: THREE.Mesh; rings: THREE.Mesh[]; every: number; w: number }[] = [];
+      spots.forEach(([x, z, w, d, rot, every], i) => {
+        const pool = keep(floorLight(ptx, sheen, w, d, 0.22));
+        pool.position.set(x, 0.004, z);
+        pool.rotation.y = rot;
+        const rings = [0, 1].map(() => {
+          const m = new THREE.MeshBasicMaterial({ map: rtx, color: sheen, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+          const r = keep(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m));
+          // 웅덩이 가운데에서 조금 비껴 떨어진다
+          r.position.set(x + (i - 1) * 0.12, 0.005, z + 0.05);
+          r.renderOrder = 3;
+          return r;
+        });
+        g.add(pool, ...rings);
+        pools.push({ pool, rings, every, w });
+      });
+      update = (b) => {
+        const k = on(b);
+        for (const { pool, rings, every, w } of pools) {
+          (pool.material as THREE.MeshBasicMaterial).opacity = (0.16 + 0.08 * b.level) * k;
+          const u = (((b.t + every * 0.37) % every) + every) % every;
+          rings.forEach((r, j) => {
+            const a = (u - j * 0.35) / 1.8;
+            const live = a > 0 && a < 1;
+            r.visible = live;
+            if (!live) return;
+            r.scale.setScalar(0.06 + a * w * 0.42);
+            (r.material as THREE.MeshBasicMaterial).opacity = 0.5 * k * (1 - a) * (1 - a);
+          });
+        }
       };
       break;
     }

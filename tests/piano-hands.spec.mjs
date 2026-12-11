@@ -16,6 +16,7 @@ const PIECES = {
   'evening-chorale': 13,
   'slow-afternoon-waltz': 40,
   'la-rue-des-souvenirs': 40,
+  'after-the-rain-corridor': 40,
 };
 const pieceOf = (slug) => readPiece(JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url))));
 const seconds = (s) => s.split(':').reduce((a, v) => a * 60 + Number(v), 0);
