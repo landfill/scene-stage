@@ -1414,7 +1414,10 @@ export class Crowd {
   }
   /** 보이지 않는 곳: 시야 밖이거나 멀다 */
   private hidden(x: number, y: number, z: number) {
-    if (Math.hypot(x - this.cam.x, z - this.cam.z) > 16) return true;
+    return Math.hypot(x - this.cam.x, z - this.cam.z) > 16 || this.offScreen(x, y, z);
+  }
+  /** 화면 밖: 거리와 상관없이 시야에 들지 않는다(16m 밖도 그리므로 보이는 사람이 있다) */
+  private offScreen(x: number, y: number, z: number) {
     this.sphere.center.set(x, y + 0.9, z);
     this.sphere.radius = 1.2;
     return !this.frustum.intersectsSphere(this.sphere);
@@ -1474,8 +1477,9 @@ export class Crowd {
       const leave = !w.retry && g?.kind === 'spot' && !this.allowed(g);
       if (w.timer <= 0 || leave) {
         if (!w.retry) this.next(w);
-        // 어디로도 길을 못 내는 자리(장애물 뒤 틈 같은 곳)에 갇혔으면 보이지 않을 때 사라졌다가 다른 들머리에서 다시 나온다
-        else if (!this.go(w, g) && this.hidden(p.x, p.y, p.z)) {
+        // 어디로도 길을 못 내는 자리(장애물 뒤 틈 같은 곳)에 갇혔으면 화면 밖일 때 사라졌다가 다른 들머리에서 다시 나온다.
+        // 멀어도(hidden의 16m) 화면에 그리고 있으면 사라지지 않는다
+        else if (!this.go(w, g) && this.offScreen(p.x, p.y, p.z)) {
           p.on = false;
           w.state = 'gone';
           w.timer = 2 + this.r() * 6;

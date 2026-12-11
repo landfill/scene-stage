@@ -157,39 +157,55 @@ function inside({ high, dt }) {
   return out;
 }
 
-/** 어디로도 길을 못 내는 자리(갤러리 오락기·남쪽 안내판과 길 가장자리 사이 틈)에 갇힌 사람 */
+/**
+ * 어디로도 길을 못 내는 자리(갤러리 오락기·남쪽 안내판과 길 가장자리 사이 틈)에 갇힌 사람.
+ * 16m 밖에서 그 사람을 바라보는 동안은 사라지지 않고(멀어도 화면에 그린다, #143 리뷰), 고개를 돌리면 사라졌다가 다시 나온다
+ */
 function pocket({ high }) {
   const { THREE, Crowd, EYE, walkable } = Lab;
   const crowd = new Crowd({ high, blob: new THREE.MeshBasicMaterial() });
   const cam = new THREE.PerspectiveCamera(50, 1280 / 800, 0.08, 1400);
-  // 광장에서 북쪽을 본다: 그 틈은 등 뒤 28m
-  cam.position.set(0, EYE, -6);
-  cam.rotation.set(0, 0, 0, 'YXZ');
-  cam.updateMatrixWorld();
+  const at = { x: -4.2, z: 21.6 },
+    me = { x: -3.65, z: 4.0 };
+  const look = (yaw) => {
+    cam.position.set(me.x, EYE, me.z);
+    cam.rotation.set(0, yaw, 0, 'YXZ');
+    cam.updateMatrixWorld();
+  };
+  // 갤러리 앞 길에서 남쪽 그 틈을 본다(17.6m)
+  look(Math.atan2(-(at.x - me.x), -(at.z - me.z)));
   const dt = 1 / 30;
   let t = 0;
   crowd.update(dt, t, cam, null, () => 1);
   const w = crowd.walkers[0],
     p = w.p;
-  p.x = -4.2;
-  p.z = 21.6;
+  p.x = at.x;
+  p.z = at.z;
   p.on = true;
   w.state = 'walk';
   if (crowd.go(w, null)) return ['그 틈에서 길이 났다(시험할 자리가 아니다)'];
+  const ndc = new THREE.Vector3(p.x, p.y + 0.9, p.z).project(cam);
+  if (Math.abs(ndc.x) > 0.5 || Math.abs(ndc.y) > 0.5 || ndc.z > 1) return [`그 사람이 화면 가운데에 있지 않다(${ndc.x.toFixed(2)}, ${ndc.y.toFixed(2)})`];
+  for (const end = t + 15; t < end; t += dt) {
+    crowd.update(dt, t, cam, null, () => 1);
+    if (w.state === 'gone' || !p.on) return [`${t.toFixed(1)}초: 16m 밖에서 바라보던 갇힌 사람이 화면 가운데서 사라졌다`];
+  }
+  // 북쪽으로 고개를 돌린다: 그 틈은 등 뒤
+  look(0);
   let gone = null,
     back = null;
-  for (; t < 30 && back === null; t += dt) {
+  for (const end = t + 30; t < end && back === null; t += dt) {
     crowd.update(dt, t, cam, null, () => 1);
     if (gone === null && w.state === 'gone') gone = t;
     if (gone !== null && p.on && w.state !== 'gone') back = t;
   }
-  if (gone === null) return [`30초 동안 그 틈에 갇혀 있다(${w.state}, ${p.x.toFixed(2)}, ${p.z.toFixed(2)})`];
+  if (gone === null) return [`고개를 돌린 뒤 30초 동안 그 틈에 갇혀 있다(${w.state}, ${p.x.toFixed(2)}, ${p.z.toFixed(2)})`];
   if (back === null) return [`${gone.toFixed(1)}초에 사라진 뒤 다시 나오지 않았다`];
   if (!walkable(p.x, p.z) && !w.legs[w.li]?.free) return [`다시 나온 자리가 걸을 수 없는 곳이다(${p.x.toFixed(2)}, ${p.z.toFixed(2)})`];
   return [];
 }
 
-test('길을 못 내는 자리에 갇힌 사람은 보이지 않을 때 사라졌다가 다른 들머리에서 다시 나온다', async ({ page, isMobile }) => {
+test('길을 못 내는 자리에 갇힌 사람은 멀리서 바라보는 동안은 그대로 있고, 화면 밖이 되면 사라졌다가 다른 들머리에서 다시 나온다', async ({ page, isMobile }) => {
   test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
   await page.setContent('<!doctype html><meta charset="utf-8"><title>pocket lab</title>');
   await page.addScriptTag({ content: await bundle() });
