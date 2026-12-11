@@ -1,11 +1,8 @@
-// 3D 코믹 가변 굵기 잉크선, 의상 접힘선, 건반 접촉 그림자, 빠른 구절 손 동작선(#147):
-// · taperedTube(): 끝이 가늘어지고 가운데가 도톰해지는 3D 붓·펜 잉크선 지오메트리
-// · buildComicFaceInk(): 얼굴 곡면을 따르는 눈꺼풀 주름·눈썹·콧대·턱선·머리 윤곽의 선택적 잉크선
-// · buildComicBodyInk(): 뼈에 묶여 자세와 함께 휘는 옷깃·허리선·치마 주름 잉크선
-// · ComicKeyShadows: 눌린 손끝 바로 아래 건반 윗면에 놓는 접촉 그림자(1 드로 호출, 저품질에서도 건반 접촉 판독 유지)
-// · ComicMotionLines: 빠른 도약 구간에서만 움직이는 손 뒤쪽 가장자리에 얹는 소량의 동작선(손끝·건반을 가리지 않음)
+// 3D 코믹 가변 굵기 잉크선(단일 병합 드로 호출), 표정 눈, 의상 잉크선, 건반 접촉 그림자, 빠른 손 동작선(#147)
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BW, WW, isBlack, keySurface, keyX } from './piano';
+import type { Note } from './piece';
 import type { Look } from './pianist';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -14,12 +11,11 @@ const ss = THREE.MathUtils.smoothstep;
 
 /**
  * 곡선을 따라 굵기가 변하고 양끝이 가늘어지는(taper) 3D 잉크선 지오메트리.
- * radiusFn(u)는 u ∈ [0, 1]에서의 배율(기본: sin(u * π)^0.65).
  */
 export function taperedTube(
   curve: THREE.Curve<THREE.Vector3>,
-  tubularSegs = 14,
-  maxRadius = 0.0016,
+  tubularSegs = 12,
+  maxRadius = 0.0018,
   radialSegs = 5,
   radiusFn: (u: number) => number = (u) => Math.pow(Math.sin(clamp(u, 0, 1) * Math.PI), 0.65),
 ): THREE.BufferGeometry {
@@ -67,12 +63,11 @@ export function taperedTube(
 }
 
 /**
- * 곡선을 따라 굵기가 변하고 양끝이 가늘어지는(taper) 스킨드 3D 잉크선 지오메트리.
- * 각 샘플 점의 [뼈 a, 뼈 b, b의 몫] 가중치를 그대로 입혀 몸통·의상 변형을 밀착해 따른다.
+ * 곡선을 따라 굵기가 변하고 양끝이 가늘어지는 스킨드 3D 잉크선 지오메트리.
  */
 export function skinnedTaperedTube(
   samples: { p: THREE.Vector3; w: [number, number, number] }[],
-  maxRadius = 0.0018,
+  maxRadius = 0.0016,
   radialSegs = 5,
   radiusFn: (u: number) => number = (u) => Math.pow(Math.sin(clamp(u, 0, 1) * Math.PI), 0.65),
 ): THREE.BufferGeometry {
@@ -97,7 +92,6 @@ export function skinnedTaperedTube(
     const frac = fIdx - k0;
     const w0 = samples[k0].w;
     const w1 = samples[k1].w;
-    // 같은 뼈 쌍이면 보간, 다르면 가까운 쪽 가중치
     const boneA = frac < 0.5 ? w0[0] : w1[0];
     const boneB = frac < 0.5 ? w0[1] : w1[1];
     const blend = w0[0] === w1[0] && w0[1] === w1[1] ? w0[2] + (w1[2] - w0[2]) * frac : frac < 0.5 ? w0[2] : w1[2];
@@ -141,13 +135,13 @@ export function skinnedTaperedTube(
   return g;
 }
 
-/** 잉크선 전용 무광 단색 재질(블룸에 번지지 않게 toneMapped 유지) */
-export function makeInkMaterial(color: THREE.ColorRepresentation = '#101522'): THREE.MeshBasicMaterial {
+/** 잉크선 전용 무광 단색 재질 */
+export function makeInkMaterial(color: THREE.ColorRepresentation = '#0c0812'): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color });
 }
 
-/** pianist.ts buildHead()의 조각된 머리 표면을 단위 방향 벡터로 계산해 잉크선이 곡면에 1.2mm 밀착되게 한다 */
-function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0014): THREE.Vector3 {
+/** pianist.ts buildHead()의 조각된 머리 표면 수식을 동일하게 계산해 잉크선을 1.5mm 밀착시킨다 */
+export function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0015): THREE.Vector3 {
   const len = Math.hypot(dx, dy, dz) || 1;
   const ux = dx / len,
     uy = dy / len,
@@ -176,9 +170,36 @@ function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0014): T
   return V(x + ux * lift, y + uy * lift, z + uz * lift);
 }
 
+function mergeNonIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const normalized = parts.map((g) => {
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    return g.index ? g.toNonIndexed() : g;
+  });
+  const merged = mergeGeometries(normalized)!;
+  parts.forEach((g) => g.dispose());
+  normalized.forEach((g) => g.dispose());
+  return merged;
+}
+
+function colorNonIndexed(g: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
+  for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+  const out = g.index ? g.toNonIndexed() : g;
+  if (out !== g) g.dispose();
+  const n = out.attributes.position.count;
+  const c = new THREE.Color(color);
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = c.r;
+    arr[i * 3 + 1] = c.g;
+    arr[i * 3 + 2] = c.b;
+  }
+  out.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+  return out;
+}
+
 /**
- * 얼굴의 표정을 설명하는 선택적 가변 굵기 잉크선:
- * 눈꺼풀 주름(eye 그룹 자식), 눈썹·콧대·코끝·광대·턱선·입가·머리 윤곽(head 곡면에 밀착).
+ * 스파이더버스 스타일의 집중한 열린 눈(흰자·어두운 동공·하이라이트·굵은 가변 잉크 속눈썹을 눈당 1 메시로 병합) +
+ * 모든 정적 얼굴 잉크선(굵은 눈썹·미간 주름·콧대·코끝·입·귀 윤곽)을 단일 메시 1 드로 호출로 합쳐 붙인다.
  */
 export function buildComicFaceInk(
   head: THREE.Group,
@@ -187,110 +208,158 @@ export function buildComicFaceInk(
   inkMat: THREE.Material,
   disposables: (THREE.BufferGeometry | THREE.Material)[],
 ) {
-  const addStroke = (
-    parent: THREE.Object3D,
-    pts: THREE.Vector3[],
-    radius: number,
-    segs = 12,
-    profile?: (u: number) => number,
-  ) => {
-    const geo = taperedTube(new THREE.CatmullRomCurve3(pts), segs, radius, 5, profile);
-    disposables.push(geo);
-    const mesh = new THREE.Mesh(geo, inkMat);
-    parent.add(mesh);
-    return mesh;
+  const inkColor = (inkMat as THREE.MeshBasicMaterial).color ?? new THREE.Color('#0c0812');
+  const eyeMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  disposables.push(eyeMat);
+
+  const staticStrokes: THREE.BufferGeometry[] = [];
+  const pushStroke = (pts: THREE.Vector3[], radius: number, segs = 12, profile?: (u: number) => number) => {
+    staticStrokes.push(taperedTube(new THREE.CatmullRomCurve3(pts), segs, radius, 5, profile));
   };
 
-  // 눈두덩 위 눈꺼풀 주름 + 속눈썹 바깥 꼬리 강조(눈 그룹에 붙여 눈 깜빡임을 따른다)
+  // 1) 눈: 열린 아몬드형 흰자 + 건반을 내려다보는 어두운 동공 + 하이라이트 + 굵은 윗속눈썹을 눈당 1개 메시로 병합(2 드로 호출)
   eyes.forEach((eye, i) => {
     const sx = i === 0 ? -1 : 1;
-    addStroke(
-      eye,
-      [
-        V(-0.011 * sx, 0.0085, -0.0025),
-        V(-0.002 * sx, 0.0112, -0.0068),
-        V(0.007 * sx, 0.0102, -0.0055),
-        V(0.0135 * sx, 0.0062, -0.0012),
-      ],
-      0.001,
-      10,
-    );
-    addStroke(
-      eye,
-      [
-        V(-0.0135 * sx, 0.0005, -0.0022),
-        V(-0.004 * sx, -0.0038, -0.0072),
-        V(0.006 * sx, -0.0036, -0.0068),
-        V(0.0145 * sx, 0.0008, -0.0024),
-      ],
-      0.0015,
-      12,
-      (u) => Math.pow(Math.sin(u * Math.PI), 0.55) * (0.75 + 0.45 * u),
-    );
+    for (const c of eye.children) c.visible = false;
+
+    const parts: THREE.BufferGeometry[] = [
+      colorNonIndexed(new THREE.SphereGeometry(0.0118, 10, 8).scale(1.24, 0.56, 0.34).translate(0, 0.001, 0.0012), '#f4eee6'),
+      // 건반 쪽(살짝 아래·안쪽)을 집중해 응시하는 어두운 눈동자
+      colorNonIndexed(
+        new THREE.SphereGeometry(0.0058, 8, 6).scale(1.0, 0.9, 0.32).translate(-sx * 0.0008, -0.0016, -0.0026),
+        '#180f0a',
+      ),
+      colorNonIndexed(
+        new THREE.SphereGeometry(0.0016, 6, 4).translate(-sx * 0.0028, 0.0005, -0.0044),
+        '#fff9ee',
+      ),
+      // 굵은 윗속눈썹 가변 잉크선
+      colorNonIndexed(
+        taperedTube(
+          new THREE.CatmullRomCurve3([
+            V(-0.014 * sx, -0.0006, -0.0018),
+            V(-0.0045 * sx, 0.0064, -0.005),
+            V(0.0058 * sx, 0.0058, -0.0046),
+            V(0.015 * sx, 0.0014, -0.0006),
+          ]),
+          12,
+          0.0026,
+          5,
+          (u) => Math.pow(Math.sin(u * Math.PI), 0.42) * (0.82 + 0.38 * u),
+        ),
+        inkColor,
+      ),
+      // 얇은 아래 속눈썹 선
+      colorNonIndexed(
+        taperedTube(
+          new THREE.CatmullRomCurve3([
+            V(-0.0115 * sx, -0.0032, -0.002),
+            V(0.0, -0.0052, -0.0044),
+            V(0.012 * sx, -0.0022, -0.0014),
+          ]),
+          8,
+          0.00095,
+          4,
+        ),
+        inkColor,
+      ),
+      // 눈꺼풀 위 쌍꺼풀/주름선
+      colorNonIndexed(
+        taperedTube(
+          new THREE.CatmullRomCurve3([
+            V(-0.0115 * sx, 0.0094, -0.0022),
+            V(0.0, 0.0124, -0.0052),
+            V(0.013 * sx, 0.0082, -0.0012),
+          ]),
+          8,
+          0.00095,
+          4,
+        ),
+        inkColor,
+      ),
+    ];
+    const eyeGeo = mergeGeometries(parts)!;
+    parts.forEach((g) => g.dispose());
+    disposables.push(eyeGeo);
+    const eyeMesh = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeMesh.userData.noShadow = true;
+    eye.add(eyeMesh);
   });
 
-  // 눈썹: 안쪽이 도톰하고 바깥쪽 끝이 예리하게 가늘어지는 붓선(얼굴 표면 밀착)
+  // 2) 굵고 각진 집중 눈썹(안쪽이 살짝 찌푸려 내려오고 바깥으로 힘있게 뻗는다)
   for (const sx of [-1, 1]) {
-    addStroke(
-      head,
+    pushStroke(
       [
-        skullSurfacePoint(sx * 0.14, 0.34, -0.93, 0.0022),
-        skullSurfacePoint(sx * 0.32, 0.39, -0.86, 0.0022),
-        skullSurfacePoint(sx * 0.48, 0.37, -0.79, 0.002),
-        skullSurfacePoint(sx * 0.62, 0.31, -0.72, 0.0016),
+        skullSurfacePoint(sx * 0.1, 0.23, -0.96, 0.003),
+        skullSurfacePoint(sx * 0.28, 0.33, -0.89, 0.003),
+        skullSurfacePoint(sx * 0.47, 0.35, -0.81, 0.0028),
+        skullSurfacePoint(sx * 0.63, 0.28, -0.71, 0.002),
       ],
-      0.0024,
+      0.0048,
       12,
-      (u) => Math.pow(Math.sin(u * Math.PI), 0.5) * (1.15 - 0.6 * u),
+      (u) => Math.pow(Math.sin(u * Math.PI), 0.38) * (1.25 - 0.55 * u),
     );
-    // 광대 아래·턱선으로 이어지는 얇은 얼굴 입체선(정확한 머리 곡면 위 1.4mm)
-    addStroke(
-      head,
-      [
-        skullSurfacePoint(sx * 0.82, -0.14, -0.55, 0.0014),
-        skullSurfacePoint(sx * 0.72, -0.45, -0.52, 0.0014),
-        skullSurfacePoint(sx * 0.5, -0.72, -0.48, 0.0014),
-        skullSurfacePoint(sx * 0.18, -0.88, -0.44, 0.0014),
-      ],
-      0.001,
-      14,
-    );
+    // 귀 안쪽 소용돌이(이륜) 잉크선
+    if (look.hairStyle !== 'bob') {
+      pushStroke(
+        [V(sx * 0.083, 0.013, 0.002), V(sx * 0.085, 0.002, 0.013), V(sx * 0.082, -0.014, 0.008)],
+        0.0012,
+        8,
+      );
+    }
   }
 
-  // 콧대 옆 그림자선 + 코끝 작은 곡선(머리 곡면 밀착)
-  addStroke(
-    head,
-    [
-      skullSurfacePoint(0.09, 0.16, -0.98, 0.0016),
-      skullSurfacePoint(0.11, -0.06, -0.99, 0.0016),
-      skullSurfacePoint(0.08, -0.25, -0.96, 0.0016),
-      skullSurfacePoint(0.0, -0.30, -0.95, 0.0016),
-    ],
-    0.00095,
-    12,
-  );
-  // 입술 선 강조(가운데가 살짝 도톰하고 입꼬리가 가늘어짐)
-  addStroke(
-    head,
-    [
-      skullSurfacePoint(-0.22, -0.5, -0.84, 0.0014),
-      skullSurfacePoint(-0.08, -0.51, -0.86, 0.0014),
-      skullSurfacePoint(0.08, -0.51, -0.86, 0.0014),
-      skullSurfacePoint(0.22, -0.5, -0.84, 0.0014),
-    ],
+  // 3) 미간 세로 집중 주름(레퍼런스의 살짝 찌푸린 표정)
+  pushStroke(
+    [skullSurfacePoint(0.032, 0.27, -0.96, 0.0018), skullSurfacePoint(0.036, 0.16, -0.98, 0.0018)],
     0.0011,
+    6,
+  );
+  pushStroke(
+    [skullSurfacePoint(-0.04, 0.25, -0.96, 0.0018), skullSurfacePoint(-0.04, 0.17, -0.98, 0.0018)],
+    0.0009,
+    6,
+  );
+
+  // 4) 콧대·코끝·콧방울 선(표면 밀착)
+  pushStroke(
+    [
+      skullSurfacePoint(0.08, 0.14, -0.98, 0.0016),
+      skullSurfacePoint(0.1, -0.08, -0.99, 0.0016),
+      skullSurfacePoint(0.075, -0.26, -0.96, 0.0016),
+      skullSurfacePoint(-0.02, -0.32, -0.94, 0.0016),
+    ],
+    0.0012,
     12,
   );
 
-  // 틀어 올린 머리(bun)의 매듭 경계선
-  if (look.hairStyle === 'bun') {
-    addStroke(
-      head,
-      [V(-0.042, 0.032, 0.09), V(-0.02, 0.064, 0.116), V(0.02, 0.064, 0.116), V(0.042, 0.032, 0.09)],
-      0.0013,
-      14,
-    );
-  }
+  // 5) 단단하게 다문 입 선 + 아랫입술 밑 작은 그림자 획
+  pushStroke(
+    [
+      skullSurfacePoint(-0.24, -0.5, -0.83, 0.0016),
+      skullSurfacePoint(-0.08, -0.49, -0.86, 0.0016),
+      skullSurfacePoint(0.08, -0.49, -0.86, 0.0016),
+      skullSurfacePoint(0.24, -0.5, -0.83, 0.0016),
+    ],
+    0.0016,
+    12,
+  );
+  pushStroke(
+    [
+      skullSurfacePoint(-0.1, -0.6, -0.8, 0.0015),
+      skullSurfacePoint(0.0, -0.61, -0.81, 0.0015),
+      skullSurfacePoint(0.1, -0.6, -0.8, 0.0015),
+    ],
+    0.001,
+    6,
+  );
+
+  // 정적 얼굴 잉크선을 전부 합쳐 단일 드로 호출(1 Mesh)로 추가
+  const mergedFaceInk = mergeNonIndexed(staticStrokes);
+  disposables.push(mergedFaceInk);
+  const faceInkMesh = new THREE.Mesh(mergedFaceInk, inkMat);
+  faceInkMesh.userData.noShadow = true;
+  head.add(faceInkMesh);
 }
 
 export interface TorsoRingInfo {
@@ -303,9 +372,7 @@ export interface TorsoRingInfo {
 }
 
 /**
- * 몸통·치마의 실제 loft 링 표면에 밀착한 스킨드 가변 굵기 잉크 주름선:
- * 링의 실제 타원 둘레(각도 theta)와 동일한 [pelvis, chest] 가중치를 써서
- * 어떤 자세에서도 몸에서 뜨지 않고 옷 곡면을 따라 자연스럽게 휜다.
+ * 몸통·치마의 실제 loft 링 표면에 밀착한 스킨드 잉크 주름선(단일 SkinnedMesh로 병합).
  */
 export function buildComicBodyInk(
   torsoRings: readonly TorsoRingInfo[],
@@ -315,7 +382,7 @@ export function buildComicBodyInk(
   const out: THREE.BufferGeometry[] = [];
   const side = V();
   const upn = V();
-  const ringPoint = (r: TorsoRingInfo, theta: number, lift = 0.0038) => {
+  const ringPoint = (r: TorsoRingInfo, theta: number, lift = 0.0032) => {
     side.crossVectors(r.dir, r.up).normalize();
     upn.crossVectors(side, r.dir).normalize();
     return r.c
@@ -324,49 +391,38 @@ export function buildComicBodyInk(
       .addScaledVector(upn, Math.sin(theta) * (r.ry + lift));
   };
 
-  if (look.topKind === 'dress' && torsoRings.length >= 11) {
-    // 1) 네크라인(인덱스 9: h = 0.47 목걸이·깃 높이) 앞·옆 곡선
+  if (look.topKind === 'tuxedo' && torsoRings.length >= 10) {
+    // 정장 재킷의 등 솔기·어깨-허리 테일러드 절개선(실제 링 표면 밀착)
+    for (const theta of [-0.5 * Math.PI, -0.22 * Math.PI, -0.78 * Math.PI]) {
+      const pts = [];
+      for (let j = 2; j <= 8; j++) pts.push({ p: ringPoint(torsoRings[j], theta, 0.0032), w: torsoRings[j].w });
+      out.push(skinnedTaperedTube(pts, 0.0014, 5));
+    }
+  } else if (look.topKind === 'dress' && torsoRings.length >= 11) {
     const neckRing = torsoRings[9];
     const neckSamples = [];
     for (let i = 0; i <= 10; i++) {
-      // theta = 0(+x 오른쪽), π/2(앞 -z), π(-x 왼쪽), 3π/2(등 +z)
       const th = -0.35 * Math.PI + (i / 10) * 1.7 * Math.PI;
       neckSamples.push({ p: ringPoint(neckRing, th, 0.003), w: neckRing.w });
     }
     out.push(skinnedTaperedTube(neckSamples, 0.0012, 5));
-
-    // 2) 등과 옆구리 드레스 세로 주름선(허리 h=0.16[4] ~ 어깨 아래 h=0.40[7], 실제 링 표면 밀착!)
-    for (const theta of [-0.32 * Math.PI, -0.5 * Math.PI, -0.68 * Math.PI, 0.12 * Math.PI, 0.88 * Math.PI]) {
-      const creaseSamples = [];
-      for (let j = 4; j <= 7; j++) {
-        const r = torsoRings[j];
-        creaseSamples.push({ p: ringPoint(r, theta, 0.004), w: r.w });
-      }
-      out.push(skinnedTaperedTube(creaseSamples, 0.0013, 5));
-    }
-
-    // 3) 허리 아래 스커트 플레어 주름선(엉덩이[2] → 허리[4], 실제 링 표면 밀착)
-    for (const theta of [-0.25 * Math.PI, -0.5 * Math.PI, -0.75 * Math.PI]) {
-      const hipSamples = [];
-      for (let j = 2; j <= 4; j++) {
-        const r = torsoRings[j];
-        hipSamples.push({ p: ringPoint(r, theta, 0.0042), w: r.w });
-      }
-      out.push(skinnedTaperedTube(hipSamples, 0.0014, 5));
+    for (const theta of [-0.32 * Math.PI, -0.5 * Math.PI, -0.68 * Math.PI]) {
+      const pts = [];
+      for (let j = 4; j <= 7; j++) pts.push({ p: ringPoint(torsoRings[j], theta, 0.0036), w: torsoRings[j].w });
+      out.push(skinnedTaperedTube(pts, 0.0013, 5));
     }
   }
 
   if (look.skirt && skirtFallRings && skirtFallRings.length >= 4) {
-    // 무릎 아래로 떨어지는 치마 자락 세로 주름선(실제 fall 링 표면에 밀착)
     for (const theta of [0.18 * Math.PI, 0.5 * Math.PI, 0.82 * Math.PI]) {
-      const fallSamples = skirtFallRings.map((r) => ({ p: ringPoint(r, theta, 0.005), w: r.w }));
-      out.push(skinnedTaperedTube(fallSamples, 0.0016, 5));
+      const fallSamples = skirtFallRings.map((r) => ({ p: ringPoint(r, theta, 0.0045), w: r.w }));
+      out.push(skinnedTaperedTube(fallSamples, 0.0015, 5));
     }
   }
   return out;
 }
 
-/** 32×32 부드러운 원형 접촉 그림자 알파 텍스처(DOM 없이 DataTexture로 생성) */
+/** 32×32 부드러운 원형 접촉 그림자 알파 텍스처 */
 function makeContactShadowTex(): THREE.DataTexture {
   const size = 32;
   const data = new Uint8Array(size * size * 4);
@@ -377,9 +433,9 @@ function makeContactShadowTex(): THREE.DataTexture {
       const r2 = dx * dx + dy * dy;
       const a = Math.max(0, Math.exp(-3.6 * r2) - Math.exp(-3.6)) / (1 - Math.exp(-3.6));
       const idx = (y * size + x) * 4;
-      data[idx] = 14;
-      data[idx + 1] = 20;
-      data[idx + 2] = 34;
+      data[idx] = 12;
+      data[idx + 1] = 8;
+      data[idx + 2] = 20;
       data[idx + 3] = Math.round(a * 255);
     }
   }
@@ -396,10 +452,7 @@ export interface FingerContactSample {
   pressure: number;
 }
 
-/**
- * 손끝이 건반에 닿는 지점에 놓는 접촉 그림자(최대 10개 손가락을 단일 InstancedMesh 1 드로 호출로 그린다).
- * 저품질(그림자 지도 축소)이나 측면 조명에서도 어느 손가락이 어느 건반을 누르는지 분명히 읽히게 한다.
- */
+/** 손끝-건반 접촉 그림자(단일 InstancedMesh 1 드로 호출) */
 export class ComicKeyShadows {
   mesh: THREE.InstancedMesh;
   private tex: THREE.DataTexture;
@@ -412,7 +465,7 @@ export class ComicKeyShadows {
     this.mat = new THREE.MeshBasicMaterial({
       map: this.tex,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.78,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -461,9 +514,68 @@ export class ComicKeyShadows {
   }
 }
 
+interface LeapSpan {
+  a: number;
+  b: number;
+  vx: number;
+}
+
+/**
+ * 악보 음표만으로 각 손의 이동 속도 구간을 미리 계산해 둔다(매 프레임 HandPath.sample 추가 호출 0회, O(log N) 결정적 조회).
+ */
+export class HandVelocityTrack {
+  private spans: [LeapSpan[], LeapSpan[]] = [[], []];
+
+  constructor(notes: readonly Note[]) {
+    for (const hand of [0, 1] as const) {
+      const groups: { t: number; x: number }[] = [];
+      for (let i = 0; i < notes.length; ) {
+        const nt = notes[i].t;
+        let sum = 0,
+          cnt = 0;
+        let j = i;
+        while (j < notes.length && notes[j].t - nt < 0.03) {
+          if (notes[j].hand === hand) {
+            sum += keyX(notes[j].midi);
+            cnt++;
+          }
+          j++;
+        }
+        if (cnt > 0) groups.push({ t: nt, x: sum / cnt });
+        i = j;
+      }
+      const list = this.spans[hand];
+      for (let i = 1; i < groups.length; i++) {
+        const dt = groups[i].t - groups[i - 1].t;
+        const dx = groups[i].x - groups[i - 1].x;
+        if (dt <= 0.02 || Math.abs(dx) < 0.04) continue;
+        const travel = Math.min(0.24, dt * 0.65);
+        list.push({ a: groups[i].t - travel, b: groups[i].t, vx: dx / travel });
+      }
+    }
+  }
+
+  /** 시각 t에서 해당 손의 수평 이동 속도(m/s, 결정적) */
+  vxAt(hand: 0 | 1, t: number): number {
+    const list = this.spans[hand];
+    if (!list.length) return 0;
+    let lo = 0,
+      hi = list.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (list[mid].a <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    const s = list[lo];
+    if (t < s.a || t > s.b) return 0;
+    const u = (t - s.a) / Math.max(0.02, s.b - s.a);
+    // 시작·끝이 부드럽게 0으로 떨어지는 사인 포락선
+    return s.vx * Math.sin(u * Math.PI) * 1.35;
+  }
+}
+
 /**
  * 빠른 구절에서 움직이는 손 바깥·뒤쪽 가장자리에만 뜨는 소량의 동작선(손당 3가닥, 사전 할당).
- * 손끝·건반 영역(y <= KEY_TOP + 0.03)을 절대 가리지 않고 손목/손등 뒤쪽 궤적에만 짧게 나타난다.
  */
 export class ComicMotionLines {
   group = new THREE.Group();
@@ -476,8 +588,7 @@ export class ComicMotionLines {
   private pos = V();
   private target = V();
 
-  constructor(color: THREE.ColorRepresentation = '#a8cce8') {
-    // 단위 길이(z: 0 → -1)의 양끝 가늘어지는 얇은 동작선 지오메트리 하나를 6개 메시가 공유한다
+  constructor(color: THREE.ColorRepresentation = '#ffaa4a') {
     const curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 0.004, -0.5), V(0, 0, -1)]);
     this.geo = taperedTube(curve, 8, 0.0019, 4, (u) => Math.sin(u * Math.PI));
     this.mat = new THREE.MeshBasicMaterial({
@@ -495,10 +606,6 @@ export class ComicMotionLines {
     }
   }
 
-  /**
-   * hands: [왼손, 오른손]의 세계 좌표 손목 위치와 속도 벡터(m/s).
-   * speed < 0.45 m/s인 차분한 구절·따라 치기·동작 줄이기에서는 완전히 숨긴다.
-   */
   update(
     hands: readonly { wrist: THREE.Vector3; velocity: THREE.Vector3 }[],
     enabled: boolean,
@@ -528,13 +635,11 @@ export class ComicMotionLines {
         const m = this.lines[h * 3 + s];
         const lat = (s - 1) * 0.018;
         const elev = 0.028 + (s === 1 ? 0.012 : 0.004);
-        // 손목보다 살짝 뒤쪽(속도 반대 방향)과 위쪽에 놓아 손가락·건반을 가리지 않는다
         this.pos
           .copy(wrist)
           .addScaledVector(this.dir, -0.025)
           .addScaledVector(this.side, lat);
         this.pos.y = Math.max(0.76, wrist.y + elev);
-        // 건반 앞끝보다 몸 쪽(+z)으로 유지
         this.pos.z = Math.max(this.pos.z, 0.015);
         this.target.copy(this.pos).addScaledVector(this.dir, 1);
         m.position.copy(this.pos);

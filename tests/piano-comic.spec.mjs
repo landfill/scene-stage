@@ -9,10 +9,15 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import {
   ComicKeyShadows,
   ComicMotionLines,
+  HandVelocityTrack,
   skinnedTaperedTube,
   taperedTube,
 } from '../src/works/piano-recital/comic-lines.ts';
-import { createComicUniforms, updateComicCellSize } from '../src/works/piano-recital/comic-shader.ts';
+import {
+  createComicUniforms,
+  makeOutlineMaterial,
+  updateComicCellSize,
+} from '../src/works/piano-recital/comic-shader.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { KEY_TOP, keyX } from '../src/works/piano-recital/piano.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
@@ -86,6 +91,10 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     expect(enabledSlugs).toEqual(['after-the-rain-corridor']);
 
     const stage = STAGING['after-the-rain-corridor'];
+    expect(stage.look.hairStyle).toBe('afro');
+    expect(stage.look.topKind).toBe('tuxedo');
+    expect(stage.look.skirt).toBe(false);
+
     const piece = loadPiece('after-the-rain-corridor');
     const mats = new Materials();
     const uniforms = createComicUniforms(stage.comic, stage.mood.rim);
@@ -93,9 +102,20 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     updateComicCellSize(uniforms, 0.4);
     expect(uniforms.uCellPx.value).toBeGreaterThanOrEqual(4.5);
 
-    const plainMat = mats.get('#2e3a44', 'velvet');
-    const comicMat = mats.getComic('#2e3a44', 'velvet', 'velvet', uniforms);
+    const plainMat = mats.get('#383452', 'cloth');
+    const comicMat = mats.getComic('#383452', 'cloth', 'cloth', uniforms);
     expect(comicMat).not.toBe(plainMat);
+    // 코믹 재질은 무거운 MeshPhysicalMaterial 대신 경량 MeshLambertMaterial을 쓴다
+    expect(comicMat.type).toBe('MeshLambertMaterial');
+
+    const outlineMat = makeOutlineMaterial('#0c0812', 0.0026);
+    expect(outlineMat.type).toBe('MeshBasicMaterial');
+    outlineMat.dispose();
+
+    // HandVelocityTrack은 추가 HandPath.sample 호출 없이 결정적 수평 속도를 반환한다
+    const track = new HandVelocityTrack(piece.notes);
+    expect(track.vxAt(0, 51.4)).toBe(track.vxAt(0, 51.4));
+    expect(track.vxAt(1, -10)).toBe(0);
 
     const man = new Pianist(
       stage.look,
@@ -114,6 +134,10 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
       expect(mesh.geometry.attributes.uv, '스킨드 메시 UV 보존').toBeDefined();
       expect(mesh.geometry.attributes.uv.count).toBe(mesh.geometry.attributes.position.count);
     }
+    // 역면 헐 외곽선 스킨드 메시는 별도 comic-outlines 그룹에 격리되어 기존 손·무릎 검사와 섞이지 않는다
+    const outlineGroup = man.root.getObjectByName('comic-outlines');
+    expect(outlineGroup).toBeDefined();
+    expect(outlineGroup.children.filter((c) => c.isSkinnedMesh).length).toBe(2);
 
     // 순차 재생 vs 중간 탐색 결정성(코믹 모션 유니폼 포함)
     const fresh = new Pianist(
