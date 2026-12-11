@@ -6,6 +6,86 @@ import { pedalAt, pedalUpAt, readPiece } from '../src/works/piano-recital/piece.
 
 const raw = (slug) => JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url)));
 
+/**
+ * 원본 MIDI를 이벤트 순서대로 읽어, 건반을 놓는 순간마다 그때 페달이 밟혀 있었는지 적는다(구현과 따로 판단한다).
+ * 같은 틱 안에서도 파일에 적힌 순서를 따른다. 반환: [{ midi, hand, on, off, pedal }] (시각은 초)
+ */
+function releases(path, handOfTrack) {
+  const d = readFileSync(new URL(path, import.meta.url));
+  const div = d.readUInt16BE(12);
+  const ntr = d.readUInt16BE(10);
+  const vlq = (i) => {
+    let v = 0;
+    for (;;) {
+      const b = d[i++];
+      v = (v << 7) | (b & 0x7f);
+      if (b < 0x80) return [v, i];
+    }
+  };
+  const tracks = [];
+  const tempos = [];
+  for (let i = 14, k = 0; k < ntr; k++) {
+    const end = i + 8 + d.readUInt32BE(i + 4);
+    const ev = [];
+    let j = i + 8,
+      t = 0,
+      st = 0;
+    while (j < end) {
+      let dt;
+      [dt, j] = vlq(j);
+      t += dt;
+      const b = d[j];
+      if (b === 0xff) {
+        const type = d[j + 1];
+        let len, p;
+        [len, p] = vlq(j + 2);
+        if (type === 0x51) tempos.push([t, (d[p] << 16) | (d[p + 1] << 8) | d[p + 2]]);
+        j = p + len;
+        continue;
+      }
+      if (b === 0xf0 || b === 0xf7) {
+        let len, p;
+        [len, p] = vlq(j + 1);
+        j = p + len;
+        continue;
+      }
+      if (b & 0x80) st = d[j++];
+      const n = (st & 0xf0) === 0xc0 || (st & 0xf0) === 0xd0 ? 1 : 2;
+      ev.push([t, st & 0xf0, d[j], d[j + 1]]);
+      j += n;
+    }
+    tracks.push(ev);
+    i = end;
+  }
+  tempos.sort((a, b) => a[0] - b[0]);
+  const sec = (tick) => {
+    let s = 0,
+      last = 0,
+      us = 500000;
+    for (const [tt, u] of tempos) {
+      if (tt > tick) break;
+      s += ((tt - last) * us) / div / 1e6;
+      last = tt;
+      us = u;
+    }
+    return s + ((tick - last) * us) / div / 1e6;
+  };
+  const out = [];
+  tracks.forEach((ev, ti) => {
+    let pedal = false;
+    const held = new Map();
+    for (const [t, type, a, b] of ev) {
+      if (type === 0xb0 && a === 64) pedal = b >= 64;
+      else if (type === 0x90 && b > 0) held.set(a, t);
+      else if ((type === 0x80 || (type === 0x90 && b === 0)) && held.has(a)) {
+        out.push({ midi: a, hand: handOfTrack[ti], on: sec(held.get(a)), off: sec(t), pedal });
+        held.delete(a);
+      }
+    }
+  });
+  return out;
+}
+
 test('비가 그친 복도: 페달을 뗀 구간에서 놓은 음은 놓을 때 끝나고, 마지막 화음 앞의 음이 그 화음으로 번지지 않는다', ({ isMobile }) => {
   test.skip(isMobile, '곡 데이터 계산: 데스크톱 한 번');
   const data = raw('after-the-rain-corridor');
@@ -14,10 +94,22 @@ test('비가 그친 복도: 페달을 뗀 구간에서 놓은 음은 놓을 때 
   expect(data.pedalUp.at(-1)).toEqual([69.136, null]);
   expect(pedalUpAt(P.pedalUp, 75)).toBe(true);
 
-  for (const n of P.notes) {
-    const end = n.t + n.d;
-    if (pedalUpAt(P.pedalUp, end)) expect(n.ring, `${n.midi} @${n.t}`).toBeCloseTo(end, 6);
+  // 원본 MIDI에서 페달이 올라간 채 놓은 음은 모두 놓을 때 사그라든다. 다시 밟는 틱에 놓은 음(놓기가 밟기보다 먼저)도 포함한다
+  const rel = releases('../integration/sources/after-the-rain-corridor/AI-20261211T124343Z-017-LY226.midi', [0, 1, 0]);
+  const dry = rel.filter((r) => !r.pedal);
+  expect(dry.length).toBeGreaterThan(20);
+  let boundary = 0;
+  for (const r of dry) {
+    const n = P.notes.find((x) => x.midi === r.midi && x.hand === r.hand && Math.abs(x.t - r.on) < 0.002);
+    expect(n, `${r.midi} @${r.on.toFixed(3)}`).toBeTruthy();
+    expect(n.ring, `${r.midi} @${r.on.toFixed(3)} 놓음 ${r.off.toFixed(3)}`).toBeLessThanOrEqual(r.off + 0.003);
+    if (data.pedalUp.some(([, b]) => b !== null && Math.abs(b - r.off) < 0.002)) boundary++;
   }
+  // 리뷰의 둘째 재현: 4.091초(다시 밟는 틱)에 놓는 오른손 D(74)
+  const d74 = P.notes.find((n) => n.midi === 74 && n.hand === 1 && Math.abs(n.t + n.d - 4.091) < 0.002);
+  expect(d74).toBeTruthy();
+  expect(d74.ring).toBeLessThanOrEqual(4.091 + 0.003);
+  expect(boundary).toBeGreaterThanOrEqual(16);
   // 리뷰의 재현: 35마디 오른손 F(65)는 72.476초에 놓고, 그 뒤로 울리지 않는다
   const f = P.notes.find((n) => n.midi === 65 && n.hand === 1 && n.t > 69 && n.t < 72.4);
   expect(f).toBeTruthy();

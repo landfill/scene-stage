@@ -20,7 +20,10 @@ export interface RawPiece {
   wedges: [number, string][];
   /** 페달을 뗐다 밟는 순간(초). MIDI에 페달이 있는 곡만. 없으면 왼손 베이스에서 정한다 */
   lifts?: number[];
-  /** 페달을 뗀 채 두는 구간 [뗀 시각, 다시 밟는 시각(null이면 곡 끝까지)]. 이 사이에 건반을 놓은 음은 바로 사그라든다 */
+  /**
+   * 페달을 뗀 채 두는 구간 [뗀 시각, 다시 밟는 시각(null이면 곡 끝까지)]. 이 사이에 건반을 놓은 음은 바로 사그라든다.
+   * 다시 밟는 시각에 놓은 음도 페달 밖이다(MIDI에서 같은 틱이면 놓기가 밟기보다 먼저 온다. 원본 MIDI의 순서와 맞는지 tests/piano-pedal.spec.mjs가 확인한다)
+   */
   pedalUp?: [number, number | null][];
 }
 
@@ -191,7 +194,7 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
     }
     for (const n of notes) {
       const end = n.t + n.d;
-      if (pedalUpAt(pedalUp, end)) {
+      if (releasedUp(pedalUp, end)) {
         n.ring = end;
         continue;
       }
@@ -259,6 +262,8 @@ function withinHandSpan(chord: Note[]) {
 export const PEDAL_CHANGE = 0.06;
 /** t에 페달을 뗀 채 두고 있는가 */
 export const pedalUpAt = (up: [number, number][], t: number) => up.some(([a, b]) => a <= t && t < b);
+/** t에 건반을 놓으면 페달 밖인가: 떼어 두는 구간 안이거나, 다시 밟는 바로 그 순간(같은 틱, 반올림 2ms까지)에 놓았다 */
+const releasedUp = (up: [number, number][], t: number) => up.some(([a, b]) => a <= t && t <= b + 0.002);
 /** t 뒤(t 포함)에 페달을 떼어 두기 시작하는 첫 시각 */
 const pedalUpFrom = (up: [number, number][], t: number) => Math.min(Infinity, ...up.filter(([a]) => a >= t).map(([a]) => a));
 /** 무대 연주자의 오른발: 1 밟음, 0 뗌. 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다 */
@@ -277,7 +282,7 @@ function planPedal(notes: Note[], lifts: number[], length: number, up: [number, 
     else lifts[i] = lift;
   }
   for (const n of notes) {
-    const open = lifts.some((l) => l <= n.up && n.up < l + PEDAL_CHANGE) || pedalUpAt(up, n.up);
+    const open = lifts.some((l) => l <= n.up && n.up < l + PEDAL_CHANGE) || releasedUp(up, n.up);
     n.ring = open ? n.up : Math.min(lifts.find((l) => l >= n.up) ?? length + 1.5, pedalUpFrom(up, n.up));
   }
 }
