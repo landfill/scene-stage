@@ -7,7 +7,7 @@ import { hillY } from './district';
 import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
 import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
-import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, TREES, VENUES, onFacade, rng, route, slide, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, STAND, TREES, VENUES, onFacade, rng, route, slide, standsOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
@@ -499,8 +499,10 @@ function stays(): Stay[] {
     return { x: p.x, z: p.z, yaw: yawToward(c.x - p.x, c.z - p.z), act: 'cards', seat: 0.49, floor: 0.01, lo };
   };
   const toward = (a: { x: number; z: number }, b: { x: number; z: number }) => yawToward(b.x - a.x, b.z - a.z);
-  const pairA = { x: 2.6, z: 10.0 },
-    pairB = { x: 1.95, z: 10.42 };
+  // 극장 앞 둘은 남쪽 데크 옆 길가, 오락기(2.6, 12.5)보다 남쪽: 오른쪽 끝 포스터를 읽으려 다가서도 시야 밖이다(#125).
+  // 오락기 몸체·데크 기둥·안내판에서 떨어지고, 들머리 길 (0.3, 22)에서 오락기 화면을 보는 시선도 비운다
+  const pairA = { x: 3.2, z: 14.6 },
+    pairB = { x: 2.75, z: 15.2 };
   const lobA = { x: -1.7, z: -28.6 },
     lobB = { x: -0.95, z: -29.1 };
   const westA = { x: -8.9, z: -6.9 },
@@ -508,8 +510,9 @@ function stays(): Stay[] {
   // 12번가 재즈바: 정면 좌표(u, w)의 자리. 안쪽을 보는 고개
   const inBar = (u: number, w: number) => onFacade(BAR_V, u, w);
   const intoBar = yawToward(-BAR_V.nx, -BAR_V.nz);
-  const barA = { x: -14.35, z: -15.45 },
-    barB = { x: -13.85, z: -15.95 };
+  // 앞마당 남쪽 끝: 정면 전체를 보는 자리에서 남쪽 입간판 판 바깥으로 비켜 선다(#125)
+  const barA = { x: -14.2, z: -15.75 },
+    barB = { x: -13.7, z: -16.2 };
   return [
     // 광장 남쪽 벤치(북쪽을 본다): 둘이 앉아 이야기, 맞은편에는 휴대폰을 보는 사람
     { ...SPEECH_STAYS.guide, yaw: 0, act: 'sitTalk', seat: 0.45, look: -0.55, lo: true, speech: 'guide' },
@@ -527,8 +530,10 @@ function stays(): Stay[] {
     // 극장 앞 길가에서 이야기하는 둘(포스터 옆이 아니라 데크 쪽)
     { ...pairA, yaw: toward(pairA, pairB), act: 'talk' },
     { ...pairB, yaw: toward(pairB, pairA), act: 'listen' },
-    // 갤러리 테라스에서 진열창 너머를 보는 사람(포스터 사이), 계단 끝에 앉은 사람
-    { x: -6.0, z: 14.3, yaw: yawToward(-1, 0.5), act: 'pocket', floor: 0.45, lo: true },
+    // 갤러리 테라스 북쪽 끝에서 진열창 너머를 보는 사람, 남쪽 계단 끝에 앉은 사람.
+    // 포스터 사이(1.25m)에 서면 옆 포스터 앞에 다가선 자리에서 그 포스터를 가린다: 끝 포스터 바깥에 선다(#125).
+    // 그 바깥 0.45m(z 3~3.45) 너머는 1층 끝 콘크리트 기둥(z 2~3)이라, 기둥 앞 모서리에서 조금 떨어져 계단 쪽으로 나와 선다
+    { x: -5.5, z: 3.3, yaw: yawToward(-1, 0.5), act: 'pocket', floor: 0.45, lo: true },
     { x: -5.0, z: 19.4, yaw: yawToward(1, 0), act: 'sitPhone', seat: 0.3, floor: 0.15 },
     // 88번가 피아노홀 로비 안(유리 너머)과 앞에서 누군가를 기다리는 사람
     { ...lobA, yaw: toward(lobA, lobB), act: 'talk' },
@@ -574,26 +579,34 @@ interface Portal {
   /** 안쪽·거리 밖(여기서 생기고 사라진다) */
   in: Pt;
   door?: Pt;
+  /**
+   * 문 안 방(로비) 안쪽 끝 너머: 문으로 들어간 사람은 여기까지 걸어 들어가 사라진다.
+   * 문이 유리라 문 안쪽에 선 사람은 정면에서 보인다. 거기 서 있으면 건물 앞에 선 동안 시야를 벗어나지 않아 거리로 돌아오지 못한다
+   */
+  deep?: Pt;
 }
 function portals(): Portal[] {
-  const via = (v: Venue, outW: number, inW: number): Portal => ({
+  const via = (v: Venue, outW: number, inW: number, deepW: number): Portal => ({
     id: v.id,
     venue: v.id,
     out: onFacade(v, v.door.u, outW),
     in: onFacade(v, v.door.u, inW),
     door: onFacade(v, v.door.u, v.doorInset),
+    deep: onFacade(v, v.door.u, deepW),
   });
   const V = (id: VenueId) => VENUES.find((v) => v.id === id)!;
   return [
     // 남쪽 들머리: 뒤편 건물 사이 길로 나간다
     { id: 'south', out: { x: -0.4, z: 30.4 }, in: { x: -0.8, z: 47 } },
     // 광장 북서쪽 언덕 길 들머리는 비워 둔다.
-    via(V('hall'), 2.2, -2.4),
-    via(V('bar'), 1.2, -1.3),
-    via(V('cinema'), 1.1, -0.75),
+    // 안쪽 끝(district.ts): 공연장 로비 뒷벽 9.98m, 재즈바·카드룸 1층 방 3.6m, 극장 문 안 로비 0.99m, 갤러리 1층 뒷벽 4.38m.
+    // 그 벽 0.4m 너머(몸 두께보다 깊이)까지 걸어 들어가면 어느 쪽에서 보아도 벽에 가린다
+    via(V('hall'), 2.2, -2.4, -10.4),
+    via(V('bar'), 1.2, -1.3, -4.0),
+    via(V('cinema'), 1.1, -0.75, -1.4),
     // 갤러리 문 앞 계단 아래에는 가로등이 있어 조금 비켜 내려온다
-    { ...via(V('gallery'), 2.85, -0.6), out: { x: -3.85, z: 12.1 } },
-    via(V('cafe'), 0.9, -1.1),
+    { ...via(V('gallery'), 2.85, -0.6, -4.8), out: { x: -3.85, z: 12.1 } },
+    via(V('cafe'), 0.9, -1.1, -4.0),
   ];
 }
 interface Spot extends Pt {
@@ -620,9 +633,9 @@ function spots(): Spot[] {
   ];
 }
 
-/** 발이 닿는 높이: 갤러리 테라스·계단, 88번가 피아노홀 앞 단, 언덕 길 */
+/** 발이 닿는 높이: 갤러리 테라스·계단과 그 안 1층(문으로 들어가 안쪽 끝까지 걷는다), 88번가 피아노홀 앞 단, 언덕 길 */
 function groundAt(x: number, z: number) {
-  if (z > 2 && z < 20 && x < -4.3 && x > -7.6) return x < -5.2 ? 0.45 : x < -4.75 ? 0.3 : 0.15;
+  if (z > 2 && z < 20 && x < -4.3 && x > -12) return x < -5.2 ? 0.45 : x < -4.75 ? 0.3 : 0.15;
   if (z < -24.8 && z > -26 && Math.abs(x) < 9) return 0.16;
   if (x < -14 && z < -25) return hillY(z);
   return 0;
@@ -768,6 +781,10 @@ export class Crowd {
   private sphere = new THREE.Sphere();
   private focus: Venue | null = null;
   private wedge: { cu: number; cw: number; S: number } | null = null;
+  /** 세모(나와 건물 정면 사이)의 꼭짓점: 건물 앞에 선 나. 그리로 걸어가는 중이면 도착할 자리(그동안 미리 비켜 서게) */
+  private apex = { x: 0, z: 0 };
+  /** 걷는 사람의 길을 마지막으로 다시 낸 꼭짓점. 옆 포스터로 옮겨 서면 세모가 바뀌니 다시 낸다 */
+  private planned = { x: 0, z: 0 };
   private doorOpen: (id: VenueId) => number = () => 1;
   private started = false;
   private closePool: ClosePool | null = null;
@@ -1072,24 +1089,42 @@ export class Crowd {
   setMode(m: CrowdMode) {
     this.mode = m;
   }
-  /** 건물 앞에 선다: 걷는 사람은 그 앞(나와 정면 사이)을 비우고, 그 건물 문으로는 드나들지 않는다 */
+  /** 건물 앞에 선다: 걷는 사람은 그 앞(나와 정면 사이)을 비우고, 그 건물 문으로는 드나들지 않는다.
+   *  같은 건물 앞에서 다른 자리로 옮겨 서면(옆 포스터) 바뀐 세모에 맞춰 길을 다시 낸다 */
   private setFocus(id: VenueId | null) {
     if (id === (this.focus?.id ?? null)) {
       this.measure();
-      return;
+      if (!this.focus || Math.hypot(this.apex.x - this.planned.x, this.apex.z - this.planned.z) < 0.75) return;
+    } else {
+      const v = id ? (VENUES.find((x) => x.id === id) ?? null) : null;
+      this.focus = v;
+      this.wedge = null;
+      if (!v) return;
+      // 가리면 안 되는 너비: 포스터·명판, 문, 카페는 진열창까지. 앞에 세운 입간판은 정면 전체를 보는 자리에서 본 너비
+      let S = v.door.w / 2 + 0.6;
+      for (const s of v.posters) S = Math.max(S, Math.abs(s.u) + s.w / 2);
+      for (const s of standsOf(v)) S = Math.max(S, ((Math.abs(s.u) + STAND.w / 2) * v.stand) / (v.stand - s.w));
+      if (v.game) S = Math.max(S, 5.8);
+      this.wedge = { cu: 0, cw: v.stand, S: S + 0.3 };
+      this.measure();
     }
-    const v = id ? (VENUES.find((x) => x.id === id) ?? null) : null;
-    this.focus = v;
-    this.wedge = null;
-    if (!v) return;
-    // 가리면 안 되는 너비: 포스터·명판, 문, 카페는 진열창까지
-    let S = v.door.w / 2 + 0.6;
-    for (const s of v.posters) S = Math.max(S, Math.abs(s.u) + s.w / 2);
-    if (v.game) S = Math.max(S, 5.8);
-    this.wedge = { cu: 0, cw: v.stand, S: S + 0.3 };
-    this.measure();
+    this.planned.x = this.apex.x;
+    this.planned.z = this.apex.z;
+    const F = this.focus!;
     for (const w of this.walkers) {
       if (w.state === 'gone' || w.state === 'exit') continue;
+      // 그 건물 문 앞까지 다 와서 들어가려던 사람은 그대로 들어간다(돌아서 내 앞을 가로질러 나가는 것보다 빨리 사라진다)
+      if (this.entering(w)) continue;
+      // 그 건물 문을 막 나오던 사람은 도로 들어간다
+      const L = w.legs[w.li];
+      if (L?.free && L.door === F.id) {
+        const P = this.portals.find((o) => o.venue === F.id)!;
+        w.goal = { kind: 'exit', portal: P };
+        w.plan = [];
+        w.legs = [{ x: P.in.x, z: P.in.z, free: true, door: F.id }];
+        w.li = 0;
+        continue;
+      }
       // 그 건물로 들어가려던 사람은 다른 데로, 그 앞에 머물던 사람은 떠난다
       w.plan = w.plan.filter((g) => this.allowed(g));
       // 문·들머리를 막 드나드는 사람은 길에 들어선 뒤에 다시 정한다
@@ -1097,6 +1132,12 @@ export class Crowd {
       if (w.state === 'linger' && !w.retry && w.goal && this.allowed(w.goal)) continue;
       this.go(w, w.goal && this.allowed(w.goal) ? w.goal : null);
     }
+  }
+  /** 내가 선 건물의 문 가까이(4m 안)까지 와서 그 문으로 들어가는 사람 */
+  private entering(w: Walker) {
+    const g = w.goal;
+    if (!this.focus || g?.kind !== 'exit' || g.portal.venue !== this.focus.id) return false;
+    return w.legs[w.li]?.free || Math.hypot(w.p.x - g.portal.out.x, w.p.z - g.portal.out.z) < 4;
   }
   /** 걷는 사람이 그 문을 열어 달라는가 */
   wantsDoor(id: VenueId) {
@@ -1128,23 +1169,35 @@ export class Crowd {
     return { x, z };
   }
 
-  update(dt: number, t: number, camera: THREE.PerspectiveCamera, focus: VenueId | null, doorOpen: (id: VenueId) => number) {
+  /** stand: 건물 앞으로 걸어가는 중이면 도착할 자리(없으면 지금 카메라 자리에 선 것) */
+  update(dt: number, t: number, camera: THREE.PerspectiveCamera, focus: VenueId | null, doorOpen: (id: VenueId) => number, stand: { x: number; z: number } | null = null) {
     this.doorOpen = doorOpen;
     this.cam.setFromMatrixPosition(camera.matrixWorld);
     this.hasCam = true;
+    this.apex.x = stand?.x ?? this.cam.x;
+    this.apex.z = stand?.z ?? this.cam.z;
     // 첫 배치와 경로 재계산 모두 이번 프레임의 카메라와 시야 영역을 쓴다.
     this.setFocus(focus);
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
     if (!this.started) {
-      // 처음 자리가 내 코앞이면 길 위 다른 데로 옮긴다
+      // 처음 자리가 내 코앞이거나, 건물 앞에 선 나와 정면 사이(주소로 바로 들어온 경우)면 길 위 다른 데로 옮긴다.
+      // 아직 아무것도 그리지 않았으니 옮겨도 보이지 않는다. 끝내 자리가 없으면 잠깐 거리 밖에 있다가 들머리로 들어온다
       this.started = true;
-      for (const w of this.walkers)
-        for (let k = 0; k < 6 && Math.hypot(w.p.x - this.cam.x, w.p.z - this.cam.z) < 3.5; k++) this.place(w);
+      const bad = (w: Walker) => w.p.on && (Math.hypot(w.p.x - this.cam.x, w.p.z - this.cam.z) < 3.5 || this.inWedge(w.p.x, w.p.z));
+      for (const w of this.walkers) {
+        for (let k = 0; k < 6 && bad(w); k++) this.place(w);
+        if (bad(w)) {
+          w.p.on = false;
+          w.state = 'gone';
+          w.timer = 1 + this.r() * 3;
+        }
+      }
     }
     if (this.mode === 'live') {
       this.t = t;
-      const h = Math.min(dt, 0.05);
+      // 뒤로 가는 시간(음수)은 0으로: 걷던 사람이 몇 초 거꾸로 걸어 건물 앞 세모 안으로 들어선다(#125)
+      const h = Math.min(Math.max(dt, 0), 0.05);
       for (const w of this.walkers) this.step(w, h);
     }
     this.pose();
@@ -1161,8 +1214,8 @@ export class Crowd {
     const v = this.focus,
       wd = this.wedge;
     if (!v || !wd) return;
-    const cx = this.cam.x - v.x,
-      cz = this.cam.z - v.z;
+    const cx = this.apex.x - v.x,
+      cz = this.apex.z - v.z;
     wd.cw = cx * v.nx + cz * v.nz;
     wd.cu = cx * v.nz - cz * v.nx;
   }
@@ -1211,7 +1264,7 @@ export class Crowd {
       const f = THREE.MathUtils.clamp(w / Math.max(wd.cw, 0.5), 0, 1);
       const at = (uu: number) => ({ x: v.x + rx * uu + v.nx * w, z: v.z + rz * uu + v.nz * w });
       // 옆으로 나가기(포스터 앞을 따라 걷게 되니 조금 더 멀게 친다), 또는 내 옆으로 나오기
-      const side = (s: number) => ({ x: this.cam.x + rx * s * 1.7 + v.nx * 0.5, z: this.cam.z + rz * s * 1.7 + v.nz * 0.5 });
+      const side = (s: number) => ({ x: this.apex.x + rx * s * 1.7 + v.nx * 0.5, z: this.apex.z + rz * s * 1.7 + v.nz * 0.5 });
       const exits = [
         { ...at(THREE.MathUtils.lerp(-wd.S - 0.5, wd.cu - 0.8, f) - 0.8), k: 1.3 },
         { ...at(THREE.MathUtils.lerp(wd.S + 0.5, wd.cu + 0.8, f) + 0.8), k: 1.3 },
@@ -1238,7 +1291,7 @@ export class Crowd {
     const side = Math.sign((x - v.x) * rx + (z - v.z) * rz - cu) || 1;
     for (const back of [1.2, 0.5])
       for (const off of [2.4, 1.7, 3.2]) {
-        const at = (s: number) => ({ x: this.cam.x + rx * s * off + v.nx * back, z: this.cam.z + rz * s * off + v.nz * back });
+        const at = (s: number) => ({ x: this.apex.x + rx * s * off + v.nx * back, z: this.apex.z + rz * s * off + v.nz * back });
         const a = at(side),
           b = at(-side);
         if (!walkable(a.x, a.z)) continue;
@@ -1430,6 +1483,18 @@ export class Crowd {
         w.face = g.spot.yaw;
         w.timer = 5 + this.r() * 8;
       } else {
+        // 문으로 들어간 사람은 방(로비) 안쪽 끝 너머까지 걸어 들어가 벽에 가린 뒤 사라진다(Portal.deep)
+        const deep = g.portal.deep;
+        if (deep && Math.hypot(deep.x - p.x, deep.z - p.z) > 0.1) {
+          w.legs.push({ x: deep.x, z: deep.z, free: true });
+          return;
+        }
+        if (deep) {
+          p.on = false;
+          w.state = 'gone';
+          w.timer = 2 + this.r() * 6;
+          return;
+        }
         w.state = 'exit';
         w.act = 'stand';
       }
@@ -1482,7 +1547,7 @@ export class Crowd {
           az += fx * k;
         }
       }
-      if (this.inWedge(p.x, p.z) && this.focus) {
+      if (this.inWedge(p.x, p.z) && this.focus && !this.entering(w)) {
         ax += this.focus.nx * 1.8;
         az += this.focus.nz * 1.8;
       }
