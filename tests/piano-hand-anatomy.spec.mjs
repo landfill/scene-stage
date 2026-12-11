@@ -27,7 +27,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const piece = readPiece(
       JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))),
     );
-    const man = new Pianist(stage.look, new Materials(), piece, false);
+    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, stage.direction?.expression);
     man.root.position.set(-0.03, 0, 0.44);
     const pads = fingertipPads(man).sort((a, b) => a.hand - b.hand || a.finger - b.finger);
     const failures = {

@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, MathUtils, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
+import { resolveExpression, restAt } from '../src/works/piano-recital/direction.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import { KEY_TOP } from '../src/works/piano-recital/piano.ts';
 
-const ss = MathUtils.smoothstep;
 const AT = new Vector3(-0.03, 0, 0.44);
 const HAND = /^(hand|t\d|f\d\d)[LR]$/;
 /** 무릎: 골반·허벅지·정강이 뼈에만 붙은 살(바지 다리, 치마 무릎판과 자락) */
@@ -92,18 +92,20 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const piece = readPiece(
       JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))),
     );
-    const man = new Pianist(stage.look, new Materials(), piece, false);
+    const expression = resolveExpression(stage.direction?.expression);
+    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, expression);
     man.root.position.copy(AT);
     const vertices = handVertices(man);
     const wrists = ['handL', 'handR'].map((name) => man.root.getObjectByName(name));
     // index.ts와 같은 rest 곡선
     const lastNote = Math.max(...piece.notes.map((n) => n.t + n.d));
-    const rest = (m) => Math.max(1 - ss(m, -1.6, -0.25), ss(m, lastNote + 1.0, lastNote + 2.8));
+    const rest = (m) => restAt(m, lastNote, expression);
+    const releaseEnd = lastNote + 1.0 + (expression.releaseScale - 1) * 0.35 + 1.8 * expression.releaseScale;
     const worst = { depth: -Infinity },
       sunk = { depth: 0 };
     for (const [from, to] of [
       [-1.7, 0],
-      [lastNote + 0.9, lastNote + 2.9],
+      [lastNote + 0.9, releaseEnd + 0.1],
     ])
       for (let frame = 0; from + frame / 60 <= to; frame++) {
         const m = from + frame / 60,

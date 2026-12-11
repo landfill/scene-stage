@@ -66,6 +66,10 @@ export interface Piece {
   lifts: number[];
   /** 페달을 뗀 채 두는 구간 [시작, 끝)(초) */
   pedalUp: [number, number][];
+  /** 악보의 셈여림 기호 [시각, 세기] */
+  dyn: [number, number][];
+  /** 악보의 크레셴도·디미누엔도 구간 [시각, 종류] */
+  wedges: [number, string][];
   /** 시각 → 셈여림(0.35…1.3) */
   level(t: number): number;
   /** 시각 → 마디 번호(0부터) */
@@ -202,7 +206,19 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
       n.ring = Math.max(end, Math.min(nxt === Infinity ? length + 3 : nxt, end + 4));
     }
   }
-  const piece: Piece = { title: raw.title, reviewed: !!fingering, length, bars, notes, lifts, pedalUp, level, barAt };
+  const piece: Piece = {
+    title: raw.title,
+    reviewed: !!fingering,
+    length,
+    bars,
+    notes,
+    lifts,
+    pedalUp,
+    dyn: raw.dyn.map(([t, v]) => [t, v]),
+    wedges: raw.wedges.map(([t, k]) => [t, k]),
+    level,
+    barAt,
+  };
   if (review?.whiteThumbOffset !== undefined) piece.whiteThumbOffset = review.whiteThumbOffset;
   return piece;
 }
