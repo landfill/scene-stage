@@ -13,7 +13,7 @@ async function bundle() {
         contents: [
           "export * as THREE from 'three';",
           "export { Crowd } from './src/street/people.ts';",
-          "export { VENUES, HALL_STANDS, BAR_STANDS, STAND, BILLBOARD, EYE, onFacade, overviewPose, inspectPose } from './src/street/layout.ts';",
+          "export { VENUES, HALL_STANDS, BAR_STANDS, STAND, BILLBOARD, EYE, OBSTACLES, onFacade, overviewPose, inspectPose } from './src/street/layout.ts';",
         ].join('\n'),
         resolveDir: root,
         loader: 'ts',
@@ -280,4 +280,27 @@ test('건물 앞에 섰을 때 그 문을 막 나오던 사람은 도로 들어�
         all.push(...res.map((r) => `${high ? '' : '(낮음) '}${Math.round(1 / dt)}fps ${r}`));
       }
   expect(all).toEqual([]);
+});
+
+test('서 있는 머무는 사람은 오락기·안내판·가로등 같은 것 안에 서지 않는다(#140 리뷰)', async ({ page, isMobile }) => {
+  test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
+  await page.setContent('<!doctype html><meta charset="utf-8"><title>stay lab</title>');
+  await page.addScriptTag({ content: await bundle() });
+  const bad = await page.evaluate(() => {
+    const { THREE, Crowd, OBSTACLES } = Lab;
+    const out = [];
+    for (const high of [true, false]) {
+      const crowd = new Crowd({ high, blob: new THREE.MeshBasicMaterial() });
+      for (const p of crowd.people) {
+        // 벤치·나무 둘레 벤치에 앉은 사람은 그 위에 앉는 자리다
+        if (p.walker || !p.on || p.seat !== null) continue;
+        for (const o of OBSTACLES) {
+          const d = Math.hypot(p.x - o.x, p.z - o.z);
+          if (d < o.r) out.push(`${high ? '' : '(낮음) '}#${p.i} ${p.act} (${p.x.toFixed(2)}, ${p.z.toFixed(2)})가 (${o.x.toFixed(2)}, ${o.z.toFixed(2)}) 반지름 ${o.r} 안(${d.toFixed(2)}m)`);
+        }
+      }
+    }
+    return out;
+  });
+  expect(bad).toEqual([]);
 });

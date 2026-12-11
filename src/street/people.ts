@@ -499,9 +499,10 @@ function stays(): Stay[] {
     return { x: p.x, z: p.z, yaw: yawToward(c.x - p.x, c.z - p.z), act: 'cards', seat: 0.49, floor: 0.01, lo };
   };
   const toward = (a: { x: number; z: number }, b: { x: number; z: number }) => yawToward(b.x - a.x, b.z - a.z);
-  // 극장 앞 둘은 남쪽 데크 옆 길가: 오른쪽 끝 포스터를 읽으려 다가서도 시야 밖이다(#125)
-  const pairA = { x: 2.6, z: 12.6 },
-    pairB = { x: 1.95, z: 13.02 };
+  // 극장 앞 둘은 남쪽 데크 옆 길가, 오락기(2.6, 12.5)보다 남쪽: 오른쪽 끝 포스터를 읽으려 다가서도 시야 밖이다(#125).
+  // 오락기 몸체·데크 기둥·안내판에서 떨어지고, 들머리 길 (0.3, 22)에서 오락기 화면을 보는 시선도 비운다
+  const pairA = { x: 3.2, z: 14.6 },
+    pairB = { x: 2.75, z: 15.2 };
   const lobA = { x: -1.7, z: -28.6 },
     lobB = { x: -0.95, z: -29.1 };
   const westA = { x: -8.9, z: -6.9 },
