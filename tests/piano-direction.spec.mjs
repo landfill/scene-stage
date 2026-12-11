@@ -186,6 +186,35 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
       }
       expect(maxRainDx, `비가 그친 복도(reducedMotion=${reducedMotion}) 같은 컷/연속 시점 최대 이동(px)`).toBeLessThan(10);
     }
+
+    // 3) 추적이 멈추는 회귀 방지: 음역이 크게 다른 두 타건 사이에서 목표 방향으로 이동하고, 조회 순서가 달라도 위치가 같다
+    const leap = readPiece({
+      id: 901,
+      title: 'hand-follow-leap',
+      duration: 8,
+      meter: '4/4',
+      bars: [0, 2, 4, 6],
+      notes: [
+        [36, 1.0, 1.0, 0],
+        [48, 1.0, 1.0, 1],
+        [72, 4.0, 1.0, 0],
+        [84, 4.0, 1.0, 1],
+      ],
+      dyn: [[0, 0.62]],
+      wedges: [],
+    });
+    const lowGoal = (keyX(36) + keyX(48)) / 2;
+    const highGoal = (keyX(72) + keyX(84)) / 2;
+    const times = [1.5, 2.5, 3.8, 4.2, 5.5];
+    const forward = times.map((m) => handCenterAt(leap, m));
+    const reversed = [...times].reverse().map((m) => handCenterAt(leap, m)).reverse();
+    expect(forward).toEqual(reversed);
+    expect(forward[1]).toBeLessThan(lowGoal + 0.08);
+    expect(forward[3]).toBeGreaterThan(forward[2] + 0.05);
+    expect(forward[4]).toBeGreaterThan(highGoal - 0.08);
+    expect(legacyShotPose('hands', 0.5, aspect, forward[4], false).p.x).toBeGreaterThan(
+      legacyShotPose('hands', 0.5, aspect, forward[1], false).p.x + 0.3,
+    );
   });
 
   test('저녁 종소리처럼 셈여림·쐐기가 단출한 곡은 억지 절정을 만들지 않고, 소수 마디 지정과 기존 호환을 지킨다', ({ isMobile }) => {
