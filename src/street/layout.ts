@@ -670,7 +670,7 @@ export function reach(x: number, z: number, tx: number, tz: number, step = 0.1) 
   return last;
 }
 
-/** 선분이 둥근 장애물을 지나는가 */
+/** 선분이 둥근 장애물을 지나는가(나의 길) */
 function blocked(ax: number, az: number, bx: number, bz: number) {
   for (const o of OBSTACLES) {
     const vx = bx - ax,
@@ -688,6 +688,26 @@ function blocked(ax: number, az: number, bx: number, bz: number) {
   }
   return false;
 }
+/**
+ * 걷는 사람의 선분이 막혔는가. 걸을 수 있는 곳 밖으로 나가는지 0.25m마다 찍어 본다(긴 선분이 모퉁이를 깎지 않게).
+ * 장애물에서는 0.2m 더 떨어져 지난다. 다만 끝점이 이미 그 여유 안에 서 있으면(장애물에 밀려나 선 자리) 거기보다 더 다가가지만 않으면 된다
+ */
+function blockedOnFoot(ax: number, az: number, bx: number, bz: number) {
+  const vx = bx - ax,
+    vz = bz - az;
+  const L2 = vx * vx + vz * vz || 1;
+  for (const o of OBSTACLES) {
+    const t = Math.max(0, Math.min(1, ((o.x - ax) * vx + (o.z - az) * vz) / L2));
+    const near = Math.min(Math.hypot(ax - o.x, az - o.z), Math.hypot(bx - o.x, bz - o.z));
+    if (Math.hypot(ax + vx * t - o.x, az + vz * t - o.z) < Math.min(o.r + 0.2, near - 0.01)) return true;
+  }
+  const n = Math.max(2, Math.ceil(Math.sqrt(L2) / 0.25));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (!WALK.some((r) => inRect(r, ax + vx * t, az + vz * t))) return true;
+  }
+  return false;
+}
 const WAYPOINTS = [
   { x: 0, z: 2 },
   { x: -0.4, z: 14 },
@@ -700,7 +720,7 @@ const WAYPOINTS = [
   { x: 11.5, z: -12 },
   { x: -11.5, z: -12 },
 ];
-/** a에서 b까지 걸어갈 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 한두 개 고른다 */
+/** a에서 b까지 갈 나(카메라)의 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 한두 개 고르고, 그래도 없으면 곧게 간다 */
 export function route(ax: number, az: number, bx: number, bz: number) {
   if (!blocked(ax, az, bx, bz)) return [{ x: bx, z: bz }];
   const d = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
@@ -721,6 +741,44 @@ export function route(ax: number, az: number, bx: number, bz: number) {
       if (l < len) [best, len] = [[w, w2, b], l];
     }
   return best ?? [b];
+}
+/** 거쳐 갈 점끼리 걸어서 곧게 갈 수 있는가(한 번만 잰다) */
+let links: boolean[][] | null = null;
+/**
+ * a에서 b까지 걷는 사람의 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 이어 가장 짧은 길을 찾는다(몇 개를 거치든).
+ * 이을 수 없으면 null을 돌려 걷는 사람이 다른 곳을 고르게 한다. route처럼 곧은 선으로 대신하면 처음 놓을 때 그 선 위(건물 안)에 놓여
+ * 벽에 막히지 않고 건물 안을 걷는다(움직임은 걸을 수 있는 곳에 선 동안만 막힌다)
+ */
+export function findRoute(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] | null {
+  if (!blockedOnFoot(ax, az, bx, bz)) return [{ x: bx, z: bz }];
+  const W = WAYPOINTS,
+    n = W.length;
+  links ??= W.map((p, i) => W.map((q, j) => i !== j && !blockedOnFoot(p.x, p.z, q.x, q.z)));
+  const d = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+  const a = { x: ax, z: az },
+    b = { x: bx, z: bz };
+  // 다익스트라: a에서 각 거칠 점까지 가장 짧은 거리. 거기서 b로 곧게 갈 수 있으면 b까지
+  const dist = W.map((w) => (blockedOnFoot(ax, az, w.x, w.z) ? Infinity : d(a, w)));
+  const prev = W.map(() => -1);
+  const done = W.map(() => false);
+  let best = Infinity,
+    last = -1;
+  for (;;) {
+    let i = -1;
+    for (let k = 0; k < n; k++) if (!done[k] && dist[k] < Infinity && (i < 0 || dist[k] < dist[i])) i = k;
+    if (i < 0 || dist[i] >= best) break;
+    done[i] = true;
+    const end = dist[i] + d(W[i], b);
+    if (end < best && !blockedOnFoot(W[i].x, W[i].z, bx, bz)) [best, last] = [end, i];
+    for (let j = 0; j < n; j++) {
+      const via = dist[i] + d(W[i], W[j]);
+      if (!done[j] && links[i][j] && via < dist[j]) [dist[j], prev[j]] = [via, i];
+    }
+  }
+  if (last < 0) return null;
+  const out = [b];
+  for (let i = last; i >= 0; i = prev[i]) out.unshift({ x: W[i].x, z: W[i].z });
+  return out;
 }
 
 // ── 시드 고정 난수 ───────────────────────────────────────────
