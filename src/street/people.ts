@@ -1473,8 +1473,13 @@ export class Crowd {
       // 머물던 곳 앞에 내가 섰으면 일찍 떠난다
       const leave = !w.retry && g?.kind === 'spot' && !this.allowed(g);
       if (w.timer <= 0 || leave) {
-        if (w.retry) this.go(w, g);
-        else this.next(w);
+        if (!w.retry) this.next(w);
+        // 어디로도 길을 못 내는 자리(장애물 뒤 틈 같은 곳)에 갇혔으면 보이지 않을 때 사라졌다가 다른 들머리에서 다시 나온다
+        else if (!this.go(w, g) && this.hidden(p.x, p.y, p.z)) {
+          p.on = false;
+          w.state = 'gone';
+          w.timer = 2 + this.r() * 6;
+        }
       }
       return;
     }

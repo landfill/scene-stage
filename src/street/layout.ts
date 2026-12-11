@@ -688,9 +688,31 @@ function blocked(ax: number, az: number, bx: number, bz: number) {
   }
   return false;
 }
+/** 선분 a + t·v(t 0~1)가 사각형 r 안에 드는 t 구간(리앙-바스키 자르기). 안 들면 null */
+function spanIn(r: Rect, ax: number, az: number, vx: number, vz: number): [number, number] | null {
+  let t0 = 0,
+    t1 = 1;
+  for (const [p, q] of [
+    [-vx, ax - r.x0],
+    [vx, r.x1 - ax],
+    [-vz, az - r.z0],
+    [vz, r.z1 - az],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    if (p < 0) t0 = Math.max(t0, q / p);
+    else t1 = Math.min(t1, q / p);
+    if (t0 > t1) return null;
+  }
+  return [t0, t1];
+}
 /**
- * 걷는 사람의 선분이 막혔는가. 걸을 수 있는 곳 밖으로 나가는지 0.25m마다 찍어 본다(긴 선분이 모퉁이를 깎지 않게).
- * 장애물에서는 0.2m 더 떨어져 지난다. 다만 끝점이 이미 그 여유 안에 서 있으면(장애물에 밀려나 선 자리) 거기보다 더 다가가지만 않으면 된다
+ * 걷는 사람의 선분이 막혔는가.
+ * 걸을 수 있는 곳(WALK)은 선분이 사각형마다 드는 구간을 합쳐 처음부터 끝까지 덮이는지 잰다(몇 군데 찍어 보면 모퉁이를 깎는 짧은 토막을 놓친다).
+ * 장애물에서는 0.2m 더 떨어져 지난다. 다만 끝점이 이미 그 여유 안에 서 있으면(장애물에 밀려나 선 자리) 거기보다 더 다가가지만 않으면 된다.
+ * 도착점은 장애물 밖일 때만 그렇다(장애물 안으로 가는 길은 없다). 출발점은 장애물 안이어도 빠져나오는 쪽으로는 갈 수 있다
  */
 function blockedOnFoot(ax: number, az: number, bx: number, bz: number) {
   const vx = bx - ax,
@@ -698,15 +720,20 @@ function blockedOnFoot(ax: number, az: number, bx: number, bz: number) {
   const L2 = vx * vx + vz * vz || 1;
   for (const o of OBSTACLES) {
     const t = Math.max(0, Math.min(1, ((o.x - ax) * vx + (o.z - az) * vz) / L2));
-    const near = Math.min(Math.hypot(ax - o.x, az - o.z), Math.hypot(bx - o.x, bz - o.z));
-    if (Math.hypot(ax + vx * t - o.x, az + vz * t - o.z) < Math.min(o.r + 0.2, near - 0.01)) return true;
+    const da = Math.hypot(ax - o.x, az - o.z),
+      db = Math.hypot(bx - o.x, bz - o.z);
+    const clear = Math.min(o.r + 0.2, da - 1e-6, db >= o.r ? db - 1e-6 : Infinity);
+    if (Math.hypot(ax + vx * t - o.x, az + vz * t - o.z) < clear) return true;
   }
-  const n = Math.max(2, Math.ceil(Math.sqrt(L2) / 0.25));
-  for (let i = 1; i < n; i++) {
-    const t = i / n;
-    if (!WALK.some((r) => inRect(r, ax + vx * t, az + vz * t))) return true;
+  const spans = WALK.map((r) => spanIn(r, ax, az, vx, vz))
+    .filter((s): s is [number, number] => s !== null)
+    .sort((p, q) => p[0] - q[0]);
+  let covered = 0;
+  for (const [t0, t1] of spans) {
+    if (t0 > covered + 1e-9) break;
+    covered = Math.max(covered, t1);
   }
-  return false;
+  return covered < 1 - 1e-9;
 }
 const WAYPOINTS = [
   { x: 0, z: 2 },
@@ -750,10 +777,22 @@ let links: boolean[][] | null = null;
  * 벽에 막히지 않고 건물 안을 걷는다(움직임은 걸을 수 있는 곳에 선 동안만 막힌다)
  */
 export function findRoute(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] | null {
+  if (!walkable(bx, bz)) return null;
   if (!blockedOnFoot(ax, az, bx, bz)) return [{ x: bx, z: bz }];
-  const W = WAYPOINTS,
-    n = W.length;
-  links ??= W.map((p, i) => W.map((q, j) => i !== j && !blockedOnFoot(p.x, p.z, q.x, q.z)));
+  const nw = WAYPOINTS.length;
+  links ??= WAYPOINTS.map((p, i) => WAYPOINTS.map((q, j) => i !== j && !blockedOnFoot(p.x, p.z, q.x, q.z)));
+  // 장애물에 붙어 선(0.2m 여유 안) 끝점: 그 둘레를 돌아 나갈 점을 더 둔다(0.3m 밖에 12개, 이웃한 둘 사이는 여유 밖으로 이어진다).
+  // 없으면 안내판에 밀려 붙은 사람은 거기서 더 다가가지 않고는 어디로도 못 가 제자리에 선다
+  const W = [...WAYPOINTS];
+  for (const o of OBSTACLES) {
+    if (Math.hypot(ax - o.x, az - o.z) >= o.r + 0.2 && Math.hypot(bx - o.x, bz - o.z) >= o.r + 0.2) continue;
+    for (let k = 0; k < 12; k++) {
+      const q = { x: o.x + Math.cos((k * Math.PI) / 6) * (o.r + 0.3), z: o.z + Math.sin((k * Math.PI) / 6) * (o.r + 0.3) };
+      if (walkable(q.x, q.z)) W.push(q);
+    }
+  }
+  const n = W.length;
+  const linked = (i: number, j: number) => (i < nw && j < nw ? links![i][j] : !blockedOnFoot(W[i].x, W[i].z, W[j].x, W[j].z));
   const d = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
   const a = { x: ax, z: az },
     b = { x: bx, z: bz };
@@ -771,8 +810,9 @@ export function findRoute(ax: number, az: number, bx: number, bz: number): { x: 
     const end = dist[i] + d(W[i], b);
     if (end < best && !blockedOnFoot(W[i].x, W[i].z, bx, bz)) [best, last] = [end, i];
     for (let j = 0; j < n; j++) {
+      if (done[j]) continue;
       const via = dist[i] + d(W[i], W[j]);
-      if (!done[j] && links[i][j] && via < dist[j]) [dist[j], prev[j]] = [via, i];
+      if (via < dist[j] && linked(i, j)) [dist[j], prev[j]] = [via, i];
     }
   }
   if (last < 0) return null;

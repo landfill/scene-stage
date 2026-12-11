@@ -7,11 +7,11 @@ import { findRoute, walkable } from '../src/street/layout.ts';
 // 길 찾기가 이을 수 없는 길을 곧은 선으로 대신 내면 그 선 위(건물 안)에 사람을 놓거나 그리로 걷게 했다.
 // 움직임은 걸을 수 있는 곳에 선 동안만 벽에 막히므로, 한 번 건물 안에 들면 그대로 벽을 뚫고 걷는다.
 
-/** a에서 legs를 따라 걸을 때 처음 걸을 수 없는 곳(0.1m마다 찍어 본다). 다 걸을 수 있으면 null */
-function firstBad(a, legs) {
+/** a에서 legs를 따라 걸을 때 처음 걸을 수 없는 곳(step m마다 찍어 본다). 다 걸을 수 있으면 null */
+function firstBad(a, legs, step = 0.02) {
   let at = a;
   for (const L of legs) {
-    const n = Math.max(1, Math.ceil(Math.hypot(L.x - at.x, L.z - at.z) / 0.1));
+    const n = Math.max(1, Math.ceil(Math.hypot(L.x - at.x, L.z - at.z) / step));
     for (let i = 0; i <= n; i++) {
       const x = at.x + ((L.x - at.x) * i) / n,
         z = at.z + ((L.z - at.z) * i) / n;
@@ -46,9 +46,39 @@ test('이을 수 없는 곳으로는 길을 내지 않는다(곧은 선으로 �
   // 극장 데크 위(걸을 수 있는 곳 밖)와 갤러리 1층 안
   expect(findRoute(0, 2, 6, 6)).toBeNull();
   expect(findRoute(-17, -12, -8.7, 5.35)).toBeNull();
+  // 장애물 안의 목적지: 갤러리 자리에서 자전거 거치대 안(#141의 옛 자리)으로(#143 리뷰)
+  expect(findRoute(-3.75, 18, -3.75, 15.7)).toBeNull();
   // 장애물 바로 곁(0.2m 여유 안)에 밀려나 선 자리에서도 멀어지는 쪽으로는 길이 난다: 광장 조각 받침 둘레
   const r = 2.05 + 0.35 + 0.05;
   expect(findRoute(0, -11 + r, 0, 2)).toEqual([{ x: 0, z: 2 }]);
+});
+
+test('걸을 수 있는 어느 자리에서 다시 낸 길도 걸을 수 없는 곳을 지나지 않는다(모퉁이를 깎지 않는다)', ({ isMobile }) => {
+  test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
+  const places = [...portals().map((p) => ({ name: `${p.id} 들머리`, ...p.out })), ...spots().map((s, i) => ({ name: `자리 ${i}`, x: s.x, z: s.z }))];
+  // 극장 문 앞에서 재즈바 앞마당으로: 곧은 선이 입구 길과 광장 사이 모퉁이 밖을 0.23m 지났다(#143 리뷰)
+  const corner = findRoute(3.74, 8.485, -15.7, -14.5);
+  expect(corner).not.toBeNull();
+  expect(firstBad({ x: 3.74, z: 8.485 }, corner, 0.005)).toBeNull();
+  // 남쪽 안내판에 밀려 그 둘레에 붙어 선 사람: 더 다가가지 않고는 어디로도 못 가 제자리에 섰다. 둘레를 돌아 나간다
+  const pressed = { x: -2.07, z: 23.266 };
+  for (const b of places) {
+    const legs = findRoute(pressed.x, pressed.z, b.x, b.z);
+    expect(legs, `안내판에 붙어 선 자리 → ${b.name}`).not.toBeNull();
+    expect(firstBad(pressed, legs, 0.02)).toBeNull();
+  }
+  // 걷다가 길을 다시 내는 자리: 걸을 수 있는 곳을 1m 간격으로 훑는다
+  const bad = [];
+  for (let x = -17.7; x <= 17.7; x += 1)
+    for (let z = -24.9; z <= 31; z += 1) {
+      if (!walkable(x, z)) continue;
+      for (const b of places) {
+        const legs = findRoute(x, z, b.x, b.z);
+        const at = legs && firstBad({ x, z }, legs, 0.05);
+        if (at) bad.push(`(${x.toFixed(1)}, ${z.toFixed(1)}) → ${b.name}: ${at}에서 걸을 수 없는 곳을 지난다`);
+      }
+    }
+  expect(bad).toEqual([]);
 });
 
 const root = new URL('..', import.meta.url).pathname;
@@ -126,6 +156,47 @@ function inside({ high, dt }) {
   }
   return out;
 }
+
+/** 어디로도 길을 못 내는 자리(갤러리 오락기·남쪽 안내판과 길 가장자리 사이 틈)에 갇힌 사람 */
+function pocket({ high }) {
+  const { THREE, Crowd, EYE, walkable } = Lab;
+  const crowd = new Crowd({ high, blob: new THREE.MeshBasicMaterial() });
+  const cam = new THREE.PerspectiveCamera(50, 1280 / 800, 0.08, 1400);
+  // 광장에서 북쪽을 본다: 그 틈은 등 뒤 28m
+  cam.position.set(0, EYE, -6);
+  cam.rotation.set(0, 0, 0, 'YXZ');
+  cam.updateMatrixWorld();
+  const dt = 1 / 30;
+  let t = 0;
+  crowd.update(dt, t, cam, null, () => 1);
+  const w = crowd.walkers[0],
+    p = w.p;
+  p.x = -4.2;
+  p.z = 21.6;
+  p.on = true;
+  w.state = 'walk';
+  if (crowd.go(w, null)) return ['그 틈에서 길이 났다(시험할 자리가 아니다)'];
+  let gone = null,
+    back = null;
+  for (; t < 30 && back === null; t += dt) {
+    crowd.update(dt, t, cam, null, () => 1);
+    if (gone === null && w.state === 'gone') gone = t;
+    if (gone !== null && p.on && w.state !== 'gone') back = t;
+  }
+  if (gone === null) return [`30초 동안 그 틈에 갇혀 있다(${w.state}, ${p.x.toFixed(2)}, ${p.z.toFixed(2)})`];
+  if (back === null) return [`${gone.toFixed(1)}초에 사라진 뒤 다시 나오지 않았다`];
+  if (!walkable(p.x, p.z) && !w.legs[w.li]?.free) return [`다시 나온 자리가 걸을 수 없는 곳이다(${p.x.toFixed(2)}, ${p.z.toFixed(2)})`];
+  return [];
+}
+
+test('길을 못 내는 자리에 갇힌 사람은 보이지 않을 때 사라졌다가 다른 들머리에서 다시 나온다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
+  await page.setContent('<!doctype html><meta charset="utf-8"><title>pocket lab</title>');
+  await page.addScriptTag({ content: await bundle() });
+  const all = [];
+  for (const high of [true, false]) all.push(...(await page.evaluate(pocket, { high })).map((r) => `${high ? '' : '(낮음) '}${r}`));
+  expect(all).toEqual([]);
+});
 
 test('걷는 사람은 처음부터 걸을 수 있는 곳에 놓이고, 걷는 동안 건물 안으로 들어가지 않는다(#141)', async ({ page, isMobile }) => {
   test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
