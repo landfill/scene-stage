@@ -191,6 +191,7 @@ export type FingerTarget = {
   weight: number;
   midi?: number;
   pressure: number;
+  releasing?: boolean;
 };
 
 export interface HandRig {
@@ -363,9 +364,9 @@ export function freeArch(
       accept(refineSeed(ideal.slice(), firstStep, minStep));
       if (bestViol < 0.000001) break;
     }
-    // 엄지가 초기 자세에서 흰·검은 건반 모서리에 동시에 걸리면 max(흰, 검은)에 검은 건반 기울기가 가려져
+    // 엄지가 타건 준비(!releasing) 중 초기 자세에서 흰·검은 건반 모서리에 동시에 걸리면 max(흰, 검은)에 검은 건반 기울기가 가려져
     // 프레임마다 ±14mm 위·아래 해로 핑퐁하므로, ±0.12 rad 요 이웃 시드를 함께 비교해 변형이 작은 쪽을 일관되게 고른다.
-    if (!i && initWhiteViol > 0 && initBlackViol > 0 && initTipZ > -0.054 && best > 0.000012) {
+    if (!i && !tip?.releasing && initWhiteViol > 0 && initBlackViol > 0 && initTipZ > -0.054 && best > 0.000012) {
       accept(
         refineSeed([clamp(ideal[0] - 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
       );

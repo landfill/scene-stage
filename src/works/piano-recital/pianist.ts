@@ -2195,13 +2195,19 @@ export class Pianist {
       d.y += thickness * (1 - rest);
       const weight = (1 - rest) * (tip?.weight ?? 0);
       const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
-      // 엄지는 손목이 멀리 떨어진 공중 이동 초반(travel ≈ 0)에 원거리 접촉 해(fitted[0])로 역방향 꺾이지 않도록
-      // 화음 계획 각도(tip.yaw)에서 접촉 직전(travel)에만 fitted[0]로 자연스럽게 수렴시킨다.
+      const rawYaw = fitted?.[0] ?? tip?.yaw ?? (i ? 0 : -0.9);
+      // 자유 엄지(active === undefined):
+      // - 타건 준비(!releasing): 원거리 접촉 해(fitYaw)로 역방향 꺾이지 않도록 계획 각도(tip.yaw)에서 travel로 수렴한다.
+      // - 해제 직후(releasing): 방금 누르던 접촉 각도(fitted[0])에서 자연스럽게 복귀하되(이중 왕복 방지),
+      //   계획 각도 대비 허용 편차를 travel에 따라 제한한다.
+      const thumbMargin = lerp(0.35, Math.PI, travel);
       const thumbYaw =
         active === undefined && tip
-          ? lerp(tip.yaw, fitted?.[0] ?? tip.yaw, travel)
-          : (fitted?.[0] ?? tip?.yaw ?? -0.9);
-      const targetYaw = i ? (fitted?.[0] ?? tip?.yaw ?? 0) : thumbYaw;
+          ? tip.releasing
+            ? clamp(rawYaw, Math.max(-2.65, tip.yaw - thumbMargin), Math.min(0.15, tip.yaw + thumbMargin))
+            : lerp(tip.yaw, rawYaw, travel)
+          : rawYaw;
+      const targetYaw = i ? rawYaw : thumbYaw;
       const yaw = lerp(i ? 0 : -0.9, i ? clamp(targetYaw, minYaw, maxYaw) : targetYaw, weight);
       forward
         .copy(f)
