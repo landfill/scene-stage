@@ -1,0 +1,97 @@
+// 무대와 카메라를 누적 프레임이 아닌 악보의 시각으로 구동한다.
+import { MathUtils, Vector3 } from 'three';
+import { cameraForCue, cueAt, legacyShotPose, type CompiledDirection, type CameraPose } from './direction';
+import type { Piece } from './piece';
+import type { PropKind } from './props';
+import type { Beat } from './sets';
+
+const { lerp, clamp, smoothstep: ss } = MathUtils;
+const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+export const LEAD = 3.2;
+export const TAIL = 5.5;
+
+// 직전 타건만 조회한다. 화음에서는 광량이 과해지지 않게 포화시킨다.
+function accentAt(notes: Piece['notes'], m: number) {
+  let lo = 0, hi = notes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (notes[mid].t <= m) lo = mid + 1;
+    else hi = mid;
+  }
+  let energy = 0;
+  for (let i = lo - 1; i >= 0; i--) {
+    const age = m - notes[i].t;
+    if (age > 0.66) break;
+    energy += notes[i].v * ss(age, 0, 0.055) * (1 - ss(age, 0.055, 0.66));
+  }
+  return 1 - Math.exp(-energy);
+}
+
+export function stageBeat(piece: Piece, m: number, lastNote: number, motion: boolean): Beat {
+  const t = Math.max(0, m);
+  const i = piece.barAt(t);
+  const start = piece.bars[i];
+  const end = piece.bars[i + 1] ?? piece.length;
+  const a = Math.floor(t * 4) / 4;
+  return {
+    t: m, motion,
+    bar: i + 1,
+    phase: clamp((t - start) / Math.max(0.01, end - start), 0, 1),
+    level: lerp(piece.level(a), piece.level(a + 0.25), ss(t, a, a + 0.25)),
+    accent: motion ? accentAt(piece.notes, m) : 0,
+    stage: ss(m, -LEAD, -0.6) * (1 - 0.32 * ss(m, lastNote + 2.5, piece.length + TAIL)),
+  };
+}
+
+/** 자동 시점만 사용한다. 객석·건반·따라 치기·표지는 사용자가 고른 구도를 유지한다. */
+export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number, lastNote: number, aspect: number, hx: number, reduced: boolean) {
+  const { cue, u } = cueAt(dir.cues, m);
+  const pose = cameraForCue(cue, u, aspect, hx, reduced);
+  // 기존 고정 컷의 마지막이 손 클로즈업이어도, 여운을 들으며 손을 내릴 때는 전신을 보인다.
+  if (!dir.scripted && m > lastNote - 2 && (m <= lastNote + 2.35 || reduced)) {
+    return {
+      pose: legacyShotPose('hero', 0.5, aspect, hx, reduced),
+      cue: { ...cue, shot: 'hero' as const, role: 'ending' as const },
+    };
+  }
+  if (reduced) return { pose, cue };
+  const k = clamp((1.6 - aspect) / 0.95, 0, 1);
+  const d = ss(u, 0, 1);
+  // 두 손이 무릎으로 돌아올 무렵 객석에서 인사를 받는다.
+  if (m > lastNote + 2.35) {
+    const p = V(2.38, 1.23, 0.54).lerp(V(2.7, 1.4, 0.75), k);
+    const t = V(0, 0.86, 0.29);
+    return { pose: { p, t, fov: 34 + 11 * k }, cue: { ...cue, shot: 'hero' as const, role: 'ending' as const } };
+  }
+  if (cue.shot === 'profile') {
+    pose.p.set(1.15, 1.29, -0.32 + 0.10 * d).lerp(V(1.58, 1.25, -0.3), k);
+    pose.t.set(0, 1.005, 0.22);
+    pose.p.lerp(pose.t, 1 - lerp(cue.zoomFrom, cue.zoomTo, d));
+    pose.fov = 34 + 12 * k;
+  } else if (cue.shot === 'hands') {
+    pose.p.lerp(pose.t, (0.03 + 0.06 * d) * (1 - k));
+  } else if (kind === 'puddles' && cue.shot === 'low') {
+    // 세로 화면에서도 왼편 창과 그 아래 물결을 한 프레임에 담는다.
+    pose.p.lerp(V(3.18, 1.02, 0.84 + d * 0.10), k);
+    pose.t.lerp(V(-0.26, 0.93, 0.43), k);
+    pose.t.z += 0.14 * (1 - k);
+    pose.fov += 3;
+  } else if (kind === 'streetlamp' && cue.bar === 43) {
+    pose.p.set(3.4, 1.18, 1.55).lerp(V(3.66, 1.45, 1.69), k);
+    pose.t.set(-0.28, 1.07, -0.45).lerp(V(-0.22, 0.99, -0.19), k);
+    pose.p.lerp(pose.t, 1 - lerp(cue.zoomFrom, cue.zoomTo, d));
+    pose.fov = 41 + 9 * k;
+  } else if (kind === 'waltz' && cue.shot === 'hero') {
+    pose.p.set(3.7, 1.02, 1.68).lerp(V(3.52, 1.27, 1.95), k);
+    pose.t.set(-0.72, 1.06, -0.55).lerp(V(-0.44, 1.03, -0.28), k);
+    pose.fov = 39 + 9 * k;
+  }
+  if (m < 1.8) {
+    const intro: CameraPose = { p: V(2.7, 1.26, 2), t: V(0.16, 0.94, 0.02), fov: 40 + 10 * k };
+    const blend = 1 - ss(m, -1.6, 1.8);
+    pose.p.lerp(intro.p, blend);
+    pose.t.lerp(intro.t, blend);
+    pose.fov = lerp(pose.fov, intro.fov, blend);
+  }
+  return { pose, cue };
+}

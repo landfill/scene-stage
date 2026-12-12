@@ -1,6 +1,6 @@
 // 곡마다의 연출표: 같은 로우폴리 공연장, 곡마다 빛의 색과 연주자가 다르다.
 import type { ComicStyleConfig } from './comic-shader';
-import type { DirectionScript, ShotId } from './direction';
+import type { DirectionScript, ExpressionProfile, ShotId } from './direction';
 import type { Look } from './pianist';
 import type { PropKind } from './props';
 import type { Mood } from './sets';
@@ -33,6 +33,8 @@ export interface Staging {
   prop: PropKind;
   /** 곡별 연출 대본(카메라 큐·연주자 표현 강도·무대 분위기). 없으면 기존 shots/cutBars 고정 규칙을 쓴다(#144) */
   direction?: DirectionScript;
+  /** 고정 컷을 쓰는 곡의 연주 동작 */
+  expression?: Partial<ExpressionProfile>;
   /** 연주자 3D 코믹 잉크선·하프톤 표현 설정(#147). 없으면 기존 로우폴리 PBR 표현을 쓴다 */
   comic?: ComicStyleConfig;
 }
@@ -48,7 +50,7 @@ export const STAGING: Record<string, Staging> = {
     title: '창가에 접어 둔 햇살',
     en: 'Window Light',
     by: COMPOSER,
-    look: { skin: '#efcdb4', lip: '#b8605a', hair: '#7a3e1e', hairStyle: 'bun', top: '#e9dcc0', topKind: 'dress', accent: '#b08a46', shirt: '#d8b26a', bottom: '#e6d8ba', skirt: true, shoe: '#2a1e18' },
+    look: { skin: '#efcdb4', lip: '#b8605a', hair: '#7a3e1e', hairStyle: 'bun', build: 0.96, top: '#e9dcc0', topKind: 'dress', accent: '#b08a46', shirt: '#d8b26a', bottom: '#e6d8ba', skirt: true, shoe: '#2a1e18' },
     // 낮의 창가: 상아빛 스포트라이트, 밝은 채움빛, 옅은 나무
     mood: { key: '#fff2d8', keyI: 88, up: '#ffd8a0', fill: '#fff0dc', fillI: 1.0, rim: '#ffe6c0', floor: '#8a5430', wall: '#7a4e2e' },
     tint: '#ffe8c8',
@@ -57,13 +59,14 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 6,
     cover: { at: 24, p: [-2.1, 2.6, 2.3], t: [0.05, 0.74, -0.35], fov: 44 },
     prop: 'window',
+    expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15 },
   },
   'sunlight-in-the-fold': {
     sheet: 109,
     title: '볕이 접힌 편지',
     en: 'Sunlight in the Fold',
     by: COMPOSER,
-    look: LETTER_MAN,
+    look: { ...LETTER_MAN, build: 1.03 },
     // 꿀빛 오후: 짙은 호박색 업라이트와 채움빛
     mood: { key: '#ffcc78', keyI: 85, up: '#ff9030', fill: '#ffa850', fillI: 0.72, rim: '#ffb060', floor: '#6a3818', wall: '#7a4420' },
     tint: '#ffe0b8',
@@ -72,6 +75,7 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 6,
     cover: { at: 30, p: [1.05, 1.32, 0.42], t: [-0.2, 0.9, -0.18], fov: 40 },
     prop: 'letter',
+    expression: { sway: 1.08, nod: 0.86, lean: 1.14, crescendoLean: 0.032, phraseBars: 4 },
   },
   'la-lampe': {
     sheet: 108,
@@ -79,7 +83,7 @@ export const STAGING: Record<string, Staging> = {
     en: 'La lampe à la fenêtre',
     lang: 'fr',
     by: COMPOSER,
-    look: { skin: '#f0caa8', lip: '#b0504a', hair: '#1e120c', hairStyle: 'bob', top: '#1e3a2e', topKind: 'dress', accent: '#c9a050', shirt: '#c9a050', bottom: '#1c3428', skirt: true, shoe: '#120c0a' },
+    look: { skin: '#f0caa8', lip: '#b0504a', hair: '#1e120c', hairStyle: 'bob', build: 1.02, top: '#1e3a2e', topKind: 'dress', accent: '#c9a050', shirt: '#c9a050', bottom: '#1c3428', skirt: true, shoe: '#120c0a' },
     // 밤의 등불: 남빛 방에 호박빛 등 하나(업라이트·채움빛·테두리빛이 푸르다)
     mood: { key: '#ffb466', keyI: 66, up: '#3a5ad0', fill: '#3a4ea0', fillI: 0.5, rim: '#6a8ae8', floor: '#3e2618', wall: '#2c2640' },
     tint: '#f0e4d8',
@@ -88,13 +92,14 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 6,
     cover: { at: 26, p: [5.2, 3.0, 5.0], t: [-0.25, 0.7, -0.45], fov: 30 },
     prop: 'lamp',
+    expression: { sway: 1.22, lean: 1.15, nod: 1.14, crescendoLean: 0.045, softHeadBow: 0.054 },
   },
   'evening-chorale': {
     sheet: 107,
     title: '저녁 종소리',
     en: 'Evening Chorale',
     by: COMPOSER,
-    look: { skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', ...TUX },
+    look: { skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', build: 1.1, ...TUX },
     // 저녁 노을: 보랏빛 벽, 산호빛 채움빛
     mood: { key: '#ffb08a', keyI: 76, up: '#a050e0', fill: '#ff8a70', fillI: 0.6, rim: '#d090ff', floor: '#5a2a30', wall: '#3e2650' },
     tint: '#ffd8c0',
@@ -103,13 +108,14 @@ export const STAGING: Record<string, Staging> = {
     cutBars: 4,
     cover: { at: 22, p: [-1.4, 0.55, 3.6], t: [0.1, 1.35, -0.4], fov: 42 },
     prop: 'bells',
+    expression: { sway: 0.76, breath: 1.26, phraseBars: 4, lean: 0.84, nod: 0.64, phraseLift: 0.038 },
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡. 3/8 Andante dolce, 4마디 도입 뒤 8마디 프레이즈
   'slow-afternoon-waltz': {
     title: '느린 오후의 왈츠',
     en: 'Slow Afternoon Waltz',
     by: COMPOSER,
-    look: { skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
+    look: { skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', build: 0.92, top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
     // 맑은 오후: 하늘빛 업라이트와 채움빛, 푸른 잿빛 벽
     mood: { key: '#fff4e2', keyI: 80, up: '#9cc4ff', fill: '#c4dcf8', fillI: 0.9, rim: '#e0eeff', floor: '#7a4a2c', wall: '#4a5a70' },
     tint: '#fff0dc',
@@ -119,6 +125,7 @@ export const STAGING: Record<string, Staging> = {
     cutFrom: 4,
     cover: { at: 28, p: [1.2, 4.5, 2.1], t: [-0.15, 0.4, -0.45], fov: 42 },
     prop: 'waltz',
+    expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42 },
   },
   // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정(41마디 f)·48마디 rit.·코다(49마디 Più lento/morendo, 52마디).
   // 가로등 호박빛 스포트라이트·푸른 황혼 채움빛·장밋빛 테두리광에 곡별 연출 대본(#144)과 뉴 유니버스풍 3D 코믹 표현(#147)을 적용한다
@@ -132,6 +139,7 @@ export const STAGING: Record<string, Staging> = {
       lip: '#a65a52',
       hair: '#3e251a',
       hairStyle: 'wavy',
+      build: 1.03,
       top: '#282236',
       topKind: 'tuxedo',
       accent: '#ffb468',
@@ -166,6 +174,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 33, shot: 'lid', move: 'push', role: 'body' },
         { bar: 37, shot: 'profile', move: 'push', role: 'body', zoomFrom: 1.04, zoomTo: 0.94, ease: 'smooth' },
         { bar: 41, shot: 'hands', move: 'push', role: 'climax', zoomFrom: 1.04, zoomTo: 0.9, fovDelta: -2, ease: 'smooth' },
+        { bar: 43, shot: 'hero', move: 'pull', role: 'climax', zoomFrom: 0.94, zoomTo: 1.04 },
         { bar: 45, shot: 'profile', move: 'pull', role: 'climax', zoomFrom: 0.95, zoomTo: 1.08, ease: 'smooth' },
         { bar: 48, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: 1.02, zoomTo: 1.14, ease: 'linear' },
         { bar: 49, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: 1.14, zoomTo: 1.48, ease: 'out' },
@@ -213,6 +222,7 @@ export const STAGING: Record<string, Staging> = {
       lip: '#783c2a',
       hair: '#241d36',
       hairStyle: 'afro',
+      build: 1.08,
       top: '#383452',
       topKind: 'tuxedo',
       accent: '#18e4ff',

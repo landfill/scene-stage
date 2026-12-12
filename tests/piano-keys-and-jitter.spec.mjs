@@ -125,7 +125,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       man.root.position.copy(PIANIST_AT);
@@ -268,7 +268,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       const solo = new Pianist(
@@ -278,7 +278,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       seq.root.position.copy(PIANIST_AT);
@@ -328,7 +328,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       man.root.position.copy(PIANIST_AT);
@@ -395,7 +395,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       man.root.position.copy(PIANIST_AT);
@@ -423,7 +423,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       man.root.position.copy(PIANIST_AT);
@@ -479,7 +479,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         false,
         undefined,
         undefined,
-        stage.direction?.expression,
+        stage.direction?.expression ?? stage.expression,
         stage.comic,
       );
       man.root.position.copy(PIANIST_AT);

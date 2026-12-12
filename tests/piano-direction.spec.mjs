@@ -166,6 +166,7 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(byBar.get(37)).toMatchObject({ shot: 'profile', move: 'push' });
     expect(byBar.get(41)).toMatchObject({ shot: 'hands', role: 'climax', move: 'push' });
     expect(byBar.get(41).start).toBeCloseTo(114.577, 3);
+    expect(byBar.get(43)).toMatchObject({ shot: 'hero', role: 'climax', move: 'pull' });
     expect(byBar.get(45)).toMatchObject({ shot: 'profile', role: 'climax', move: 'pull' });
     expect(byBar.get(48)).toMatchObject({ shot: 'hero', role: 'ritardando', move: 'pull' });
     expect(byBar.get(48).start).toBeCloseTo(133.301, 3);
@@ -627,6 +628,11 @@ test('브라우저: 기억의 거리 ?q=low 저품질 분기·순차/탐색 49�
   await expect(pr).toHaveAttribute('data-shot', 'hands');
   await expect(pr).toHaveAttribute('data-cue-role', 'climax');
 
+  await seekTo(121);
+  await expect(pr).toHaveAttribute('data-cue-bar', '43');
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'climax');
+
   await seekTo(134.5);
   await expect(pr).toHaveAttribute('data-cue-bar', '48');
   await expect(pr).toHaveAttribute('data-shot', 'hero');
@@ -646,5 +652,35 @@ test('브라우저: 기억의 거리 ?q=low 저품질 분기·순차/탐색 49�
     await venue.locator('.v-ctrls button[data-c="camera"][data-v="wide"]').click();
     await expect(pr).toHaveAttribute('data-shot', 'hero');
   }
+  expect(errors).toEqual([]);
+});
+
+test('브라우저: 느린 오후의 왈츠의 시작·창가·인사 사이를 이동해도 사용자가 고른 건반 구도를 유지한다', async ({ page, isMobile }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  const quality = isMobile ? 'low' : 'high';
+  const venue = await enterRecital(page, '/works/slow-afternoon-waltz/play?npc=0&q=' + quality);
+  const pr = venue.locator('.pr');
+  await expect(pr).toHaveAttribute('data-quality', quality);
+  await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  const seek = async (deckTime) => {
+    await venue.locator('.v-seek').evaluate((el, time) => {
+      el.value = String(time);
+      el.dispatchEvent(new Event('change'));
+    }, deckTime);
+  };
+  await seek(35 + LEAD);
+  await expect(pr).toHaveAttribute('data-cue-bar', '21');
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await seek(134 + LEAD);
+  await expect(pr).toHaveAttribute('data-cue-role', 'ending');
+  await venue.evaluate((v) => (v.dataset.ui = 'show'));
+  await venue.locator('.v-ctrls button[data-c="camera"][data-v="hands"]').click();
+  await expect(pr).toHaveAttribute('data-shot', 'hands');
+  await seek(0.5);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(pr).toHaveAttribute('data-shot', 'hands');
+  await expect(pr).not.toHaveAttribute('data-cue-role', 'ending');
   expect(errors).toEqual([]);
 });

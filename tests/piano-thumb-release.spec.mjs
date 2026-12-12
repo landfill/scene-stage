@@ -17,7 +17,7 @@ for (const [slug, side, start, end] of [
     test.skip(isMobile, '모델 검증은 한 번만 한다');
     const piece = readPiece(JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url))));
     const stage = STAGING[slug];
-    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, stage.direction?.expression, stage.comic);
+    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, stage.direction?.expression ?? stage.expression, stage.comic);
     man.root.position.set(-0.03, 0, 0.44);
     const seg = digits[side][0].segments[2];
     const bone = man.root.getObjectByName(seg.name);
