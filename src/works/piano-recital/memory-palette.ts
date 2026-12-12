@@ -2,6 +2,55 @@
 // 모양이 한 화소보다 작아질 때는 평균색으로 수렴시킨다.
 import * as T from 'three';
 
+// 얼굴 좌표계(mm)에서 목과 뒤통수의 명암을 한 번에 정의한다.
+// 턱 아래와 머리카락 밑의 그림자는 서로 이어지며 목덜미에 가로선이 남지 않는다.
+const nape = /* glsl */ `
+  vec3 napeColor(vec3 p) {
+    float back = smoothstep(-32.,45.,p.z);
+    float key = smoothstep(-27.,26.,p.x+.30*p.z);
+    float muscle = abs(p.x)-.25*(p.y+96.);
+    float hair = smoothstep(-82.,-40.,p.y + .19*p.z);
+    float jaw = smoothstep(-105.,-58.,p.y-.52*p.z) * (1.-back);
+    vec3 light = vec3(.605,.218,.137);
+    vec3 mid = vec3(.325,.083,.079);
+    vec3 skin = mix(mid,light,.78*key);
+    skin *= .90 + .10*smoothstep(43.,51.,muscle);
+    vec3 shadow = mix(vec3(.115,.032,.052),vec3(.26,.066,.071),key);
+    float shade = max(jaw,hair);
+    // 뒷머리가 끝나는 부분에 얕은 그림자를 남긴다.
+    shade = max(shade, .94 * back * smoothstep(-88.,-57.,p.y));
+    return mix(skin,shadow,shade);
+  }`;
+
+export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3) {
+  // 두상과 같은 원점과 Y축 회전으로 변환한 뒤, 피부에 고정된 좌표를 스키닝 전에 읽는다.
+  const toHead = bindHead.clone().multiply(new T.Matrix4().makeTranslation(offset)).invert();
+  return new T.ShaderMaterial({
+    uniforms: { toHead: { value: toHead } },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <skinning_pars_vertex>
+      uniform mat4 toHead;
+      varying vec3 point;
+      void main(){
+        vec3 local = (toHead*vec4(position,1.)).xyz;
+        point = local * vec3(-1000.,1000.,-1000.);
+        #include <begin_vertex>
+        #include <skinbase_vertex>
+        #include <skinning_vertex>
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed,1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 point;
+      ${nape}
+      void main(){
+        gl_FragColor = vec4(napeColor(point),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 export function portraitSkin(variant: number) {
   return new T.ShaderMaterial({
     uniforms: { warmth: { value: [0.5, 1, 0][variant] } },
@@ -19,6 +68,7 @@ export function portraitSkin(variant: number) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed,1.);
       }`,
     fragmentShader: /* glsl */ `
+      ${nape}
       uniform float warmth;
       varying vec3 point, n, worldN, eye;
       float ellipse(vec2 p, vec2 center, vec2 radius){
@@ -69,7 +119,10 @@ export function portraitSkin(variant: number) {
         float edge = 1. - max(0.,dot(W,normalize(eye)));
         c += mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08)) *
              band(edge,.73)*smoothstep(-.5,.35,N.y+.41*abs(N.x));
-        gl_FragColor = vec4(c,1.);
+        // 귀 밑부터 턱의 뒷면까지 목과 같은 명암으로 천천히 바꾼다.
+        float under = smoothstep(16.,39.,-p.y);
+        float seam = smoothstep(30.,44.,.9*point.z - p.y) * under;
+        gl_FragColor = vec4(mix(c, napeColor(point), seam),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -124,7 +177,7 @@ export function portraitOutline() {
       void main(){
         #include <begin_vertex>
         #include <morphtarget_vertex>
-        float throat = smoothstep(.045,.068,-position.y) * smoothstep(-.063,-.027,position.z);
+        float throat = smoothstep(.015,.040,-position.y) * smoothstep(-.063,-.028,position.z);
         float dist = length((modelViewMatrix*vec4(transformed,1.)).xyz);
         transformed += normal * .00245 * (1.-throat) * clamp(.48*dist,.72,1.55);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed,1.);

@@ -12,6 +12,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { BW, WW, KEY_TOP, keyX, keySurface, isBlack, damperTip } from './piano';
 import type { Piece } from './piece';
 import { memoryPortrait } from './memory-face';
+import { portraitNeck } from './memory-palette';
 import { greetingAt, lowerArms, stepToBench } from './greeting';
 import {
   ComicKeyShadows,
@@ -74,6 +75,7 @@ export const HIP_Y = 0.555;
 const CHEST_UP = 0.24,
   NECK_UP = 0.215,
   HEAD_UP = 0.075;
+const HEAD_OFFSET = V(0, 0.105, 0.004);
 const SH = V(0.178, 0.178, 0.006); // 가슴뼈 기준 어깨
 const UPPER = 0.29,
   FORE = 0.262;
@@ -578,26 +580,20 @@ export class Pianist {
         throat(-0.003, 0.005, 0.048, 0.05, 0.28),
         throat(0.01, 0.007, 0.048, 0.052, 0.48),
         throat(0.022, 0.009, 0.049, 0.055, 0.69),
-        throat(0.036, 0.009, 0.05, 0.057, 0.88),
-        throat(0.05, 0.008, 0.05, 0.058, 1),
+        // 귀 뒤에서 뒤통수 쪽으로 갈수록 단면의 중심도 뒤로 보낸다.
+        // 두상에 닿을 때까지 곡률을 맞춘 뒤 마지막 두 단면을 안쪽에 묻는다.
+        throat(0.035, 0.007, 0.0492, 0.0565, 0.88),
+        throat(0.041, 0.006, 0.0499, 0.057, 0.98),
+        throat(0.046, 0.005, 0.0508, 0.058, 1),
+        throat(0.051, 0.004, 0.052, 0.06, 1),
+        throat(0.056, 0.003, 0.0535, 0.063, 1),
+        throat(0.06, 0.003, 0.055, 0.066, 1),
+        throat(0.064, 0.002, 0.052, 0.058, 1),
         throat(0.068, 0.007, 0.047, 0.055, 1),
       ];
-      // 턱선 아래에서만 짙어지는 피부색. 역면 윤곽선은 옷깃과 턱이 만나는 내부 경계에 그리지 않는다.
+      // 목과 두상이 같은 좌표에서 피부색과 그림자를 계산한다.
       const g = loft(bridge, n, false, false);
-      const colors: number[] = [];
-      const light = new THREE.Color('#df8d69'), shadow = new THREE.Color('#9e4f4e'), dark = new THREE.Color('#652f3e');
-      for (let j = 0; j < bridge.length; j++) {
-        for (let i = 0; i < n; i++) {
-          const theta = i * 2 * Math.PI / n;
-          const side = -Math.cos(theta), front = Math.sin(theta);
-          const shade = ss(j + front * 1.8, 4.7, 6.3);
-          const lit = ss(side - front * 0.4, -0.07, 0.16);
-          const pigment = shadow.clone().lerp(light, 0.82 * lit).lerp(dark, shade * 0.86);
-          colors.push(pigment.r, pigment.g, pigment.b);
-        }
-      }
-      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      const neckSkin = new THREE.MeshBasicMaterial({ vertexColors: true });
+      const neckSkin = portraitNeck(R.b('head').matrixWorld, HEAD_OFFSET);
       this.disposables.push(neckSkin);
       this.bindMesh(g, neckSkin).name = 'portrait-neck';
     } else {
@@ -960,7 +956,9 @@ export class Pianist {
         const collarAt = (x: number, z: number, k: number) => {
           const front = Math.max(0, z);
           const height = 0.475 + 0.046 * k - 0.014 * front - 0.01 * front * front;
-          return V(x * lerp(0.073, 0.054, k), height - CHEST_UP, z * lerp(0.08, 0.056, k) + 0.005);
+          // 뒷깃의 밑단만 재킷 안으로 접어 등 중앙에서 흰 천이 드러나지 않게 한다.
+          const tuck = 0.016 * Math.max(0, -z) * (1 - k) ** 2;
+          return V(x * lerp(0.073, 0.054, k), height - CHEST_UP, z * lerp(0.08, 0.056, k) + 0.005 + tuck);
         };
         if (portrait) {
           // 셔츠가 옷깃 아래로 겹쳐 들어가도록 목에서 허리까지 한 장으로 잇는다.
@@ -1205,7 +1203,7 @@ export class Pianist {
     const L = this.look;
     const traits = faceTraits(L, this.piece.title);
     const head = new THREE.Group();
-    head.position.set(0, 0.105, 0.004);
+    head.position.copy(HEAD_OFFSET);
     head.rotation.y = Math.PI;
     this.rig.b('head').add(head);
     // 다음 악구로 넘어가기 직전에 깜박인다. 긴 악구에서는 중간의 마디 경계도 사용한다.

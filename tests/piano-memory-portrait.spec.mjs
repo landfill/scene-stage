@@ -64,6 +64,52 @@ test('기억의 거리에서 움직이는 목이 턱과 셔츠 깃 안으로 이
   }
 });
 
+test('뒤와 양쪽 사선에서 목덜미와 뒤통수의 겉면이 꺾이거나 다시 돌출되지 않는다', () => {
+  for (const high of [false, true]) {
+    const { update, mesh, face, dispose } = fixture(stage.look.portrait, high);
+    const neck = mesh('portrait-neck');
+    try {
+      for (const t of [-1.14, 114.63, 126.3, last + 1.5]) {
+        update(t);
+        neck.computeBoundingSphere();
+        for (const deg of [-75, -60, -45, -30, 0, 30, 45, 60, 75]) {
+          const at = `뒤에서 ${deg}°, ${t}s, high=${high}`;
+          const a = deg * Math.PI / 180;
+          const outward = new Vector3(Math.sin(a), 0, Math.cos(a)).transformDirection(face.matrixWorld);
+          const ray = new Raycaster(undefined, outward.clone().negate(), 0, 0.15);
+          const hit = obj => (ray.intersectObject(obj, false)[0]?.distance ?? Infinity) * 1000;
+          const radius = [];
+          let onHead = false, buried = -Infinity;
+          for (let y = -90; y <= -28; y++) {
+            // 꼭짓점과 일치하지 않게 중심을 0.02mm 비켜, 드러나는 피부의 깊이를 1mm 간격으로 잰다.
+            ray.ray.origin.set(0.00002, y / 1000, 0).applyMatrix4(face.matrixWorld).addScaledVector(outward, 0.15);
+            const head = hit(face), nape = hit(neck);
+            if (Number.isFinite(nape)) buried = nape - head;
+            if (nape < head && onHead) throw Error(at + ' 목이 뒤통수를 뚫고 나옴 ' + y);
+            onHead = head < nape;
+            radius.push(150 - Math.min(head, nape));
+          }
+          expect(Math.min(...radius), at).toBeGreaterThan(20);
+          expect(buried, at + ' 목 끝단 매입 깊이(mm)').toBeGreaterThan(2);
+          // 3mm씩 양쪽에서 잰 기울기 변화. 직선으로 이어 붙인 목과 턱의 경계는 최대 45°였다.
+          let bend = 0, step = 0;
+          for (let i = 1; i < radius.length; i++) {
+            step = Math.max(step, Math.abs(radius[i] - radius[i - 1]));
+            if (i < 3 || i + 3 >= radius.length) continue;
+            const before = Math.atan2(radius[i] - radius[i - 3], 3);
+            const after = Math.atan2(radius[i + 3] - radius[i], 3);
+            bend = Math.max(bend, Math.abs(after - before) * 180 / Math.PI);
+          }
+          expect(step, at + ' 최대 깊이 변화(mm)').toBeLessThan(2);
+          expect(bend, at + ' 최대 꺾임(°)').toBeLessThan(25);
+        }
+      }
+    } finally {
+      dispose();
+    }
+  }
+});
+
 test('기억의 거리만 새 얼굴을 사용하고 코믹 모드를 끄면 기존 모델로 돌아간다', () => {
   expect(Object.keys(STAGING).filter(k => STAGING[k].look.portrait !== undefined)).toEqual([slug]);
   expect(stage.look.portrait).toBe(0);

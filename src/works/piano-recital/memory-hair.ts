@@ -183,6 +183,16 @@ export function memoryHair(
     lock(5, 3, 0, [23,76,-83], [53,55,-87], [56,34,-78], [51,27,-75]);
   }
 
+  // 귀 뒤에서 목덜미로 가늘어지는 잔머리. 아래 경계가 일직선으로 끊기지 않게 한다.
+  lock(17, 8, 0, [-26,32,95], [-8,6,104], [5,-25,94], [4,-51,69], [-6,-65,53]);
+  for (const s of [-1, 1]) {
+    lock(12, 7, 0, [s*16,-12,90], [s*26,-39,78], [s*22,-54,62], [s*13+3,-66+2*s,52]);
+    lock(9, 5, 0, [s*52,-12,70], [s*43,-37,63], [s*36,-51,50], [s*28+2,-62,45]);
+    lock(6, 4, 0, [s*69,-9,34], [s*60,-32,42], [s*50,-46,33], [s*42,-58,30]);
+    lock(3, 2, 0, [s*64,-20,33], [s*61,-38,32], [s*50,-50,26]);
+    lock(2, 1.3, 0, [s*23,-42,74], [s*18,-58,59], [s*8+3,-68,53]);
+  }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
