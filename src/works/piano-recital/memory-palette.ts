@@ -53,7 +53,7 @@ export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3) {
 
 export function portraitSkin(variant: number) {
   return new T.ShaderMaterial({
-    uniforms: { warmth: { value: [0.5, 1, 0][variant] } },
+    uniforms: { lamp: { value: 0 }, warmth: { value: [0.5, 1, 0][variant] } },
     vertexShader: /* glsl */ `
       #include <common>
       #include <morphtarget_pars_vertex>
@@ -69,7 +69,7 @@ export function portraitSkin(variant: number) {
       }`,
     fragmentShader: /* glsl */ `
       ${nape}
-      uniform float warmth;
+      uniform float warmth, lamp;
       varying vec3 point, n, worldN, eye;
       float ellipse(vec2 p, vec2 center, vec2 radius){
         vec2 v = (p-center)/radius;
@@ -119,6 +119,9 @@ export function portraitSkin(variant: number) {
         float edge = 1. - max(0.,dot(W,normalize(eye)));
         c += mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08)) *
              band(edge,.73)*smoothstep(-.5,.35,N.y+.41*abs(N.x));
+        // 고개를 들어 가로등을 보면 볼과 콧등에 호박빛이 닿는다.
+        float light = dot(W,normalize(vec3(-.76,.32,-.60)));
+        c += lamp * vec3(.40,.16,.045) * smoothstep(.28,.94,light) * front * (1.-.8*hair);
         // 귀 밑부터 턱의 뒷면까지 목과 같은 명암으로 천천히 바꾼다.
         float under = smoothstep(16.,39.,-p.y);
         float seam = smoothstep(30.,44.,.9*point.z - p.y) * under;

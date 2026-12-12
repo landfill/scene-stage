@@ -9,6 +9,7 @@ import { buildMemoryStreet } from './memory-street';
 import { buildRainReflections } from './rain-reflections';
 import type { Piece } from './piece';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Beat, Mood, SetPiece } from './sets';
 import type { Materials } from './styles';
 
@@ -244,11 +245,26 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
       box.rotation.y = Math.PI / 4;
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 8), iron);
       ring.position.y = 3.4;
-      post.add(base, pole, cap, box, ring);
+      // 등갓 꼭지와 유리창 틀을 기존 쇠붙이와 한 번에 그린다.
+      const trim = [
+        new THREE.SphereGeometry(.034, 8, 6).translate(0, 3.88, 0),
+        new THREE.CylinderGeometry(.19, .19, .023, 4).rotateY(Math.PI / 4).translate(0, 3.705, 0),
+        ...[-1, 1].flatMap(x => [-1, 1].map(z =>
+          new THREE.CylinderGeometry(.009, .008, .316, 6)
+            .rotateZ(-x * .118).rotateX(z * .118).translate(x * .089, 3.56, z * .089))),
+      ];
+      const parts = [base, pole, cap, ring].map<THREE.BufferGeometry>(mesh => {
+        mesh.updateMatrix();
+        return mesh.geometry.applyMatrix4(mesh.matrix);
+      }).concat(trim);
+      post.add(new THREE.Mesh(mergeGeometries(parts), iron), box);
+      parts.forEach(part => part.dispose());
       g.add(keep(post));
       const pt = tex(poolTex());
       const glow = keep(halo(pt, '#ffc890', 0.9, 0.55));
       glow.position.set(at.x, 3.56 * 0.6, at.z);
+      // 원경의 하늘과 건물 위에 번짐이 남도록 한다.
+      glow.renderOrder = 4;
       const pool = keep(floorLight(pt, '#ffc890', 2.2, 2.2, 0.3));
       pool.position.x = at.x + 0.3;
       pool.position.z = at.z + 0.3;
@@ -257,9 +273,11 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
       g.add(glow, pool, light);
       update = (b) => {
         const k = on(b);
-        light.intensity = 3.5 * k;
-        (glow.material as THREE.SpriteMaterial).opacity = 0.55 * k;
-        (pool.material as THREE.MeshBasicMaterial).opacity = 0.3 * k;
+        const dusk = b.memoryGlow ?? 0;
+        light.intensity = (3.5 + 5 * dusk) * k;
+        glow.scale.setScalar(0.9 + 0.5 * dusk);
+        glow.material.opacity = (0.55 + 0.22 * dusk) * k;
+        pool.material.opacity = (0.3 + 0.18 * dusk) * k;
       };
       break;
     }

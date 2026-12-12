@@ -208,11 +208,13 @@ export function buildMemoryStreet(scene: THREE.Scene, high: boolean): SetPiece {
   return {
     update(b) {
       const bar = b.bar + b.phase;
-      group.visible = b.motion && bar > 37 && bar < 50;
+      // 끝화음에 같은 거리가 잠시 돌아온다. 원경의 등은 낮춰 무대 가로등에 시선을 남긴다.
+      const echo = b.memoryGlow ?? 0;
+      group.visible = b.motion && ((bar > 37 && bar < 50) || echo > 0);
       if (!group.visible) return;
-      sky.opacity = ss(bar, 37, 39.4) * (1 - ss(bar, 48, 50));
-      street.opacity = ss(bar, 37.7, 40) * (1 - ss(bar, 47.6, 49.5));
-      lamps.opacity = ss(bar, 38.6, 41) * (1 - ss(bar, 47.1, 49));
+      sky.opacity = Math.max(.72 * echo, ss(bar, 37, 39.4) * (1 - ss(bar, 48, 50)));
+      street.opacity = Math.max(.78 * echo, ss(bar, 37.7, 40) * (1 - ss(bar, 47.6, 49.5)));
+      lamps.opacity = Math.max(.62 * echo, ss(bar, 38.6, 41) * (1 - ss(bar, 47.1, 49)));
       lamps.color.setScalar(.98 + .34 * b.accent);
       street.color.setScalar(.68 + .22 * b.level);
     },

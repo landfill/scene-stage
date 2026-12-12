@@ -18,7 +18,7 @@ import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
 import { createComicUniforms, updateComicCellSize, type ComicStyleConfig } from './comic-shader';
-import { concertCamera, stageBeat, LEAD, TAIL } from './stage-score';
+import { concertCamera, memoryGlow, stageBeat, LEAD, TAIL } from './stage-score';
 import { compileDirection, handCenterAt, legacyShotPose, restAt } from './direction';
 import { autoKeyPressure, buildBench, buildPiano } from './piano';
 import { FollowView } from './follow';
@@ -170,13 +170,15 @@ export function recital(slug: string): Mount {
       // 따라 치기: 누르는 건반을 손 색으로
       const follow = camMode === 'follow';
       if (comicUniforms) comicUniforms.uPlain.value = follow ? 1 : 0;
+      const memoryEnding = S.prop === 'streetlamp' && camMode === 'auto' && !ctx.reducedMotion;
       W.man.update(m, dt, rest, pedal, {
-        plain: follow, reducedMotion: ctx.reducedMotion,
+        plain: follow, reducedMotion: ctx.reducedMotion, memoryEnding,
         ceremony: !ctx.reducedMotion && (camMode === 'auto' || camMode === 'wide'),
       });
       W.pn.mark(follow ? W.follow.paint(m) : null);
       W.pn.update(W.press, W.glow, pedal);
       const beat = stageBeat(W.P, m, W.lastNote, !ctx.reducedMotion && !follow && camMode !== 'cover');
+      if (memoryEnding) beat.memoryGlow = memoryGlow(m - W.lastNote);
       W.set.update(beat);
       W.prop.update(beat);
       // 카메라: 곡을 열 때 만들어 둔 큐 표를 현재 곡 시각으로 조회(추가 렌더 패스 없음, 탐색·순차 재생 동일)
@@ -224,7 +226,7 @@ export function recital(slug: string): Mount {
       post.plain(follow);
       renderer.toneMappingExposure = S.exposure * (follow ? 0.72 : 1);
       // 제목: 처음 몇 초, 끝에 다시
-      const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m, W.lastNote + 2.2, W.lastNote + 3.4));
+      const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m - W.lastNote, memoryEnding ? 3.2 : 2.2, memoryEnding ? 4.4 : 3.4));
       titleEl.style.opacity = String(titleK);
       post.composer.render(dt);
       if (follow) W.follow.draw(m, camera, piano?.rate ?? rate);

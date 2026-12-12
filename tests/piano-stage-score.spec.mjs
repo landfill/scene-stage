@@ -4,7 +4,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { cameraForCue, compileDirection, cueAt, handCenterAt } from '../src/works/piano-recital/direction.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
-import { concertCamera, stageBeat, LEAD, TAIL } from '../src/works/piano-recital/stage-score.ts';
+import { concertCamera, stageBeat, memoryGlow, LEAD, TAIL } from '../src/works/piano-recital/stage-score.ts';
 
 function score(slug) {
   return readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
@@ -66,6 +66,13 @@ test('일곱 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 
         expect(shot(119).cue.shot).toBe('hands');
         expect(shot(121).cue).toMatchObject({ bar: 43, shot: 'hero' });
         expect(shot(125.23).cue.shot).toBe('profile');
+        // 마지막 화음을 놓는 얼굴과 어깨 너머의 가로등을 두 화면비에서 모두 확인한다.
+        expect(shot(last + 1).cue).toMatchObject({ shot: 'profile', role: 'ending' });
+        expect(shot(last + 1, true).cue.role).toBe('coda');
+        check(last + 1, [[-.03, 1.28, .32], [-.03, 1.08, .23]]);
+        expect(shot(last + 2).cue).toMatchObject({ shot: 'hero', role: 'ending' });
+        check(last + 2, [[-.03, 1.23, .32], [-2.2, 2.316, -1.4], [-2.2, 2.04, -1.4]]);
+        expect([memoryGlow(-1.4), memoryGlow(2), memoryGlow(3.4)]).toEqual([0, 1, 0]);
       }
     }
   }
