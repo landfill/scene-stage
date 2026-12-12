@@ -185,14 +185,18 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     const winPre = traceFinger('window-light', 1, 3, 159.4, 159.47);
     expect(winPre.maxRevMm, '창가에 접어 둔 햇살 타건 직전 왕복 펄럭임(mm)').toBeLessThan(3.0);
 
-    // 6-b) slow-afternoon-waltz 28.483~28.517s G#3 타건 준비 중 왼손 엄지 꺾임·복귀(-14.8/+17.9mm) 없음
-    const waltzThumb = traceFinger('slow-afternoon-waltz', 0, 0, 28.483333333333334, 28.516666666666666);
-    expect(waltzThumb.maxStepMm, '느린 오후의 왈츠 28.5s 엄지 준비 최대 이동(mm)').toBeLessThan(8.0);
-    expect(waltzThumb.maxRevMm, '느린 오후의 왈츠 28.5s 엄지 준비 왕복(mm)').toBeLessThan(4.0);
-    for (let k = 1; k < waltzThumb.pts.length; k++) {
-      expect(Math.abs((waltzThumb.pts[k].y - waltzThumb.pts[k - 1].y) * 1000), '엄지 준비 수직 급변 없음').toBeLessThan(
-        5.0,
-      );
+    // 6-b) slow-afternoon-waltz 28.433~28.533s G#3 타건 준비 중 왼손 엄지 핑퐁(+14/-14mm·-14.8/+17.9mm) 없음
+    const waltzThumbPre = traceFinger('slow-afternoon-waltz', 0, 0, 28.433333333333334, 28.5);
+    expect(waltzThumbPre.maxStepMm, '느린 오후의 왈츠 28.433~28.500s 엄지 준비 급변 없음(mm)').toBeLessThan(1.0);
+    const waltzThumb = traceFinger('slow-afternoon-waltz', 0, 0, 28.433333333333334, 28.533333333333335);
+    expect(waltzThumb.maxRevMm, '느린 오후의 왈츠 28.433~28.533s 엄지 준비 왕복 없음(mm)').toBeLessThan(1.0);
+
+    // 6-b2) la-rue-des-souvenirs 122.450~122.517s A4 타건 준비 중 오른손 엄지 53.6mm 왕복(+47/-34mm) 없음
+    const souvThumb = traceFinger('la-rue-des-souvenirs', 1, 0, 122.45, 122.51666666666667);
+    expect(souvThumb.maxStepMm, '기억의 거리 122.45~122.52s 엄지 준비 최대 이동(mm)').toBeLessThan(20.0);
+    expect(souvThumb.maxRevMm, '기억의 거리 122.45~122.52s 엄지 준비 왕복(mm)').toBeLessThan(2.0);
+    for (let k = 1; k < souvThumb.pts.length; k++) {
+      expect((souvThumb.pts[k].z - souvThumb.pts[k - 1].z) * 1000, '엄지 준비 깊이 방향 단조 접근').toBeGreaterThan(0);
     }
 
     // 6-c) la-lampe 99.283~99.367s 화음 유지 중 자유 오른손 중지(R2) 15.5mm 반복 왕복 없음
@@ -412,13 +416,13 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     test.setTimeout(180_000);
     // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm, freeRev10mm] 상한 (수정 전 held 합계: 3021 / 1145 / 307 / 79)
     const bounds = {
-      'window-light': [90, 18, 5, 2, 3],
+      'window-light': [90, 18, 5, 2, 2],
       'sunlight-in-the-fold': [70, 20, 9, 5, 8],
       'la-lampe': [60, 20, 10, 2, 2],
       'evening-chorale': [25, 10, 6, 1, 6],
-      'slow-afternoon-waltz': [40, 22, 15, 2, 38],
-      'la-rue-des-souvenirs': [40, 20, 12, 10, 65],
-      'after-the-rain-corridor': [20, 12, 6, 1, 12],
+      'slow-afternoon-waltz': [40, 22, 15, 2, 32],
+      'la-rue-des-souvenirs': [40, 20, 12, 10, 52],
+      'after-the-rain-corridor': [20, 12, 6, 1, 10],
     };
     const dt = 1 / 60;
     const p = new Vector3(),

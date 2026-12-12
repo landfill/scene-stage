@@ -238,7 +238,12 @@ export function freeArch(
         [0, 1.08],
         [0, 0.75],
       ];
+  let lastWhiteViol = 0,
+    lastBlackViol = 0,
+    lastTipZ = 0;
   const evaluate = (values: number[]) => {
+    lastWhiteViol = 0;
+    lastBlackViol = 0;
     const [yaw, first, pip, dip] = values;
     const front = f
       .clone()
@@ -256,6 +261,7 @@ export function freeArch(
       .applyAxisAngle(axis, segments[2].roll);
     const tx = V().crossVectors(axis, normal);
     const p3 = p2.clone().addScaledVector(axis, segments[2].length);
+    lastTipZ = p3.z + o.z;
     const joints = [p1, p2, p3];
     const displacement = previous ? p3.distanceTo(previous) : 0;
     let violation = Math.max(0, displacement - maxTravel);
@@ -281,7 +287,9 @@ export function freeArch(
       // 자동 운지 타건 직전·해제 직후에는 자신의 대상 건반(dst)이 실제로 눌려 움직이는 높이를 따라 부드럽게 내려가고 올라온다.
       const onDstWhite = dst !== undefined && !dstBlack && dstPressure > 0 && Math.abs(x - dstX) <= WW / 2 + 0.0008;
       const whiteTop = onDstWhite ? keySurface(dst!, z, dstPressure) - 0.0004 : KEY_TOP + 0.0002;
-      violation = Math.max(violation, Math.min(whiteTop - y, z + 0.151, 0.001 - z));
+      const wv = Math.min(whiteTop - y, z + 0.151, 0.001 - z);
+      if (wv > lastWhiteViol) lastWhiteViol = wv;
+      violation = Math.max(violation, wv);
       if (z > (dstPressure > 0 ? -0.0548 : -0.054)) return;
       const blackPad = dstPressure > 0 ? 0.00005 : 0.00045;
       const blackZEdge = dstPressure > 0 ? -0.0548 : -0.054;
@@ -290,10 +298,9 @@ export function freeArch(
         const blackTop = isDstKey
           ? keySurface(dst!, z, dstPressure) + 0.00005
           : KEY_TOP + (dstPressure > 0 ? 0.01805 : 0.0185);
-        violation = Math.max(
-          violation,
-          Math.min(BW / 2 + blackPad - Math.abs(k - x), blackTop - y, z + 0.151, blackZEdge - z),
-        );
+        const bv = Math.min(BW / 2 + blackPad - Math.abs(k - x), blackTop - y, z + 0.151, blackZEdge - z);
+        if (bv > lastBlackViol) lastBlackViol = bv;
+        violation = Math.max(violation, bv);
       }
     };
 
@@ -309,6 +316,9 @@ export function freeArch(
     return violation + 0.005 * Math.max(0, displacement - 0.60 * maxTravel);
   };
   let best = evaluate(angles);
+  const initWhiteViol = lastWhiteViol,
+    initBlackViol = lastBlackViol,
+    initTipZ = lastTipZ;
   if (best > 0) {
     const ideal = angles.slice();
     const penalty = (v: number[]) =>
@@ -352,6 +362,16 @@ export function freeArch(
     ]) {
       accept(refineSeed(ideal.slice(), firstStep, minStep));
       if (bestViol < 0.000001) break;
+    }
+    // 엄지가 초기 자세에서 흰·검은 건반 모서리에 동시에 걸리면 max(흰, 검은)에 검은 건반 기울기가 가려져
+    // 프레임마다 ±14mm 위·아래 해로 핑퐁하므로, ±0.12 rad 요 이웃 시드를 함께 비교해 변형이 작은 쪽을 일관되게 고른다.
+    if (!i && initWhiteViol > 0 && initBlackViol > 0 && initTipZ > -0.054 && best > 0.000012) {
+      accept(
+        refineSeed([clamp(ideal[0] - 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
+      );
+      accept(
+        refineSeed([clamp(ideal[0] + 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
+      );
     }
     // 3.5단계: 움직이는 건반(dstPressure > 0) 위의 비엄지 손가락이 흑건반 회피로 크게 펴지며(angles[2] < ideal[2] - 0.1) 들릴 때는,
     // 자연스럽게 한 단계 더 굽힌 아치 시드도 비교해 변형이 작은 쪽을 선택해 해제 직후 상하 왕복을 막는다.
