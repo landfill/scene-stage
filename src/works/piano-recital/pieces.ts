@@ -236,7 +236,7 @@ export const STAGING: Record<string, Staging> = {
     shots: ['hero', 'profile', 'hero', 'hands', 'hero', 'lid', 'hands', 'hero'],
     cutBars: 4,
     cutFrom: 4,
-    cover: { at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 },
+    cover: { at: 54, p: [3.8, 1.45, 0.2], t: [0, 0.71, 0.15], fov: 34 },
     prop: 'puddles',
     direction: {
       // 자동 기본값(1마디 도입·25마디 크레셴도 절정·33마디 리타르단도)에
