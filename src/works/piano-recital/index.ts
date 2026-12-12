@@ -8,7 +8,7 @@
 // · 모든 곡이 같은 로우폴리 공연장(각진 면, 검은 래커 그랜드 피아노, 나무 살 벽과 업라이트, 비치는 나무 마루, 스포트라이트).
 //   곡마다 빛의 색과 연주자의 차림만 다르고, 카메라는 대부분 객석에서 본 넓은 장면에 머문다.
 // · 따라 치기(카메라): 건반을 바로 위에서 보고, 내려오는 음표와 손가락 번호·손 색으로 물든 건반을 함께 그린다(follow.ts). 빠르기로 늦출 수 있다.
-//   손(양손·오른손·왼손)을 고르면 그 손의 음만 소리 내고(어느 시점에서나), 따라 치기에서는 다른 손을 흐리게 그린다. 피아니스트는 그대로 양손으로 친다.
+//   손(양손·왼손·오른손)을 고르면 그 손의 음만 소리 내고(어느 시점에서나), 따라 치기에서는 다른 손을 흐리게 그린다. 피아니스트는 그대로 양손으로 친다.
 // · 소리는 Salamander 그랜드 피아노 표본으로 그 자리에서 연주한다(셈여림·페달·잔향). 녹음 파일은 없다.
 import '@fontsource/cormorant-garamond/500-italic.css';
 import '@fontsource/gowun-batang/400.css';
@@ -365,8 +365,8 @@ export function recital(slug: string): Mount {
           label: '손',
           options: [
             { value: 'both', label: '양손' },
-            { value: 'right', label: '오른손' },
             { value: 'left', label: '왼손' },
+            { value: 'right', label: '오른손' },
           ],
           value: () => hands,
           set(v) {

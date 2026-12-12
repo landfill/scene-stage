@@ -1,14 +1,18 @@
 // 피아노 독주회 표지를 다시 찍는다(#112): 곡마다 연출표(src/works/piano-recital/pieces.ts)의 cover 시각·시점으로
-// 공연 장면을 720×1080으로 그려 public/covers/{곡}.jpg에 쓴다. 찍은 뒤 node scripts/covers-webp.mjs로 거리용 WebP도 만든다.
+// 공연 장면을 720×1080으로 그려 작품 목록의 JPG 경로에 쓴다. 찍은 뒤 node scripts/covers-webp.mjs로 거리용 WebP도 만든다.
 //   npm run dev 뒤  node scripts/piano-covers.mjs [주소] [곡 ...]
 //   예) node scripts/piano-covers.mjs http://localhost:5173 la-lampe
 // 높은 품질(바닥 반사·큰 그림자 지도)로 그리도록 코어 수를 넉넉히 알린다. 2배로 그려 줄여 담는다(가장자리 계단 줄이기).
 // 크롬 실행 파일을 따로 쓰려면 PW_EXECUTABLE=/path/to/chrome
 import { chromium } from '@playwright/test';
+import works from '../src/data/works.json' with { type: 'json' };
 
-const SLUGS = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'la-rue-des-souvenirs', 'after-the-rain-corridor'];
+const covers = new Map(works.filter((w) => w.venue === 'hall').map((w) => [w.slug, w.cover]));
 const [base = 'http://localhost:5173', ...only] = process.argv.slice(2);
-const slugs = only.length ? only : SLUGS;
+const slugs = only.length ? only : [...covers.keys()];
+for (const slug of slugs) {
+  if (!covers.get(slug)?.endsWith('.jpg')) throw Error('피아노 표지 JPG 경로 확인: ' + slug);
+}
 const browser = await chromium.launch({
   executablePath: process.env.PW_EXECUTABLE || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
@@ -43,7 +47,7 @@ for (const slug of slugs) {
     },
     { base, slug },
   );
-  const out = `public/covers/${slug}.jpg`;
+  const out = 'public' + covers.get(slug);
   await page.screenshot({ path: out, type: 'jpeg', quality: 88, scale: 'css' });
   console.log(out, errors.length ? errors.join(' / ') : '');
   if (errors.length) failed = true;

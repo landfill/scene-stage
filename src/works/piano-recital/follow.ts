@@ -5,7 +5,7 @@
 //   음표가 건반 뒤끝 선에 닿는 순간 그 건반이 눌리고, 음표 안의 숫자가 그 건반을 누르는 손가락(1 엄지 … 5 새끼)이다.
 //   오른손은 호박색, 왼손은 하늘색. 음표 길이는 손가락이 건반을 누르고 있는 시간(손을 옮겨야 하면 일찍 떼고 페달이 소리를 잇는다).
 // · 지금 눌린 건반은 3D 건반 윗면도 손 색으로 칠한다(PianoParts.mark).
-// · 한 손만 고르면(손: 오른손·왼손) 다른 손의 음표는 흐리게(손가락 번호 없이) 그리고 건반도 칠하지 않는다. 카메라 폭은 고른 손의 음에 맞춘다.
+// · 한 손만 고르면(손: 왼손·오른손) 다른 손의 음표는 흐리게(손가락 번호 없이) 그리고 건반도 칠하지 않는다. 카메라 폭은 고른 손의 음에 맞춘다.
 import * as THREE from 'three';
 import { BW, KEY_TOP, WL, WW, isBlack, keyX } from './piano';
 import { HANDS_ONLY, hears, type Hands, type Note, type Piece } from './piece';
@@ -337,8 +337,8 @@ export class FollowView {
     let x = 10;
     const y = top / 2 + 1;
     for (const [hand, label] of [
-      [1, '오른손'],
       [0, '왼손'],
+      [1, '오른손'],
     ] as const) {
       g.globalAlpha = hears(this.hands, hand) ? 1 : 0.35;
       g.fillStyle = HAND_CSS[hand].fill;
