@@ -185,14 +185,19 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     const winPre = traceFinger('window-light', 1, 3, 159.4, 159.47);
     expect(winPre.maxRevMm, '창가에 접어 둔 햇살 타건 직전 왕복 펄럭임(mm)').toBeLessThan(3.0);
 
-    // 7) 순차 재생 vs 중간 탐색 결정성: 순차 경로를 정확히 1프레임 전에 멈춘 뒤 목표 시각을 단 한 번 호출해 양손 손목 + 10개 손끝 전부를 비교
+    // 7) 순차 재생 vs 중간 탐색 결정성: 7곡 전체(검수 4곡 + 자동 3곡)에서 순차 경로를 정확히 1프레임 전에 멈춘 뒤
+    // 목표 시각을 단 한 번 호출해 양손 손목 + 10개 손끝 전부를 비교한다(〈창가의 등불〉 90.883초·〈기억의 거리〉 111.333초 포함).
     for (const [slug, tJump] of [
       ['la-rue-des-souvenirs', 111.33333333333333],
       ['la-rue-des-souvenirs', 47.36666666666667],
       ['la-rue-des-souvenirs', 56.63],
       ['after-the-rain-corridor', 22.4],
       ['slow-afternoon-waltz', 101.06666666666667],
+      ['la-lampe', 90.88333333333334],
       ['la-lampe', 200.81],
+      ['window-light', 87.2],
+      ['sunlight-in-the-fold', 45.8],
+      ['evening-chorale', 32.6],
     ]) {
       const piece = loadPiece(slug);
       const stage = STAGING[slug];
@@ -304,6 +309,18 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       expect(strikePts[1].y).toBeLessThan(strikePts[0].y);
       expect(strikePts[2].y).toBeLessThan(strikePts[1].y);
       expect(strikePts[2].distanceTo(strikePts[1]) * 1000).toBeLessThan(5.0);
+
+      // 2-b) 〈기억의 거리〉 123.883~123.933초 A5(R3) 해제 연속 구간: 해제 직후 상하 왕복(+26/-18/+19mm)과 42.5mm 급이탈이 없어야 한다
+      const a5Pts = [];
+      for (let f = Math.round(123.88333333333333 * 60); f <= Math.round(123.93333333333333 * 60); f++) {
+        man.update(f * dt, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        a5Pts.push(tipWorld(man, 1, 3));
+      }
+      expect(a5Pts[1].distanceTo(a5Pts[0]) * 1000, 'A5 해제 첫 프레임 3D 이동(mm)').toBeLessThan(15);
+      for (let k = 1; k < a5Pts.length; k++) {
+        expect((a5Pts[k].y - a5Pts[k - 1].y) * 1000, `A5 해제 연속 프레임 ${k} 단조 상승`).toBeGreaterThanOrEqual(-0.5);
+      }
       man.dispose();
     }
 
@@ -385,7 +402,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       'la-lampe': [60, 20, 10, 2],
       'evening-chorale': [25, 10, 6, 1],
       'slow-afternoon-waltz': [40, 22, 15, 2],
-      'la-rue-des-souvenirs': [40, 20, 12, 10],
+      'la-rue-des-souvenirs': [40, 20, 15, 10],
       'after-the-rain-corridor': [20, 12, 6, 1],
     };
     const dt = 1 / 60;

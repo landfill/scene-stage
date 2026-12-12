@@ -1506,7 +1506,8 @@ export class Pianist {
   /** t: 곡 시각(초). rest(0…1): 시작 전·끝난 뒤 손을 무릎으로. pedal(0…1): 오른발 */
   update(t: number, dt: number, rest: number, pedal: number, opts?: { plain?: boolean; reducedMotion?: boolean }) {
     const elapsed = t - this.lastTime;
-    this.maxTravel = elapsed > 0 && elapsed < 0.05 && this.piece.reviewed ? 3.1 * elapsed : Infinity;
+    // 순차 재생과 즉시 탐색이 모든 곡(검수·자동)에서 동일한 손 자세를 내도록 프레임 간 이동 제한을 두지 않는다.
+    this.maxTravel = Infinity;
     this.lastTime = t;
     const P = this.piece;
     const lvl = P.level(Math.max(0, t));
@@ -2193,13 +2194,19 @@ export class Pianist {
       d.copy(surface);
       d.y += thickness * (1 - rest);
       const weight = (1 - rest) * (tip?.weight ?? 0);
-      const targetYaw = fitted?.[0] ?? tip?.yaw ?? (i ? 0 : -0.9);
+      const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
+      // 엄지는 손목이 멀리 떨어진 공중 이동 초반(travel ≈ 0)에 원거리 접촉 해(fitted[0])로 역방향 꺾이지 않도록
+      // 화음 계획 각도(tip.yaw)에서 접촉 직전(travel)에만 fitted[0]로 자연스럽게 수렴시킨다.
+      const thumbYaw =
+        active === undefined && tip
+          ? lerp(tip.yaw, fitted?.[0] ?? tip.yaw, travel)
+          : (fitted?.[0] ?? tip?.yaw ?? -0.9);
+      const targetYaw = i ? (fitted?.[0] ?? tip?.yaw ?? 0) : thumbYaw;
       const yaw = lerp(i ? 0 : -0.9, i ? clamp(targetYaw, minYaw, maxYaw) : targetYaw, weight);
       forward
         .copy(f)
         .multiplyScalar(Math.cos(yaw))
         .addScaledVector(l, side * Math.sin(yaw));
-      const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
       const rawBend = fitted?.[1] ?? tip?.bend ?? 0.65;
       // 공중 준비 중(active === undefined, pressure === 0)에는 목표 화음 자체가 40° 이상 굽어 있다면 불필요하게 40° 아래로 펴지지 않게 유지하되,
       // 실제 타건·해제 중 건반이 눌려 움직이는 구간(pressure > 0)에는 접촉 굴곡과 연속되도록 자연스럽게 해제한다.
