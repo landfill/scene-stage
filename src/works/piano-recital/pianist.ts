@@ -1207,6 +1207,7 @@ export class Pianist {
       headOutlineParts.forEach((og) => og.dispose());
       this.disposables.push(headOutGeo);
       const headOut = new THREE.Mesh(headOutGeo, this.outlineMat);
+      headOut.name = 'comic-head-outline';
       headOut.castShadow = false;
       headOut.receiveShadow = false;
       headOut.userData.noShadow = true;
@@ -1225,7 +1226,16 @@ export class Pianist {
     const mat = this.mat(L.hair, 'hair', 'hair');
     const seg = high ? 14 : 11;
     /** 머리카락 덮개: 둘레마다 머리선에서 정수리까지, 가장자리는 두피에 붙고 안쪽으로 부푼다 */
-    const shell = (o: { grow: number; hairline: number; back: number; side: number; puff?: number; part?: number; fall?: boolean }) => {
+    const shell = (o: {
+      grow: number;
+      hairline: number;
+      back: number;
+      side: number;
+      puff?: number;
+      part?: number;
+      fall?: boolean;
+      outward?: boolean;
+    }) => {
       const NA = seg * 2,
         NE = Math.round(seg * 0.9);
       const pos: number[] = [],
@@ -1261,13 +1271,31 @@ export class Pianist {
         for (let j = 0; j < NE; j++) {
           const a = i * (NE + 1) + j,
             b = (i + 1) * (NE + 1) + j;
-          idx.push(a, b, a + 1, b, b + 1, a + 1);
+          if (o.outward) idx.push(a, a + 1, b, b, a + 1, b + 1);
+          else idx.push(a, b, a + 1, b, b + 1, a + 1);
         }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx);
       g.computeVertexNormals();
-      return g.toNonIndexed();
+      if (o.outward) {
+        // 이음새(i=0/NA)와 정수리 극점(j=NE) 법선을 매끄럽게 맞춰 테두리광·역면 외곽선이 끊기지 않게 한다
+        const n = g.attributes.normal as THREE.BufferAttribute;
+        for (let j = 0; j <= NE; j++) {
+          const i0 = j;
+          const i1 = NA * (NE + 1) + j;
+          const nx = n.getX(i0) + n.getX(i1);
+          const ny = n.getY(i0) + n.getY(i1);
+          const nz = n.getZ(i0) + n.getZ(i1);
+          const l = Math.hypot(nx, ny, nz) || 1;
+          n.setXYZ(i0, nx / l, ny / l, nz / l);
+          n.setXYZ(i1, nx / l, ny / l, nz / l);
+        }
+        for (let i = 0; i <= NA; i++) n.setXYZ(i * (NE + 1) + NE, 0, 1, 0);
+      }
+      const nonIdx = g.toNonIndexed();
+      g.dispose();
+      return nonIdx;
     };
     const parts: THREE.BufferGeometry[] = [];
     let sd = 9;
@@ -1339,8 +1367,17 @@ export class Pianist {
       parts.push(shell({ grow: 0.08, hairline: 0.55, back: -0.45, side: 0.15, puff: 0.08, part: 0.06 }));
     } else if (L.hairStyle === 'afro') {
       // 뉴 유니버스풍 세련된 테이퍼드 사이드스윕 컷: 두상을 따라 매끄럽게 감기는 베이스 + 유선형 레이어드 가닥
-      const baseShell = shell({ grow: 0.075, hairline: 0.43, back: -0.62, side: 0.10, puff: 0.12, part: 0.045 });
+      const baseShell = shell({
+        grow: 0.075,
+        hairline: 0.43,
+        back: -0.62,
+        side: 0.1,
+        puff: 0.12,
+        part: 0.045,
+        outward: !!this.comic,
+      });
       parts.push(baseShell);
+      if (this.comic && outlineOut) outlineOut.push(baseShell.clone());
       const strandSpecs: [number, number, number, number, number, number, number, number, number, number][] = [
         // 앞머리 메인 스윕(과한 리젠트 봉우리 없이 자연스러운 볼륨으로 앞이마를 감싸며 흐르는 5가닥)
         [-0.45, 1.06, -0.18, 0.84, 0.14, 0.39, 1.21, 1.11, 0.024, 0.014],
@@ -1384,8 +1421,17 @@ export class Pianist {
       }
     } else if (this.comic) {
       // 코믹 물결 머리(기억의 거리): 부드럽게 뒤로 넘어가 귀 뒤·뒷목까지 자연스럽게 흐르는 클래식 로맨틱 웨이브(비코믹 곡은 기존 그대로 유지)
-      const baseShell = shell({ grow: 0.085, hairline: 0.46, back: -0.68, side: 0.04, puff: 0.13, part: 0.05 });
+      const baseShell = shell({
+        grow: 0.085,
+        hairline: 0.46,
+        back: -0.68,
+        side: 0.04,
+        puff: 0.13,
+        part: 0.05,
+        outward: true,
+      });
       parts.push(baseShell);
+      if (outlineOut) outlineOut.push(baseShell.clone());
       const wavySpecs: [number, number, number, number, number, number, number, number, number, number][] = [
         // 이마에서 부드럽게 아치를 그리며 뒤·옆으로 넘어가는 로맨틱 올백·가르마 웨이브
         [-0.32, 0.74, -0.58, 0.94, -1.12, 0.46, 1.26, 1.14, 0.026, 0.015],
@@ -1450,6 +1496,7 @@ export class Pianist {
     if (!this.comic) g.computeVertexNormals();
     this.disposables.push(g);
     const hair = new THREE.Mesh(this.comic ? g : facet(g, 0.0025, 3), mat);
+    hair.name = 'hair';
     (mat as THREE.Material).side = THREE.DoubleSide;
     hair.castShadow = true;
     head.add(hair);

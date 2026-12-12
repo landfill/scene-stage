@@ -138,6 +138,106 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     sg.dispose();
   });
 
+  test('코믹 헤어(기억의 거리·비가 그친 복도, 저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
+    isMobile,
+  }) => {
+    test.skip(isMobile, '헤어 메시 방향·외곽선 검증은 데스크톱에서 한 번');
+    const a = new Vector3(),
+      b = new Vector3(),
+      c = new Vector3(),
+      e1 = new Vector3(),
+      e2 = new Vector3(),
+      fn = new Vector3(),
+      cen = new Vector3(),
+      vn = new Vector3();
+
+    for (const slug of ['la-rue-des-souvenirs', 'after-the-rain-corridor']) {
+      const piece = loadPiece(slug);
+      const stage = STAGING[slug];
+      for (const high of [false, true]) {
+        const mats = new Materials();
+        const man = new Pianist(
+          stage.look,
+          mats,
+          piece,
+          high,
+          undefined,
+          undefined,
+          stage.direction?.expression,
+          stage.comic,
+        );
+        const head = man.root.getObjectByName('head');
+        const hair = head.getObjectByName('hair');
+        const headOut = head.getObjectByName('comic-head-outline');
+        expect(hair, `${slug} high=${high} hair mesh`).toBeDefined();
+        expect(headOut, `${slug} high=${high} comic-head-outline mesh`).toBeDefined();
+        expect(headOut.material.side).toBe(1); // THREE.BackSide
+
+        const seg = high ? 14 : 11;
+        const baseTris = seg * 2 * Math.round(seg * 0.9) * 2;
+        const pos = hair.geometry.attributes.position;
+        const norm = hair.geometry.attributes.normal;
+        let outwardFaces = 0,
+          inwardFaces = 0,
+          outwardVerts = 0,
+          inwardVerts = 0,
+          nonFiniteNorms = 0;
+        for (let t = 0; t < baseTris; t++) {
+          const i = t * 3;
+          a.fromBufferAttribute(pos, i);
+          b.fromBufferAttribute(pos, i + 1);
+          c.fromBufferAttribute(pos, i + 2);
+          e1.subVectors(b, a);
+          e2.subVectors(c, a);
+          fn.crossVectors(e1, e2);
+          if (fn.lengthSq() < 1e-18) continue;
+          cen.copy(a).add(b).add(c).divideScalar(3);
+          if (fn.dot(cen) > 0) outwardFaces++;
+          else inwardFaces++;
+          for (let k = 0; k < 3; k++) {
+            a.fromBufferAttribute(pos, i + k);
+            vn.fromBufferAttribute(norm, i + k);
+            if (!Number.isFinite(vn.x) || !Number.isFinite(vn.y) || !Number.isFinite(vn.z)) nonFiniteNorms++;
+            if (vn.dot(a) > 0) outwardVerts++;
+            else inwardVerts++;
+          }
+        }
+        expect(nonFiniteNorms, `${slug} high=${high} 비유한 법선 수`).toBe(0);
+        expect(outwardFaces, `${slug} high=${high} 바탕 헤어 바깥쪽 삼각형`).toBeGreaterThan(400);
+        expect(inwardFaces, `${slug} high=${high} 바탕 헤어 안쪽(뒤집힌) 삼각형`).toBe(0);
+        expect(outwardVerts, `${slug} high=${high} 바탕 헤어 바깥쪽 정점 법선`).toBeGreaterThan(1200);
+        expect(inwardVerts, `${slug} high=${high} 바탕 헤어 안쪽 정점 법선`).toBe(0);
+
+        // 역면 외곽선 메시 끝에 바탕 셸 + 가닥 전체(hair 정점 전체)가 빠짐없이 포함돼야 한다
+        const outPos = headOut.geometry.attributes.position;
+        const outNorm = headOut.geometry.attributes.normal;
+        const offset = outPos.count - pos.count;
+        expect(offset, `${slug} high=${high} 외곽선 메시가 두개골+귀+전체 헤어를 포함`).toBeGreaterThan(0);
+        let maxPosDiff = 0,
+          maxNormDiff = 0;
+        for (let i = 0; i < pos.count; i++) {
+          maxPosDiff = Math.max(
+            maxPosDiff,
+            Math.abs(outPos.getX(offset + i) - pos.getX(i)),
+            Math.abs(outPos.getY(offset + i) - pos.getY(i)),
+            Math.abs(outPos.getZ(offset + i) - pos.getZ(i)),
+          );
+          maxNormDiff = Math.max(
+            maxNormDiff,
+            Math.abs(outNorm.getX(offset + i) - norm.getX(i)),
+            Math.abs(outNorm.getY(offset + i) - norm.getY(i)),
+            Math.abs(outNorm.getZ(offset + i) - norm.getZ(i)),
+          );
+        }
+        expect(maxPosDiff, `${slug} high=${high} 외곽선 정점 일치`).toBeLessThan(1e-6);
+        expect(maxNormDiff, `${slug} high=${high} 외곽선 법선 일치`).toBeLessThan(1e-6);
+
+        man.dispose();
+        mats.dispose();
+      }
+    }
+  });
+
   test('comic-shader.ts의 모든 smoothstep 호출이 GLSL ES 사양(edge0 < edge1)을 지킨다', ({ isMobile }) => {
     test.skip(isMobile, '셰이더 정적 검증은 데스크톱에서 한 번');
     const src = readFileSync(new URL('../src/works/piano-recital/comic-shader.ts', import.meta.url), 'utf8');
