@@ -19,7 +19,7 @@ import {
 } from '../src/works/piano-recital/comic-shader.ts';
 import { handCenterAt, legacyShotPose } from '../src/works/piano-recital/direction.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
-import { KEY_TOP, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import { KEY_TOP, autoKeyPressure, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
 import { keyPressure, readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
@@ -153,14 +153,14 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     }
   });
 
-  test('비가 그친 복도만 코믹 표현이 활성화되고, 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
+  test('비가 그친 복도·기억의 거리만 코믹 표현이 활성화되고, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '구조 검증은 데스크톱에서 한 번');
     const enabledSlugs = Object.entries(STAGING)
       .filter(([, s]) => s.comic?.enabled)
       .map(([slug]) => slug);
-    expect(enabledSlugs).toEqual(['after-the-rain-corridor']);
+    expect(enabledSlugs).toEqual(['la-rue-des-souvenirs', 'after-the-rain-corridor']);
 
     const stage = STAGING['after-the-rain-corridor'];
     expect(stage.by).toBe('Surroundyou');
@@ -268,7 +268,8 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
       cam.updateMatrixWorld(true);
       for (const n of active) {
         const kz = isBlack(n.midi) ? -0.083 : -0.031;
-        const q = new Vector3(keyX(n.midi), keySurface(n.midi, kz, keyPressure(n, t)), kz).project(cam);
+        const pressure = piece.reviewed ? keyPressure(n, t) : autoKeyPressure(n, t);
+        const q = new Vector3(keyX(n.midi), keySurface(n.midi, kz, pressure), kz).project(cam);
         const sx = (q.x * 0.5 + 0.5) * 390;
         const sy = (-q.y * 0.5 + 0.5) * 844;
         for (const m of vis) {
@@ -323,6 +324,161 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     mats.dispose();
   });
 
+  test('기억의 거리 코믹 물결 머리·턱시도 격리, 60Hz 전 구간 동작선 건반 앞 유지·세로 타건점 비겹침·결정성이 보장된다', ({
+    isMobile,
+  }) => {
+    test.skip(isMobile, '구조·60Hz 검증은 데스크톱에서 한 번');
+    const stage = STAGING['la-rue-des-souvenirs'];
+    expect(stage.by).toBe('Surroundyou');
+    expect(stage.look.hairStyle).toBe('wavy');
+    expect(stage.look.topKind).toBe('tuxedo');
+    expect(stage.look.skirt).toBe(false);
+    // 〈볕이 접힌 편지〉와 look 객체를 공유하지 않고, 비코믹 곡 설정도 오염되지 않는다
+    expect(stage.look).not.toBe(STAGING['sunlight-in-the-fold'].look);
+    expect(STAGING['sunlight-in-the-fold'].comic).toBeUndefined();
+
+    const piece = loadPiece('la-rue-des-souvenirs');
+    const mats = new Materials();
+    const uniforms = createComicUniforms(stage.comic, stage.mood.rim);
+    const man = new Pianist(
+      stage.look,
+      mats,
+      piece,
+      false,
+      undefined,
+      undefined,
+      stage.direction?.expression,
+      { config: stage.comic, uniforms },
+    );
+    man.root.position.copy(PIANIST_AT);
+
+    const skinnedMeshes = man.root.children.filter((c) => c.isSkinnedMesh);
+    expect(skinnedMeshes.length).toBeGreaterThan(0);
+    for (const mesh of skinnedMeshes) {
+      expect(mesh.geometry.attributes.uv, '스킨드 메시 UV 보존').toBeDefined();
+      expect(mesh.geometry.attributes.uv.count).toBe(mesh.geometry.attributes.position.count);
+    }
+    const outlineGroup = man.root.getObjectByName('comic-outlines');
+    expect(outlineGroup).toBeDefined();
+    expect(outlineGroup.children.filter((c) => c.isSkinnedMesh).length).toBe(2);
+
+    const motionGroup = man.root.getObjectByName('comic-motion-lines');
+    expect(motionGroup).toBeDefined();
+
+    // 1) 느린 프레임(17.1초): 동작선과 색 어긋남이 꺼진다
+    man.update(17.1, 1 / 60, 0, 1);
+    expect(uniforms.uMotionL.value).toBe(0);
+    expect(uniforms.uMotionR.value).toBe(0);
+    expect(motionGroup.children.filter((c) => c.visible).length).toBe(0);
+
+    // 2) 빠른 도약 프레임(10.3초): 왼손 동작선 3가닥·색 어긋남이 켜지고 모든 선 정점이 건반 앞에 남는다
+    man.update(10.3, 1 / 60, 0, 1);
+    man.root.updateMatrixWorld(true);
+    expect(uniforms.uMotionL.value).toBeGreaterThan(0.5);
+    const visibleLeap = motionGroup.children.filter((c) => c.visible);
+    expect(visibleLeap.length).toBe(3);
+    for (const m of visibleLeap) {
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const v = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        expect(v.y).toBeGreaterThan(KEY_TOP + 0.02);
+        expect(v.z).toBeGreaterThanOrEqual(0.05);
+      }
+    }
+
+    // 3) 60Hz 전 구간(52마디 전체)에서 동작선이 건반 안으로 들어가지 않고 390×844 건반 시점 타건점과 겹치지 않는다
+    const cam = new PerspectiveCamera(40, 390 / 844, 0.05, 80);
+    const segDist = (px, py, ax, ay, bx, by) => {
+      const dx = bx - ax,
+        dy = by - ay;
+      const l2 = dx * dx + dy * dy;
+      const u = l2 > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+      return Math.hypot(px - (ax + u * dx), py - (ay + u * dy));
+    };
+    const vTmp = new Vector3();
+    let minVertexZ = Infinity;
+    let minPortraitStrikePx = Infinity;
+    let sawActiveMotion = 0;
+    for (let f = 0; f <= Math.ceil(piece.length * 60); f++) {
+      const t = f / 60;
+      man.update(t, 1 / 60, 0, 1);
+      const vis = motionGroup.children.filter((c) => c.visible);
+      if (!vis.length) continue;
+      sawActiveMotion++;
+      man.root.updateMatrixWorld(true);
+      for (const m of vis) {
+        const pos = m.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          vTmp.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (vTmp.z < minVertexZ) minVertexZ = vTmp.z;
+        }
+      }
+      const active = piece.notes.filter((n) => n.t <= t && t < n.up);
+      if (!active.length) continue;
+      const hx = handCenterAt(piece, t);
+      const pose = legacyShotPose('hands', 0.5, 390 / 844, hx, false);
+      cam.position.copy(pose.p);
+      cam.fov = pose.fov;
+      cam.lookAt(pose.t);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      for (const n of active) {
+        const kz = isBlack(n.midi) ? -0.083 : -0.031;
+        const pressure = piece.reviewed ? keyPressure(n, t) : autoKeyPressure(n, t);
+        const q = new Vector3(keyX(n.midi), keySurface(n.midi, kz, pressure), kz).project(cam);
+        const sx = (q.x * 0.5 + 0.5) * 390;
+        const sy = (-q.y * 0.5 + 0.5) * 844;
+        for (const m of vis) {
+          const p0 = new Vector3(0, 0, 0).applyMatrix4(m.matrixWorld).project(cam);
+          const p1 = new Vector3(0, 0, -1).applyMatrix4(m.matrixWorld).project(cam);
+          const d = segDist(
+            sx,
+            sy,
+            (p0.x * 0.5 + 0.5) * 390,
+            (-p0.y * 0.5 + 0.5) * 844,
+            (p1.x * 0.5 + 0.5) * 390,
+            (-p1.y * 0.5 + 0.5) * 844,
+          );
+          if (d < minPortraitStrikePx) minPortraitStrikePx = d;
+        }
+      }
+    }
+    expect(sawActiveMotion).toBeGreaterThan(100);
+    expect(minVertexZ, '기억의 거리 모든 동작선 정점이 건반 앞(+z)에 머물러야 함').toBeGreaterThanOrEqual(0.05);
+    expect(minPortraitStrikePx, '기억의 거리 390×844 건반 시점 타건점 비겹침').toBeGreaterThan(10);
+
+    // 4) plain / reducedMotion에서는 도약 프레임에서도 동작선·색 어긋남이 꺼지고, 순차 재생과 탐색 결과가 일치한다
+    man.update(10.3, 1 / 60, 0, 1, { plain: true });
+    expect(uniforms.uMotionL.value).toBe(0);
+    expect(motionGroup.children.filter((c) => c.visible).length).toBe(0);
+    man.update(10.3, 1 / 60, 0, 1, { reducedMotion: true });
+    expect(uniforms.uMotionL.value).toBe(0);
+    expect(motionGroup.children.filter((c) => c.visible).length).toBe(0);
+
+    const freshUniforms = createComicUniforms(stage.comic, stage.mood.rim);
+    const fresh = new Pianist(
+      stage.look,
+      new Materials(),
+      piece,
+      false,
+      undefined,
+      undefined,
+      stage.direction?.expression,
+      { config: stage.comic, uniforms: freshUniforms },
+    );
+    fresh.root.position.copy(PIANIST_AT);
+    for (let t = 9.0; t <= 10.3 + 1e-6; t += 1 / 60) man.update(t, 1 / 60, 0, 1);
+    man.update(10.3, 1 / 60, 0, 1);
+    fresh.update(10.3, 1 / 60, 0, 1);
+    expect(man.root.getObjectByName('handL').position.distanceTo(fresh.root.getObjectByName('handL').position)).toBeLessThan(1e-6);
+    expect(uniforms.uMotionL.value).toBeCloseTo(freshUniforms.uMotionL.value, 6);
+    expect(uniforms.uMotionR.value).toBeCloseTo(freshUniforms.uMotionR.value, 6);
+
+    man.dispose();
+    fresh.dispose();
+    mats.dispose();
+  });
+
   test('접촉 그림자와 동작선 단위 경계: 차분한 구절·따라 치기·무릎 휴식에서 숨고 건반을 가리지 않는다', ({
     isMobile,
   }) => {
@@ -367,11 +523,11 @@ async function enterRecital(page, path) {
   return venue;
 }
 
-test('브라우저: 비가 그친 복도 코믹 활성화, ?comic=0 토글, 다른 곡 직접 진입·다음 곡 전환 격리, ?q=low·따라 치기 무오류', async ({
+test('브라우저: 비가 그친 복도·기억의 거리 코믹 활성화, ?comic=0 토글, 다른 곡 직접 진입·다음 곡 전환 격리, ?q=low·따라 치기 무오류', async ({
   page,
   isMobile,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const errors = collectErrors(page);
 
   // 1) 기본 진입(?q=low): 비가 그친 복도는 data-style="comic" + data-quality="low"
@@ -386,12 +542,24 @@ test('브라우저: 비가 그친 복도 코믹 활성화, ?comic=0 토글, 다�
   await expect(pr).toHaveAttribute('data-shot', 'follow');
   await expect(venue.locator('.pr-roll')).toBeVisible();
 
+  // 1-b) 기억의 거리 기본 진입(?q=low): data-style="comic" + 41마디 절정 hands 시점 + 따라 치기 무오류
+  const venueSouvenirs = await enterRecital(page, '/works/la-rue-des-souvenirs/play?q=low&npc=0&t=119');
+  const prSouvenirs = venueSouvenirs.locator('.pr');
+  await expect(prSouvenirs).toHaveAttribute('data-style', 'comic');
+  await expect(prSouvenirs).toHaveAttribute('data-quality', 'low');
+  await expect(prSouvenirs).toHaveAttribute('data-shot', 'hands');
+  await venueSouvenirs.locator('.v-ctrls button[data-c="camera"][data-v="follow"]').click();
+  await expect(prSouvenirs).toHaveAttribute('data-shot', 'follow');
+  await expect(venueSouvenirs.locator('.pr-roll')).toBeVisible();
+
   if (!isMobile) {
-    // 2) ?comic=0 비교 토글: 같은 시범 곡을 기존 표현(default)으로 비교할 수 있다
+    // 2) ?comic=0 비교 토글: 두 시범 곡 모두 기존 표현(default)으로 비교할 수 있다
     const venueDefault = await enterRecital(page, '/works/after-the-rain-corridor/play?q=low&npc=0&comic=0&t=54');
     await expect(venueDefault.locator('.pr')).toHaveAttribute('data-style', 'default');
+    const venueSouvenirsDefault = await enterRecital(page, '/works/la-rue-des-souvenirs/play?q=low&npc=0&comic=0&t=119');
+    await expect(venueSouvenirsDefault.locator('.pr')).toHaveAttribute('data-style', 'default');
 
-    // 3) 다른 곡에 ?comic=1로 직접 진입해도 코믹 효과가 켜지지 않는다(시범 곡 전용 격리)
+    // 3) 다른 곡에 ?comic=1로 직접 진입해도 코믹 효과가 켜지지 않는다(적용 곡 전용 격리)
     const venueOther = await enterRecital(page, '/works/window-light/play?q=low&npc=0&comic=1&t=24');
     await expect(venueOther.locator('.pr')).toHaveAttribute('data-style', 'default');
 

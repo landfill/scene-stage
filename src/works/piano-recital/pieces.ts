@@ -120,22 +120,87 @@ export const STAGING: Record<string, Staging> = {
     cover: { at: 28, p: [1.2, 4.5, 2.1], t: [-0.15, 0.4, -0.45], fov: 42 },
     prop: 'waltz',
   },
-  // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정·코다(52마디).
-  // 볕이 접힌 편지의 피아니스트가 다시 앉는다. 빛은 골목의 저녁: 가로등 호박빛 스포트라이트에 푸른 황혼의 채움빛, 장밋빛 테두리
+  // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정(41마디 f)·48마디 rit.·코다(49마디 Più lento/morendo, 52마디).
+  // 가로등 호박빛 스포트라이트·푸른 황혼 채움빛·장밋빛 테두리광에 곡별 연출 대본(#144)과 뉴 유니버스풍 3D 코믹 표현(#147)을 적용한다
   'la-rue-des-souvenirs': {
     title: '기억의 거리',
     en: 'La rue des souvenirs',
     lang: 'fr',
     by: COMPOSER,
-    look: LETTER_MAN,
-    mood: { key: '#ffd2a0', keyI: 80, up: '#e48a7a', fill: '#7a8ad0', fillI: 0.66, rim: '#f2aac4', floor: '#5a3022', wall: '#5a3436' },
+    look: {
+      skin: '#e8c2a2',
+      lip: '#a65a52',
+      hair: '#3e251a',
+      hairStyle: 'wavy',
+      top: '#282236',
+      topKind: 'tuxedo',
+      accent: '#ffb468',
+      shirt: '#f4eee6',
+      bottom: '#201b2c',
+      skirt: false,
+      shoe: '#0d0b12',
+    },
+    mood: {
+      key: '#ffd2a0',
+      keyI: 80,
+      up: '#e48a7a',
+      fill: '#7a8ad0',
+      fillI: 0.66,
+      rim: '#f2aac4',
+      floor: '#5a3022',
+      wall: '#4c2c34',
+    },
     tint: '#f6e0da',
-    exposure: 0.98,
+    exposure: 0.96,
     shots: ['hero', 'hands', 'hero', 'profile', 'hero', 'lid', 'hero', 'hands'],
     cutBars: 4,
     cutFrom: 4,
     cover: { at: 118, p: [1.65, 1.02, 0.95], t: [0.0, 0.98, 0.3], fov: 40 },
     prop: 'streetlamp',
+    direction: {
+      // 원 악보 단락([A] 5마디 · [B] 17마디 · [A'] 25마디 8va · [B'] 33마디 · 37마디 빌드업 · [Climax] 41마디 f · 45마디 여운 · 48마디 rit. · [Coda] 49마디 Più lento/morendo)만 덧쓴다
+      cues: [
+        { bar: 5, shot: 'low', move: 'pan', role: 'body' },
+        { bar: 17, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 25, shot: 'overhead', move: 'pan', role: 'body' },
+        { bar: 33, shot: 'lid', move: 'push', role: 'body' },
+        { bar: 37, shot: 'profile', move: 'push', role: 'body', zoomFrom: 1.04, zoomTo: 0.94, ease: 'smooth' },
+        { bar: 41, shot: 'hands', move: 'push', role: 'climax', zoomFrom: 1.04, zoomTo: 0.9, fovDelta: -2, ease: 'smooth' },
+        { bar: 45, shot: 'profile', move: 'pull', role: 'climax', zoomFrom: 0.95, zoomTo: 1.08, ease: 'smooth' },
+        { bar: 48, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: 1.02, zoomTo: 1.14, ease: 'linear' },
+        { bar: 49, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: 1.14, zoomTo: 1.48, ease: 'out' },
+      ],
+      // 3/4 Andante nostalgico(pp 0.50 → f 1.14): 4마디 프레이즈 호흡·크레셴도 숙임·절정 몰입·코다 morendo 고개 숙임
+      expression: {
+        sway: 1.3,
+        breath: 1.35,
+        phraseBars: 4,
+        lean: 1.6,
+        crescendoLean: 0.038,
+        phraseLift: 0.022,
+        nod: 1.05,
+        softHeadBow: 0.12,
+        headTilt: 1.35,
+        releaseScale: 1.4,
+      },
+      // 가로등 호박빛과 푸른 황혼 골목 분위기(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
+      atmosphere: {
+        fog: { color: '#110b16', near: 7.5, far: 16.5 },
+        dustOpacity: 0.5,
+        bloom: 0.24,
+        vignette: 0.56,
+      },
+    },
+    // 3D 코믹 셀 셰이딩·벤데이 도트·역면 외곽선·장밋빛 황혼 테두리광 적용(#147)
+    comic: {
+      enabled: true,
+      halftone: 0.76,
+      ink: 0.84,
+      rimColor: '#f4a4c4',
+      shadowColor: '#231630',
+      inkColor: '#120b1a',
+      motionFx: true,
+    },
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡(AI 창작곡 017). 3/4 Andante, 4마디 도입 뒤 A·B·A'·코다(36마디), 끝 네 마디는 리타르단도.
   // 3D 코믹 시범 적용(#147): 하이탑 아프로·오픈칼라 정장 남성 연주자, 호박빛 주광·깊은 남보라 그림자 대비

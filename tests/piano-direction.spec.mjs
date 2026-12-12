@@ -135,6 +135,82 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(stage.cover).toEqual({ at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 });
   });
 
+  test('기억의 거리 자동 분석·큐 병합·41마디 절정(114.577s)·48마디 감속(133.301s)·49마디 코다(136.634s) 물러남', ({ isMobile }) => {
+    test.skip(isMobile, '순수 데이터·수학 검증은 데스크톱에서 한 번');
+    const slug = 'la-rue-des-souvenirs';
+    const piece = loadPiece(slug);
+    const stage = STAGING[slug];
+
+    // 원 악보 단락 시작 시각 확인
+    expect(piece.bars[4]).toBeCloseTo(11.908, 3); // 5마디 [A]
+    expect(piece.bars[16]).toBeCloseTo(46.216, 3); // 17마디 [B]
+    expect(piece.bars[40]).toBeCloseTo(114.577, 3); // 41마디 [Climax] f
+    expect(piece.bars[47]).toBeCloseTo(133.301, 3); // 48마디 rit.
+    expect(piece.bars[48]).toBeCloseTo(136.634, 3); // 49마디 [Coda] Più lento
+
+    // 1) 자동 기본 분석이 48마디 감속과 큰 셈여림 폭을 감지한다
+    const auto = defaultDirection(piece, stage);
+    expect(auto.analysis.introEndBar).toBe(4);
+    expect(auto.analysis.ritardandoBar).toBe(48);
+    expect(auto.analysis.dynamicRange).toBeGreaterThan(0.6);
+
+    // 2) 원 악보 단락이 병합된 최종 대본 확인
+    const dir = compileDirection(piece, stage);
+    expect(dir.scripted).toBe(true);
+    const byBar = new Map(dir.cues.map((c) => [c.bar, c]));
+    expect(byBar.get(1)).toMatchObject({ shot: 'hero', role: 'intro', move: 'push', start: 0 });
+    expect(byBar.get(5)).toMatchObject({ shot: 'low', move: 'pan' });
+    expect(byBar.get(17)).toMatchObject({ shot: 'hands', move: 'pan' });
+    expect(byBar.get(25)).toMatchObject({ shot: 'overhead', move: 'pan' });
+    expect(byBar.get(33)).toMatchObject({ shot: 'lid', move: 'push' });
+    expect(byBar.get(37)).toMatchObject({ shot: 'profile', move: 'push' });
+    expect(byBar.get(41)).toMatchObject({ shot: 'hands', role: 'climax', move: 'push' });
+    expect(byBar.get(41).start).toBeCloseTo(114.577, 3);
+    expect(byBar.get(45)).toMatchObject({ shot: 'profile', role: 'climax', move: 'pull' });
+    expect(byBar.get(48)).toMatchObject({ shot: 'hero', role: 'ritardando', move: 'pull' });
+    expect(byBar.get(48).start).toBeCloseTo(133.301, 3);
+    expect(byBar.get(49)).toMatchObject({ shot: 'hero', role: 'coda', move: 'pull' });
+    expect(byBar.get(49).start).toBeCloseTo(136.634, 3);
+
+    // 3) 48마디 감속 → 49마디 코다 물러남(일반·동작 줄이기 경계 연속 + 꼬리 유지)
+    const distAt = (m, aspect = 16 / 9) => {
+      const { cue, u } = cueAt(dir.cues, m);
+      return cameraForCue(cue, u, aspect, handCenterAt(piece, m), false).p.distanceTo(STAGE_CENTER);
+    };
+    const poseAt = (m, aspect = 16 / 9, reducedMotion = false) => {
+      const { cue, u } = cueAt(dir.cues, m);
+      return cameraForCue(cue, u, aspect, handCenterAt(piece, m), reducedMotion);
+    };
+
+    // 47마디 끝(친밀한 profile) → 48마디 감속(133.301s)에서 넓은 구도로 전환
+    expect(distAt(133.301)).toBeGreaterThan(distAt(132.5) + 1.0);
+    // 48마디 끝 → 49마디 코다(136.634s) 경계는 일반·동작 줄이기 모두 끊김 없이 이어진다
+    expect(poseAt(136.633).p.distanceTo(poseAt(136.635).p)).toBeLessThan(0.02);
+    const rBefore = poseAt(136.633, 1440 / 900, true);
+    const rAfter = poseAt(136.635, 1440 / 900, true);
+    expect(rBefore.p.distanceTo(rAfter.p)).toBeLessThan(1e-6);
+    expect(rBefore.t.distanceTo(rAfter.t)).toBeLessThan(1e-6);
+    expect(rBefore.fov).toBeCloseTo(rAfter.fov, 6);
+    // 49~52마디 코다 동안 확연히 더 물러나고, 마지막 화음 뒤 꼬리에서도 튀지 않는다
+    expect(distAt(151.5)).toBeGreaterThan(distAt(136.7) + 1.1);
+    expect(poseAt(152.355).p.distanceTo(poseAt(154.0).p)).toBeLessThan(0.01);
+
+    // 기존 고정 방식과 비교: 코다 끝에서 새 대본이 확실히 멀리 물러난다
+    const legacy = compileDirection(piece, { shots: stage.shots, cutBars: stage.cutBars, cutFrom: stage.cutFrom });
+    expect(legacy.scripted).toBe(false);
+    const legacyEndDist = cameraForCue(
+      cueAt(legacy.cues, 150).cue,
+      cueAt(legacy.cues, 150).u,
+      16 / 9,
+      handCenterAt(piece, 150),
+      false,
+    ).p.distanceTo(STAGE_CENTER);
+    expect(distAt(150)).toBeGreaterThan(legacyEndDist + 1.0);
+
+    // 표지 구도(scripts/piano-covers.mjs)는 기존 고정 시점을 그대로 유지한다
+    expect(stage.cover).toEqual({ at: 118, p: [1.65, 1.02, 0.95], t: [0.0, 0.98, 0.3], fov: 40 });
+  });
+
   test('연속 프레임 튐 방지(1440×900, 60Hz): 건반 시점과 같은 컷 안에서 중앙 건반 가로 이동량이 작다', ({ isMobile }) => {
     test.skip(isMobile, '투영 프레임 이동량 검사는 데스크톱에서 한 번');
     const W = 1440,
@@ -168,23 +244,25 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(waltzSpotDx, '느린 오후의 왈츠 55.250→55.267s 중앙 건반 이동(px)').toBeLessThan(8);
     expect(maxWaltzDx, '느린 오후의 왈츠 전 구간 최대 이동(px)').toBeLessThan(8);
 
-    // 2) 시범 곡(비가 그친 복도) 연출 모드: 같은 컷 안 + 이어지는 29→33마디 경계(일반·동작 줄이기)
-    const rain = loadPiece('after-the-rain-corridor');
-    const dir = compileDirection(rain, STAGING['after-the-rain-corridor']);
-    for (const reducedMotion of [false, true]) {
-      let maxRainDx = 0;
-      let prev = null;
-      for (let f = 0; f <= Math.ceil(rain.length * 60); f++) {
-        const m = f / 60;
-        const { cue, u } = cueAt(dir.cues, m);
-        const x = screenX(cameraForCue(cue, u, aspect, handCenterAt(rain, m), reducedMotion));
-        // 같은 컷 안이거나, 이어지는 같은 시점(29마디 코다→33마디 감속 hero) 경계는 한 프레임에 튀지 않아야 한다
-        if (prev && (prev.bar === cue.bar || prev.shot === cue.shot)) {
-          maxRainDx = Math.max(maxRainDx, Math.abs(x - prev.x));
+    // 2) 대본 적용 곡(비가 그친 복도·기억의 거리) 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
+    for (const slug of ['after-the-rain-corridor', 'la-rue-des-souvenirs']) {
+      const piece = loadPiece(slug);
+      const dir = compileDirection(piece, STAGING[slug]);
+      for (const reducedMotion of [false, true]) {
+        let maxDx = 0;
+        let prev = null;
+        for (let f = 0; f <= Math.ceil(piece.length * 60); f++) {
+          const m = f / 60;
+          const { cue, u } = cueAt(dir.cues, m);
+          const x = screenX(cameraForCue(cue, u, aspect, handCenterAt(piece, m), reducedMotion));
+          // 같은 컷 안이거나, 이어지는 같은 시점(코다·감속 hero) 경계는 한 프레임에 튀지 않아야 한다
+          if (prev && (prev.bar === cue.bar || prev.shot === cue.shot)) {
+            maxDx = Math.max(maxDx, Math.abs(x - prev.x));
+          }
+          prev = { bar: cue.bar, shot: cue.shot, x };
         }
-        prev = { bar: cue.bar, shot: cue.shot, x };
+        expect(maxDx, `${slug}(reducedMotion=${reducedMotion}) 같은 컷/연속 시점 최대 이동(px)`).toBeLessThan(10);
       }
-      expect(maxRainDx, `비가 그친 복도(reducedMotion=${reducedMotion}) 같은 컷/연속 시점 최대 이동(px)`).toBeLessThan(10);
     }
 
     // 3) 추적이 멈추는 회귀 방지: 음역이 크게 다른 두 타건 사이에서 목표 방향으로 이동하고, 조회 순서가 달라도 위치가 같다
@@ -342,53 +420,107 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(scriptedHeadSpread).toBeGreaterThan(baselineHeadSpread + 0.06);
   });
 
+  test('기억의 거리 연주자 표현·결정성: 41마디 절정(f)과 51마디 morendo(pp)의 몸통·고개 대비와 순차/탐색 일치', ({
+    isMobile,
+  }) => {
+    test.skip(isMobile, '몸짓·결정성 수치 검증은 데스크톱에서 한 번');
+    const piece = loadPiece('la-rue-des-souvenirs');
+    const stage = STAGING['la-rue-des-souvenirs'];
+    const dir = compileDirection(piece, stage);
+
+    const measure = (expression) => {
+      const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, expression);
+      man.root.position.copy(PIANIST_AT);
+      const sample = (t) => {
+        man.update(t, 1 / 60, 0, 1);
+        return {
+          chest: forwardPitch(man.root.getObjectByName('chest')),
+          head: forwardPitch(man.root.getObjectByName('head')),
+          level: piece.level(t),
+        };
+      };
+      const out = { climax: sample(115.5), coda: sample(145.5) };
+      man.dispose();
+      return out;
+    };
+
+    const scripted = measure(dir.expression);
+    const baseline = measure(DEFAULT_EXPRESSION);
+    expect(scripted.climax.level).toBeGreaterThan(1.0);
+    expect(scripted.coda.level).toBeLessThan(0.55);
+    expect(scripted.climax.chest - scripted.coda.chest).toBeGreaterThan(0.05);
+    expect(scripted.climax.chest - scripted.coda.chest).toBeGreaterThan((baseline.climax.chest - baseline.coda.chest) * 2);
+    expect(scripted.coda.head - scripted.climax.head).toBeGreaterThan(0.05);
+    expect(scripted.coda.head - scripted.climax.head).toBeGreaterThan(baseline.coda.head - baseline.climax.head + 0.05);
+
+    // 순차 재생 vs 49마디 코다(136.634s) 즉시 탐색 결정성
+    const seq = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dir.expression);
+    const jumped = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dir.expression);
+    seq.root.position.copy(PIANIST_AT);
+    jumped.root.position.copy(PIANIST_AT);
+    for (let t = 134; t <= 136.634 + 1e-6; t += 1 / 60) seq.update(t, 1 / 60, 0, 1);
+    seq.update(136.634, 1 / 60, 0, 1);
+    jumped.update(136.634, 1 / 60, 0, 1);
+    seq.root.updateMatrixWorld(true);
+    jumped.root.updateMatrixWorld(true);
+    for (const bone of ['chest', 'head']) {
+      const a = seq.root.getObjectByName(bone).getWorldPosition(new Vector3());
+      const b = jumped.root.getObjectByName(bone).getWorldPosition(new Vector3());
+      expect(a.distanceTo(b), bone).toBeLessThan(1e-6);
+    }
+    seq.dispose();
+    jumped.dispose();
+  });
+
   test('모든 큐에서 가로(1440×900)와 휴대폰 세로(390×844) 모두 연주자와 건반이 화면 안에 든다', ({ isMobile }) => {
     test.skip(isMobile, '투영 검사는 데스크톱에서 가로·세로 비율을 함께 잰다');
-    const piece = loadPiece('after-the-rain-corridor');
-    const stage = STAGING['after-the-rain-corridor'];
-    const dir = compileDirection(piece, stage);
-    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dir.expression);
-    man.root.position.copy(PIANIST_AT);
+    for (const slug of ['after-the-rain-corridor', 'la-rue-des-souvenirs']) {
+      const piece = loadPiece(slug);
+      const stage = STAGING[slug];
+      const dir = compileDirection(piece, stage);
+      const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dir.expression);
+      man.root.position.copy(PIANIST_AT);
 
-    for (const [label, aspect] of [
-      ['desktop 1440x900', 1440 / 900],
-      ['mobile 390x844', 390 / 844],
-    ]) {
-      const cam = new PerspectiveCamera(40, aspect, 0.05, 80);
-      for (const cue of dir.cues) {
-        for (const u of [0, 0.5, 1]) {
-          const m = cue.start + (cue.end - cue.start) * u;
-          man.update(m, 1 / 60, 0, 1);
-          man.root.updateMatrixWorld(true);
-          const hx = handCenterAt(piece, m);
-          const pose = cameraForCue(cue, u, aspect, hx, false);
-          cam.position.copy(pose.p);
-          cam.fov = pose.fov;
-          cam.updateProjectionMatrix();
-          cam.lookAt(pose.t);
-          cam.updateMatrixWorld(true);
+      for (const [label, aspect] of [
+        ['desktop 1440x900', 1440 / 900],
+        ['mobile 390x844', 390 / 844],
+      ]) {
+        const cam = new PerspectiveCamera(40, aspect, 0.05, 80);
+        for (const cue of dir.cues) {
+          for (const u of [0, 0.5, 1]) {
+            const m = cue.start + (cue.end - cue.start) * u;
+            man.update(m, 1 / 60, 0, 1);
+            man.root.updateMatrixWorld(true);
+            const hx = handCenterAt(piece, m);
+            const pose = cameraForCue(cue, u, aspect, hx, false);
+            cam.position.copy(pose.p);
+            cam.fov = pose.fov;
+            cam.updateProjectionMatrix();
+            cam.lookAt(pose.t);
+            cam.updateMatrixWorld(true);
 
-          // 연주자 대표 점: 손 클로즈업은 양손·손목, 나머지 구도는 상체·머리까지 확인
-          const handL = man.root.getObjectByName('handL').getWorldPosition(new Vector3());
-          const handR = man.root.getObjectByName('handR').getWorldPosition(new Vector3());
-          const chest = man.root.getObjectByName('chest').getWorldPosition(new Vector3());
-          const head = man.root.getObjectByName('head').getWorldPosition(new Vector3());
-          const pianistPts = cue.shot === 'hands' ? [handL, handR] : [chest, head];
-          const pianistVisible = pianistPts.some((pt) => projectPoint(cam, pt).inside);
-          expect(pianistVisible, `${label} bar ${cue.bar} (${cue.shot}, u=${u}) 연주자 화면 밖`).toBe(true);
-          if (cue.shot !== 'hands') {
-            expect(projectPoint(cam, chest).inside, `${label} bar ${cue.bar} (${cue.shot}, u=${u}) 상체 화면 밖`).toBe(true);
+            // 연주자 대표 점: 손 클로즈업은 양손·손목, 나머지 구도는 상체·머리까지 확인
+            const handL = man.root.getObjectByName('handL').getWorldPosition(new Vector3());
+            const handR = man.root.getObjectByName('handR').getWorldPosition(new Vector3());
+            const chest = man.root.getObjectByName('chest').getWorldPosition(new Vector3());
+            const head = man.root.getObjectByName('head').getWorldPosition(new Vector3());
+            const pianistPts = cue.shot === 'hands' ? [handL, handR] : [chest, head];
+            const pianistVisible = pianistPts.some((pt) => projectPoint(cam, pt).inside);
+            expect(pianistVisible, `${slug} ${label} bar ${cue.bar} (${cue.shot}, u=${u}) 연주자 화면 밖`).toBe(true);
+            if (cue.shot !== 'hands') {
+              expect(projectPoint(cam, chest).inside, `${slug} ${label} bar ${cue.bar} (${cue.shot}, u=${u}) 상체 화면 밖`).toBe(true);
+            }
+
+            // 건반 대표 점: 현재 손 중심 부근 건반과 건반 중앙 중 적어도 하나 이상이 화면 안에 든다
+            const keyMid = new Vector3(hx, KEY_TOP, -0.04);
+            const keyCenter = new Vector3(0, KEY_TOP, -0.04);
+            const keyVisible = projectPoint(cam, keyMid).inside || projectPoint(cam, keyCenter).inside;
+            expect(keyVisible, `${slug} ${label} bar ${cue.bar} (${cue.shot}, u=${u}) 건반 화면 밖`).toBe(true);
           }
-
-          // 건반 대표 점: 현재 손 중심 부근 건반과 건반 중앙 중 적어도 하나 이상이 화면 안에 든다
-          const keyMid = new Vector3(hx, KEY_TOP, -0.04);
-          const keyCenter = new Vector3(0, KEY_TOP, -0.04);
-          const keyVisible = projectPoint(cam, keyMid).inside || projectPoint(cam, keyCenter).inside;
-          expect(keyVisible, `${label} bar ${cue.bar} (${cue.shot}, u=${u}) 건반 화면 밖`).toBe(true);
         }
       }
+      man.dispose();
     }
-    man.dispose();
   });
 });
 
@@ -459,6 +591,58 @@ test('브라우저: ?q=low 저품질 분기·순차/탐색 29마디 코다 일�
 
   if (!isMobile) {
     // 수동 '객석' 시점으로 전환 후 오류 없는지 확인
+    await venue.locator('.v-ctrls button[data-c="camera"][data-v="wide"]').click();
+    await expect(pr).toHaveAttribute('data-shot', 'hero');
+  }
+  expect(errors).toEqual([]);
+});
+
+test('브라우저: 기억의 거리 ?q=low 저품질 분기·순차/탐색 49마디 코다 일치·41마디 절정·따라 치기 유지', async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  // 48마디 감속 후반(135.3s + LEAD = 138.5s)으로 들어가 순차 재생하며 49마디 코다(136.634s) 진입 확인
+  const venue = await enterRecital(page, '/works/la-rue-des-souvenirs/play?q=low&npc=0&t=138.5');
+  const pr = venue.locator('.pr');
+
+  await expect(pr).toHaveAttribute('data-quality', 'low');
+  await expect(pr).toHaveAttribute('data-cue-bar', '49', { timeout: 15_000 });
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'coda');
+
+  await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  const seekTo = async (songSec) => {
+    await page.evaluate((val) => {
+      const seek = document.querySelector('#venue .v-seek');
+      seek.value = String(val);
+      seek.dispatchEvent(new Event('change'));
+    }, songSec + LEAD);
+  };
+
+  await seekTo(115.5);
+  await expect(pr).toHaveAttribute('data-cue-bar', '41');
+  await expect(pr).toHaveAttribute('data-shot', 'hands');
+  await expect(pr).toHaveAttribute('data-cue-role', 'climax');
+
+  await seekTo(134.5);
+  await expect(pr).toHaveAttribute('data-cue-bar', '48');
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'ritardando');
+
+  await seekTo(138.0);
+  await expect(pr).toHaveAttribute('data-cue-bar', '49');
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-cue-role', 'coda');
+
+  await venue.evaluate((v) => (v.dataset.ui = 'show'));
+  await venue.locator('.v-ctrls button[data-c="camera"][data-v="follow"]').click();
+  await expect(pr).toHaveAttribute('data-shot', 'follow');
+  await expect(venue.locator('.pr-roll')).toBeVisible();
+
+  if (!isMobile) {
     await venue.locator('.v-ctrls button[data-c="camera"][data-v="wide"]').click();
     await expect(pr).toHaveAttribute('data-shot', 'hero');
   }
