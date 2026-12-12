@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { digits } from './hand-mesh';
 import { yawLimits } from './hand-path';
-import { BW, WW, KEY_TOP, keyX, isBlack } from './piano';
+import { BW, WW, KEY_TOP, keySurface, keyX, isBlack } from './piano';
 type V3 = Vector3;
 const V = () => new Vector3();
 const clamp = MathUtils.clamp;
@@ -43,6 +43,7 @@ export function contactAngles(
   const wantZ = clamp(target.z, -0.139, black ? -0.066 : -0.008);
   const rc = Math.cos(roll),
     rs = Math.sin(roll);
+  let lastHard = 0;
   function error(yaw: number, bend: number) {
     const cy = Math.cos(yaw),
       sy = side * Math.sin(yaw);
@@ -61,8 +62,9 @@ export function contactAngles(
     const lx = dy * u.z - dz * u.y,
       ly = dz * u.x - dx * u.z,
       lz = dx * u.y - dy * u.x;
-    let score = 0;
-    for (let pass = 0; pass < 2; pass++) {
+    let score = 0,
+      hard = 0;
+    for (let pass = 0; pass < 5; pass++) {
       const cp = Math.cos(phi),
         sp = Math.sin(phi),
         reach = cp * span - sp * fall,
@@ -106,20 +108,24 @@ export function contactAngles(
         25 * neighbor ** 2 +
         45 * gap ** 2 +
         0.12 * (x - wantX) ** 2 +
-        0.04 * (z - wantZ) ** 2;
-      if (pass === 0) phi = clamp(phi + gap / Math.max(0.012, reach * u.y + drop * dy), minPhi, maxPhi);
+        0.1 * (z - wantZ) ** 2;
+      hard = Math.max(0, closest) + neighbor + Math.max(0, Math.abs(gap) - 0.00018);
+      if (Math.abs(gap) < 0.00004 || pass === 4) break;
+      phi = clamp(phi + gap / Math.max(0.012, reach * u.y + drop * dy), minPhi, maxPhi);
     }
-    return score + 0.0000002 * ((yaw - tip.yaw) ** 2 + (bend - tip.bend) ** 2);
+    lastHard = hard;
+    return score + 0.00002 * ((yaw - tip.yaw) ** 2 + (bend - tip.bend) ** 2);
   }
   let yaw = tip.yaw,
     bend = tip.bend,
-    score = error(yaw, bend);
-  for (const start of [0, 0.68, 1.35]) {
-    if (score < 0.000001) break;
-    let y = yaw,
-      t = start === 0 ? bend : Math.min(start, maxBend),
-      v = error(y, t);
-    for (let step = 0.32; step > 0.002; step *= 0.5) {
+    score = error(yaw, bend),
+    bestHard = lastHard;
+  const search = (startYaw: number, startBend: number, firstStep: number, minStep: number) => {
+    let y = startYaw,
+      t = startBend,
+      v = error(y, t),
+      h = lastHard;
+    for (let step = firstStep; step > minStep; step *= 0.5) {
       for (let pass = 0; pass < 4; pass++) {
         const before = v;
         for (const sign of [-1, 1]) {
@@ -128,12 +134,30 @@ export function contactAngles(
           if (e < v) {
             y = q;
             v = e;
+            h = lastHard;
           }
           const k = clamp(t + sign * step, 0, maxBend),
             p = error(y, k);
           if (p < v) {
             t = k;
             v = p;
+            h = lastHard;
+          }
+        }
+        // 축 방향이 능선에 걸렸을 때 대각선((±step, ±step))으로 부드럽게 내려간다.
+        if (v === before) {
+          for (const sy of [-1, 1]) {
+            for (const st of [-1, 1]) {
+              const q = clamp(y + sy * step, lo, hi),
+                k = clamp(t + st * step, 0, maxBend),
+                e = error(q, k);
+              if (e < v) {
+                y = q;
+                t = k;
+                v = e;
+                h = lastHard;
+              }
+            }
           }
         }
         if (before === v) break;
@@ -143,6 +167,16 @@ export function contactAngles(
       score = v;
       yaw = y;
       bend = t;
+      bestHard = h;
+    }
+  };
+  // 항상 (tip.yaw, tip.bend) 근방에서 연속적으로 미세 조정해 임계치 경계 튐(cliff)을 없앤다.
+  search(yaw, bend, 0.12, 0.001);
+  // 실제 건반 이탈·이웃 충돌·접촉 오차(hard > 0)가 남을 때만 넓은 멀티스타트 탐색으로 넘어간다.
+  if (bestHard > 0) {
+    for (const start of [0, 0.68, 1.35]) {
+      if (bestHard <= 0) break;
+      search(yaw, start === 0 ? bend : Math.min(start, maxBend), 0.32, 0.002);
     }
   }
   return [yaw, bend];
@@ -190,11 +224,12 @@ export function freeArch(
     maxYaw = Math.PI / 30;
   const initial = angles.slice();
   const minBend = i && (!tip || tip.weight < 0.00001) ? (Math.PI * 40) / 180 : 0;
+  const maxPip = tip ? Math.min((85 * Math.PI) / 180, Math.max(initial[2] + (10 * Math.PI) / 180, (55 * Math.PI) / 180)) : (55 * Math.PI) / 180;
   const limits = i
     ? [
         [minYaw, maxYaw],
         [minPhi, 1.12],
-        [minBend, ((tip ? 85 : 55) * Math.PI) / 180],
+        [minBend, maxPip],
         [((tip ? 0 : 20) * Math.PI) / 180, ((tip ? 65 : 30) * Math.PI) / 180],
       ]
     : [
@@ -203,7 +238,11 @@ export function freeArch(
         [0, 1.08],
         [0, 0.75],
       ];
+  let lastWhiteViol = 0,
+    lastBlackViol = 0;
   const evaluate = (values: number[]) => {
+    lastWhiteViol = 0;
+    lastBlackViol = 0;
     const [yaw, first, pip, dip] = values;
     const front = f
       .clone()
@@ -232,15 +271,35 @@ export function freeArch(
         if (adjacent) violation = Math.max(violation, 0.001 - (i - other.finger) * side * delta.dot(l));
       }
     }
+    const dst = tip?.destination;
+    const dstPressure = tip && dst !== undefined ? tip.pressure : 0;
+    const dstBlack = dst !== undefined && isBlack(dst);
+    const dstX = dst !== undefined ? keyX(dst) : 0;
     const keyGap = (x: number, y: number, z: number) => {
-      if (z < -0.151 || z > 0.001) return;
-      violation = Math.max(violation, Math.min(KEY_TOP + 0.0002 - y, z + 0.151, 0.001 - z));
-      if (z > -0.054) return;
-      for (const k of blackCenters[Math.round(x / WW) + 26] ?? [])
-        violation = Math.max(
-          violation,
-          Math.min(BW / 2 + 0.00045 - Math.abs(k - x), KEY_TOP + 0.0185 - y, z + 0.151, -0.054 - z),
-        );
+      if (z < -0.151) return;
+      if (z > 0.001) {
+        // 건반 앞쪽 나무 레일(key slip) 아래로 자유 손가락이 꺾여 떨어지는 단일 프레임 튐 방지
+        if (z < 0.08) violation = Math.max(violation, KEY_TOP - 0.008 - y);
+        return;
+      }
+      // 자동 운지 타건 직전·해제 직후에는 자신의 대상 건반(dst)이 실제로 눌려 움직이는 높이를 따라 부드럽게 내려가고 올라온다.
+      const onDstWhite = dst !== undefined && !dstBlack && dstPressure > 0 && Math.abs(x - dstX) <= WW / 2 + 0.0008;
+      const whiteTop = onDstWhite ? keySurface(dst!, z, dstPressure) - 0.0004 : KEY_TOP + 0.0002;
+      const wv = Math.min(whiteTop - y, z + 0.151, 0.001 - z);
+      if (wv > lastWhiteViol) lastWhiteViol = wv;
+      violation = Math.max(violation, wv);
+      if (z > (dstPressure > 0 ? -0.0548 : -0.054)) return;
+      const blackPad = dstPressure > 0 ? 0.00005 : 0.00045;
+      const blackZEdge = dstPressure > 0 ? -0.0548 : -0.054;
+      for (const k of blackCenters[Math.round(x / WW) + 26] ?? []) {
+        const isDstKey = dst !== undefined && dstBlack && dstPressure > 0 && Math.abs(k - dstX) < 0.0001;
+        const blackTop = isDstKey
+          ? keySurface(dst!, z, dstPressure) + 0.00005
+          : KEY_TOP + (dstPressure > 0 ? 0.01805 : 0.0185);
+        const bv = Math.min(BW / 2 + blackPad - Math.abs(k - x), blackTop - y, z + 0.151, blackZEdge - z);
+        if (bv > lastBlackViol) lastBlackViol = bv;
+        violation = Math.max(violation, bv);
+      }
     };
 
     for (const p of [p1.clone().lerp(p2, 0.5), p2]) keyGap(p.x + o.x, p.y + o.y, p.z + o.z);
@@ -255,24 +314,15 @@ export function freeArch(
     return violation + 0.005 * Math.max(0, displacement - 0.60 * maxTravel);
   };
   let best = evaluate(angles);
+  const initWhiteViol = lastWhiteViol,
+    initBlackViol = lastBlackViol;
   if (best > 0) {
     const ideal = angles.slice();
     const penalty = (v: number[]) =>
-      v.reduce((sum, x, j) => sum + (x - initial[j]) ** 2 * (j === 0 ? 4 : 1), 0) * 0.00001;
-    for (const seed of [0, 1, 2, 3, 4]) {
-      const trial = ideal.slice();
-      if (seed === 4) {
-        trial[1] = 0.83;
-        trial[2] = limits[2][0];
-        trial[3] = limits[3][0];
-      } else if (seed) {
-        trial[0] = seed === 1 ? 0 : limits[0][seed === 2 ? 0 : 1];
-        trial[1] = limits[1][0];
-        trial[2] = limits[2][0];
-        trial[3] = limits[3][0];
-      }
+      v.reduce((sum, x, j) => sum + (x - initial[j]) ** 2 * (j === 0 ? 4 : 1), 0) * 0.0001;
+    const refineSeed = (trial: number[], firstStep: number, minStep: number) => {
       let score = evaluate(trial) + penalty(trial);
-      for (let step = 0.36; step > 0.002; step *= 0.5) {
+      for (let step = firstStep; step > minStep; step *= 0.5) {
         for (let pass = 0; pass < 3; pass++) {
           const before = score;
           for (const j of [1, 2, 3, 0]) {
@@ -291,11 +341,72 @@ export function freeArch(
           if (score === before) break;
         }
       }
-      if (score < best) {
-        best = score;
-        angles.splice(0, 4, ...trial);
+      return { trial, score, viol: evaluate(trial) };
+    };
+    let bestViol = best;
+    const accept = (res: { trial: number[]; score: number; viol: number }) => {
+      if (res.score < best || (bestViol >= 0.000001 && res.viol < bestViol)) {
+        best = res.score;
+        bestViol = res.viol;
+        angles.splice(0, 4, ...res.trial);
       }
-      if (best < 0.00000001) break;
+    };
+    // 1~3단계: 항상 현재 아치(ideal)에서 보폭을 단계적으로 넓혀 가며 풀어 급격한 시드 점프·엄지 100° 튐을 막는다.
+    // 자유 엄지가 건반과 충돌해 큰 변형(best > 5e-6)이 남으면 0.06 조기 종료로 갇히지 않도록 0.18 보폭까지 함께 비교한다.
+    const thumbKeyHit = !i && (initWhiteViol > 0 || initBlackViol > 0);
+    for (const [firstStep, minStep] of [
+      [0.06, 0.001],
+      [0.18, 0.001],
+      [0.36, 0.002],
+    ]) {
+      accept(refineSeed(ideal.slice(), firstStep, minStep));
+      if (bestViol < 0.000001 && !(thumbKeyHit && best > 0.000005 && firstStep < 0.18)) break;
+    }
+    // 건반과 충돌한 자유 엄지가 큰 변형을 남길 때는 상향 굽힘 완화 시드(건반 면·앞끝 이탈 방지)와,
+    // 흑건반 충돌 시 좌우 요 이웃 시드(±0.12 rad)를 함께 비교해 변형이 가장 작은 해를 일관되게 고른다.
+    if (thumbKeyHit && best > 0.000005) {
+      accept(refineSeed([ideal[0], limits[1][0], Math.max(limits[2][0], ideal[2] - 0.25), ideal[3]], 0.12, 0.001));
+      if (initBlackViol > 0) {
+        accept(
+          refineSeed([clamp(ideal[0] - 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
+        );
+        accept(
+          refineSeed([clamp(ideal[0] + 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
+        );
+      }
+    }
+    // 3.5단계: 움직이는 건반(dstPressure > 0) 위의 비엄지 손가락이 흑건반 회피로 크게 펴지며(angles[2] < ideal[2] - 0.1) 들릴 때는,
+    // 자연스럽게 한 단계 더 굽힌 아치 시드도 비교해 변형이 작은 쪽을 선택해 해제 직후 상하 왕복을 막는다.
+    if (i && tip && tip.destination !== undefined && tip.pressure > 0 && best > 0.000015 && angles[2] < ideal[2] - 0.1 && ideal[2] < limits[2][1] - 0.05) {
+      const curled = [
+        ideal[0],
+        ideal[1],
+        clamp(Math.max(ideal[2] + 0.25, (50 * Math.PI) / 180), limits[2][0], limits[2][1]),
+        clamp(Math.max(ideal[3] + 0.12, (30 * Math.PI) / 180), limits[3][0], limits[3][1]),
+      ];
+      accept(refineSeed(curled, 0.18, 0.001));
+    }
+    if (bestViol >= 0.000001) {
+      // 4단계: ideal에서 갇힐 때만 인접한 대체 시드(엄지는 현재 각도 근방 우선, 극단 각도는 최후)를 시도한다.
+      const fallbackSeeds: number[][] = i
+        ? [
+            [ideal[0], limits[1][0], ideal[2], ideal[3]],
+            [0, limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][0], limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][1], limits[1][0], limits[2][0], limits[3][0]],
+            [ideal[0], 0.83, limits[2][0], limits[3][0]],
+          ]
+        : [
+            [clamp(ideal[0] + 0.45, limits[0][0], limits[0][1]), limits[1][0], limits[2][0], limits[3][0]],
+            [clamp(ideal[0] - 0.45, limits[0][0], limits[0][1]), limits[1][0], limits[2][0], limits[3][0]],
+            [0, limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][0], limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][1], limits[1][0], limits[2][0], limits[3][0]],
+          ];
+      for (const trial of fallbackSeeds) {
+        accept(refineSeed(trial, 0.36, 0.002));
+        if (bestViol < 0.000001) break;
+      }
     }
   }
   return angles;

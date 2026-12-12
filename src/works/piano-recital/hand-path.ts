@@ -533,6 +533,7 @@ export class HandPath {
         const lift = clamp((t - p.note.up) / (q.note.t - p.note.up), 0, 1);
         point.y += 0.014 * 16 * (lift * (1 - lift)) ** 2;
       }
+      const primary = (active ?? (wp >= wq ? p : q))!;
       const angle = (k: 'yaw' | 'bend') => ((p?.[k] ?? 0) * wp + (q?.[k] ?? 0) * wq) / weight;
       return {
         point,
@@ -541,7 +542,7 @@ export class HandPath {
         yaw: angle('yaw'),
         bend: angle('bend'),
         midi: active?.note.midi,
-        pressure: active ? this.pressure(active.note, t) : 0,
+        pressure: this.pressure(primary.note, t),
       };
     });
     return { wrist, velocity, seated: a, travel: k, yaw, pitch, roll, tips };
