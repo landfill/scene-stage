@@ -223,6 +223,7 @@ export const STAGING: Record<string, Staging> = {
       lip: '#783c2a',
       hair: '#241d36',
       hairStyle: 'afro',
+      portrait: 'corridor',
       build: 1.08,
       top: '#383452',
       topKind: 'tuxedo',

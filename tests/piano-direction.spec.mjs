@@ -573,6 +573,11 @@ test('브라우저: ?q=low 저품질 분기·순차/탐색 29마디 코다 일�
   await expect(pr).toHaveAttribute('data-shot', 'hands');
   await expect(pr).toHaveAttribute('data-cue-role', 'climax');
 
+  await seekTo(53.72);
+  await expect(pr).toHaveAttribute('data-cue-bar', '27');
+  await expect(pr).toHaveAttribute('data-shot', 'profile');
+  await expect(pr).toHaveAttribute('data-portrait', 'corridor');
+
   await seekTo(66.5);
   await expect(pr).toHaveAttribute('data-cue-bar', '33');
   await expect(pr).toHaveAttribute('data-shot', 'hero');

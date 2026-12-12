@@ -115,7 +115,9 @@ export function recital(slug: string): Mount {
       scene.add(bench);
       // 인물 시안은 해당 곡 안에서만 비교한다. 다음 공연에도 쓰이는 STAGING은 변경하지 않는다.
       const look = { ...S.look };
-      if (comicConfig && look.portrait !== undefined) {
+      if (comicConfig && look.portrait === 'corridor') {
+        root.dataset.portrait = 'corridor';
+      } else if (comicConfig && typeof look.portrait === 'number') {
         const choice = params.get('portrait');
         if (choice === 'b') look.portrait = 1;
         if (choice === 'c') look.portrait = 2;
