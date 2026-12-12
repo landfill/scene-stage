@@ -648,6 +648,14 @@ test('브라우저: 기억의 거리 ?q=low 저품질 분기·순차/탐색 49�
   await expect(pr).toHaveAttribute('data-shot', 'hero');
   await expect(pr).toHaveAttribute('data-cue-role', 'coda');
 
+  await seekTo(153.45);
+  await expect(pr).toHaveAttribute('data-cue-role', 'ending');
+  await expect(pr).toHaveAttribute('data-shot', 'profile');
+  await seekTo(154.4);
+  await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await seekTo(153.45);
+  await expect(pr).toHaveAttribute('data-shot', 'profile');
+
   await venue.evaluate((v) => (v.dataset.ui = 'show'));
   await venue.locator('.v-ctrls button[data-c="camera"][data-v="follow"]').click();
   await expect(pr).toHaveAttribute('data-shot', 'follow');

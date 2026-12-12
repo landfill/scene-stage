@@ -303,8 +303,12 @@ export function memoryPortrait(head:T.Group,high:boolean,out:T.BufferGeometry[],
   head.add(detail,eyes);
   free.push(eyes.geometry,eyes.material,detail.geometry,detail.material);
   let lastBlink=-1,lastEffort=-1,lastRelease=-1,lastBreath=-1;
-  return (blink:number,effort:number,release:number,breath:number,look=0,focus=0)=>{
-    eyes.material.uniforms.gaze.value.set(clamp(look*13,-3.4,3.4),-.85 - 1.94*focus + .85*breath);
+  return (blink:number,effort:number,release:number,breath:number,look=0,focus=0,glance=0)=>{
+    eyes.material.uniforms.gaze.value.set(
+      lerp(clamp(look*13,-3.4,3.4),-1.65,glance),
+      lerp(-.85 - 1.94*focus + .85*breath,1.12,glance),
+    );
+    face.material.uniforms.lamp.value = glance;
     if (lastBlink===blink && lastEffort===effort && lastRelease===release && lastBreath===breath) return;
     lastBlink=blink;lastEffort=effort;lastRelease=release;lastBreath=breath;
     const mix=face.morphTargetInfluences!;

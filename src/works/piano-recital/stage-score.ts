@@ -43,6 +43,11 @@ export function stageBeat(piece: Piece, m: number, lastNote: number, motion: boo
   };
 }
 
+/** 가로등이 먼저 밝아지고, 시선이 돌아올 때 거리의 불빛도 함께 사라진다. */
+export function memoryGlow(tail: number) {
+  return ss(tail, -1.4, 1.6) * (1 - ss(tail, 2.18, 3.4));
+}
+
 /** 자동 시점만 사용한다. 객석·건반·따라 치기·표지는 사용자가 고른 구도를 유지한다. */
 export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number, lastNote: number, aspect: number, hx: number, reduced: boolean) {
   const { cue, u } = cueAt(dir.cues, m);
@@ -57,6 +62,20 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
   if (reduced) return { pose, cue };
   const k = clamp((1.6 - aspect) / 0.95, 0, 1);
   const d = ss(u, 0, 1);
+  const tail = m - lastNote;
+  if (kind === 'streetlamp' && tail >= -1.4 && tail < 3.2) {
+    // 고개를 드는 얼굴에서 어깨 너머의 가로등으로 시선을 잇는다.
+    if (tail < 1.48) {
+      const rise = ss(tail, -.8, 1.48);
+      const p = V(.39, 1.22, -.34).lerp(V(.36, 1.205, -.30), rise);
+      const t = V(-.070, 1.15 + .045 * rise, .26).lerp(V(-.020, 1.15 + .045 * rise, .305), k);
+      return { pose: { p, t, fov: 31 + 18 * k }, cue: { ...cue, shot: 'profile' as const, role: 'ending' as const } };
+    }
+    const turn = ss(tail, 1.48, 3.2);
+    const p = V(.9, 1.15 + .03 * turn, .56).lerp(V(1.1, 1.11, .89), k);
+    const t = V(-.08, 1.31, .17).lerp(V(-.15, 1.39, .21), k);
+    return { pose: { p, t, fov: 34 + 15 * k }, cue: { ...cue, shot: 'hero' as const, role: 'ending' as const } };
+  }
   // 두 손이 무릎으로 돌아올 무렵 객석에서 인사를 받는다.
   if (m > lastNote + 2.35) {
     const p = V(2.38, 1.23, 0.54).lerp(V(2.7, 1.4, 0.75), k);

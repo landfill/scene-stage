@@ -1656,7 +1656,7 @@ export class Pianist {
 
   // ── 매 프레임 ───────────────────────────────────────────
   /** t: 곡 시각(초). rest(0…1): 시작 전·끝난 뒤 손을 무릎으로. pedal(0…1): 오른발 */
-  update(t: number, dt: number, rest: number, pedal: number, opts?: { plain?: boolean; reducedMotion?: boolean; ceremony?: boolean }) {
+  update(t: number, dt: number, rest: number, pedal: number, opts?: { plain?: boolean; reducedMotion?: boolean; ceremony?: boolean; memoryEnding?: boolean }) {
     const elapsed = t - this.lastTime;
     // 순차 재생과 즉시 탐색이 모든 곡(검수·자동)에서 동일한 손 자세를 내도록 프레임 간 이동 제한을 두지 않는다.
     this.maxTravel = Infinity;
@@ -1766,9 +1766,14 @@ export class Pianist {
       (next === undefined ? 0 : accent(bar + 1) * ss(t, next - 0.16, next))) *
       0.05 * lvl * exp.nod * (1 - rest) * motion;
     const softBow = clamp((0.66 - lvl) / 0.3, 0, 1) * exp.softHeadBow * (1 - rest);
+    // 마지막 화음을 놓은 다음 눈이 먼저 불빛을 찾고 뒤따라 턱을 든다.
+    // 가로등까지의 각도(왼쪽 51°, 위로 18°) 중 마지막 몇 도는 홍채의 이동으로 채운다.
+    const memory = opts?.memoryEnding && opts.ceremony && !opts.plain && !opts.reducedMotion && this.look.portrait !== undefined;
+    const glance = memory ? ss(tail, 0.40, 1.62) * (1 - ss(tail, 2.48, 3.5)) : 0;
+    const eyes = memory ? ss(tail, 0.24, 0.88) * (1 - ss(tail, 2.32, 3.08)) : 0;
     pose.headTurn(
-      0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion + (greeting?.nod ?? 0),
-      -Math.atan(look * 1.2) * focus + (greeting?.glance ?? 0),
+      lerp(0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion + (greeting?.nod ?? 0), -0.24, glance),
+      lerp(-Math.atan(look * 1.2) * focus + (greeting?.glance ?? 0), 0.79, glance),
       (-cx * 0.1 * exp.sway + (breathe - phraseLift) * exp.headTilt + listen * 0.055) * motion + (greeting?.tilt ?? 0),
     );
 
@@ -1963,6 +1968,7 @@ export class Pianist {
     let blink = opts?.ceremony
       ? ss(tail, 0.4, 1.2) * (1 - ss(tail, 2.25, 2.95))
       : Math.max(1 - ss(t, -2.65, -1.95), ss(rest, 0.35, 0.97) * ss(t, 0, 1));
+    if (memory) blink = ss(tail, 0.04, 0.25) * (1 - ss(tail, 0.32, 0.59));
     const expressive = !opts?.reducedMotion && !opts?.plain;
     if (expressive) {
       for (const time of this.blinkTimes) {
@@ -1980,7 +1986,7 @@ export class Pianist {
     const afterglow = ss(tail, -1.65, 1.1) * (1 - ss(tail, 3.8, 5.45));
     const release = playing * (0.24 * (1 - ss(lvl, 0.46, 0.79)) + 0.40 * phraseEnd);
     const breath = ss(t, -1.76, -1.14) * (1 - ss(t, -1.14, -0.26)) + playing * phraseEnd * 0.65;
-    if (expressive) this.setExpression(blink, effort, Math.max(release, afterglow), breath, look, focus);
+    if (expressive) this.setExpression(blink, effort, Math.max(release, afterglow), breath, look, focus, eyes);
     else this.setExpression(0, 0, 0, 0);
 
     this.applyPose(pose);
