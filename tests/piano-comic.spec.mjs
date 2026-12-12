@@ -175,8 +175,9 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
 
         const seg = high ? 14 : 11;
         const baseTris = seg * 2 * Math.round(seg * 0.9) * 2;
-        const pos = hair.geometry.attributes.position;
-        const norm = hair.geometry.attributes.normal;
+        // 정점을 공유할 때도 실제 삼각형을 그리는 순서로 검사한다.
+        const triangles = hair.geometry.index ? hair.geometry.toNonIndexed() : hair.geometry;
+        const { position: pos, normal: norm } = triangles.attributes;
         let outwardFaces = 0,
           inwardFaces = 0,
           outwardVerts = 0,
@@ -208,27 +209,44 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
         expect(outwardVerts, `${slug} high=${high} 바탕 헤어 바깥쪽 정점 법선`).toBeGreaterThan(1200);
         expect(inwardVerts, `${slug} high=${high} 바탕 헤어 안쪽 정점 법선`).toBe(0);
 
-        // 역면 외곽선 메시 끝에 바탕 셸 + 가닥 전체(hair 정점 전체)가 빠짐없이 포함돼야 한다
+        // 복도는 전체, 거리는 바탕 셸과 큰 웨이브만 같은 순서로 외곽선에 제출한다.
         const outPos = headOut.geometry.attributes.position;
         const outNorm = headOut.geometry.attributes.normal;
-        const offset = outPos.count - pos.count;
-        expect(offset, `${slug} high=${high} 외곽선 메시가 두개골+귀+전체 헤어를 포함`).toBeGreaterThan(0);
+        const same = (i, j) => pos.getX(i) === outPos.getX(j) && pos.getY(i) === outPos.getY(j) && pos.getZ(i) === outPos.getZ(j);
+        let offset = outPos.count - pos.count;
+        if (stage.look.portrait !== undefined) {
+          offset = 0;
+          while (offset < outPos.count && !same(0, offset)) offset += 3;
+          expect(outPos.count - offset).toBeGreaterThan(baseTris * 3);
+          expect(outPos.count - offset).toBeLessThan(pos.count * 0.6);
+          expect(hair.userData.noShadow && headOut.castShadow).toBe(true);
+        }
+        expect(offset, `${slug} high=${high} 머리카락 외곽선 시작`).toBeGreaterThan(0);
+        let j = offset;
         let maxPosDiff = 0,
           maxNormDiff = 0;
-        for (let i = 0; i < pos.count; i++) {
+        for (let i = 0; i < pos.count && j < outPos.count; i++) {
+          // 첫 셸의 모든 삼각형은 필수. 이후 생략한 낱가닥은 삼각형 단위로 건너뛴다.
+          if (stage.look.portrait !== undefined && i >= baseTris * 3 && i % 3 === 0 && (!same(i, j) || !same(i + 1, j + 1) || !same(i + 2, j + 2))) {
+            i += 2;
+            continue;
+          }
           maxPosDiff = Math.max(
             maxPosDiff,
-            Math.abs(outPos.getX(offset + i) - pos.getX(i)),
-            Math.abs(outPos.getY(offset + i) - pos.getY(i)),
-            Math.abs(outPos.getZ(offset + i) - pos.getZ(i)),
+            Math.abs(outPos.getX(j) - pos.getX(i)),
+            Math.abs(outPos.getY(j) - pos.getY(i)),
+            Math.abs(outPos.getZ(j) - pos.getZ(i)),
           );
           maxNormDiff = Math.max(
             maxNormDiff,
-            Math.abs(outNorm.getX(offset + i) - norm.getX(i)),
-            Math.abs(outNorm.getY(offset + i) - norm.getY(i)),
-            Math.abs(outNorm.getZ(offset + i) - norm.getZ(i)),
+            Math.abs(outNorm.getX(j) - norm.getX(i)),
+            Math.abs(outNorm.getY(j) - norm.getY(i)),
+            Math.abs(outNorm.getZ(j) - norm.getZ(i)),
           );
+          j++;
         }
+        expect(j).toBe(outPos.count);
+        if (triangles !== hair.geometry) triangles.dispose();
         expect(maxPosDiff, `${slug} high=${high} 외곽선 정점 일치`).toBeLessThan(1e-6);
         expect(maxNormDiff, `${slug} high=${high} 외곽선 법선 일치`).toBeLessThan(1e-6);
 

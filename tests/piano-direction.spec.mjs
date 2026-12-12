@@ -633,6 +633,11 @@ test('브라우저: 기억의 거리 ?q=low 저품질 분기·순차/탐색 49�
   await expect(pr).toHaveAttribute('data-shot', 'hero');
   await expect(pr).toHaveAttribute('data-cue-role', 'climax');
 
+  await seekTo(126.3);
+  await expect(pr).toHaveAttribute('data-cue-bar', '45');
+  await expect(pr).toHaveAttribute('data-shot', 'profile');
+  await expect(pr).toHaveAttribute('data-portrait', 'a');
+
   await seekTo(134.5);
   await expect(pr).toHaveAttribute('data-cue-bar', '48');
   await expect(pr).toHaveAttribute('data-shot', 'hero');
