@@ -63,7 +63,15 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
     const t = V(0, 0.86, 0.29);
     return { pose: { p, t, fov: 34 + 11 * k }, cue: { ...cue, shot: 'hero' as const, role: 'ending' as const } };
   }
-  if (cue.shot === 'profile') {
+  if (kind === 'streetlamp' && cue.bar === 45 && cue.shot === 'profile') {
+    // 43마디 거리 전경에서 연주자의 시선으로 자른 뒤, 숨을 고르며 양손까지 물러난다.
+    const pull = ss(u, .14, .94);
+    pose.p.set(.56, 1.145, -.20).lerp(V(1.10, 1.29, -.28), pull);
+    pose.t.set(-.027, 1.154, .25).lerp(V(0, 1.0, .22), pull);
+    pose.p.lerp(V(1.54, 1.25, -.3), k * pull);
+    pose.t.z += .072 * k * (1 - pull);
+    pose.fov = lerp(32.4, 34, pull) + 12 * k;
+  } else if (cue.shot === 'profile') {
     pose.p.set(1.15, 1.29, -0.32 + 0.10 * d).lerp(V(1.58, 1.25, -0.3), k);
     pose.t.set(0, 1.005, 0.22);
     pose.p.lerp(pose.t, 1 - lerp(cue.zoomFrom, cue.zoomTo, d));

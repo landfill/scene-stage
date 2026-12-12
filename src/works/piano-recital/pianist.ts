@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BW, WW, KEY_TOP, keyX, keySurface, isBlack, damperTip } from './piano';
 import type { Piece } from './piece';
+import { memoryPortrait } from './memory-face';
 import { greetingAt, lowerArms, stepToBench } from './greeting';
 import {
   ComicKeyShadows,
@@ -44,6 +45,8 @@ type WristTrack = Record<number, number[]>;
 type PerformanceTracks = Record<string, WristTrack>;
 
 export interface Look {
+  /** 기억의 거리 전용 인물 시안 */
+  portrait?: 0 | 1 | 2;
   /** 허리와 어깨의 너비 배율 */
   build?: number;
   skin: string;
@@ -296,7 +299,7 @@ export class Pianist {
   root = new THREE.Group();
   private rig = new Rig();
   private skeleton: THREE.Skeleton;
-  private setExpression!: ReturnType<typeof buildFaceDetails>;
+  private setExpression!: ReturnType<typeof memoryPortrait>;
   private blinkTimes: number[] = [];
   private hands: HandRig[] = [];
   private paths: HandPath[];
@@ -555,7 +558,9 @@ export class Pianist {
       { c: np.p.clone().addScaledVector(np.dir, 0.05), dir: np.dir.clone(), up: V(0, 0, -1), rx: 0.047, ry: 0.049, w: [neck, head, 0.25] },
       { c: hp.p.clone().addScaledVector(hp.dir, 0.03), dir: hp.dir.clone(), up: V(0, 0, -1), rx: 0.043, ry: 0.047, w: [neck, head, 1] },
     ];
-    this.skinned(shape(loft(neckRings, 10, false, true), 0.0012, 2), skin);
+    const portrait = this.comic && L.portrait !== undefined;
+    const neckSkin = portrait ? this.mat('#bf644a', 'skin', 'skin') : skin;
+    this.skinned(shape(loft(neckRings, portrait ? 24 : 10, false, true), 0.0012, 2), neckSkin);
     // 웃옷 자락(턱시도): 허리 아래로 퍼져 의자를 덮는다
     if (L.topKind === 'tuxedo') {
       const hem: Ring[] = [
@@ -909,41 +914,79 @@ export class Pianist {
 
         // 1) 목을 단정하게 감싸는 오픈칼라 흰 셔츠(앞 목은 열어 갈색 목이 자연스럽게 보인다)
         const shirtParts: THREE.BufferGeometry[] = [];
-        shirtParts.push(
-          stripGeo(
-            [
-              [0.27, -0.004, 0.004],
-              [0.34, -0.028, 0.028],
-              [0.41, -0.048, 0.048],
-              [0.455, -0.056, 0.056],
-              [0.482, -0.048, 0.048],
-            ],
-            0.0025,
-          ),
-        );
-        // 목 뒤~옆을 밀착해 감싸는 단정한 셔츠 칼라(앞쪽은 오픈 V)
-        const colGeo = new THREE.CylinderGeometry(0.051, 0.058, 0.036, 16, 1, true, 0.44, Math.PI * 2 - 0.88);
-        colGeo.rotateX(-0.18);
-        colGeo.translate(...at(0.496, -0.008).toArray());
-        shirtParts.push(toNonIdx(colGeo));
-        // 셔츠 칼라 앞쪽 작은 접힘 날개(가슴 표면에 밀착)
-        for (const sx of [-1, 1]) {
+        if (portrait) {
+          // 셔츠가 옷깃 아래로 겹쳐 들어가도록 목에서 허리까지 한 장으로 잇는다.
+          shirtParts.push(stripGeo([
+            [0.27, -0.004, 0.004], [0.34, -0.028, 0.028], [0.40, -0.046, 0.046],
+            [0.44, -0.055, 0.055], [0.47, -0.053, 0.053], [0.485, -0.035, 0.035],
+          ], 0.0035));
+          // 목 뒤는 높고 앞은 낮은 밴드. 아래쪽을 벌려 앞섶에 포갠다.
+          const band = new THREE.CylinderGeometry(1, 1, 1, 40, 3, true);
+          const points = band.attributes.position;
+          for (let i = 0; i < points.count; i++) {
+            const x = points.getX(i), z = points.getZ(i), k = points.getY(i) + 0.5;
+            const front = Math.max(0, z);
+            const h = 0.476 + 0.035 * k - 0.021 * front - 0.009 * front * front;
+            points.setXYZ(i, x * lerp(0.072, 0.055, k), h - CHEST_UP,
+              z * lerp(0.073, 0.056, k) + 0.008 * front);
+          }
+          shirtParts.push(toNonIdx(band));
+          for (const side of [-1, 1]) {
+            const wing: [number, number, number][] = [
+              [0.415, 0.037, 0.039], [0.44, 0.017, 0.052],
+              [0.461, 0.006, 0.059], [0.478, 0.022, 0.054], [0.49, 0.046, 0.052],
+            ];
+            shirtParts.push(stripGeo(wing.map(([h, a, b]) => side > 0 ? [h, a, b] : [h, -b, -a]), 0.009));
+          }
+          // 작은 실크 보타이. 양쪽 주름이 매듭으로 갈수록 가늘어지게 한다.
+          const bowParts = [-1, 1].map(side => {
+            const wing = new THREE.CylinderGeometry(0.017, 0.008, 0.035, 12, 1)
+              .scale(1, 1, 0.51).rotateZ(-side * Math.PI / 2).rotateY(side * 0.22);
+            return wing.translate(...chestSurf(0.455, side * 0.022, 0.019).toArray());
+          });
+          const knot = new THREE.SphereGeometry(0.011, 14, 10).scale(0.92, 1.08, 0.76)
+            .translate(...chestSurf(0.455, 0, 0.024).toArray());
+          const bow = mergeGeometries([...bowParts, knot])!;
+          for (const part of [...bowParts, knot]) part.dispose();
+          this.disposables.push(bow);
+          C.add(new THREE.Mesh(bow, this.mat('#40304d', 'cloth', 'cloth')));
+        } else {
           shirtParts.push(
             stripGeo(
-              sx > 0
-                ? [
-                    [0.435, 0.022, 0.058],
-                    [0.465, 0.024, 0.064],
-                    [0.49, 0.03, 0.056],
-                  ]
-                : [
-                    [0.435, -0.058, -0.022],
-                    [0.465, -0.064, -0.024],
-                    [0.49, -0.056, -0.03],
-                  ],
-              0.0048,
+              [
+                [0.27, -0.004, 0.004],
+                [0.34, -0.028, 0.028],
+                [0.41, -0.048, 0.048],
+                [0.455, -0.056, 0.056],
+                [0.482, -0.048, 0.048],
+              ],
+              0.0025,
             ),
           );
+          // 목 뒤~옆을 밀착해 감싸는 단정한 셔츠 칼라(앞쪽은 오픈 V)
+          const colGeo = new THREE.CylinderGeometry(0.051, 0.058, 0.036, 16, 1, true, 0.44, Math.PI * 2 - 0.88);
+          colGeo.rotateX(-0.18);
+          colGeo.translate(...at(0.496, -0.008).toArray());
+          shirtParts.push(toNonIdx(colGeo));
+          // 셔츠 칼라 앞쪽 작은 접힘 날개(가슴 표면에 밀착)
+          for (const sx of [-1, 1]) {
+            shirtParts.push(
+              stripGeo(
+                sx > 0
+                  ? [
+                      [0.435, 0.022, 0.058],
+                      [0.465, 0.024, 0.064],
+                      [0.49, 0.03, 0.056],
+                    ]
+                  : [
+                      [0.435, -0.058, -0.022],
+                      [0.465, -0.064, -0.024],
+                      [0.49, -0.056, -0.03],
+                    ],
+                0.0048,
+              ),
+            );
+          }
         }
         const mergedShirt = mergeGeometries(shirtParts)!;
         shirtParts.forEach((g) => g.dispose());
@@ -955,6 +998,16 @@ export class Pianist {
         // 2) 가슴 곡면에 밀착한 테일러드 재킷 라펠(좌우 병합, 단일 드로 호출)
         const lapelParts: THREE.BufferGeometry[] = [];
         for (const sx of [-1, 1]) {
+          if (portrait) {
+            // 가슴 쪽은 넓게, 어깨 쪽은 한 번 접혀 목으로 올라가는 피크 라펠.
+            const edge: [number, number, number][] = [
+              [0.265, 0.002, 0.022], [0.34, 0.022, 0.075], [0.4, 0.038, 0.102],
+              [0.431, 0.045, 0.113], [0.434, 0.046, 0.081], [0.44, 0.047, 0.093],
+              [0.47, 0.049, 0.079], [0.49, 0.051, 0.061],
+            ];
+            lapelParts.push(stripGeo(edge.map(([h, a, b]) => sx > 0 ? [h, a, b] : [h, -b, -a]), 0.007));
+            continue;
+          }
           const rows: [number, number, number][] =
             sx > 0
               ? [
@@ -977,8 +1030,9 @@ export class Pianist {
         lapelParts.forEach((g) => g.dispose());
         mergedLapels.computeVertexNormals();
         this.disposables.push(mergedLapels);
-        cloth.side = THREE.DoubleSide;
-        C.add(new THREE.Mesh(mergedLapels, cloth));
+        const lapelMat = portrait ? this.mat('#41354e', 'cloth', 'cloth') : cloth;
+        lapelMat.side = THREE.DoubleSide;
+        C.add(new THREE.Mesh(mergedLapels, lapelMat));
 
         // 두 건반 모양의 작은 핀. 가슴과 함께 움직이는 한 개의 메시로 유지한다.
         const pinParts = [-1, 1].map((side) => {
@@ -1003,6 +1057,18 @@ export class Pianist {
             ),
           ];
           for (const sx of [-1, 1]) {
+            if (portrait) {
+              const edgeLine = (points: [number, number][], depth: number) => taperedTube(
+                new THREE.CatmullRomCurve3(points.map(([h, x]) => chestSurf(h, sx * x, depth))),
+                12, 0.00125, 4,
+              );
+              inkStrokes.push(
+                edgeLine([[0.268, 0.003], [0.34, 0.022], [0.4, 0.038], [0.435, 0.045]], 0.0085),
+                edgeLine([[0.416, 0.038], [0.44, 0.017], [0.46, 0.007]], 0.0105),
+                edgeLine([[0.416, 0.038], [0.44, 0.052], [0.461, 0.059], [0.488, 0.052]], 0.0105),
+              );
+              continue;
+            }
             inkStrokes.push(
               taperedTube(
                 new THREE.CatmullRomCurve3([
@@ -1092,6 +1158,39 @@ export class Pianist {
     head.position.set(0, 0.105, 0.004);
     head.rotation.y = Math.PI;
     this.rig.b('head').add(head);
+    // 다음 악구로 넘어가기 직전에 깜박인다. 긴 악구에서는 중간의 마디 경계도 사용한다.
+    // 연주 시각만으로 재현할 수 있도록 초기화 시점에 정하고 임의 탐색 때도 같은 표정을 쓴다.
+    const phrase = Math.max(1, Math.round(this.expression.phraseBars));
+    this.blinkTimes = [-0.84];
+    for (let i = 1; i < this.piece.bars.length; i++) {
+      const time = this.piece.bars[i];
+      const gap = time - this.blinkTimes[this.blinkTimes.length - 1];
+      if (gap > 3.3 && (i % phrase === 0 || gap > 6.2 + 0.8 * Math.sin(i * 2.4))) {
+        this.blinkTimes.push(time - 0.27 - 0.11 * Math.cos(i * 1.7));
+      }
+    }
+    const headOutlineParts: THREE.BufferGeometry[] = [];
+    if (L.portrait !== undefined && this.comic && this.outlineMat) {
+      this.setExpression = memoryPortrait(head, high, headOutlineParts, this.outlineMat, this.disposables, L.portrait);
+    } else {
+      this.buildStandardHead(head, high, traits, headOutlineParts);
+    }
+    if (this.comic && this.outlineMat && headOutlineParts.length) {
+      const headOutGeo = mergeGeometries(headOutlineParts)!;
+      headOutlineParts.forEach((og) => og.dispose());
+      this.disposables.push(headOutGeo);
+      const headOut = new THREE.Mesh(headOutGeo, this.outlineMat);
+      headOut.name = 'comic-head-outline';
+      // 기억의 거리의 머리카락과 귀는 작은 외곽선 메시로만 그림자를 만든다.
+      headOut.castShadow = L.portrait !== undefined;
+      headOut.receiveShadow = false;
+      headOut.userData.noShadow = !headOut.castShadow;
+      head.add(headOut);
+    }
+  }
+
+  private buildStandardHead(head: THREE.Group, high: boolean, traits: ReturnType<typeof faceTraits>, headOutlineParts: THREE.BufferGeometry[]) {
+    const L = this.look;
     const ico = new THREE.IcosahedronGeometry(1, high ? 15 : 10);
     let g: THREE.BufferGeometry = ico.index ? ico.toNonIndexed() : ico;
     const p = g.attributes.position as THREE.BufferAttribute;
@@ -1162,7 +1261,6 @@ export class Pianist {
     skull.castShadow = true;
     head.add(skull);
 
-    const headOutlineParts: THREE.BufferGeometry[] = [];
     if (this.comic && this.outlineMat) {
       // 목이 들어가는 뒤통수 밑면(y < -0.052 && z > -0.025) 삼각형은 제외해 목 뒤에 검은 가로 절단선이 생기지 않게 한다
       const rawOut = g.index ? g.toNonIndexed() : g.clone();
@@ -1187,17 +1285,6 @@ export class Pianist {
     }
 
     this.setExpression = buildFaceDetails(head, L, traits, this.inkMat, this.disposables);
-    // 다음 악구로 넘어가기 직전에 깜박인다. 긴 악구에서는 중간의 마디 경계도 사용한다.
-    // 연주 시각만으로 재현할 수 있도록 초기화 시점에 정하고 임의 탐색 때도 같은 표정을 쓴다.
-    const phrase = Math.max(1, Math.round(this.expression.phraseBars));
-    this.blinkTimes = [-0.84];
-    for (let i = 1; i < this.piece.bars.length; i++) {
-      const time = this.piece.bars[i];
-      const gap = time - this.blinkTimes[this.blinkTimes.length - 1];
-      if (gap > 3.3 && (i % phrase === 0 || gap > 6.2 + 0.8 * Math.sin(i * 2.4))) {
-        this.blinkTimes.push(time - 0.27 - 0.11 * Math.cos(i * 1.7));
-      }
-    }
     // 귀(긴 머리에 가려지면 짓지 않는다)
     if (L.hairStyle !== 'bob') {
       if (this.comic) {
@@ -1235,17 +1322,6 @@ export class Pianist {
       }
     }
     this.buildHair(head, high, traits.part, headOutlineParts);
-    if (this.comic && this.outlineMat && headOutlineParts.length) {
-      const headOutGeo = mergeGeometries(headOutlineParts)!;
-      headOutlineParts.forEach((og) => og.dispose());
-      this.disposables.push(headOutGeo);
-      const headOut = new THREE.Mesh(headOutGeo, this.outlineMat);
-      headOut.name = 'comic-head-outline';
-      headOut.castShadow = false;
-      headOut.receiveShadow = false;
-      headOut.userData.noShadow = true;
-      head.add(headOut);
-    }
   }
 
   private buildHair(head: THREE.Group, high: boolean, parting: number, outlineOut?: THREE.BufferGeometry[]) {
@@ -1856,7 +1932,7 @@ export class Pianist {
     const afterglow = ss(tail, -1.65, 1.1) * (1 - ss(tail, 3.8, 5.45));
     const release = playing * (0.24 * (1 - ss(lvl, 0.46, 0.79)) + 0.40 * phraseEnd);
     const breath = ss(t, -1.76, -1.14) * (1 - ss(t, -1.14, -0.26)) + playing * phraseEnd * 0.65;
-    if (expressive) this.setExpression(blink, effort, Math.max(release, afterglow), breath);
+    if (expressive) this.setExpression(blink, effort, Math.max(release, afterglow), breath, look, focus);
     else this.setExpression(0, 0, 0, 0);
 
     this.applyPose(pose);
