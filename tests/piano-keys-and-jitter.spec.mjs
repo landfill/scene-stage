@@ -185,6 +185,21 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     const winPre = traceFinger('window-light', 1, 3, 159.4, 159.47);
     expect(winPre.maxRevMm, '창가에 접어 둔 햇살 타건 직전 왕복 펄럭임(mm)').toBeLessThan(3.0);
 
+    // 6-b) slow-afternoon-waltz 28.483~28.517s G#3 타건 준비 중 왼손 엄지 꺾임·복귀(-14.8/+17.9mm) 없음
+    const waltzThumb = traceFinger('slow-afternoon-waltz', 0, 0, 28.483333333333334, 28.516666666666666);
+    expect(waltzThumb.maxStepMm, '느린 오후의 왈츠 28.5s 엄지 준비 최대 이동(mm)').toBeLessThan(8.0);
+    expect(waltzThumb.maxRevMm, '느린 오후의 왈츠 28.5s 엄지 준비 왕복(mm)').toBeLessThan(4.0);
+    for (let k = 1; k < waltzThumb.pts.length; k++) {
+      expect(Math.abs((waltzThumb.pts[k].y - waltzThumb.pts[k - 1].y) * 1000), '엄지 준비 수직 급변 없음').toBeLessThan(
+        5.0,
+      );
+    }
+
+    // 6-c) la-lampe 99.283~99.367s 화음 유지 중 자유 오른손 중지(R2) 15.5mm 반복 왕복 없음
+    const lampeIdleR2 = traceFinger('la-lampe', 1, 2, 99.28333333333333, 99.36666666666666);
+    expect(lampeIdleR2.maxStepMm, '창가의 등불 99.3s 자유 중지 최대 이동(mm)').toBeLessThan(5.0);
+    expect(lampeIdleR2.maxRevMm, '창가의 등불 99.3s 자유 중지 왕복(mm)').toBeLessThan(4.0);
+
     // 7) 순차 재생 vs 중간 탐색 결정성: 7곡 전체(검수 4곡 + 자동 3곡)에서 순차 경로를 정확히 1프레임 전에 멈춘 뒤
     // 목표 시각을 단 한 번 호출해 양손 손목 + 10개 손끝 전부를 비교한다(〈창가의 등불〉 90.883초·〈기억의 거리〉 111.333초 포함).
     for (const [slug, tJump] of [
@@ -395,21 +410,21 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
   test('#152 7곡 전체 60Hz 타건 유지 손가락·손목 왕복 떨림이 수정 전 대비 대폭 낮게 유지된다', ({ isMobile }) => {
     test.skip(isMobile, '7곡 전체 60Hz 떨림 회귀 검증은 데스크톱에서 한 번');
     test.setTimeout(180_000);
-    // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm] 상한 (수정 전 합계: 3021 / 1145 / 307 / 79)
+    // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm, freeRev10mm] 상한 (수정 전 held 합계: 3021 / 1145 / 307 / 79)
     const bounds = {
-      'window-light': [90, 18, 5, 2],
-      'sunlight-in-the-fold': [70, 20, 9, 5],
-      'la-lampe': [60, 20, 10, 2],
-      'evening-chorale': [25, 10, 6, 1],
-      'slow-afternoon-waltz': [40, 22, 15, 2],
-      'la-rue-des-souvenirs': [40, 20, 15, 10],
-      'after-the-rain-corridor': [20, 12, 6, 1],
+      'window-light': [90, 18, 5, 2, 3],
+      'sunlight-in-the-fold': [70, 20, 9, 5, 8],
+      'la-lampe': [60, 20, 10, 2, 2],
+      'evening-chorale': [25, 10, 6, 1, 6],
+      'slow-afternoon-waltz': [40, 22, 15, 2, 38],
+      'la-rue-des-souvenirs': [40, 20, 12, 10, 65],
+      'after-the-rain-corridor': [20, 12, 6, 1, 12],
     };
     const dt = 1 / 60;
     const p = new Vector3(),
       v = new Vector3();
 
-    for (const [slug, [maxR1, maxR2, maxR4, maxW2]] of Object.entries(bounds)) {
+    for (const [slug, [maxR1, maxR2, maxR4, maxW2, maxFree10]] of Object.entries(bounds)) {
       const piece = loadPiece(slug);
       const stage = STAGING[slug];
       const man = new Pianist(
@@ -434,7 +449,8 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       let r1 = 0,
         r2 = 0,
         r4 = 0,
-        w2 = 0;
+        w2 = 0,
+        free10 = 0;
 
       for (let f = 0; f <= Math.ceil(piece.length * 60); f++) {
         const t = f * dt;
@@ -458,11 +474,15 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
             if (prevTip[h][i]) {
               v.copy(p).sub(prevTip[h][i]);
               const pv = prevVel[h][i];
-              if (pv && v.dot(pv) < 0 && held[h].has(i)) {
+              if (pv && v.dot(pv) < 0) {
                 const ampMm = Math.min(v.length(), pv.length()) * 1000;
-                if (ampMm >= 1) r1++;
-                if (ampMm >= 2) r2++;
-                if (ampMm >= 4) r4++;
+                if (held[h].has(i)) {
+                  if (ampMm >= 1) r1++;
+                  if (ampMm >= 2) r2++;
+                  if (ampMm >= 4) r4++;
+                } else if (ampMm >= 10) {
+                  free10++;
+                }
               }
               prevVel[h][i] = v.clone();
             }
@@ -475,6 +495,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       expect(r2, `${slug} heldRev2mm`).toBeLessThanOrEqual(maxR2);
       expect(r4, `${slug} heldRev4mm`).toBeLessThanOrEqual(maxR4);
       expect(w2, `${slug} wristRev2mm`).toBeLessThanOrEqual(maxW2);
+      expect(free10, `${slug} freeRev10mm`).toBeLessThanOrEqual(maxFree10);
     }
   });
 });

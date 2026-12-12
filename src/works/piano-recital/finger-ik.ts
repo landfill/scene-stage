@@ -353,9 +353,9 @@ export function freeArch(
       accept(refineSeed(ideal.slice(), firstStep, minStep));
       if (bestViol < 0.000001) break;
     }
-    // 3.5단계: 비엄지 손가락이 흑건반 회피로 크게 펴지며(높은 페널티) 들릴 때는,
+    // 3.5단계: 움직이는 건반(dstPressure > 0) 위의 비엄지 손가락이 흑건반 회피로 크게 펴지며(angles[2] < ideal[2] - 0.1) 들릴 때는,
     // 자연스럽게 한 단계 더 굽힌 아치 시드도 비교해 변형이 작은 쪽을 선택해 해제 직후 상하 왕복을 막는다.
-    if (i && best > 0.000015 && ideal[2] < limits[2][1] - 0.05) {
+    if (i && tip && tip.destination !== undefined && tip.pressure > 0 && best > 0.000015 && angles[2] < ideal[2] - 0.1 && ideal[2] < limits[2][1] - 0.05) {
       const curled = [
         ideal[0],
         ideal[1],
