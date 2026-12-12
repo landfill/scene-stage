@@ -380,6 +380,7 @@ function after<T extends { t: number }>(points: T[], t: number) {
 export class HandPath {
   private frames: HandFrame[] = [];
   private knots: Knot[];
+  private attacks: { t: number; strength: number; load: number }[] = [];
   private byKey = new Map<number, Note[]>();
   constructor(
     notes: Note[],
@@ -432,6 +433,10 @@ export class HandPath {
       }
       const targets = shape.targets.map((p, i) => p && { ...p, note: chord.find((n) => n.finger === i)! });
       this.frames.push({ ...shape, t, targets });
+      // 동시에 누르는 음은 팔에 한 번만 실린다. 계속 누르는 성부는 새 타건에서 뺀다.
+      const struck = chord.filter(n => n.t === t);
+      const strength = Math.max(0, ...struck.map(n => n.v));
+      this.attacks.push({ t, strength, load: strength * (1 + 0.12 * (struck.length - 1)) });
     }
     this.knots = motionKnots(this.frames, this.reviewed);
   }
@@ -499,14 +504,42 @@ export class HandPath {
         velocity.y += (32 * air * (1 - air) * (1 - 2 * air) * liftAmp) / airSpan;
       }
     }
-    // A short asymmetric pulse has zero velocity at impact and on recovery.
+    // 팔은 타건 전에 조금 열고, 손목이 내려온 뒤에 무게를 받아 다시 풀어 준다.
+    // 빠른 경과구는 이웃한 음의 힘을 겹치되, 팔이 음마다 크게 펄럭이지 않게 한다.
+    let sweep = 0;
+    for (let i = after(this.attacks, t - 0.37); i < this.attacks.length; i++) {
+      const attack = this.attacks[i];
+      const s = t - attack.t;
+      if (s < -0.22) break;
+      const prepare = smootherstep(s, -0.22, -0.09);
+      const press = smootherstep(s, -0.09, 0.065);
+      const recover = smootherstep(s, 0.065, 0.215);
+      const settle = smootherstep(s, 0.215, 0.37);
+      sweep += attack.load ** 2 * (0.44 * prepare - 1.04 * press + 0.95 * recover - 0.35 * settle);
+    }
+    const armSweep = Math.tanh(sweep);
+    // 눌렀다 풀 때 매 구간 끝의 속도와 가속도가 0이 되도록 한다.
     const age = t - a.t;
     const span = Math.min(0.31, b === a ? 0.31 : b.t - a.t);
-    const strength = Math.max(0, ...a.targets.flatMap(p => p?.note.t === a.t ? [p.note.v] : []));
+    const strength = this.attacks[Math.max(0, next - 1)].strength;
     if (!locked && strength && age >= 0 && age < span) {
-      const peak = span * 0.30;
-      wrist.y -= (0.002 + 0.002 * strength / 1.3) *
-        Math.min(1, (span / 0.16) ** 2) * smootherstep(age, 0, peak) * (1 - smootherstep(age, peak, span));
+      // 엄지·흑건반·벌린 화음은 손가락이 펴질 여유가 적어 기존 손목 깊이를 유지한다.
+      const held = a.targets.filter(p => p !== undefined);
+      const free = held.length === 1 && held[0].note.finger > 0 && !isBlack(held[0].note.midi) &&
+        held[0].bend > 0.45 && held[0].note.up - a.t >= span && span >= 0.26;
+      const force = smootherstep(strength, 0.38, 1.22);
+      const depth = free ? lerp(0.0009, 0.0052, force) : (0.002 + 0.002 * strength / 1.3) * Math.min(1, (span / 0.16) ** 2);
+      const bounce = free ? 0.0018 * force : 0;
+      const peak = span * (free ? lerp(0.34, 0.23, force) : 0.3);
+      const release = free ? span * 0.65 : span;
+      const stroke = (from: number, to: number, h: number) => {
+        const u = clamp((age - from) / (to - from), 0, 1);
+        wrist.y += h * smootherstep(u, 0, 1);
+        velocity.y += h * 30 * (u * (1 - u)) ** 2 / (to - from);
+      };
+      stroke(0, peak, -depth);
+      stroke(peak, release, depth + bounce);
+      if (bounce) stroke(release, span, -bounce);
     }
     const tips = Array.from({ length: 5 }, (_, i) => {
       const p = a.targets[i],
@@ -565,6 +598,6 @@ export class HandPath {
         pressure: this.pressure(primary.note, t),
       };
     });
-    return { wrist, velocity, seated: a, travel: k, yaw, pitch, roll, tips };
+    return { wrist, velocity, armSweep, seated: a, travel: k, yaw, pitch, roll, tips };
   }
 }

@@ -128,6 +128,7 @@ export interface DirectionStagingInput {
   shots: ShotId[];
   cutBars: number;
   cutFrom?: number;
+  expression?: Partial<ExpressionProfile>;
   direction?: DirectionScript;
 }
 
@@ -412,7 +413,7 @@ export function defaultDirection(
 /** direction이 없는 기존 곡의 고정 컷 규칙을 같은 큐 표 형식으로 옮긴다 */
 function legacyDirection(
   piece: Pick<Piece, 'bars' | 'length' | 'dyn' | 'wedges' | 'level' | 'barAt'>,
-  staging: Pick<DirectionStagingInput, 'shots' | 'cutBars' | 'cutFrom'>,
+  staging: Pick<DirectionStagingInput, 'shots' | 'cutBars' | 'cutFrom' | 'expression'>,
 ): CompiledDirection {
   const analysis = analyzeScore(piece, staging);
   const from = staging.cutFrom ?? 0;
@@ -434,7 +435,7 @@ function legacyDirection(
   }
   return {
     cues: finalizeCues(raw, piece, true),
-    expression: resolveExpression(),
+    expression: resolveExpression(staging.expression),
     analysis,
     scripted: false,
   };

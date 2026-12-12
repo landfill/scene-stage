@@ -34,7 +34,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
       false,
       undefined,
       undefined,
-      stage.direction?.expression,
+      stage.direction?.expression ?? stage.expression,
       stage.comic,
     );
     man.root.position.set(-0.03, 0, 0.44);

@@ -41,7 +41,7 @@ test('페달 전 구간에서 굽은 마루에 고정되고 발볼이 댐퍼 윗
   test.skip(isMobile, '모델 좌표 검사');
   for (const slug of ['la-rue-des-souvenirs', 'slow-afternoon-waltz']) {
     const stage = STAGING[slug], mats = new Materials();
-    const man = new Pianist(stage.look, mats, load(slug), false, undefined, undefined, stage.direction?.expression, stage.comic);
+    const man = new Pianist(stage.look, mats, load(slug), false, undefined, undefined, stage.direction?.expression ?? stage.expression, stage.comic);
     man.root.position.set(-0.03, 0, 0.44);
     const shoe = man.root.getObjectByName('footR').children[0];
     const left = man.root.getObjectByName('footL').children[0];

@@ -28,9 +28,12 @@ export interface Mood {
 
 export interface Beat {
   t: number;
-  dt: number;
   level: number;
-  hit: number;
+  /** 1부터 세는 마디 번호, 마디 진행률, 타건 여운 */
+  bar: number;
+  phase: number;
+  accent: number;
+  motion: boolean;
   /** 0 시작 전 … 1 연주 중 */
   stage: number;
 }
@@ -292,8 +295,8 @@ export function buildHall(
   key.shadow.bias = -0.0003;
   key.shadow.normalBias = 0.02;
   g.add(key, key.target);
-  const fill = new THREE.DirectionalLight(mood.fill, mood.fillI);
-  fill.position.set(5, 3, 5);
+  const fill = new THREE.DirectionalLight(mood.fill, mood.fillI * 1.12);
+  fill.position.set(4, 2.6, -3.8);
   g.add(fill);
   const rim = new THREE.SpotLight(mood.rim, 18, 12, 0.6, 0.8, 1.5);
   rim.position.set(-2.8, 4.2, -3.5);
@@ -319,6 +322,9 @@ export function buildHall(
     mp.set([p.x + Math.cos(ang) * rad, p.y, p.z + Math.sin(ang) * rad], i * 3);
   }
   mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
+  const origins = mp.slice();
+  const down = V(0, -1, 0);
+  const ray = V();
   const moteMap = dustTex();
   const moteMat = new THREE.PointsMaterial({ map: moteMap, color: mood.key, size: 0.012, transparent: true, opacity: atmosphere?.dustOpacity ?? 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   moteMat.onBeforeCompile = (shader) => {
@@ -346,15 +352,25 @@ export function buildHall(
 
   return {
     update(b) {
-      const on = 0.3 + 0.7 * b.stage;
-      key.intensity = mood.keyI * on * (0.92 + 0.08 * b.level + 0.05 * b.hit);
-      beamMat.opacity = 0.06 * on * (0.9 + 0.15 * b.level);
-      washMat.opacity = 0.45 * (0.8 + 0.2 * b.level);
-      for (const l of upLights) l.intensity = 1.6 * (0.85 + 0.15 * b.level);
-      // 먼지는 아주 천천히 떠오른다
+      const on = 0.42 + 0.58 * b.stage;
+      // 여덟 마디에 한 번, 실제 그림자와 빛기둥을 함께 옮긴다.
+      const arc = b.motion ? Math.sin((b.bar - 1 + b.phase) * Math.PI / 4) : 0;
+      key.position.x = 0.9 + 0.48 * arc;
+      beam.position.copy(key.position);
+      ray.subVectors(key.target.position, key.position);
+      beam.scale.y = (ray.length() + 0.6) / len;
+      beam.quaternion.setFromUnitVectors(down, ray.normalize());
+      key.intensity = mood.keyI * on * (0.9 + 0.13 * b.level + 0.04 * b.accent);
+      rim.intensity = 14 + 7 * b.level + 2 * b.accent;
+      beamMat.opacity = 0.06 * on * (0.8 + 0.3 * b.level);
+      washMat.opacity = 0.45 * (0.68 + 0.35 * b.level);
+      for (const l of upLights) l.intensity = 1.6 * (0.7 + 0.32 * b.level);
+      // 프레임 수와 무관하게 같은 곡 시각에는 먼지도 같은 자리에 놓인다.
+      const time = b.motion ? b.t : 0;
       for (let i = 0; i < motes; i++) {
-        mp[i * 3 + 1] += 0.0006 + Math.sin(b.t * 0.4 + i) * 0.0003;
-        if (mp[i * 3 + 1] > 6) mp[i * 3 + 1] = 0.3;
+        const j = i * 3;
+        mp[j] = origins[j] + 0.05 * Math.sin(time * 0.42 + i);
+        mp[j + 1] = 0.3 + ((origins[j + 1] - 0.3 + time * 0.036 + 6) % 6);
       }
       mg.attributes.position.needsUpdate = true;
     },

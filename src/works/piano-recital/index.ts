@@ -18,7 +18,8 @@ import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import { Piano } from './audio';
 import { createComicUniforms, updateComicCellSize, type ComicStyleConfig } from './comic-shader';
-import { cameraForCue, compileDirection, cueAt, handCenterAt, legacyShotPose, restAt } from './direction';
+import { concertCamera, stageBeat, LEAD, TAIL } from './stage-score';
+import { compileDirection, handCenterAt, legacyShotPose, restAt } from './direction';
 import { autoKeyPressure, buildBench, buildPiano } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
@@ -29,9 +30,6 @@ import { buildHall, hallEnvironment } from './sets';
 import { Materials, makePost } from './styles';
 
 const DATA = import.meta.glob<RawPiece>('./data/*.json', { import: 'default' });
-/** 첫 음 앞(불이 켜지고 손이 건반으로 가는 시간), 마지막 음 뒤(울림과 손을 거두는 시간) */
-const LEAD = 3.2,
-  TAIL = 5.5;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ss = THREE.MathUtils.smoothstep;
 const PIANIST_AT = V(-0.03, 0, 0.44);
@@ -131,14 +129,14 @@ export function recital(slug: string): Mount {
         if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) (o as THREE.Mesh).castShadow = true;
       });
       const set = buildHall(scene, mats, high, S.mood, renderer, dir.atmosphere);
-      const prop = buildProp(scene, mats, S.prop, S.mood);
+      const prop = buildProp(scene, mats, S.prop, S.mood, high, P);
       const press = new Float32Array(88),
         glow = new Float32Array(88);
       const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
       const follow = new FollowView(P, ctx.reducedMotion);
       follow.setHands(hands);
       root.insertBefore(follow.canvas, titleEl);
-      return { P, dir, pn, man, set, prop, press, glow, lastNote, follow, hit: 0, prevM: -1 };
+      return { P, dir, pn, man, set, prop, press, glow, lastNote, follow };
     }
 
     // ── 한 장면 ──────────────────────────────────
@@ -149,7 +147,6 @@ export function recital(slug: string): Mount {
       // 건반·줄빛
       W.press.fill(0);
       W.glow.fill(0);
-      let hit = 0;
       for (const n of W.P.notes) {
         if (n.t > m + 0.05) break;
         const k = n.midi - 21;
@@ -157,11 +154,7 @@ export function recital(slug: string): Mount {
         if (W.P.reviewed) W.press[k] = Math.max(W.press[k], keyPressure(n, m));
         else if (m >= n.t - 0.03 && m < n.up + 0.04) W.press[k] = Math.max(W.press[k], autoKeyPressure(n, m));
         if (m >= n.t && m < n.ring) W.glow[k] = Math.max(W.glow[k], n.v * Math.exp(-(m - n.t) / 0.6));
-        if (n.t > W.prevM && n.t <= m) hit += n.v;
       }
-      if (m < W.prevM || m - W.prevM > 1) hit = 0; // 탐색
-      W.prevM = m;
-      W.hit = Math.max(hit * 0.35, W.hit * Math.exp(-dt * 4));
       // 페달: 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다
       const pedal = visualPedalAt(W.P, m, W.lastNote);
       // 손: 시작 전과 끝난 뒤에는 무릎으로
@@ -169,11 +162,13 @@ export function recital(slug: string): Mount {
       // 따라 치기: 누르는 건반을 손 색으로
       const follow = camMode === 'follow';
       if (comicUniforms) comicUniforms.uPlain.value = follow ? 1 : 0;
-      W.man.update(m, dt, rest, pedal, { plain: follow, reducedMotion: ctx.reducedMotion });
+      W.man.update(m, dt, rest, pedal, {
+        plain: follow, reducedMotion: ctx.reducedMotion,
+        ceremony: !ctx.reducedMotion && (camMode === 'auto' || camMode === 'wide'),
+      });
       W.pn.mark(follow ? W.follow.paint(m) : null);
       W.pn.update(W.press, W.glow, pedal);
-      const stage = ss(t, 0.2, LEAD - 0.6) * (1 - 0.4 * ss(m, W.lastNote + 1.5, W.P.length + TAIL));
-      const beat = { t: m, dt, level: W.P.level(Math.max(0, m)), hit: W.hit, stage };
+      const beat = stageBeat(W.P, m, W.lastNote, !ctx.reducedMotion && !follow && camMode !== 'cover');
       W.set.update(beat);
       W.prop.update(beat);
       // 카메라: 곡을 열 때 만들어 둔 큐 표를 현재 곡 시각으로 조회(추가 렌더 패스 없음, 탐색·순차 재생 동일)
@@ -201,14 +196,9 @@ export function recital(slug: string): Mount {
           root.dataset.shot = 'hands';
           delete root.dataset.cueRole;
           delete root.dataset.cueBar;
-        } else if (!W.dir.scripted && (m < 0 || m > W.P.length - 2)) {
-          c = legacyShotPose('hero', 0.5, camera.aspect, hx, ctx.reducedMotion);
-          root.dataset.shot = 'hero';
-          root.dataset.cueRole = m < 0 ? 'intro' : 'ending';
-          root.dataset.cueBar = '1';
         } else {
-          const { cue, u } = cueAt(W.dir.cues, m);
-          c = cameraForCue(cue, u, camera.aspect, hx, ctx.reducedMotion);
+          const { pose, cue } = concertCamera(W.dir, S.prop, m, W.lastNote, camera.aspect, hx, ctx.reducedMotion);
+          c = pose;
           root.dataset.shot = cue.shot;
           root.dataset.cueRole = cue.role;
           root.dataset.cueBar = String(cue.bar);
@@ -310,7 +300,6 @@ export function recital(slug: string): Mount {
         const x = Math.max(0, Math.min(duration, t));
         ended = false;
         piano.park(x);
-        if (world) world.prevM = x - LEAD;
         dirty = true;
       },
       time: () => (piano ? Math.min(duration, piano.now()) : 0),

@@ -92,7 +92,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     const piece = readPiece(
       JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))),
     );
-    const expression = resolveExpression(stage.direction?.expression);
+    const expression = resolveExpression(stage.direction?.expression ?? stage.expression);
     const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, expression, stage.comic);
     man.root.position.copy(AT);
     const vertices = handVertices(man);

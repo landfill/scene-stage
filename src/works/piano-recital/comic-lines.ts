@@ -141,12 +141,43 @@ export function makeInkMaterial(color: THREE.ColorRepresentation = '#0c0812'): T
   return new THREE.MeshBasicMaterial({ color });
 }
 
+// 턱 너비와 턱끝 높이는 두상에, 나머지 치수는 그 두상 위에 붙이는 이목구비에 쓴다.
+// 같은 연주자의 두 공연(편지·기억)은 얼굴을 공유하고, 가르마와 표정 강도만 다르다.
+export function faceTraits(look: Look, title: string) {
+  const base = {
+    jaw: 0, chin: 0, nose: 1, cheek: 1, arch: 0, brow: 1, eye: 1, tilt: 0,
+    mouth: 0.27, corners: 0.01, iris: '#75422f', warmth: 0.65, part: 0,
+  };
+  switch (look.hairStyle) {
+    case 'bun':
+      return { ...base, jaw: -0.045, chin: -0.003, nose: 0.82, cheek: 0.8, arch: 0.035,
+        brow: 0.78, tilt: 0.018, mouth: 0.253, corners: 0.027, iris: '#856134', warmth: 1, part: 0.12 };
+    case 'bob':
+      return { ...base, jaw: -0.012, chin: 0.005, nose: 0.93, cheek: 1.16, arch: 0.017,
+        brow: 0.88, eye: 0.96, tilt: 0.032, mouth: 0.241, iris: '#422a20', warmth: 0.5, part: -0.32 };
+    case 'short':
+      return { ...base, jaw: 0.04, chin: 0.007, nose: 0.77, cheek: 0.93, arch: 0.028,
+        brow: 0.86, eye: 1.09, tilt: -0.009, mouth: 0.281, corners: 0.032, iris: '#626646', warmth: 1.15, part: 0.36 };
+    case 'afro':
+      return { ...base, jaw: 0.075, chin: -0.001, nose: 0.9, cheek: 1.2, arch: -0.009,
+        brow: 1.16, eye: 0.97, tilt: 0.01, mouth: 0.294, iris: '#562e18', warmth: 0.68, part: -0.23 };
+    case 'wavy':
+      if (title === '저녁 종소리')
+        return { ...base, jaw: 0.057, chin: -0.005, nose: 1.13, cheek: 0.91, arch: 0.014,
+          brow: 1.18, eye: 0.84, tilt: -0.022, mouth: 0.265, corners: -0.006, iris: '#534738', warmth: 0.56, part: -0.43 };
+      return { ...base, jaw: -0.02, chin: -0.004, nose: 1.03,
+        warmth: title === '기억의 거리' ? 0.38 : 0.91, part: title === '기억의 거리' ? 0.14 : -0.2 };
+  }
+}
+
+type Traits = ReturnType<typeof faceTraits>;
+
 /**
  * pianist.ts buildHead()의 조각된 머리 표면 수식을 공유한다.
  * stylized=true(코믹 모드)일 때는 뉴 유니버스 스타일의 또렷한 턱선·광대·눈썹뼈·콧대 평면으로 조각해
  * 얼굴 잉크선과 메시가 sub-mm 단위로 정확히 밀착되게 한다.
  */
-export function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0015, stylized = false): THREE.Vector3 {
+export function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0015, stylized = false, traits?: Traits): THREE.Vector3 {
   const len = Math.hypot(dx, dy, dz) || 1;
   const ux = dx / len,
     uy = dy / len,
@@ -156,8 +187,8 @@ export function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0
   const low = ss(-uy, 0.0, 1.0);
   // 코믹(뉴 유니버스): 턱선을 날렵하게 모으되 귀 아래 각진 턱 코너와 또렷한 광대 평면을 준다
   const jawCorner = stylized ? 0.05 * G(Math.abs(ux) - 0.62, uy + 0.42, 0.16, 0.16) * ss(-uz, -0.2, 0.5) : 0;
-  const x = ux * 0.077 * (1 - (stylized ? 0.33 : 0.28) * low * low * (0.6 + 0.4 * front) + jawCorner);
-  const y = uy * (uy > 0 ? 0.103 : stylized ? 0.12 : 0.12);
+  const x = ux * 0.077 * (1 - (stylized ? 0.33 : 0.28) * low * low * (0.6 + 0.4 * front) + jawCorner + (traits?.jaw ?? 0) * ss(low, 0.18, 0.77));
+  const y = uy * (uy > 0 ? 0.103 : 0.12) + (traits?.chin ?? 0) * ss(low, 0.5, 1);
   let z = uz * 0.094;
   if (uz < 0) z *= 1 - (stylized ? 0.08 : 0.06) * front;
   // 코믹(뉴 유니버스): 뒤통수 아랫부분(후두골→목덜미)을 매끄럽게 안으로 다듬어 뒤통수가 둥글게 불거지지 않게 한다
@@ -168,10 +199,10 @@ export function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0
   let out = 0;
   out += (stylized ? 0.0075 : 0.006) * G(ux, uy - 0.3, 0.44, 0.062) * front; // 눈썹뼈 선반
   out -= (stylized ? 0.0082 : 0.007) * (G(ux - 0.36, uy - 0.12, 0.145, 0.085) + G(ux + 0.36, uy - 0.12, 0.145, 0.085)) * front; // 눈두덩
-  out += (stylized ? 0.0068 : 0.005) * (G(ux - 0.54, uy + 0.06, 0.135, 0.105) + G(ux + 0.54, uy + 0.06, 0.135, 0.105)) * front; // 광대
+  out += (traits?.cheek ?? 1) * (stylized ? 0.0068 : 0.005) * (G(ux - 0.54, uy + 0.06, 0.135, 0.105) + G(ux + 0.54, uy + 0.06, 0.135, 0.105)) * front; // 광대
   const ridge = (1 - ss(uy, 0.03, 0.24)) * ss(uy, -0.34, -0.2);
-  out += (stylized ? 0.0105 : 0.0095) * G(ux, 0, 0.088, 1) * ridge * front; // 직선 콧대
-  out += (stylized ? 0.011 : 0.010) * G(ux, uy + 0.24, 0.092, 0.064) * front; // 각진 코끝
+  out += (traits?.nose ?? 1) * (stylized ? 0.0105 : 0.0095) * G(ux, 0, 0.088, 1) * ridge * front; // 직선 콧대
+  out += (traits?.nose ?? 1) * (stylized ? 0.011 : 0.010) * G(ux, uy + 0.24, 0.092, 0.064) * front; // 각진 코끝
   out += 0.004 * (G(ux - 0.11, uy + 0.29, 0.06, 0.05) + G(ux + 0.11, uy + 0.29, 0.06, 0.05)) * front; // 콧방울
   out -= (stylized ? 0.0042 : 0.003) * G(ux, uy + 0.37, 0.085, 0.038) * front; // 코밑·인중
   // 입둘레·턱끝을 함께 받쳐 옆모습에서 입이 턱보다 안으로 무너지지 않게 한다.
@@ -255,6 +286,7 @@ function mergeNonIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 export function buildFaceDetails(
   head: THREE.Group,
   look: Look,
+  traits: Traits,
   comicInk: THREE.Material | undefined,
   disposables: (THREE.BufferGeometry | THREE.Material)[],
 ) {
@@ -262,7 +294,7 @@ export function buildFaceDetails(
   const ink = comicInk ?? makeInkMaterial(new THREE.Color(look.hair).multiplyScalar(0.38));
   if (!comicInk) disposables.push(ink);
   const at = (u: number, v: number, lift = 0.001) =>
-    skullSurfacePoint(u, v, -Math.sqrt(1 - u * u - v * v), lift, comic);
+    skullSurfacePoint(u, v, -Math.sqrt(1 - u * u - v * v), lift, comic, traits);
   const strokes: THREE.BufferGeometry[] = [];
   const line = (pts: THREE.Vector3[], radius: number) =>
     strokes.push(taperedTube(new THREE.CatmullRomCurve3(pts), 12, radius, 5));
@@ -272,7 +304,7 @@ export function buildFaceDetails(
   const open: number[] = [], closed: number[] = [], colors: number[] = [], indices: number[] = [];
   const dark = new THREE.Color(comic ? '#20131d' : '#37201e');
   const white = new THREE.Color(comic ? '#c5ad9a' : '#b19b8a');
-  const amber = new THREE.Color('#75422f');
+  const amber = new THREE.Color(traits.iris);
   const glint = new THREE.Color('#fff6d7');
   const nx = 32, ny = 10;
   for (const side of [-1, 1]) {
@@ -280,8 +312,8 @@ export function buildFaceDetails(
       const s = i / nx;
       const u = 0.18 + 0.397 * s;
       const arch = Math.sin(Math.PI * s);
-      const base = 0.081 + 0.029 * s - 0.033 * arch;
-      const width = Math.pow(arch, 0.83) * (comic ? 0.061 : 0.056);
+      const base = 0.081 + 0.029 * s + traits.tilt * (s - 0.5) - 0.033 * arch;
+      const width = traits.eye * Math.pow(arch, 0.83) * (comic ? 0.065 : 0.060);
       const edge = Math.pow(arch, 0.42);
       for (let j = -1; j <= ny + 1; j++) {
         const v = clamp(j / ny, 0, 1);
@@ -305,21 +337,11 @@ export function buildFaceDetails(
         }
       }
     }
-    // 안쪽이 살짝 모인 눈썹과 가늘어지는 눈꺼풀 주름
-    strokes.push(graphicRibbon(
-      [at(side * 0.12, 0.207), at(side * 0.32, 0.234), at(side * 0.49, 0.248), at(side * 0.65, 0.20)],
-      (s) => (comic ? 0.0041 : 0.0032) * Math.pow(Math.sin(Math.PI * s), 0.46) * (1.25 - 0.76 * s),
-      0.0011,
-    ));
-    line([at(side * 0.22, 0.133), at(side * 0.37, 0.16), at(side * 0.54, 0.145)], 0.00054);
     line([at(side * 0.048, -0.303), at(side * 0.09, -0.299), at(side * 0.134, -0.308)], 0.0009);
     if (look.hairStyle !== 'bob') {
       line([V(side * 0.083, 0.013, 0.002), V(side * 0.085, 0.002, 0.013), V(side * 0.082, -0.014, 0.008)], 0.00092);
     }
   }
-  // 입꼬리를 살짝 올리고 얇은 입술 경계선을 실제 입의 오목한 부분에 밀착한다.
-  line([-1, -0.65, -0.3, 0, 0.3, 0.65, 1].map((x) =>
-    at(0.27 * x, -0.494 + 0.016 * x * x - 0.005 * Math.cos(2 * Math.PI * x), 0.0023)), 0.00105);
   const eyeGeo = new THREE.BufferGeometry();
   const positions = new THREE.Float32BufferAttribute(open, 3).setUsage(THREE.DynamicDrawUsage);
   eyeGeo.setAttribute('position', positions);
@@ -334,10 +356,88 @@ export function buildFaceDetails(
   eyes.userData.noShadow = detail.userData.noShadow = true;
   head.add(eyes, detail);
   disposables.push(eyeGeo, eyeMat, faceInk);
+  // 눈썹·입술은 중립, 집중, 이완, 들숨의 네 자세를 처음에만 조각한다.
+  // 표정마다 같은 정점 순서를 유지해 입꼬리, 입술 틈, 미간이 연속으로 이어진다.
+  const pose = (effort: number, release: number, breath: number) => {
+    const xyz: number[] = [], color: number[] = [], faces: number[] = [];
+    const browInk = (ink as THREE.MeshBasicMaterial).color;
+    const lip = new THREE.Color(look.lip);
+    const shade = [0.88, 0.68, 0.26, 0.16, 1.08, 1.21, 0.94].map(k => lip.clone().multiplyScalar(k));
+    for (const side of [-1, 1]) {
+      // 힘줄 때 미간을 좁히고 들숨에 안쪽부터 든다. 왼쪽과 오른쪽의 높이를 조금 달리한다.
+      const lift = 0.039 * breath + 0.031 * release - 0.046 * effort;
+      const crest = 0.242 + traits.arch + 0.008 * side + lift * 0.45;
+      const brow = graphicRibbon(
+        [at(side * (0.128 - 0.028 * effort), 0.215 + lift, 0.0016),
+         at(side * 0.32, crest - 0.011 + lift * 0.35, 0.0016),
+         at(side * 0.49, crest, 0.0016), at(side * 0.65, 0.20 + traits.tilt, 0.0016)],
+        s => traits.brow * (comic ? 0.0041 : 0.0032) * Math.pow(Math.sin(Math.PI * s), 0.46) * (1.25 - 0.76 * s),
+        0.0011,
+      );
+      const offset = xyz.length / 3;
+      const pos = brow.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        xyz.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+        color.push(browInk.r, browInk.g, browInk.b);
+      }
+      for (const idx of brow.index!.array) faces.push(offset + idx);
+      brow.dispose();
+    }
+    const lipStart = xyz.length / 3;
+    for (let i = 0; i <= 28; i++) {
+      const x = i / 14 - 1, full = 1 - x * x;
+      const u = x * traits.mouth * (1 + 0.065 * release - 0.04 * effort);
+      const corner = traits.corners + 0.055 * traits.warmth * release - 0.024 * effort;
+      const seam = -0.497 + corner * x * x - 0.004 * Math.cos(2 * Math.PI * x);
+      const gap = 0.008 + 0.014 * breath - 0.0035 * effort;
+      const bow = 0.011 * Math.exp(-Math.pow((Math.abs(x) - 0.31) / 0.20, 2));
+      const sections = [0.036 + bow, 0.026, gap, -gap, -gap - 0.017, -gap - 0.026, -gap - 0.038];
+      for (let j = 0; j < sections.length; j++) {
+        const v = seam + sections[j] * full;
+        const point = at(u, v, 0.0006 + full * (j === 2 || j === 3 ? 0.0037 : 0.0016));
+        xyz.push(point.x, point.y, point.z);
+        color.push(shade[j].r, shade[j].g, shade[j].b);
+        if (i && j) {
+          const k = lipStart + i * sections.length + j, prev = k - sections.length;
+          faces.push(prev - 1, prev, k, prev - 1, k, k - 1);
+        }
+      }
+    }
+    return { xyz, color, faces };
+  };
+  const neutral = pose(0, 0, 0);
+  const tense = pose(1, 0, 0).xyz, relaxed = pose(0, 1, 0).xyz, inhale = pose(0, 0, 1).xyz;
+  const features = new THREE.BufferGeometry();
+  const coords = new THREE.Float32BufferAttribute(neutral.xyz, 3).setUsage(THREE.DynamicDrawUsage);
+  features.setAttribute('position', coords);
+  features.setAttribute('color', new THREE.Float32BufferAttribute(neutral.color, 3));
+  features.setIndex(neutral.faces);
+  features.computeBoundingSphere();
+  const expression = new THREE.Mesh(features, eyeMat);
+  expression.name = 'pianist-expression';
+  expression.userData.noShadow = true;
+  head.add(expression);
+  disposables.push(features);
+
+  let lastEffort = 0, lastRelease = 0, lastBreath = 0;
+  const updateFeatures = (effort: number, release: number, breath: number) => {
+    if (lastEffort === effort && lastRelease === release && lastBreath === breath) return;
+    lastEffort = effort;
+    lastRelease = release;
+    lastBreath = breath;
+    for (let i = 0; i < neutral.xyz.length; i++) {
+      const n = neutral.xyz[i];
+      coords.array[i] = n + (tense[i] - n) * effort + (relaxed[i] - n) * release + (inhale[i] - n) * breath;
+    }
+    coords.needsUpdate = true;
+  };
   // 눈꺼풀이 지나간 행만 위 속눈썹 아래로 접는다. 남은 홍채와 반사광은 움직이지 않는다.
   // 깜박이지 않는 동안에는 버퍼를 다시 올리지 않는다.
   let previous = 0;
-  return (blink: number) => {
+  return (blink: number, effort: number, release: number, breath: number) => {
+    updateFeatures(effort, release, breath);
+    // 고요한 여운에 눈이 부드럽게 좁아지고, 짧은 깜박임은 끝까지 닫힌다.
+    blink = Math.max(blink, Math.min(0.53, 0.16 * effort + 0.36 * release));
     if (previous === blink) return;
     previous = blink;
     for (let k = 0; k < positions.count; k++) {

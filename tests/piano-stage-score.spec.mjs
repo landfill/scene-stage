@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { cameraForCue, compileDirection, cueAt, handCenterAt } from '../src/works/piano-recital/direction.ts';
+import { readPiece } from '../src/works/piano-recital/piece.ts';
+import { STAGING } from '../src/works/piano-recital/pieces.ts';
+import { concertCamera, stageBeat, LEAD, TAIL } from '../src/works/piano-recital/stage-score.ts';
+
+function score(slug) {
+  return readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
+}
+
+test('무대의 첫 박, 강세와 여운은 탐색 순서·이전 프레임에 의존하지 않는다', () => {
+  const p = score('la-rue-des-souvenirs');
+  const last = Math.max(...p.notes.map(n => n.t + n.d));
+  const beat = t => stageBeat(p, t, last, true);
+  expect(beat(-LEAD)).toMatchObject({ bar: 1, phase: 0, stage: 0, accent: 0 });
+  expect(beat(p.bars[42])).toMatchObject({ bar: 43, phase: 0, stage: 1 });
+  expect(beat((p.bars[42] + p.bars[43]) / 2).phase).toBeCloseTo(0.5);
+  const t = p.notes[0].t + 0.055;
+  const struck = beat(t);
+  expect(struck.accent).toBeGreaterThan(0.1);
+  expect(struck.accent).toBeLessThan(1);
+  expect(beat(p.length + TAIL)).toMatchObject({ phase: 1, accent: 0 });
+  expect(beat(t)).toEqual(struck);
+  expect(stageBeat(p, t, last, false)).toMatchObject({ motion: false, accent: 0 });
+});
+
+test('일곱 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 인사, 동작 줄이기', () => {
+  const profiles = new Set();
+  for (const [slug, stage] of Object.entries(STAGING)) {
+    const p = score(slug);
+    const dir = compileDirection(p, stage);
+    const last = Math.max(...p.notes.map(n => n.t + n.d));
+    profiles.add(JSON.stringify(dir.expression));
+    for (const aspect of [390 / 844, 16 / 9]) {
+      const camera = new PerspectiveCamera(40, aspect, 0.05, 80);
+      const shot = (t, reduced = false) => concertCamera(dir, stage.prop, t, last, aspect, handCenterAt(p, t), reduced);
+      const check = (t, points) => {
+        const { pose } = shot(t);
+        camera.position.copy(pose.p);
+        camera.lookAt(pose.t);
+        camera.fov = pose.fov;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        for (const xyz of points) {
+          const { x, y, z } = new Vector3(...xyz).project(camera);
+          expect(Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), slug + ' @ ' + t + ' / ' + xyz).toBeLessThan(1);
+        }
+      };
+      check(-LEAD, [[0.46, 1.73, 0.24], [0.46, 0.04, 0.24]]);
+      check(p.length + TAIL, [[0, 1.26, 0.34], [0.03, 0.65, 0.21]]);
+      expect(shot(p.length + TAIL).cue.role).toBe('ending');
+      for (const cut of dir.cues) {
+        const t = (cut.start + cut.end) / 2;
+        const { cue, u } = cueAt(dir.cues, t);
+        if (t <= last - 2) {
+          expect(shot(t, true).pose).toEqual(cameraForCue(cue, u, aspect, handCenterAt(p, t), true));
+        }
+        if (cue.shot === 'hands') check(t, [[handCenterAt(p, t), 0.75, -0.04]]);
+        else check(t, [[-0.03, 1.22, 0.34], [0, 0.8, 0.32]]);
+      }
+      if (stage.prop === 'puddles') check(18, [[-3.88, 1.59, 0.62], [-1.64, 0.02, 1.08]]);
+      if (stage.prop === 'waltz') check(35, [[-3.05, 1.7, -1.05]]);
+      if (stage.prop === 'streetlamp') {
+        expect(shot(119).cue.shot).toBe('hands');
+        expect(shot(121).cue).toMatchObject({ bar: 43, shot: 'hero' });
+        expect(shot(125.23).cue.shot).toBe('profile');
+      }
+    }
+  }
+  expect(profiles.size).toBe(7);
+});
