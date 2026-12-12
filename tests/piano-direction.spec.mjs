@@ -131,8 +131,8 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     ).p.distanceTo(STAGE_CENTER);
     expect(distAt(74)).toBeGreaterThan(legacyEndDist + 1.0);
 
-    // 표지 구도(scripts/piano-covers.mjs)는 기존 고정 시점을 그대로 유지한다
-    expect(stage.cover).toEqual({ at: 54, p: [3.9, 1.7, 3.9], t: [0.3, 0.55, 0.3], fov: 34 });
+    // 현재 측면 표지 구도(#155)는 연주 연출과 무관하게 고정한다.
+    expect(stage.cover).toEqual({ at: 54, p: [3.8, 1.45, 0.2], t: [0, 0.71, 0.15], fov: 34 });
   });
 
   test('기억의 거리 자동 분석·큐 병합·41마디 절정(114.577s)·48마디 감속(133.301s)·49마디 코다(136.634s) 물러남', ({ isMobile }) => {

@@ -436,6 +436,17 @@ export class HandPath {
     this.knots = motionKnots(this.frames, this.reviewed);
   }
 
+  /** 머리와 어깨가 다음 자리를 미리 볼 수 있도록 손가락을 풀지 않고 손목 경로의 x만 읽는다. */
+  wristX(t: number) {
+    if (!this.knots.length) return 0;
+    const i = after(this.knots, t);
+    const a = this.knots[Math.max(0, i - 1)], b = this.knots[i] ?? a;
+    const dt = b.t - a.t;
+    const u = dt ? clamp((t - a.t) / dt, 0, 1) : 0;
+    return lerp(a.pose[0], b.pose[0], u * u * (3 - 2 * u)) +
+      dt * u * (1 - u) * ((1 - u) * a.slope[0] - u * b.slope[0]);
+  }
+
   private pressure(n: Note, t: number) {
     if (this.reviewed) return keyPressure(n, t);
     // 한 건반을 두 손이 겹쳐 누를 때 건반 렌더러도 더 큰 값을 사용한다.
@@ -535,9 +546,18 @@ export class HandPath {
       }
       const primary = (active ?? (wp >= wq ? p : q))!;
       const angle = (k: 'yaw' | 'bend') => ((p?.[k] ?? 0) * wp + (q?.[k] ?? 0) * wq) / weight;
+      // 거의 편 엄지가 흑건반이나 앞 레일을 떠날 때는 옆으로 움직이기 전에 먼저 들어 준다.
+      // 다음 타건 준비(140ms)가 곧 시작되는 이음·반복 타건은 기존 경로를 보존한다.
+      // 자동 운지 건반의 복귀(40ms)까지 들어 두고 목표가 사라질 때(100ms) 아치로 돌아온다.
+      const thumbLift =
+        !this.reviewed && i === 0 && !active && p && t > p.note.up &&
+        p.bend < 0.15 && b.t - p.note.up > 0.14 && (isBlack(p.note.midi) || p.z > -0.012)
+          ? 1 - smootherstep(t - p.note.up, 0.04, 0.1)
+          : 0;
       return {
         point,
         weight,
+        thumbLift,
         destination: (wp >= wq ? p : q)!.note.midi,
         yaw: angle('yaw'),
         bend: angle('bend'),

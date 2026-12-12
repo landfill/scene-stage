@@ -17,6 +17,21 @@ const RIM_LO = 0.6,
   RIM_HI = 0.93;
 const FRONT = 0.17; // 건반 뒤 이름판까지
 
+// 페달 회전축과 윗면의 치수를 구두 접촉 계산과 공유한다.
+const LYRE_Z = -FRONT - 0.32;
+const PEDAL_Y = 0.07, PEDAL_Z = 0.07, PEDAL_LENGTH = 0.13, PEDAL_HALF = 0.006, PEDAL_SPACING = 0.06;
+const PEDAL_ANGLE = 0.12;
+
+/** 연주자 쪽으로 가장 멀리 나온 댐퍼 페달 윗모서리(세계 좌표). */
+export function damperTip(depth: number) {
+  const a = depth * PEDAL_ANGLE;
+  return new THREE.Vector3(
+    PEDAL_SPACING,
+    PEDAL_Y + PEDAL_HALF * Math.cos(a) - PEDAL_LENGTH * Math.sin(a),
+    LYRE_Z + PEDAL_Z + PEDAL_HALF * Math.sin(a) + PEDAL_LENGTH * Math.cos(a),
+  );
+}
+
 /** 자동 운지 곡의 움직이는 건반을 그림과 손끝 IK가 함께 읽는다. */
 export function autoKeyPressure(n: Note, t: number) {
   const smoothstep = THREE.MathUtils.smoothstep;
@@ -478,7 +493,7 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     group.add(wheel);
   }
   const lyre = new THREE.Group();
-  lyre.position.set(0, 0, -FRONT - 0.32);
+  lyre.position.set(0, 0, LYRE_Z);
   for (const sx of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.035, RIM_LO - 0.08, 0.04), lacquer);
     post.position.set(sx * 0.1, (RIM_LO - 0.08) / 2 + 0.08, 0);
@@ -492,9 +507,12 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   box.position.set(0, 0.07, 0.02);
   lyre.add(box);
   const pedals: THREE.Mesh[] = [];
-  for (const px of [-0.06, 0, 0.06]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 0.13).translate(0, 0, 0.065), brass);
-    p.position.set(px, 0.07, 0.07);
+  for (const px of [-PEDAL_SPACING, 0, PEDAL_SPACING]) {
+    const p = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, PEDAL_HALF * 2, PEDAL_LENGTH).translate(0, 0, PEDAL_LENGTH / 2),
+      brass,
+    );
+    p.position.set(px, PEDAL_Y, PEDAL_Z);
     lyre.add(p);
     pedals.push(p);
   }
@@ -519,7 +537,7 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
       }
       glow.instanceColor!.needsUpdate = true;
       // 오른쪽 댐퍼 페달
-      pedals[2].rotation.x = pedal * 0.12;
+      pedals[2].rotation.x = pedal * PEDAL_ANGLE;
     },
     dispose() {
       sg.dispose();

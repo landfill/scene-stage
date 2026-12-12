@@ -157,7 +157,7 @@ function make(c: THREE.Color, kind: MatKind): THREE.Material {
 }
 
 /** 각진 면: 같은 위치의 꼭짓점은 같은 양만큼 흔들어(틈이 벌어지지 않게) 손으로 깎은 듯한 면을 만든다 */
-export function facet<T extends THREE.BufferGeometry>(g: T, amp: number, seed = 1): T {
+export function facet<T extends THREE.BufferGeometry>(g: T, amp: number, seed = 1, areaEpsilon?: number): T {
   const p = g.attributes.position as THREE.BufferAttribute;
   const h = (x: number, y: number, z: number, k: number) => {
     const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + seed * 13.3 + k * 17.1) * 43758.5453;
@@ -173,7 +173,7 @@ export function facet<T extends THREE.BufferGeometry>(g: T, amp: number, seed = 
     p.setXYZ(i, x + h(qx, qy, qz, 1) * amp, y + h(qx, qy, qz, 2) * amp, z + h(qx, qy, qz, 3) * amp);
   }
   g.computeVertexNormals();
-  return dropDegenerate(g);
+  return dropDegenerate(g, areaEpsilon);
 }
 /** 넓이가 0인 삼각형을 뺀다(평면 셰이딩에서 법선이 NaN이 되어 블룸으로 화면 전체가 검게 번진다) */
 export function dropDegenerate<T extends THREE.BufferGeometry>(g: T, eps = 1e-10): T {

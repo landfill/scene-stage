@@ -282,11 +282,25 @@ export const pedalUpAt = (up: [number, number][], t: number) => up.some(([a, b])
 const releasedUp = (up: [number, number][], t: number) => up.some(([a, b]) => a <= t && t <= b + 0.002);
 /** t 뒤(t 포함)에 페달을 떼어 두기 시작하는 첫 시각 */
 const pedalUpFrom = (up: [number, number][], t: number) => Math.min(Infinity, ...up.filter(([a]) => a >= t).map(([a]) => a));
-/** 무대 연주자의 오른발: 1 밟음, 0 뗌. 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다 */
+/** 페달 갈이 시각을 기준으로 발이 완전히 떨어진 구간의 시작과 끝을 정한다. */
+const liftStart = (P: Piece, l: number) => P.reviewed ? l : l - 0.06;
+const liftEnd = (P: Piece, l: number) => l + (P.reviewed ? PEDAL_CHANGE : 0.09);
+/** 페달의 논리 상태. 1 밟음, 0 뗌. */
 export function pedalAt(P: Piece, m: number, lastNote: number) {
   if (m <= 0 || m >= lastNote + 1.5 || pedalUpAt(P.pedalUp, m)) return 0;
-  for (const l of P.lifts) if (P.reviewed ? m >= l && m < l + PEDAL_CHANGE : m > l - 0.06 && m < l + 0.09) return 0;
+  for (const l of P.lifts) if ((P.reviewed ? m >= l : m > liftStart(P, l)) && m < liftEnd(P, l)) return 0;
   return 1;
+}
+
+/** 발과 페달의 공통 이동량. 음표의 울림은 건드리지 않고 곡 시각만으로 풀어 탐색해도 자세가 같다. */
+export function visualPedalAt(P: Piece, m: number, lastNote: number) {
+  // 완전히 떼기 65ms 전부터 들어 올리고 다시 밟을 때 85ms에 걸쳐 내린다.
+  const travel = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  const around = (a: number, b: number) => travel(m < a ? (a - m) / 0.065 : (m - b) / 0.085);
+  let depth = Math.min(travel(m / 0.12), travel((lastNote + 1.5 - m) / 0.15));
+  for (const [a, b] of P.pedalUp) depth = Math.min(depth, around(a, b));
+  for (const l of P.lifts) depth = Math.min(depth, around(liftStart(P, l), liftEnd(P, l)));
+  return depth;
 }
 function planPedal(notes: Note[], lifts: number[], length: number, up: [number, number][]) {
   for (let i = lifts.length - 1; i >= 0; i--) {
