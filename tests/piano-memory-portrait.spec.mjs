@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { compileDirection, handCenterAt, restAt } from '../src/works/piano-recital/direction.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { readPiece, visualPedalAt } from '../src/works/piano-recital/piece.ts';
@@ -24,8 +24,45 @@ function fixture(portrait, high, comic = true) {
     man.update(t, 1 / 60, restAt(t, last, dir.expression), visualPedalAt(piece, t, last), opts);
     man.root.updateMatrixWorld(true);
   }
-  return { update, face, eyes, hair, dispose() { man.dispose(); mats.dispose(); } };
+  return { update, mesh, face, eyes, hair, dispose() { man.dispose(); mats.dispose(); } };
 }
+
+test('기억의 거리에서 움직이는 목이 턱과 셔츠 깃 안으로 이어진다', () => {
+  for (const high of [false, true]) {
+    const { update, face, mesh, dispose } = fixture(stage.look.portrait, high);
+    const neck = mesh('portrait-neck'), shirt = mesh('portrait-shirt');
+    try {
+      for (const t of [-1.14, 114.63, 126.3, last + 1.5]) {
+        update(t);
+        neck.computeBoundingSphere();
+        // 목뼈 위 34mm(옷깃 안)부터 두상 중심 아래 45mm(턱 안)까지 양옆에서 잰다.
+        // 중심선 앞뒤 20mm에서 현재 표정과 스키닝이 적용된 삼각형을 검사한다.
+        for (const z of [-0.02, 0.02]) {
+          const base = mesh('neck').localToWorld(new Vector3(0, 0.034, -z));
+          const jaw = face.localToWorld(new Vector3(0, -0.045, z));
+          for (const side of [-1, 1]) {
+            const inward = new Vector3(-side, 0, 0).transformDirection(face.matrixWorld);
+            const ray = new Raycaster(undefined, inward, 0, 0.15);
+            for (let i = 0; i <= 10; i++) {
+              ray.ray.origin.lerpVectors(base, jaw, i / 10).addScaledVector(inward, -0.15);
+              const at = `t=${t}, z=${z}, side=${side}, section=${i}`;
+              const skin = ray.intersectObject(neck, false)[0];
+              expect(skin, at).toBeDefined();
+              if (i === 0 || i === 10) {
+                // 양 끝에서 피부가 바깥 표면보다 최소 1mm 안에 들어가야 절단면이 보이지 않는다.
+                const outer = ray.intersectObject(i === 0 ? shirt : face, false)[0];
+                expect(outer, at).toBeDefined();
+                expect(skin.distance - outer.distance, at).toBeGreaterThan(0.001);
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      dispose();
+    }
+  }
+});
 
 test('기억의 거리만 새 얼굴을 사용하고 코믹 모드를 끄면 기존 모델로 돌아간다', () => {
   expect(Object.keys(STAGING).filter(k => STAGING[k].look.portrait !== undefined)).toEqual([slug]);

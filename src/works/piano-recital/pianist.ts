@@ -559,8 +559,50 @@ export class Pianist {
       { c: hp.p.clone().addScaledVector(hp.dir, 0.03), dir: hp.dir.clone(), up: V(0, 0, -1), rx: 0.043, ry: 0.047, w: [neck, head, 1] },
     ];
     const portrait = this.comic && L.portrait !== undefined;
-    const neckSkin = portrait ? this.mat('#bf644a', 'skin', 'skin') : skin;
-    this.skinned(shape(loft(neckRings, portrait ? 24 : 10, false, true), 0.0012, 2), neckSkin);
+    if (portrait) {
+      // 목 아래는 셔츠 속에, 위는 턱과 귀 뒤의 두상 안에 묻는다.
+      // 뒤통수가 들릴 때도 경계가 드러나지 않게 마지막 두 단면은 머리 뼈에 고정한다.
+      const n = high ? 36 : 24;
+      const collar = (height: number, width: number, depth: number): Ring => ({
+        c: along(height, -0.004), dir: cp.dir, up: cp.up, rx: width, ry: depth, w: [chest, neck, 0],
+      });
+      const throat = (h: number, front: number, width: number, depth: number, follow: number): Ring => ({
+        c: hp.p.clone().addScaledVector(hp.dir, h).addScaledVector(hp.up, front),
+        dir: hp.dir, up: hp.up, rx: width, ry: depth, w: [neck, head, follow],
+      });
+      const bridge = [
+        collar(0.444, 0.063, 0.054),
+        collar(0.479, 0.058, 0.054),
+        collar(0.498, 0.052, 0.05),
+        throat(-0.016, 0.004, 0.049, 0.049, 0.14),
+        throat(-0.003, 0.005, 0.048, 0.05, 0.28),
+        throat(0.01, 0.007, 0.048, 0.052, 0.48),
+        throat(0.022, 0.009, 0.049, 0.055, 0.69),
+        throat(0.036, 0.009, 0.05, 0.057, 0.88),
+        throat(0.05, 0.008, 0.05, 0.058, 1),
+        throat(0.068, 0.007, 0.047, 0.055, 1),
+      ];
+      // 턱선 아래에서만 짙어지는 피부색. 역면 윤곽선은 옷깃과 턱이 만나는 내부 경계에 그리지 않는다.
+      const g = loft(bridge, n, false, false);
+      const colors: number[] = [];
+      const light = new THREE.Color('#df8d69'), shadow = new THREE.Color('#9e4f4e'), dark = new THREE.Color('#652f3e');
+      for (let j = 0; j < bridge.length; j++) {
+        for (let i = 0; i < n; i++) {
+          const theta = i * 2 * Math.PI / n;
+          const side = -Math.cos(theta), front = Math.sin(theta);
+          const shade = ss(j + front * 1.8, 4.7, 6.3);
+          const lit = ss(side - front * 0.4, -0.07, 0.16);
+          const pigment = shadow.clone().lerp(light, 0.82 * lit).lerp(dark, shade * 0.86);
+          colors.push(pigment.r, pigment.g, pigment.b);
+        }
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const neckSkin = new THREE.MeshBasicMaterial({ vertexColors: true });
+      this.disposables.push(neckSkin);
+      this.bindMesh(g, neckSkin).name = 'portrait-neck';
+    } else {
+      this.skinned(shape(loft(neckRings, 10, false, true), 0.0012, 2), skin);
+    }
     // 웃옷 자락(턱시도): 허리 아래로 퍼져 의자를 덮는다
     if (L.topKind === 'tuxedo') {
       const hem: Ring[] = [
@@ -914,6 +956,12 @@ export class Pianist {
 
         // 1) 목을 단정하게 감싸는 오픈칼라 흰 셔츠(앞 목은 열어 갈색 목이 자연스럽게 보인다)
         const shirtParts: THREE.BufferGeometry[] = [];
+        // 칼라의 접힌 선은 셔츠 윗단과 같은 곡면에 붙인다.
+        const collarAt = (x: number, z: number, k: number) => {
+          const front = Math.max(0, z);
+          const height = 0.475 + 0.046 * k - 0.014 * front - 0.01 * front * front;
+          return V(x * lerp(0.073, 0.054, k), height - CHEST_UP, z * lerp(0.08, 0.056, k) + 0.005);
+        };
         if (portrait) {
           // 셔츠가 옷깃 아래로 겹쳐 들어가도록 목에서 허리까지 한 장으로 잇는다.
           shirtParts.push(stripGeo([
@@ -925,16 +973,13 @@ export class Pianist {
           const points = band.attributes.position;
           for (let i = 0; i < points.count; i++) {
             const x = points.getX(i), z = points.getZ(i), k = points.getY(i) + 0.5;
-            const front = Math.max(0, z);
-            const h = 0.476 + 0.035 * k - 0.021 * front - 0.009 * front * front;
-            points.setXYZ(i, x * lerp(0.072, 0.055, k), h - CHEST_UP,
-              z * lerp(0.073, 0.056, k) + 0.008 * front);
+            points.setXYZ(i, ...collarAt(x, z, k).toArray());
           }
           shirtParts.push(toNonIdx(band));
           for (const side of [-1, 1]) {
             const wing: [number, number, number][] = [
               [0.415, 0.037, 0.039], [0.44, 0.017, 0.052],
-              [0.461, 0.006, 0.059], [0.478, 0.022, 0.054], [0.49, 0.046, 0.052],
+              [0.461, 0.006, 0.059], [0.478, 0.015, 0.058], [0.49, 0.029, 0.054],
             ];
             shirtParts.push(stripGeo(wing.map(([h, a, b]) => side > 0 ? [h, a, b] : [h, -b, -a]), 0.009));
           }
@@ -942,10 +987,10 @@ export class Pianist {
           const bowParts = [-1, 1].map(side => {
             const wing = new THREE.CylinderGeometry(0.017, 0.008, 0.035, 12, 1)
               .scale(1, 1, 0.51).rotateZ(-side * Math.PI / 2).rotateY(side * 0.22);
-            return wing.translate(...chestSurf(0.455, side * 0.022, 0.019).toArray());
+            return wing.translate(...chestSurf(0.467, side * 0.022, 0.028).toArray());
           });
           const knot = new THREE.SphereGeometry(0.011, 14, 10).scale(0.92, 1.08, 0.76)
-            .translate(...chestSurf(0.455, 0, 0.024).toArray());
+            .translate(...chestSurf(0.467, 0, 0.031).toArray());
           const bow = mergeGeometries([...bowParts, knot])!;
           for (const part of [...bowParts, knot]) part.dispose();
           this.disposables.push(bow);
@@ -993,7 +1038,9 @@ export class Pianist {
         mergedShirt.computeVertexNormals();
         this.disposables.push(mergedShirt);
         shirtMat.side = THREE.DoubleSide;
-        C.add(new THREE.Mesh(mergedShirt, shirtMat));
+        const frontShirt = new THREE.Mesh(mergedShirt, shirtMat);
+        if (portrait) frontShirt.name = 'portrait-shirt';
+        C.add(frontShirt);
 
         // 2) 가슴 곡면에 밀착한 테일러드 재킷 라펠(좌우 병합, 단일 드로 호출)
         const lapelParts: THREE.BufferGeometry[] = [];
@@ -1062,7 +1109,10 @@ export class Pianist {
                 new THREE.CatmullRomCurve3(points.map(([h, x]) => chestSurf(h, sx * x, depth))),
                 12, 0.00125, 4,
               );
+              const fold = [[.035, 1], [.17, .82], [.31, .55], [.44, .25], [.5, .09]]
+                .map(([a,k]) => collarAt(sx * Math.sin(a), Math.cos(a), k).add(V(0, 0, .0004)));
               inkStrokes.push(
+                taperedTube(new THREE.CatmullRomCurve3(fold), 10, 0.00085, 4),
                 edgeLine([[0.268, 0.003], [0.34, 0.022], [0.4, 0.038], [0.435, 0.045]], 0.0085),
                 edgeLine([[0.416, 0.038], [0.44, 0.017], [0.46, 0.007]], 0.0105),
                 edgeLine([[0.416, 0.038], [0.44, 0.052], [0.461, 0.059], [0.488, 0.052]], 0.0105),
@@ -1171,7 +1221,7 @@ export class Pianist {
     }
     const headOutlineParts: THREE.BufferGeometry[] = [];
     if (L.portrait !== undefined && this.comic && this.outlineMat) {
-      this.setExpression = memoryPortrait(head, high, headOutlineParts, this.outlineMat, this.disposables, L.portrait);
+      this.setExpression = memoryPortrait(head, high, headOutlineParts, this.disposables, L.portrait);
     } else {
       this.buildStandardHead(head, high, traits, headOutlineParts);
     }

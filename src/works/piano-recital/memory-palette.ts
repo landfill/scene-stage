@@ -33,26 +33,29 @@ export function portraitSkin(variant: number) {
         vec3 N = normalize(n), W = normalize(worldN);
         vec2 p = point.xy, q = vec2(abs(p.x),p.y);
         float front = smoothstep(12.,70.,-point.z);
-        float occ = ellipse(q,vec2(31.,10.),vec2(23.,12.))*front;
+        float occ = ellipse(q,vec2(31.,12.),vec2(22.,10.))*front;
         float nose = ellipse(q,vec2(0.,-28.),vec2(16.,8.))*front;
-        float cheek = ellipse(q,vec2(43.,-16.),vec2(28.,15.))*front;
+        float cheek = ellipse(q,vec2(41.,-14.),vec2(26.,13.))*front;
         float L = dot(N,normalize(vec3(.6,.65,-.62))) * .76 +
                   dot(W,normalize(vec3(.55,.80,-.46))) * .24;
         // 볼 아래쪽을 큰 명암 면으로 묶어 광대와 턱이 따로 빛나지 않게 한다.
         float lower = smoothstep(18.,42.,-p.y);
         L = mix(L, .53 + .004*p.x - .24*smoothstep(51.,70.,q.x), .65*lower*front);
-        L += .10*cheek - .16*occ - .08*nose - .09*lower;
+        // 이마와 눈 주위가 검은 띠처럼 닫히지 않도록 이마의 반사광을 눈확까지 잇는다.
+        L += .07*cheek - .055*occ - .035*nose - .055*lower;
+        L = mix(L, .52 + .004*p.x, .30*occ);
         // 아래턱과 머리칼에서 떨어지는 과감한 그림자.
         float hair = band(p.y+.38*p.x+4.*sin(.12*p.x),55.);
-        L -= .44*hair + .38*smoothstep(78.,108.,-p.y);
-        vec3 violet = vec3(.06,.019,.055);
-        vec3 shadow = mix(vec3(.188,.058,.112),vec3(.248,.075,.076),warmth);
-        vec3 honey = mix(vec3(.534,.183,.121),vec3(.67,.247,.128),warmth);
-        vec3 sun = vec3(1.08,.469,.224);
+        L -= .44*hair + .36*smoothstep(81.,108.,-p.y);
+        L = mix(L, .35 + .005*p.x, .3*nose);
+        vec3 violet = vec3(.092,.026,.049);
+        vec3 shadow = mix(vec3(.266,.081,.115),vec3(.328,.102,.092),warmth);
+        vec3 honey = mix(vec3(.602,.211,.145),vec3(.7,.256,.153),warmth);
+        vec3 sun = vec3(1.02,.485,.272);
         vec3 c = mix(violet,shadow,band(L,-.23));
-        c = mix(c,honey,band(L,.29));
+        c = mix(c,honey,band(L,.25));
         c = mix(c,sun,band(L,.75));
-        c *= 1. - vec3(.05,.28,.21)*cheek;
+        c *= 1. - vec3(.015,.20,.145)*cheek;
         c += vec3(.06,.015,.024)*(cheek+nose*.55);
         // 사선·망점은 명암의 경계에만 찍는다.
         vec2 paper = mat2(.87,-.5,.5,.87)*vec2(p.x+.34*point.z,p.y)/2.45;
@@ -60,11 +63,11 @@ export function portraitSkin(variant: number) {
         float dots = 1. - smoothstep(.19,.23+px*.4,length(fract(paper)-.5));
         float hatch = 1.-smoothstep(.035,.09+px*.48,abs(fract(paper.x+.3*paper.y)-.5));
         float fade = 1. - smoothstep(.33,.8,px);
-        c *= 1. - .41*fade*dots*(1.-band(L,.43))*band(L,-.27);
-        c *= 1. - .54*fade*hatch*(1.-band(L,-.04));
+        c *= 1. - .34*fade*dots*(1.-.75*nose)*(1.-band(L,.43))*band(L,-.27);
+        c *= 1. - .41*fade*hatch*(1.-band(L,-.04));
         // 일러스트의 끊긴 테두리광
         float edge = 1. - max(0.,dot(W,normalize(eye)));
-        c += mix(vec3(.117,.23,.52),vec3(1.36,.34,.23),band(N.x,.08)) *
+        c += mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08)) *
              band(edge,.73)*smoothstep(-.5,.35,N.y+.41*abs(N.x));
         gl_FragColor = vec4(c,1.);
         #include <tonemapping_fragment>
@@ -78,7 +81,7 @@ export function portraitEyes(variant: number) {
     side: T.DoubleSide,
     uniforms: {
       gaze: { value: new T.Vector2() },
-      iris: { value: new T.Color(['#b36132','#b57b3b','#55758a'][variant]) },
+      iris: { value: new T.Color(['#945032','#ae6c38','#516480'][variant]) },
     },
     vertexShader: /* glsl */ `
       varying vec2 xy;
@@ -97,14 +100,38 @@ export function portraitEyes(variant: number) {
         vec2 p = xy - gaze;
         float radius = length(p);
         float px = clamp(.55*fwidth(radius),.12,1.2);
-        vec3 ink = vec3(.013,.005,.018);
+        vec3 ink = vec3(.017,.006,.016);
         vec3 brown = mix(ink,iris,smoothstep(-2.,5.,-p.y));
-        brown = mix(ink,brown,smoothstep(3.1-px,3.2+px,radius)*(1.-smoothstep(5.75-px,6.25+px,radius)));
-        vec3 c = mix(brown,vec3(.79,.53,.43),smoothstep(7.9-px,7.9+px,radius));
-        c *= 1. - .53*smoothstep(.64,.76,lid);
-        c += vec3(2.1,1.7,1.3)*(1.-smoothstep(1.-px,1.24+px,length(p-vec2(2.,1.55))));
+        brown = mix(ink,brown,smoothstep(3.6-px,3.85+px,radius)*(1.-smoothstep(6.5-px,7.35+px,radius)));
+        vec3 c = mix(brown,vec3(.89,.68,.57),smoothstep(8.25-px,8.25+px,radius));
+        c *= 1. - .39*smoothstep(.70,.9,lid);
+        c += vec3(2.1,1.7,1.3)*(1.-smoothstep(1.27-px,1.52+px,length(p-vec2(2.5,2.4))));
         c += vec3(.85,.4,.24)*(1.-smoothstep(.28,.84+px,length(p+vec2(2.9,2.2))));
         gl_FragColor = vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+// 아래턱은 턱끝에서만 진하게 남기고 목과 맞닿는 면으로 갈수록 먹선을 거둔다.
+export function portraitOutline() {
+  return new T.ShaderMaterial({
+    side: T.BackSide,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <morphtarget_pars_vertex>
+      void main(){
+        #include <begin_vertex>
+        #include <morphtarget_vertex>
+        float throat = smoothstep(.045,.068,-position.y) * smoothstep(-.063,-.027,position.z);
+        float dist = length((modelViewMatrix*vec4(transformed,1.)).xyz);
+        transformed += normal * .00245 * (1.-throat) * clamp(.48*dist,.72,1.55);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed,1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      void main(){
+        gl_FragColor = vec4(.032,.009,.02,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
