@@ -43,6 +43,7 @@ export function contactAngles(
   const wantZ = clamp(target.z, -0.139, black ? -0.066 : -0.008);
   const rc = Math.cos(roll),
     rs = Math.sin(roll);
+  let lastHard = 0;
   function error(yaw: number, bend: number) {
     const cy = Math.cos(yaw),
       sy = side * Math.sin(yaw);
@@ -61,8 +62,9 @@ export function contactAngles(
     const lx = dy * u.z - dz * u.y,
       ly = dz * u.x - dx * u.z,
       lz = dx * u.y - dy * u.x;
-    let score = 0;
-    for (let pass = 0; pass < 2; pass++) {
+    let score = 0,
+      hard = 0;
+    for (let pass = 0; pass < 5; pass++) {
       const cp = Math.cos(phi),
         sp = Math.sin(phi),
         reach = cp * span - sp * fall,
@@ -106,20 +108,24 @@ export function contactAngles(
         25 * neighbor ** 2 +
         45 * gap ** 2 +
         0.12 * (x - wantX) ** 2 +
-        0.04 * (z - wantZ) ** 2;
-      if (pass === 0) phi = clamp(phi + gap / Math.max(0.012, reach * u.y + drop * dy), minPhi, maxPhi);
+        0.1 * (z - wantZ) ** 2;
+      hard = Math.max(0, closest) + neighbor + Math.max(0, Math.abs(gap) - 0.00018);
+      if (Math.abs(gap) < 0.00004 || pass === 4) break;
+      phi = clamp(phi + gap / Math.max(0.012, reach * u.y + drop * dy), minPhi, maxPhi);
     }
-    return score + 0.0000002 * ((yaw - tip.yaw) ** 2 + (bend - tip.bend) ** 2);
+    lastHard = hard;
+    return score + 0.00002 * ((yaw - tip.yaw) ** 2 + (bend - tip.bend) ** 2);
   }
   let yaw = tip.yaw,
     bend = tip.bend,
-    score = error(yaw, bend);
-  for (const start of [0, 0.68, 1.35]) {
-    if (score < 0.000001) break;
-    let y = yaw,
-      t = start === 0 ? bend : Math.min(start, maxBend),
-      v = error(y, t);
-    for (let step = 0.32; step > 0.002; step *= 0.5) {
+    score = error(yaw, bend),
+    bestHard = lastHard;
+  const search = (startYaw: number, startBend: number, firstStep: number, minStep: number) => {
+    let y = startYaw,
+      t = startBend,
+      v = error(y, t),
+      h = lastHard;
+    for (let step = firstStep; step > minStep; step *= 0.5) {
       for (let pass = 0; pass < 4; pass++) {
         const before = v;
         for (const sign of [-1, 1]) {
@@ -128,12 +134,30 @@ export function contactAngles(
           if (e < v) {
             y = q;
             v = e;
+            h = lastHard;
           }
           const k = clamp(t + sign * step, 0, maxBend),
             p = error(y, k);
           if (p < v) {
             t = k;
             v = p;
+            h = lastHard;
+          }
+        }
+        // 축 방향이 능선에 걸렸을 때 대각선((±step, ±step))으로 부드럽게 내려간다.
+        if (v === before) {
+          for (const sy of [-1, 1]) {
+            for (const st of [-1, 1]) {
+              const q = clamp(y + sy * step, lo, hi),
+                k = clamp(t + st * step, 0, maxBend),
+                e = error(q, k);
+              if (e < v) {
+                y = q;
+                t = k;
+                v = e;
+                h = lastHard;
+              }
+            }
           }
         }
         if (before === v) break;
@@ -143,6 +167,16 @@ export function contactAngles(
       score = v;
       yaw = y;
       bend = t;
+      bestHard = h;
+    }
+  };
+  // 항상 (tip.yaw, tip.bend) 근방에서 연속적으로 미세 조정해 임계치 경계 튐(cliff)을 없앤다.
+  search(yaw, bend, 0.12, 0.001);
+  // 실제 건반 이탈·이웃 충돌·접촉 오차(hard > 0)가 남을 때만 넓은 멀티스타트 탐색으로 넘어간다.
+  if (bestHard > 0) {
+    for (const start of [0, 0.68, 1.35]) {
+      if (bestHard <= 0) break;
+      search(yaw, start === 0 ? bend : Math.min(start, maxBend), 0.32, 0.002);
     }
   }
   return [yaw, bend];
@@ -233,7 +267,12 @@ export function freeArch(
       }
     }
     const keyGap = (x: number, y: number, z: number) => {
-      if (z < -0.151 || z > 0.001) return;
+      if (z < -0.151) return;
+      if (z > 0.001) {
+        // 건반 앞쪽 나무 레일(key slip) 아래로 자유 손가락이 꺾여 떨어지는 단일 프레임 튐 방지
+        if (z < 0.04) violation = Math.max(violation, KEY_TOP - 0.008 - y);
+        return;
+      }
       violation = Math.max(violation, Math.min(KEY_TOP + 0.0002 - y, z + 0.151, 0.001 - z));
       if (z > -0.054) return;
       for (const k of blackCenters[Math.round(x / WW) + 26] ?? [])
@@ -258,21 +297,10 @@ export function freeArch(
   if (best > 0) {
     const ideal = angles.slice();
     const penalty = (v: number[]) =>
-      v.reduce((sum, x, j) => sum + (x - initial[j]) ** 2 * (j === 0 ? 4 : 1), 0) * 0.00001;
-    for (const seed of [0, 1, 2, 3, 4]) {
-      const trial = ideal.slice();
-      if (seed === 4) {
-        trial[1] = 0.83;
-        trial[2] = limits[2][0];
-        trial[3] = limits[3][0];
-      } else if (seed) {
-        trial[0] = seed === 1 ? 0 : limits[0][seed === 2 ? 0 : 1];
-        trial[1] = limits[1][0];
-        trial[2] = limits[2][0];
-        trial[3] = limits[3][0];
-      }
+      v.reduce((sum, x, j) => sum + (x - initial[j]) ** 2 * (j === 0 ? 4 : 1), 0) * 0.0001;
+    const refineSeed = (trial: number[], firstStep: number, minStep: number) => {
       let score = evaluate(trial) + penalty(trial);
-      for (let step = 0.36; step > 0.002; step *= 0.5) {
+      for (let step = firstStep; step > minStep; step *= 0.5) {
         for (let pass = 0; pass < 3; pass++) {
           const before = score;
           for (const j of [1, 2, 3, 0]) {
@@ -291,11 +319,45 @@ export function freeArch(
           if (score === before) break;
         }
       }
-      if (score < best) {
-        best = score;
-        angles.splice(0, 4, ...trial);
+      return { trial, score, viol: evaluate(trial) };
+    };
+    let bestViol = best;
+    const accept = (res: { trial: number[]; score: number; viol: number }) => {
+      if (res.score < best || (bestViol >= 0.000001 && res.viol < bestViol)) {
+        best = res.score;
+        bestViol = res.viol;
+        angles.splice(0, 4, ...res.trial);
       }
-      if (best < 0.00000001) break;
+    };
+    // 1~3단계: 항상 현재 아치(ideal)에서 보폭을 단계적으로 넓혀 가며 풀어 급격한 시드 점프·엄지 100° 튐을 막는다.
+    for (const [firstStep, minStep] of [
+      [0.06, 0.001],
+      [0.18, 0.001],
+      [0.36, 0.002],
+    ]) {
+      accept(refineSeed(ideal.slice(), firstStep, minStep));
+      if (bestViol < 0.000001) break;
+    }
+    if (bestViol >= 0.000001) {
+      // 4단계: ideal에서 갇힐 때만 인접한 대체 시드(엄지는 현재 각도 근방 우선, 극단 각도는 최후)를 시도한다.
+      const fallbackSeeds: number[][] = i
+        ? [
+            [0, limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][0], limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][1], limits[1][0], limits[2][0], limits[3][0]],
+            [ideal[0], 0.83, limits[2][0], limits[3][0]],
+          ]
+        : [
+            [clamp(ideal[0] + 0.45, limits[0][0], limits[0][1]), limits[1][0], limits[2][0], limits[3][0]],
+            [clamp(ideal[0] - 0.45, limits[0][0], limits[0][1]), limits[1][0], limits[2][0], limits[3][0]],
+            [0, limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][0], limits[1][0], limits[2][0], limits[3][0]],
+            [limits[0][1], limits[1][0], limits[2][0], limits[3][0]],
+          ];
+      for (const trial of fallbackSeeds) {
+        accept(refineSeed(trial, 0.36, 0.002));
+        if (bestViol < 0.000001) break;
+      }
     }
   }
   return angles;

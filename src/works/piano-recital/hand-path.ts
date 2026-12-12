@@ -520,9 +520,10 @@ export class HandPath {
         [q, wq, b],
       ] as const) {
         if (!target || !w) continue;
+        const isHeld = target.note.t <= t && t < target.note.up;
         const v = new Vector3(
           target.x,
-          keySurface(target.note.midi, target.z, this.pressure(target.note, t)),
+          keySurface(target.note.midi, target.z, isHeld ? this.pressure(target.note, t) : 0),
           target.z,
         );
         if (p?.note !== q?.note && (t < target.note.t || t >= target.note.up)) v.addScaledVector(wrist.clone().sub(frame.wrist), target === p ? departing : 1);

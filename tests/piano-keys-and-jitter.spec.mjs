@@ -1,0 +1,309 @@
+// 피아노 독주회 공통 개선(#151 흑건반 단일 테이퍼 프리즘, #152 타건 시 손가락 떨림 제거) 회귀 검증
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
+import { Vector3 } from 'three';
+import { digits } from '../src/works/piano-recital/hand-mesh.ts';
+import { Pianist } from '../src/works/piano-recital/pianist.ts';
+import { BL, BW, KEY_TOP, WL, buildBlackKeyGeometry } from '../src/works/piano-recital/piano.ts';
+import { readPiece } from '../src/works/piano-recital/piece.ts';
+import { STAGING } from '../src/works/piano-recital/pieces.ts';
+import { Materials } from '../src/works/piano-recital/styles.ts';
+
+const PIANIST_AT = new Vector3(-0.03, 0, 0.44);
+
+function loadPiece(slug) {
+  return readPiece(
+    JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url), 'utf8')),
+  );
+}
+
+test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#151) · 타건 떨림 제거(#152)', () => {
+  test('#151 흑건반은 2층 계단 단차가 없는 단일 테이퍼 프리즘(12삼각형·바깥쪽 법선·접촉 치수 호환)이다', ({
+    isMobile,
+  }) => {
+    test.skip(isMobile, '지오메트리 단위 검증은 데스크톱에서 한 번');
+    const g = buildBlackKeyGeometry();
+    g.computeBoundingBox();
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    expect(pos.count).toBe(36);
+    expect(norm.count).toBe(36);
+
+    const center = g.boundingBox.getCenter(new Vector3());
+    const a = new Vector3(),
+      b = new Vector3(),
+      c = new Vector3(),
+      e1 = new Vector3(),
+      e2 = new Vector3(),
+      fn = new Vector3(),
+      cen = new Vector3();
+
+    let outward = 0,
+      inward = 0,
+      midShelf = 0,
+      frontSlopes = 0,
+      sideSlopes = 0,
+      nonFinite = 0;
+
+    for (let i = 0; i < pos.count; i += 3) {
+      a.fromBufferAttribute(pos, i);
+      b.fromBufferAttribute(pos, i + 1);
+      c.fromBufferAttribute(pos, i + 2);
+      e1.subVectors(b, a);
+      e2.subVectors(c, a);
+      fn.crossVectors(e1, e2);
+      cen.copy(a).add(b).add(c).divideScalar(3);
+      if (fn.dot(cen.clone().sub(center)) > 0) outward++;
+      else inward++;
+      fn.normalize();
+      // 옛 2층 박스 구조의 중간 수평 턱(y ≈ 0.012, +Y 법선)이 없어야 한다
+      if (fn.y > 0.99 && cen.y > 0.001 && cen.y < 0.017) midShelf++;
+      // 앞 경사면(+Z, +Y)과 양 옆 경사면(±X, +Y)이 존재해야 한다
+      if (fn.z > 0.9 && fn.y > 0.15) frontSlopes++;
+      if (Math.abs(fn.x) > 0.9 && fn.y > 0.04) sideSlopes++;
+      for (let k = 0; k < 3; k++) {
+        if (
+          !Number.isFinite(norm.getX(i + k)) ||
+          !Number.isFinite(norm.getY(i + k)) ||
+          !Number.isFinite(norm.getZ(i + k))
+        ) {
+          nonFinite++;
+        }
+      }
+    }
+    expect(outward).toBe(12);
+    expect(inward).toBe(0);
+    expect(midShelf, '중간 수평 계단 턱 면 수').toBe(0);
+    expect(frontSlopes, '앞 경사면 삼각형 수').toBe(2);
+    expect(sideSlopes, '좌우 테이퍼 옆면 삼각형 수').toBe(4);
+    expect(nonFinite).toBe(0);
+
+    // 기존 keySurface(0.018)·손끝 접촉 판정(BW*0.41, z=-0.059..-0.150)·하단 폭(BW)과 정확히 호환
+    expect(g.boundingBox.min.x).toBeCloseTo(-BW / 2, 6);
+    expect(g.boundingBox.max.x).toBeCloseTo(BW / 2, 6);
+    expect(g.boundingBox.min.y).toBeCloseTo(0, 6);
+    expect(g.boundingBox.max.y).toBeCloseTo(0.018, 6);
+    expect(g.boundingBox.min.z).toBeCloseTo(-WL, 6);
+    expect(g.boundingBox.max.z).toBeCloseTo(-(WL - BL), 6);
+
+    let topMaxX = 0,
+      topMaxZ = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) > 0.017) {
+        topMaxX = Math.max(topMaxX, Math.abs(pos.getX(i)));
+        topMaxZ = Math.max(topMaxZ, pos.getZ(i));
+      }
+    }
+    expect(topMaxX).toBeCloseTo(BW * 0.41, 6);
+    expect(topMaxZ).toBeCloseTo(-(WL - BL) - 0.004, 6);
+    g.dispose();
+
+    // piano.ts가 옛 2층 mergeGeometries 대신 buildBlackKeyGeometry를 사용하는지 확인
+    const src = readFileSync(new URL('../src/works/piano-recital/piano.ts', import.meta.url), 'utf8');
+    expect(src).toContain('const bGeo = buildBlackKeyGeometry()');
+    expect(src).not.toContain('mergeGeometries');
+  });
+
+  test('#152 대표 타건 떨림 구간(유지 튐·타건 직전 후퇴·건반 앞 추락·결정성)이 해소됐다', ({ isMobile }) => {
+    test.skip(isMobile, '손가락 궤적 정밀 검증은 데스크톱에서 한 번');
+
+    const traceFinger = (slug, hand, finger, t0, t1) => {
+      const piece = loadPiece(slug);
+      const stage = STAGING[slug];
+      const man = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      man.root.position.copy(PIANIST_AT);
+      const seg = digits[hand ? 'R' : 'L'][finger].segments[2];
+      const bone = man.root.getObjectByName(seg.name);
+      const pts = [];
+      for (let t = t0; t <= t1 + 1e-6; t += 1 / 60) {
+        man.update(t, 1 / 60, 0, 1);
+        man.root.updateMatrixWorld(true);
+        pts.push(new Vector3(0, seg.length, 0).applyMatrix4(bone.matrixWorld));
+      }
+      man.dispose();
+      let maxStepMm = 0,
+        maxRevMm = 0;
+      for (let k = 1; k < pts.length; k++) {
+        const v = pts[k].clone().sub(pts[k - 1]);
+        maxStepMm = Math.max(maxStepMm, v.length() * 1000);
+        if (k >= 2) {
+          const pv = pts[k - 1].clone().sub(pts[k - 2]);
+          if (v.dot(pv) < 0) maxRevMm = Math.max(maxRevMm, Math.min(v.length(), pv.length()) * 1000);
+        }
+      }
+      return { pts, maxStepMm, maxRevMm };
+    };
+
+    // 1) la-lampe 200.76..200.86s 유지 중 단일 프레임 9.5mm 왕복 튐 → 0.5mm 미만
+    const lampe = traceFinger('la-lampe', 1, 2, 200.76, 200.86);
+    expect(lampe.maxStepMm, 'la-lampe 유지 구간 최대 이동(mm)').toBeLessThan(0.5);
+    expect(lampe.maxRevMm, 'la-lampe 유지 구간 왕복 떨림(mm)').toBeLessThan(0.3);
+
+    // 2) sunlight-in-the-fold 45.70..45.88s 유지 중 16.1mm 왕복 튐 → 1.0mm 미만
+    const sunlight = traceFinger('sunlight-in-the-fold', 1, 2, 45.7, 45.88);
+    expect(sunlight.maxStepMm, 'sunlight 유지 구간 최대 이동(mm)').toBeLessThan(1.0);
+    expect(sunlight.maxRevMm, 'sunlight 유지 구간 왕복 떨림(mm)').toBeLessThan(0.5);
+
+    // 3) after-the-rain-corridor 4.78..5.07s & 72.48..72.75s 유지 중 15.5mm·9.3mm 튐 → 1.0mm 미만
+    const rainA = traceFinger('after-the-rain-corridor', 0, 1, 4.78, 5.07);
+    expect(rainA.maxStepMm, '비가 그친 복도 4.8s 유지 최대 이동(mm)').toBeLessThan(1.0);
+    const rainB = traceFinger('after-the-rain-corridor', 1, 3, 72.48, 72.75);
+    expect(rainB.maxStepMm, '비가 그친 복도 72.5s 유지 최대 이동(mm)').toBeLessThan(1.0);
+
+    // 4) la-rue-des-souvenirs 47.33..47.42s 타건 직전 38.1mm 후퇴·복귀 튐 해소(건반 앞쪽으로 튕기지 않음)
+    const souvStrike = traceFinger('la-rue-des-souvenirs', 1, 2, 47.33, 47.42);
+    for (const pt of souvStrike.pts) {
+      expect(pt.z, '타건 직전 손끝이 건반 앞끝 쪽으로 튕기지 않아야 함').toBeLessThan(-0.025);
+    }
+    const souvHold = traceFinger('la-rue-des-souvenirs', 1, 2, 47.367, 47.43);
+    expect(souvHold.maxRevMm, '기억의 거리 유지 구간 왕복 떨림(mm)').toBeLessThan(1.5);
+
+    // 5) la-rue-des-souvenirs 65.10..65.20s 자유 소지 건반 앞 레일 아래(y=683.9mm) 추락 해소
+    const souvSlip = traceFinger('la-rue-des-souvenirs', 0, 4, 65.1, 65.2);
+    for (const pt of souvSlip.pts) {
+      expect(pt.y, '자유 손가락이 건반 앞 레일 아래로 떨어지지 않아야 함').toBeGreaterThanOrEqual(KEY_TOP - 0.008);
+    }
+
+    // 6) window-light 159.40..159.47s 타건 직전 16.8mm 상하 펄럭임 해소
+    const winPre = traceFinger('window-light', 1, 3, 159.4, 159.47);
+    expect(winPre.maxRevMm, '창가에 접어 둔 햇살 타건 직전 왕복 펄럭임(mm)').toBeLessThan(3.0);
+
+    // 7) 순차 재생 vs 중간 탐색 결정성(la-rue-des-souvenirs 47.367s, la-lampe 200.810s)
+    for (const [slug, tJump] of [
+      ['la-rue-des-souvenirs', 47.367],
+      ['la-lampe', 200.81],
+    ]) {
+      const piece = loadPiece(slug);
+      const stage = STAGING[slug];
+      const seq = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      const solo = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      seq.root.position.copy(PIANIST_AT);
+      solo.root.position.copy(PIANIST_AT);
+      for (let t = tJump - 0.5; t <= tJump + 1e-6; t += 1 / 60) seq.update(t, 1 / 60, 0, 1);
+      seq.update(tJump, 1 / 60, 0, 1);
+      solo.update(tJump, 1 / 60, 0, 1);
+      seq.root.updateMatrixWorld(true);
+      solo.root.updateMatrixWorld(true);
+      for (const boneName of ['handL', 'handR', 'f22L', 'f22R']) {
+        const a = seq.root.getObjectByName(boneName).getWorldPosition(new Vector3());
+        const b = solo.root.getObjectByName(boneName).getWorldPosition(new Vector3());
+        expect(a.distanceTo(b), `${slug} ${boneName} 결정성`).toBeLessThan(1e-6);
+      }
+      seq.dispose();
+      solo.dispose();
+    }
+  });
+
+  test('#152 7곡 전체 60Hz 타건 유지 손가락·손목 왕복 떨림이 수정 전 대비 대폭 낮게 유지된다', ({ isMobile }) => {
+    test.skip(isMobile, '7곡 전체 60Hz 떨림 회귀 검증은 데스크톱에서 한 번');
+    test.setTimeout(180_000);
+    // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm] 상한 (수정 전 합계: 3021 / 1145 / 307 / 79)
+    const bounds = {
+      'window-light': [90, 18, 5, 2],
+      'sunlight-in-the-fold': [70, 20, 9, 5],
+      'la-lampe': [60, 20, 10, 2],
+      'evening-chorale': [25, 10, 6, 1],
+      'slow-afternoon-waltz': [40, 22, 15, 2],
+      'la-rue-des-souvenirs': [40, 20, 12, 10],
+      'after-the-rain-corridor': [20, 12, 6, 1],
+    };
+    const dt = 1 / 60;
+    const p = new Vector3(),
+      v = new Vector3();
+
+    for (const [slug, [maxR1, maxR2, maxR4, maxW2]] of Object.entries(bounds)) {
+      const piece = loadPiece(slug);
+      const stage = STAGING[slug];
+      const man = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      man.root.position.copy(PIANIST_AT);
+      const wristBones = ['handL', 'handR'].map((n) => man.root.getObjectByName(n));
+      const tipBones = ['L', 'R'].map((s) =>
+        digits[s].map((d) => ({ bone: man.root.getObjectByName(d.segments[2].name), len: d.segments[2].length })),
+      );
+      const prevTip = [Array(5).fill(null), Array(5).fill(null)];
+      const prevVel = [Array(5).fill(null), Array(5).fill(null)];
+      const prevW = [null, null];
+      const prevWV = [null, null];
+      let r1 = 0,
+        r2 = 0,
+        r4 = 0,
+        w2 = 0;
+
+      for (let f = 0; f <= Math.ceil(piece.length * 60); f++) {
+        const t = f * dt;
+        man.update(t, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        const held = [new Set(), new Set()];
+        for (const n of piece.notes) if (n.t <= t && t < n.up) held[n.hand].add(n.finger);
+
+        for (const h of [0, 1]) {
+          const wp = wristBones[h].getWorldPosition(new Vector3());
+          if (prevW[h]) {
+            const wv = wp.clone().sub(prevW[h]);
+            if (prevWV[h] && wv.dot(prevWV[h]) < 0 && Math.min(wv.length(), prevWV[h].length()) * 1000 >= 2) w2++;
+            prevWV[h] = wv;
+          }
+          prevW[h] = wp;
+
+          for (let i = 0; i < 5; i++) {
+            const tb = tipBones[h][i];
+            p.set(0, tb.len, 0).applyMatrix4(tb.bone.matrixWorld);
+            if (prevTip[h][i]) {
+              v.copy(p).sub(prevTip[h][i]);
+              const pv = prevVel[h][i];
+              if (pv && v.dot(pv) < 0 && held[h].has(i)) {
+                const ampMm = Math.min(v.length(), pv.length()) * 1000;
+                if (ampMm >= 1) r1++;
+                if (ampMm >= 2) r2++;
+                if (ampMm >= 4) r4++;
+              }
+              prevVel[h][i] = v.clone();
+            }
+            prevTip[h][i] = p.clone();
+          }
+        }
+      }
+      man.dispose();
+      expect(r1, `${slug} heldRev1mm`).toBeLessThanOrEqual(maxR1);
+      expect(r2, `${slug} heldRev2mm`).toBeLessThanOrEqual(maxR2);
+      expect(r4, `${slug} heldRev4mm`).toBeLessThanOrEqual(maxR4);
+      expect(w2, `${slug} wristRev2mm`).toBeLessThanOrEqual(maxW2);
+    }
+  });
+});

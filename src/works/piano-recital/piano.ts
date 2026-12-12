@@ -2,7 +2,6 @@
 // 좌표(m): 건반이 x축을 따라 놓이고 가운데가 x=0, 흰 건반 앞끝이 z=0, 피아노 몸통은 -z로 뻗는다. 연주자는 +z에 앉는다.
 // 줄을 치면 해머가 닿는 자리(줄 앞쪽)에 따뜻한 빛이 잠깐 맺힌다(뚜껑 너머로 보인다).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Note } from './piece';
 import type { Materials } from './styles';
 
@@ -54,6 +53,43 @@ export function keySurface(midi: number, z: number, pressure: number) {
   return KEY_TOP + (isBlack(midi) ? 0.018 : 0) / Math.cos(angle) - (z - PIVOT) * Math.tan(angle);
 }
 export const keyY = (m: number) => (isBlack(m) ? KEY_TOP + 0.012 : KEY_TOP);
+
+/** 실제 그랜드 피아노 흑건반처럼 아래(BW)에서 윗면(BW*0.82)과 앞 경사면(-0.055→-0.059)으로 좁아지는 단일 테이퍼 프리즘. */
+export function buildBlackKeyGeometry(): THREE.BufferGeometry {
+  const xb = BW / 2;
+  const xt = BW * 0.41;
+  const h = 0.018;
+  const zb0 = -(WL - BL); // -0.055: 하단 앞끝
+  const zt0 = zb0 - 0.004; // -0.059: 윗면 앞끝(keySurface·손끝 접촉 영역과 일치)
+  const z1 = -WL; // -0.150: 뒤끝
+  const bFL: [number, number, number] = [-xb, 0, zb0];
+  const bFR: [number, number, number] = [xb, 0, zb0];
+  const bBL: [number, number, number] = [-xb, 0, z1];
+  const bBR: [number, number, number] = [xb, 0, z1];
+  const tFL: [number, number, number] = [-xt, h, zt0];
+  const tFR: [number, number, number] = [xt, h, zt0];
+  const tBL: [number, number, number] = [-xt, h, z1];
+  const tBR: [number, number, number] = [xt, h, z1];
+  const pos: number[] = [];
+  const quad = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    p3: [number, number, number],
+  ) => {
+    pos.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+  };
+  quad(tFL, tFR, tBR, tBL); // 윗면 (+Y)
+  quad(bBL, bBR, bFR, bFL); // 아랫면 (-Y)
+  quad(bFL, bFR, tFR, tFL); // 앞 경사면 (+Z, +Y)
+  quad(bBR, bBL, tBL, tBR); // 뒷면 (-Z)
+  quad(bFR, bBR, tBR, tFR); // 오른쪽 경사면 (+X, +Y)
+  quad(bBL, bFL, tFL, tBL); // 왼쪽 경사면 (-X, +Y)
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
 
 /** 위에서 본 케이스 윤곽 [x, 깊이 s(>0이 -z)] */
 function outline(n = 26): [number, number][] {
@@ -363,10 +399,7 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     blacks: number[] = [];
   for (let m = 21; m <= 108; m++) (isBlack(m) ? blacks : whites).push(m);
   const wGeo = new THREE.BoxGeometry(WW - 0.0012, 0.022, WL).translate(0, -0.011, -WL / 2);
-  const bGeo = mergeGeometries([
-    new THREE.BoxGeometry(BW, 0.012, BL).translate(0, 0.006, -BL / 2 - (WL - BL)),
-    new THREE.BoxGeometry(BW * 0.82, 0.006, BL - 0.004).translate(0, 0.015, -BL / 2 - (WL - BL) - 0.002),
-  ])!;
+  const bGeo = buildBlackKeyGeometry();
   const wKeys = new THREE.InstancedMesh(wGeo, ivory, whites.length);
   const bKeys = new THREE.InstancedMesh(bGeo, ebony, blacks.length);
   wKeys.castShadow = bKeys.castShadow = true;

@@ -1648,11 +1648,42 @@ export class Pianist {
           H.u.copy(normal).applyAxisAngle(lateral, pitch).applyAxisAngle(H.f, roll);
           H.l.crossVectors(H.f, H.u).normalize();
         };
-        // A baked correction is a starting pose. Recheck the actual moving keys,
-        // current neighbours and hand speed before using it on a new render tick.
+        // 작은 보폭(0.7mm·2mm)으로 먼저 미세 보정해 사소한 잔차에서 베이크된 큰 보정(8~16mm)이나 4~10mm 점프로 튀지 않게 한다.
         const guide = this.wristTrack[Math.round(t * 120) * 2 + hand];
         let solved = false;
-        if (guide) {
+        const refineWrist = (steps: readonly number[]) => {
+          for (const step of steps) {
+            if (best < 0.000001) break;
+            for (let pass = 0; pass < 2; pass++) {
+              const before = best;
+              for (const axis of ['y', 'z', 'x'] as const) {
+                const start = chosen.clone();
+                for (const sign of [-1, 1]) {
+                  const trial = start.clone();
+                  trial[axis] += sign * step;
+                  const candidate = place(trial);
+                  const score = this.handQuality(pose, H, tips, candidate) + 0.000025 * original.distanceTo(trial);
+                  if (score < best) {
+                    best = score;
+                    chosen = trial;
+                  }
+                }
+              }
+              if (best < 0.000001 || before === best) break;
+            }
+            if (best < 0.000001) break;
+          }
+        };
+        if (offset.lengthSq() > 0) {
+          const score = this.handQuality(pose, H, tips, place(original));
+          if (score < best) {
+            best = score;
+            chosen = original.clone();
+          }
+        }
+        refineWrist([0.0007, 0.002]);
+        if (best < 0.000001) solved = true;
+        if (!solved && guide) {
           const shift = V(guide[0], guide[1], guide[2]);
           const seated = poses[hand]!.seated.wrist.clone().sub(o);
           const anchors = original.distanceTo(seated) < 0.012 ? [original, seated] : [original];
@@ -1675,34 +1706,7 @@ export class Pianist {
             minPhi = 0;
           }
         }
-        if (!solved && offset.lengthSq() > 0) {
-          const score = this.handQuality(pose, H, tips, place(original));
-          if (score < best) {
-            best = score;
-            chosen = original.clone();
-          }
-        }
-        for (const step of [0.004, 0.01, 0.02, 0.002, 0.0007]) {
-          if (solved || best < 0.000001) break;
-          for (let pass = 0; pass < 2; pass++) {
-            const before = best;
-            for (const axis of ['y', 'z', 'x'] as const) {
-              const start = chosen.clone();
-              for (const sign of [-1, 1]) {
-                const trial = start.clone();
-                trial[axis] += sign * step;
-                const candidate = place(trial);
-                const score = this.handQuality(pose, H, tips, candidate) + 0.000025 * original.distanceTo(trial);
-                if (score < best) {
-                  best = score;
-                  chosen = trial;
-                }
-              }
-            }
-            if (best < 0.000001 || before === best) break;
-          }
-          if (best < 0.000001) break;
-        }
+        if (!solved) refineWrist([0.004, 0.01, 0.02, 0.002, 0.0007]);
         if (!solved && !this.piece.reviewed && best > 0.0001) {
           minPhi = (-2 * Math.PI) / 180;
           const floating = this.handQuality(pose, H, tips, place(chosen));
@@ -1995,7 +1999,8 @@ export class Pianist {
     let best = fit.call(this, v);
     if (best < 0.00000005) return;
     const initial = v.slice();
-    for (let step = 0.006; step >= 0.00012; step *= 0.5) {
+    // 작은 보폭(1.5mm·3mm)을 먼저 시도해 사소한 잔차에서 6mm씩 불필요하게 손목이 어긋나지 않게 한다.
+    for (const step of [0.0015, 0.003, 0.006, 0.003, 0.0015, 0.00075, 0.000375, 0.0001875]) {
       for (let pass = 0; pass < 4; pass++) {
         const before = best;
         for (let k = 0; k < v.length; k++) {
@@ -2190,7 +2195,10 @@ export class Pianist {
         .multiplyScalar(Math.cos(yaw))
         .addScaledVector(l, side * Math.sin(yaw));
       const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
-      bend = lerp(i ? (40 * Math.PI) / 180 : 0.38, fitted?.[1] ?? tip?.bend ?? 0.65, travel);
+      const rawBend = fitted?.[1] ?? tip?.bend ?? 0.65;
+      // 공중 준비 중(active === undefined)에는 목표 화음 자체가 40° 이상 굽어 있다면 불필요하게 40° 아래로 펴지지 않게 유지한다
+      const archFloor = active === undefined && i ? Math.min(tip?.bend ?? (40 * Math.PI) / 180, (40 * Math.PI) / 180) : 0;
+      bend = lerp(i ? (40 * Math.PI) / 180 : 0.38, Math.max(rawBend, archFloor), travel);
       const solve = (bend: number) => {
         const along = a + b * Math.cos(bend) + c * Math.cos(1.7 * bend),
           down = b * Math.sin(bend) + c * Math.sin(1.7 * bend);
