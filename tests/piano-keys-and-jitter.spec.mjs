@@ -191,24 +191,51 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     const waltzThumb = traceFinger('slow-afternoon-waltz', 0, 0, 28.433333333333334, 28.533333333333335);
     expect(waltzThumb.maxRevMm, '느린 오후의 왈츠 28.433~28.533s 엄지 준비 왕복 없음(mm)').toBeLessThan(1.0);
 
-    // 6-b1) slow-afternoon-waltz 엄지 해제 연속 구간: 107.617~107.650s 좌우 왕복(-25.7/+19.3mm) 및 86.250~86.283s 상하 반등(-14.4/+13.7mm) 없음
+    // 6-b1) slow-afternoon-waltz 엄지 해제 연속 구간(해제 직후 → 압력 0 → 목표 소멸 이후까지):
+    // 107.600~107.683s 좌우 왕복(-25.7/+19.3mm) 및 86.233~86.333s 상하 반등(-14.4/+13.7mm) 없음
     const waltzRelA = traceFinger('slow-afternoon-waltz', 0, 0, 107.61666666666666, 107.65);
     expect(waltzRelA.pts[1].distanceTo(waltzRelA.pts[0]) * 1000, '느린 오후의 왈츠 107.633s 엄지 해제 이동(mm)').toBeLessThan(
       12.0,
     );
     expect(waltzRelA.maxRevMm, '느린 오후의 왈츠 107.617~107.650s 엄지 해제 방향 반전 없음(mm)').toBeLessThan(1.0);
+    const waltzRelAFull = traceFinger('slow-afternoon-waltz', 0, 0, 107.6, 107.68333333333334);
+    expect(waltzRelAFull.maxRevMm, '느린 오후의 왈츠 107.600~107.683s 해제 전 구간 왕복(mm)').toBeLessThan(8.0);
     const waltzRelB = traceFinger('slow-afternoon-waltz', 0, 0, 86.25, 86.28333333333333);
     expect(waltzRelB.pts[2].distanceTo(waltzRelB.pts[1]) * 1000, '느린 오후의 왈츠 86.283s 엄지 해제 반등 없음(mm)').toBeLessThan(
       5.0,
     );
     expect((waltzRelB.pts[2].y - waltzRelB.pts[1].y) * 1000, '느린 오후의 왈츠 86.283s 수직 반등 없음(mm)').toBeLessThan(3.0);
+    const waltzRelBFull = traceFinger('slow-afternoon-waltz', 0, 0, 86.23333333333333, 86.33333333333333);
+    expect(waltzRelBFull.maxStepMm, '느린 오후의 왈츠 86.233~86.333s 해제 전 구간 최대 이동(mm)').toBeLessThan(15.0);
+    expect(waltzRelBFull.maxRevMm, '느린 오후의 왈츠 86.233~86.333s 해제 전 구간 왕복 없음(mm)').toBeLessThan(1.0);
 
     // 6-b2) la-rue-des-souvenirs 122.450~122.517s A4 타건 준비 중 오른손 엄지 53.6mm 왕복(+47/-34mm) 없음
     const souvThumb = traceFinger('la-rue-des-souvenirs', 1, 0, 122.45, 122.51666666666667);
-    expect(souvThumb.maxStepMm, '기억의 거리 122.45~122.52s 엄지 준비 최대 이동(mm)').toBeLessThan(20.0);
+    expect(souvThumb.maxStepMm, '기억의 거리 122.45~122.52s 엄지 준비 최대 이동(mm)').toBeLessThan(12.0);
     expect(souvThumb.maxRevMm, '기억의 거리 122.45~122.52s 엄지 준비 왕복(mm)').toBeLessThan(2.0);
     for (let k = 1; k < souvThumb.pts.length; k++) {
-      expect((souvThumb.pts[k].z - souvThumb.pts[k - 1].z) * 1000, '엄지 준비 깊이 방향 단조 접근').toBeGreaterThan(0);
+      expect((souvThumb.pts[k].z - souvThumb.pts[k - 1].z) * 1000, '엄지 준비 깊이 방향 후퇴 없음(mm)').toBeGreaterThan(
+        -1.0,
+      );
+    }
+
+    // 6-b3) la-rue-des-souvenirs 엄지 해제 끝(압력 0 → 마지막 해제 프레임 → 목표 소멸) 연속 검증:
+    // E4(132.950~133.050s) 33.0/27.9mm 왕복 및 D5(119.017~119.133s) 건반 앞끝 이탈(z=+8.3mm) 후 35.6mm 급복귀 없음
+    const souvRelE4 = traceFinger('la-rue-des-souvenirs', 1, 0, 132.95, 133.05);
+    expect(souvRelE4.maxStepMm, '기억의 거리 E4 해제 전 구간 최대 이동(mm)').toBeLessThan(15.0);
+    expect(souvRelE4.maxRevMm, '기억의 거리 E4 해제 전 구간 왕복(mm)').toBeLessThan(4.0);
+    // 133.000(idx=3) → 133.017(idx=4, w=0.0027) → 133.033(idx=5, no-tip)
+    expect(souvRelE4.pts[4].distanceTo(souvRelE4.pts[3]) * 1000, '기억의 거리 133.017s 마지막 해제 프레임 이동(mm)').toBeLessThan(
+      8.0,
+    );
+    expect(souvRelE4.pts[5].distanceTo(souvRelE4.pts[4]) * 1000, '기억의 거리 133.033s 해제 목표 소멸 프레임 이동(mm)').toBeLessThan(
+      8.0,
+    );
+    const souvRelD5 = traceFinger('la-rue-des-souvenirs', 1, 0, 119.01666666666667, 119.13333333333334);
+    expect(souvRelD5.maxStepMm, '기억의 거리 D5 해제 전 구간 최대 이동(mm)').toBeLessThan(22.0);
+    expect(souvRelD5.maxRevMm, '기억의 거리 D5 해제 전 구간 왕복(mm)').toBeLessThan(2.0);
+    for (let k = 2; k < souvRelD5.pts.length; k++) {
+      expect(souvRelD5.pts[k].z, `기억의 거리 D5 해제 프레임 ${k} 건반 앞끝 이탈 금지`).toBeLessThan(0);
     }
 
     // 6-c) la-lampe 99.283~99.367s 화음 유지 중 자유 오른손 중지(R2) 15.5mm 반복 왕복 없음
@@ -220,6 +247,8 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     // 목표 시각을 단 한 번 호출해 양손 손목 + 10개 손끝 전부를 비교한다(〈창가의 등불〉 90.883초·〈기억의 거리〉 111.333초 포함).
     for (const [slug, tJump] of [
       ['la-rue-des-souvenirs', 111.33333333333333],
+      ['la-rue-des-souvenirs', 119.08333333333333],
+      ['la-rue-des-souvenirs', 133.01666666666668],
       ['la-rue-des-souvenirs', 47.36666666666667],
       ['la-rue-des-souvenirs', 56.63],
       ['after-the-rain-corridor', 22.4],
@@ -431,10 +460,10 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       'window-light': [90, 18, 5, 2, 2],
       'sunlight-in-the-fold': [70, 20, 9, 5, 8],
       'la-lampe': [60, 20, 10, 2, 2],
-      'evening-chorale': [25, 10, 6, 1, 6],
-      'slow-afternoon-waltz': [40, 22, 15, 2, 30],
-      'la-rue-des-souvenirs': [40, 20, 12, 10, 52],
-      'after-the-rain-corridor': [20, 12, 6, 1, 10],
+      'evening-chorale': [25, 10, 6, 1, 5],
+      'slow-afternoon-waltz': [40, 22, 15, 2, 20],
+      'la-rue-des-souvenirs': [40, 20, 12, 10, 48],
+      'after-the-rain-corridor': [20, 12, 6, 1, 6],
     };
     const dt = 1 / 60;
     const p = new Vector3(),

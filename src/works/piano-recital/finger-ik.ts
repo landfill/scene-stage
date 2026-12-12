@@ -191,7 +191,6 @@ export type FingerTarget = {
   weight: number;
   midi?: number;
   pressure: number;
-  releasing?: boolean;
 };
 
 export interface HandRig {
@@ -240,8 +239,7 @@ export function freeArch(
         [0, 0.75],
       ];
   let lastWhiteViol = 0,
-    lastBlackViol = 0,
-    lastTipZ = 0;
+    lastBlackViol = 0;
   const evaluate = (values: number[]) => {
     lastWhiteViol = 0;
     lastBlackViol = 0;
@@ -262,7 +260,6 @@ export function freeArch(
       .applyAxisAngle(axis, segments[2].roll);
     const tx = V().crossVectors(axis, normal);
     const p3 = p2.clone().addScaledVector(axis, segments[2].length);
-    lastTipZ = p3.z + o.z;
     const joints = [p1, p2, p3];
     const displacement = previous ? p3.distanceTo(previous) : 0;
     let violation = Math.max(0, displacement - maxTravel);
@@ -318,8 +315,7 @@ export function freeArch(
   };
   let best = evaluate(angles);
   const initWhiteViol = lastWhiteViol,
-    initBlackViol = lastBlackViol,
-    initTipZ = lastTipZ;
+    initBlackViol = lastBlackViol;
   if (best > 0) {
     const ideal = angles.slice();
     const penalty = (v: number[]) =>
@@ -356,23 +352,28 @@ export function freeArch(
       }
     };
     // 1~3단계: 항상 현재 아치(ideal)에서 보폭을 단계적으로 넓혀 가며 풀어 급격한 시드 점프·엄지 100° 튐을 막는다.
+    // 자유 엄지가 건반과 충돌해 큰 변형(best > 5e-6)이 남으면 0.06 조기 종료로 갇히지 않도록 0.18 보폭까지 함께 비교한다.
+    const thumbKeyHit = !i && (initWhiteViol > 0 || initBlackViol > 0);
     for (const [firstStep, minStep] of [
       [0.06, 0.001],
       [0.18, 0.001],
       [0.36, 0.002],
     ]) {
       accept(refineSeed(ideal.slice(), firstStep, minStep));
-      if (bestViol < 0.000001) break;
+      if (bestViol < 0.000001 && !(thumbKeyHit && best > 0.000005 && firstStep < 0.18)) break;
     }
-    // 엄지가 타건 준비(!releasing) 중 초기 자세에서 흰·검은 건반 모서리에 동시에 걸리면 max(흰, 검은)에 검은 건반 기울기가 가려져
-    // 프레임마다 ±14mm 위·아래 해로 핑퐁하므로, ±0.12 rad 요 이웃 시드를 함께 비교해 변형이 작은 쪽을 일관되게 고른다.
-    if (!i && !tip?.releasing && initWhiteViol > 0 && initBlackViol > 0 && initTipZ > -0.054 && best > 0.000012) {
-      accept(
-        refineSeed([clamp(ideal[0] - 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
-      );
-      accept(
-        refineSeed([clamp(ideal[0] + 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
-      );
+    // 건반과 충돌한 자유 엄지가 큰 변형을 남길 때는 상향 굽힘 완화 시드(건반 면·앞끝 이탈 방지)와,
+    // 흑건반 충돌 시 좌우 요 이웃 시드(±0.12 rad)를 함께 비교해 변형이 가장 작은 해를 일관되게 고른다.
+    if (thumbKeyHit && best > 0.000005) {
+      accept(refineSeed([ideal[0], limits[1][0], Math.max(limits[2][0], ideal[2] - 0.25), ideal[3]], 0.12, 0.001));
+      if (initBlackViol > 0) {
+        accept(
+          refineSeed([clamp(ideal[0] - 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
+        );
+        accept(
+          refineSeed([clamp(ideal[0] + 0.12, limits[0][0], limits[0][1]), ideal[1], ideal[2], ideal[3]], 0.12, 0.001),
+        );
+      }
     }
     // 3.5단계: 움직이는 건반(dstPressure > 0) 위의 비엄지 손가락이 흑건반 회피로 크게 펴지며(angles[2] < ideal[2] - 0.1) 들릴 때는,
     // 자연스럽게 한 단계 더 굽힌 아치 시드도 비교해 변형이 작은 쪽을 선택해 해제 직후 상하 왕복을 막는다.

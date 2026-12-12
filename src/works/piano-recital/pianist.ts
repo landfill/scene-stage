@@ -2196,18 +2196,8 @@ export class Pianist {
       const weight = (1 - rest) * (tip?.weight ?? 0);
       const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
       const rawYaw = fitted?.[0] ?? tip?.yaw ?? (i ? 0 : -0.9);
-      // 자유 엄지(active === undefined):
-      // - 타건 준비(!releasing): 원거리 접촉 해(fitYaw)로 역방향 꺾이지 않도록 계획 각도(tip.yaw)에서 travel로 수렴한다.
-      // - 해제 직후(releasing): 방금 누르던 접촉 각도(fitted[0])에서 자연스럽게 복귀하되(이중 왕복 방지),
-      //   계획 각도 대비 허용 편차를 travel에 따라 제한한다.
-      const thumbMargin = lerp(0.35, Math.PI, travel);
-      const thumbYaw =
-        active === undefined && tip
-          ? tip.releasing
-            ? clamp(rawYaw, Math.max(-2.65, tip.yaw - thumbMargin), Math.min(0.15, tip.yaw + thumbMargin))
-            : lerp(tip.yaw, rawYaw, travel)
-          : rawYaw;
-      const targetYaw = i ? rawYaw : thumbYaw;
+      // 자유 엄지(active === undefined)는 원거리 접촉 해(fitYaw)로 꺾이지 않도록 계획 각도(tip.yaw)에서 travel로 연속 수렴한다.
+      const targetYaw = i ? rawYaw : active === undefined && tip ? lerp(tip.yaw, rawYaw, travel) : rawYaw;
       const yaw = lerp(i ? 0 : -0.9, i ? clamp(targetYaw, minYaw, maxYaw) : targetYaw, weight);
       forward
         .copy(f)

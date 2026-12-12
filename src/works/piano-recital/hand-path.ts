@@ -543,7 +543,6 @@ export class HandPath {
         bend: angle('bend'),
         midi: active?.note.midi,
         pressure: this.pressure(primary.note, t),
-        releasing: !active && t >= primary.note.up,
       };
     });
     return { wrist, velocity, seated: a, travel: k, yaw, pitch, roll, tips };
