@@ -232,6 +232,7 @@ test('일시정지 중 손을 바꾸면 따라 치기 카메라가 그 자리에
   test.skip(isMobile, '데스크톱에서 한 번');
   const errors = collectErrors(page);
   const venue = await enterVenue(page, 'la-lampe', 40);
+  await expect(venue.locator('.v-ctrls button[data-c="hand"]')).toHaveText(['양손', '왼손', '오른손']);
   const b = (c, v) => venue.locator(`.v-ctrls button[data-c="${c}"][data-v="${v}"]`);
   const roll = page.locator('#venue .pr-roll');
   const shot = () => roll.evaluate((c) => c.toDataURL());
@@ -259,6 +260,7 @@ test('휴대폰: 옆으로 넘기는 리모컨 줄에서 손을 고르면 따라
   test.skip(!isMobile, '좁은 화면에서 한 번');
   const errors = collectErrors(page);
   const venue = await enterVenue(page, 'la-lampe', 40);
+  await expect(venue.locator('.v-ctrls button[data-c="hand"]')).toHaveText(['양손', '왼손', '오른손']);
   const btn = (c, v) => venue.locator(`.v-ctrls button[data-c="${c}"][data-v="${v}"]`);
   await btn('camera', 'follow').click();
   await btn('hand', 'left').click();
