@@ -1544,10 +1544,8 @@ export class Pianist {
       const planned = poses[hand];
       if (planned) {
         restPath(H.wrist, planned.wrist.clone().sub(o), lap, rest);
-        const offset = this.wristOffsets[hand];
-        if (elapsed > 0 && elapsed < 0.05 && !rest) offset.multiplyScalar(Math.exp(-elapsed / 0.045));
-        else offset.set(0, 0, 0);
-        H.wrist.add(offset);
+        // 손목 보정은 순차 재생과 즉시 탐색이 같은 시각에 동일한 자세를 내도록 프레임 간 잔여 오프셋을 넘기지 않는다.
+        this.wristOffsets[hand].set(0, 0, 0);
       }
       else H.wrist.copy(lap);
     }
@@ -1674,13 +1672,6 @@ export class Pianist {
             if (best < 0.000001) break;
           }
         };
-        if (offset.lengthSq() > 0) {
-          const score = this.handQuality(pose, H, tips, place(original));
-          if (score < best) {
-            best = score;
-            chosen = original.clone();
-          }
-        }
         refineWrist([0.0007, 0.002]);
         if (best < 0.000001) solved = true;
         if (!solved && guide) {
@@ -1849,15 +1840,25 @@ export class Pianist {
       let inside = Infinity,
         gap = Infinity,
         penetration = 0;
+      const dst = !held ? tip?.destination : undefined;
+      const dstP = dst !== undefined ? tip!.pressure : 0;
+      const dstBlack = dst !== undefined && isBlack(dst);
+      const dstX = dst !== undefined ? keyX(dst) : 0;
       const obstacle = (x: number, y: number, z: number) => {
         if (z < -0.15 || z > 0) return;
-        if (!held) penetration = Math.max(penetration, Math.min(KEY_TOP - y, -z, z + 0.15));
+        if (!held) {
+          const onDstWhite = dst !== undefined && !dstBlack && dstP > 0 && Math.abs(x - dstX) <= WW / 2 + 0.0008;
+          const whiteTop = onDstWhite ? keySurface(dst!, z, dstP) - 0.0004 : KEY_TOP;
+          penetration = Math.max(penetration, Math.min(whiteTop - y, -z, z + 0.15));
+        }
         if (z >= -0.055) return;
         for (const k of blackCenters[Math.round(x / WW) + 26] ?? []) {
           if (black && Math.abs(k - center) < 0.0001) continue;
+          const isDstKey = dst !== undefined && dstBlack && dstP > 0 && Math.abs(k - dstX) < 0.0001;
+          const blackTop = isDstKey ? keySurface(dst!, z, dstP) : KEY_TOP + 0.018;
           penetration = Math.max(
             penetration,
-            Math.min(BW / 2 - Math.abs(k - x), KEY_TOP + 0.018 - y, -0.055 - z, z + 0.15),
+            Math.min(BW / 2 - Math.abs(k - x), blackTop - y, -0.055 - z, z + 0.15),
           );
         }
       };
@@ -2162,7 +2163,11 @@ export class Pianist {
       const goal =
         active !== undefined
           ? tip
-          : { ...tip, midi: destination, point: V(tip.point.x, keySurface(destination, tip.point.z, 0), tip.point.z) };
+          : {
+              ...tip,
+              midi: destination,
+              point: V(tip.point.x, keySurface(destination, tip.point.z, tip.pressure), tip.point.z),
+            };
       const worldBase = base.clone().add(this.root.position);
       const key = [
         ...worldBase.toArray(),
@@ -2196,8 +2201,10 @@ export class Pianist {
         .addScaledVector(l, side * Math.sin(yaw));
       const travel = active === undefined ? THREE.MathUtils.smootherstep(weight, 0.57, 1) : weight;
       const rawBend = fitted?.[1] ?? tip?.bend ?? 0.65;
-      // 공중 준비 중(active === undefined)에는 목표 화음 자체가 40° 이상 굽어 있다면 불필요하게 40° 아래로 펴지지 않게 유지한다
-      const archFloor = active === undefined && i ? Math.min(tip?.bend ?? (40 * Math.PI) / 180, (40 * Math.PI) / 180) : 0;
+      // 공중 준비 중(active === undefined, pressure === 0)에는 목표 화음 자체가 40° 이상 굽어 있다면 불필요하게 40° 아래로 펴지지 않게 유지하되,
+      // 실제 타건·해제 중 건반이 눌려 움직이는 구간(pressure > 0)에는 접촉 굴곡과 연속되도록 자연스럽게 해제한다.
+      const archFloor =
+        active === undefined && i ? Math.min(tip?.bend ?? (40 * Math.PI) / 180, (40 * Math.PI) / 180) * (1 - (tip?.pressure ?? 0)) : 0;
       bend = lerp(i ? (40 * Math.PI) / 180 : 0.38, Math.max(rawBend, archFloor), travel);
       const solve = (bend: number) => {
         const along = a + b * Math.cos(bend) + c * Math.cos(1.7 * bend),

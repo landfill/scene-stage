@@ -520,10 +520,9 @@ export class HandPath {
         [q, wq, b],
       ] as const) {
         if (!target || !w) continue;
-        const isHeld = target.note.t <= t && t < target.note.up;
         const v = new Vector3(
           target.x,
-          keySurface(target.note.midi, target.z, isHeld ? this.pressure(target.note, t) : 0),
+          keySurface(target.note.midi, target.z, this.pressure(target.note, t)),
           target.z,
         );
         if (p?.note !== q?.note && (t < target.note.t || t >= target.note.up)) v.addScaledVector(wrist.clone().sub(frame.wrist), target === p ? departing : 1);
@@ -534,6 +533,7 @@ export class HandPath {
         const lift = clamp((t - p.note.up) / (q.note.t - p.note.up), 0, 1);
         point.y += 0.014 * 16 * (lift * (1 - lift)) ** 2;
       }
+      const primary = (active ?? (wp >= wq ? p : q))!;
       const angle = (k: 'yaw' | 'bend') => ((p?.[k] ?? 0) * wp + (q?.[k] ?? 0) * wq) / weight;
       return {
         point,
@@ -542,7 +542,7 @@ export class HandPath {
         yaw: angle('yaw'),
         bend: angle('bend'),
         midi: active?.note.midi,
-        pressure: active ? this.pressure(active.note, t) : 0,
+        pressure: this.pressure(primary.note, t),
       };
     });
     return { wrist, velocity, seated: a, travel: k, yaw, pitch, roll, tips };

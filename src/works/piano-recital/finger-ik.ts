@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { digits } from './hand-mesh';
 import { yawLimits } from './hand-path';
-import { BW, WW, KEY_TOP, keyX, isBlack } from './piano';
+import { BW, WW, KEY_TOP, keySurface, keyX, isBlack } from './piano';
 type V3 = Vector3;
 const V = () => new Vector3();
 const clamp = MathUtils.clamp;
@@ -224,11 +224,12 @@ export function freeArch(
     maxYaw = Math.PI / 30;
   const initial = angles.slice();
   const minBend = i && (!tip || tip.weight < 0.00001) ? (Math.PI * 40) / 180 : 0;
+  const maxPip = tip ? Math.min((85 * Math.PI) / 180, Math.max(initial[2] + (10 * Math.PI) / 180, (55 * Math.PI) / 180)) : (55 * Math.PI) / 180;
   const limits = i
     ? [
         [minYaw, maxYaw],
         [minPhi, 1.12],
-        [minBend, ((tip ? 85 : 55) * Math.PI) / 180],
+        [minBend, maxPip],
         [((tip ? 0 : 20) * Math.PI) / 180, ((tip ? 65 : 30) * Math.PI) / 180],
       ]
     : [
@@ -266,20 +267,34 @@ export function freeArch(
         if (adjacent) violation = Math.max(violation, 0.001 - (i - other.finger) * side * delta.dot(l));
       }
     }
+    const dst = tip?.destination;
+    const dstPressure = tip && dst !== undefined ? tip.pressure : 0;
+    const dstBlack = dst !== undefined && isBlack(dst);
+    const dstX = dst !== undefined ? keyX(dst) : 0;
     const keyGap = (x: number, y: number, z: number) => {
       if (z < -0.151) return;
       if (z > 0.001) {
         // 건반 앞쪽 나무 레일(key slip) 아래로 자유 손가락이 꺾여 떨어지는 단일 프레임 튐 방지
-        if (z < 0.04) violation = Math.max(violation, KEY_TOP - 0.008 - y);
+        if (z < 0.08) violation = Math.max(violation, KEY_TOP - 0.008 - y);
         return;
       }
-      violation = Math.max(violation, Math.min(KEY_TOP + 0.0002 - y, z + 0.151, 0.001 - z));
-      if (z > -0.054) return;
-      for (const k of blackCenters[Math.round(x / WW) + 26] ?? [])
+      // 자동 운지 타건 직전·해제 직후에는 자신의 대상 건반(dst)이 실제로 눌려 움직이는 높이를 따라 부드럽게 내려가고 올라온다.
+      const onDstWhite = dst !== undefined && !dstBlack && dstPressure > 0 && Math.abs(x - dstX) <= WW / 2 + 0.0008;
+      const whiteTop = onDstWhite ? keySurface(dst!, z, dstPressure) - 0.0004 : KEY_TOP + 0.0002;
+      violation = Math.max(violation, Math.min(whiteTop - y, z + 0.151, 0.001 - z));
+      if (z > (dstPressure > 0 ? -0.0548 : -0.054)) return;
+      const blackPad = dstPressure > 0 ? 0.00005 : 0.00045;
+      const blackZEdge = dstPressure > 0 ? -0.0548 : -0.054;
+      for (const k of blackCenters[Math.round(x / WW) + 26] ?? []) {
+        const isDstKey = dst !== undefined && dstBlack && dstPressure > 0 && Math.abs(k - dstX) < 0.0001;
+        const blackTop = isDstKey
+          ? keySurface(dst!, z, dstPressure) + 0.00005
+          : KEY_TOP + (dstPressure > 0 ? 0.01805 : 0.0185);
         violation = Math.max(
           violation,
-          Math.min(BW / 2 + 0.00045 - Math.abs(k - x), KEY_TOP + 0.0185 - y, z + 0.151, -0.054 - z),
+          Math.min(BW / 2 + blackPad - Math.abs(k - x), blackTop - y, z + 0.151, blackZEdge - z),
         );
+      }
     };
 
     for (const p of [p1.clone().lerp(p2, 0.5), p2]) keyGap(p.x + o.x, p.y + o.y, p.z + o.z);
@@ -342,6 +357,7 @@ export function freeArch(
       // 4단계: ideal에서 갇힐 때만 인접한 대체 시드(엄지는 현재 각도 근방 우선, 극단 각도는 최후)를 시도한다.
       const fallbackSeeds: number[][] = i
         ? [
+            [ideal[0], limits[1][0], ideal[2], ideal[3]],
             [0, limits[1][0], limits[2][0], limits[3][0]],
             [limits[0][0], limits[1][0], limits[2][0], limits[3][0]],
             [limits[0][1], limits[1][0], limits[2][0], limits[3][0]],

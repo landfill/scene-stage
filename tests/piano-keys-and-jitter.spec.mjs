@@ -4,7 +4,15 @@ import { test, expect } from '@playwright/test';
 import { Vector3 } from 'three';
 import { digits } from '../src/works/piano-recital/hand-mesh.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
-import { BL, BW, KEY_TOP, WL, buildBlackKeyGeometry } from '../src/works/piano-recital/piano.ts';
+import {
+  BL,
+  BW,
+  KEY_TOP,
+  WL,
+  autoKeyPressure,
+  buildBlackKeyGeometry,
+  keySurface,
+} from '../src/works/piano-recital/piano.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
@@ -177,9 +185,13 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     const winPre = traceFinger('window-light', 1, 3, 159.4, 159.47);
     expect(winPre.maxRevMm, '창가에 접어 둔 햇살 타건 직전 왕복 펄럭임(mm)').toBeLessThan(3.0);
 
-    // 7) 순차 재생 vs 중간 탐색 결정성(la-rue-des-souvenirs 47.367s, la-lampe 200.810s)
+    // 7) 순차 재생 vs 중간 탐색 결정성: 순차 경로를 정확히 1프레임 전에 멈춘 뒤 목표 시각을 단 한 번 호출해 양손 손목 + 10개 손끝 전부를 비교
     for (const [slug, tJump] of [
-      ['la-rue-des-souvenirs', 47.367],
+      ['la-rue-des-souvenirs', 111.33333333333333],
+      ['la-rue-des-souvenirs', 47.36666666666667],
+      ['la-rue-des-souvenirs', 56.63],
+      ['after-the-rain-corridor', 22.4],
+      ['slow-afternoon-waltz', 101.06666666666667],
       ['la-lampe', 200.81],
     ]) {
       const piece = loadPiece(slug);
@@ -206,18 +218,160 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       );
       seq.root.position.copy(PIANIST_AT);
       solo.root.position.copy(PIANIST_AT);
-      for (let t = tJump - 0.5; t <= tJump + 1e-6; t += 1 / 60) seq.update(t, 1 / 60, 0, 1);
-      seq.update(tJump, 1 / 60, 0, 1);
-      solo.update(tJump, 1 / 60, 0, 1);
+      const dt = 1 / 60;
+      for (let k = 30; k >= 1; k--) seq.update(tJump - k * dt, dt, 0, 1);
+      seq.update(tJump, dt, 0, 1);
+      solo.update(tJump, dt, 0, 1);
       seq.root.updateMatrixWorld(true);
       solo.root.updateMatrixWorld(true);
-      for (const boneName of ['handL', 'handR', 'f22L', 'f22R']) {
+      for (const boneName of ['handL', 'handR']) {
         const a = seq.root.getObjectByName(boneName).getWorldPosition(new Vector3());
         const b = solo.root.getObjectByName(boneName).getWorldPosition(new Vector3());
-        expect(a.distanceTo(b), `${slug} ${boneName} 결정성`).toBeLessThan(1e-6);
+        expect(a.distanceTo(b), `${slug}@${tJump.toFixed(3)} ${boneName} 결정성`).toBeLessThan(1e-6);
+      }
+      for (const side of ['L', 'R']) {
+        for (let i = 0; i < 5; i++) {
+          const seg = digits[side][i].segments[2];
+          const a = new Vector3(0, seg.length, 0).applyMatrix4(seq.root.getObjectByName(seg.name).matrixWorld);
+          const b = new Vector3(0, seg.length, 0).applyMatrix4(solo.root.getObjectByName(seg.name).matrixWorld);
+          expect(a.distanceTo(b), `${slug}@${tJump.toFixed(3)} ${side}${i} 손끝 결정성`).toBeLessThan(1e-6);
+        }
       }
       seq.dispose();
       solo.dispose();
+    }
+  });
+
+  test('#152 자동 운지 타건·해제 경계에서 손끝이 움직이는 건반 표면(autoKeyPressure)을 따라 연속적으로 이동한다', ({
+    isMobile,
+  }) => {
+    test.skip(isMobile, '자동 운지 타건·해제 경계 정밀 검증은 데스크톱에서 한 번');
+    const dt = 1 / 60;
+    const tipWorld = (man, hand, finger) => {
+      const seg = digits[hand ? 'R' : 'L'][finger].segments[2];
+      return new Vector3(0, seg.length, 0).applyMatrix4(man.root.getObjectByName(seg.name).matrixWorld);
+    };
+
+    // 1) 〈기억의 거리〉 56.630초 A4 해제: 40ms 상승 중인 건반 표면을 따라 부드럽게 올라와야 한다(9.84mm 급상승 금지)
+    {
+      const piece = loadPiece('la-rue-des-souvenirs');
+      const stage = STAGING['la-rue-des-souvenirs'];
+      const man = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      man.root.position.copy(PIANIST_AT);
+      const a4 = piece.notes.find((n) => n.hand === 1 && n.finger === 1 && n.midi === 69 && Math.abs(n.up - 56.63) < 0.02);
+      expect(a4).toBeDefined();
+      for (const [t0, t1] of [
+        [56.613, 56.63],
+        [56.61666666666667, 56.63333333333333],
+      ]) {
+        man.update(t0, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        const p0 = tipWorld(man, 1, 1);
+        const k0 = keySurface(a4.midi, p0.z, autoKeyPressure(a4, t0));
+        man.update(t1, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        const p1 = tipWorld(man, 1, 1);
+        const k1 = keySurface(a4.midi, p1.z, autoKeyPressure(a4, t1));
+        const dTipY = (p1.y - p0.y) * 1000;
+        const dKeyY = (k1 - k0) * 1000;
+        expect(dKeyY, `A4 해제 건반 상승(${t1.toFixed(3)}s)`).toBeGreaterThan(0.5);
+        expect(dTipY, `A4 해제 손끝 상승(${t1.toFixed(3)}s)`).toBeLessThan(3.0);
+        expect(Math.abs(dTipY - dKeyY), `A4 해제 손끝-건반 수직 오차(${t1.toFixed(3)}s)`).toBeLessThan(1.0);
+      }
+
+      // 2) 〈기억의 거리〉 47.333→47.350→47.367초 C5 타건 경계: 건반 하강과 함께 단조 하강하며 z 후퇴가 없어야 한다
+      const c5 = piece.notes.find((n) => n.hand === 1 && n.finger === 2 && n.midi === 72 && Math.abs(n.t - 47.353) < 0.02);
+      expect(c5).toBeDefined();
+      const strikePts = [];
+      for (const t of [47.333333333333336, 47.35, 47.36666666666667]) {
+        man.update(t, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        const pt = tipWorld(man, 1, 2);
+        const ky = keySurface(c5.midi, pt.z, autoKeyPressure(c5, t));
+        expect(pt.y, `C5 타건 경계 손끝이 건반 위(${t.toFixed(3)}s)`).toBeGreaterThan(ky);
+        expect(pt.z, `C5 타건 경계 건반 앞쪽 튐 없음(${t.toFixed(3)}s)`).toBeLessThan(-0.025);
+        strikePts.push(pt);
+      }
+      expect(strikePts[1].y).toBeLessThan(strikePts[0].y);
+      expect(strikePts[2].y).toBeLessThan(strikePts[1].y);
+      expect(strikePts[2].distanceTo(strikePts[1]) * 1000).toBeLessThan(5.0);
+      man.dispose();
+    }
+
+    // 3) 〈비가 그친 복도〉 4.750→4.767→4.783초 G3(흑건반 사이) 타건 경계: 50mm 상향 튐 없이 건반과 함께 하강
+    {
+      const piece = loadPiece('after-the-rain-corridor');
+      const stage = STAGING['after-the-rain-corridor'];
+      const man = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      man.root.position.copy(PIANIST_AT);
+      const pts = [];
+      for (const t of [4.75, 4.766666666666667, 4.783333333333333]) {
+        man.update(t, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        pts.push(tipWorld(man, 0, 1));
+      }
+      expect(pts[1].y, 'G3 타건 직전 단조 하강').toBeLessThan(pts[0].y);
+      expect(pts[2].y, 'G3 타건 순간 단조 하강').toBeLessThan(pts[1].y);
+      expect(pts[1].distanceTo(pts[0]) * 1000, 'G3 타건 직전 이동(mm)').toBeLessThan(15);
+      expect(pts[2].distanceTo(pts[1]) * 1000, 'G3 타건 착지 이동(mm)').toBeLessThan(5);
+      man.dispose();
+    }
+
+    // 4) 자동 운지 3곡 전체 해제 경계 스캔: 건반 표면 상승량 대비 손끝 수직 추종 중앙 오차가 0.5mm 미만이어야 한다
+    for (const slug of ['slow-afternoon-waltz', 'la-rue-des-souvenirs', 'after-the-rain-corridor']) {
+      const piece = loadPiece(slug);
+      const stage = STAGING[slug];
+      const man = new Pianist(
+        stage.look,
+        new Materials(),
+        piece,
+        false,
+        undefined,
+        undefined,
+        stage.direction?.expression,
+        stage.comic,
+      );
+      man.root.position.copy(PIANIST_AT);
+      const diffs = [];
+      for (const n of piece.notes) {
+        if (piece.notes.some((o) => o !== n && o.hand === n.hand && o.finger === n.finger && Math.abs(o.t - n.up) < 0.025))
+          continue;
+        const t0 = n.up - dt;
+        const t1 = n.up + 0.001;
+        if (t0 < 0 || t1 > piece.length) continue;
+        man.update(t0, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        const p0 = tipWorld(man, n.hand, n.finger);
+        const k0 = keySurface(n.midi, p0.z, autoKeyPressure(n, t0));
+        man.update(t1, dt, 0, 1);
+        man.root.updateMatrixWorld(true);
+        const p1 = tipWorld(man, n.hand, n.finger);
+        const k1 = keySurface(n.midi, p1.z, autoKeyPressure(n, t1));
+        diffs.push(Math.abs((p1.y - p0.y - (k1 - k0)) * 1000));
+      }
+      man.dispose();
+      diffs.sort((a, b) => a - b);
+      const median = diffs[Math.floor(diffs.length * 0.5)];
+      expect(diffs.length, `${slug} 해제 표본 수`).toBeGreaterThan(100);
+      expect(median, `${slug} 해제 경계 손끝-건반 중앙 오차(mm)`).toBeLessThan(0.5);
     }
   });
 
