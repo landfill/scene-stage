@@ -169,14 +169,16 @@ export function skullSurfacePoint(dx: number, dy: number, dz: number, lift = 0.0
   out += (stylized ? 0.0075 : 0.006) * G(ux, uy - 0.3, 0.44, 0.062) * front; // 눈썹뼈 선반
   out -= (stylized ? 0.0082 : 0.007) * (G(ux - 0.36, uy - 0.12, 0.145, 0.085) + G(ux + 0.36, uy - 0.12, 0.145, 0.085)) * front; // 눈두덩
   out += (stylized ? 0.0068 : 0.005) * (G(ux - 0.54, uy + 0.06, 0.135, 0.105) + G(ux + 0.54, uy + 0.06, 0.135, 0.105)) * front; // 광대
-  const ridge = ss(uy, 0.22, 0.05) * ss(uy, -0.34, -0.2);
-  out += (stylized ? 0.0145 : 0.012) * G(ux, 0, stylized ? 0.062 : 0.07, 1) * ridge * front; // 직선 콧대
-  out += (stylized ? 0.0155 : 0.012) * G(ux, uy + 0.24, 0.092, 0.064) * front; // 각진 코끝
+  const ridge = (1 - ss(uy, 0.03, 0.24)) * ss(uy, -0.34, -0.2);
+  out += (stylized ? 0.0105 : 0.0095) * G(ux, 0, 0.088, 1) * ridge * front; // 직선 콧대
+  out += (stylized ? 0.011 : 0.010) * G(ux, uy + 0.24, 0.092, 0.064) * front; // 각진 코끝
   out += 0.004 * (G(ux - 0.11, uy + 0.29, 0.06, 0.05) + G(ux + 0.11, uy + 0.29, 0.06, 0.05)) * front; // 콧방울
   out -= (stylized ? 0.0042 : 0.003) * G(ux, uy + 0.37, 0.085, 0.038) * front; // 코밑·인중
-  out += (stylized ? 0.0046 : 0.004) * G(ux, uy + 0.45, 0.22, 0.033) * front; // 윗입술
-  out -= (stylized ? 0.0028 : 0.002) * G(ux, uy + 0.5, 0.25, 0.014) * front; // 입술 사이
-  out += (stylized ? 0.0042 : 0.0035) * G(ux, uy + 0.55, 0.18, 0.033) * front; // 아랫입술
+  // 입둘레·턱끝을 함께 받쳐 옆모습에서 입이 턱보다 안으로 무너지지 않게 한다.
+  out += 0.005 * G(ux, uy + 0.54, 0.28, 0.18) * front;
+  out += (stylized ? 0.0046 : 0.004) * G(ux, uy + 0.45, 0.22, 0.041) * front; // 윗입술
+  out -= 0.0012 * G(ux, uy + 0.5, 0.25, 0.014) * front; // 입술 사이
+  out += (stylized ? 0.0042 : 0.0035) * G(ux, uy + 0.55, 0.18, 0.04) * front; // 아랫입술
   out += (stylized ? 0.0085 : 0.006) * G(ux, uy + 0.82, 0.21, 0.092) * front; // 날렵한 턱끝
   z -= out;
   return V(x + ux * lift, y + uy * lift, z + uz * lift);
@@ -248,204 +250,107 @@ function mergeNonIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return merged;
 }
 
-function colorNonIndexed(g: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
-  for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
-  const out = g.index ? g.toNonIndexed() : g;
-  if (out !== g) g.dispose();
-  const n = out.attributes.position.count;
-  const c = new THREE.Color(color);
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    arr[i * 3] = c.r;
-    arr[i * 3 + 1] = c.g;
-    arr[i * 3 + 2] = c.b;
-  }
-  out.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
-  return out;
-}
-
-/**
- * 뉴 유니버스 스타일의 각진 그래픽 눈(날렵한 아몬드 흰자·집중 동공·호박빛 홍채·캐치라이트·굵은 각진 눈꺼풀 쐐기를 눈당 1 메시로 병합) +
- * 모든 정적 얼굴 잉크선(평평하게 깎인 그래픽 눈썹·미간 주름·콧대·코밑 그래픽 그림자·입·아랫입술 그림자·귀 이륜)을 단일 메시 1 드로 호출로 합쳐 붙인다.
- */
-export function buildComicFaceInk(
+// 눈·입술·눈썹의 좌표를 두상과 공유한다. 눈의 바깥쪽으로 갈수록 안쪽으로 휘어
+// 측면에서도 흰자와 속눈썹이 두상 밖에 떠 있지 않는다.
+export function buildFaceDetails(
   head: THREE.Group,
-  eyes: THREE.Object3D[],
   look: Look,
-  inkMat: THREE.Material,
+  comicInk: THREE.Material | undefined,
   disposables: (THREE.BufferGeometry | THREE.Material)[],
 ) {
-  const inkColor = (inkMat as THREE.MeshBasicMaterial).color ?? new THREE.Color('#0c0812');
-  const eyeMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  disposables.push(eyeMat);
+  const comic = !!comicInk;
+  const ink = comicInk ?? makeInkMaterial(new THREE.Color(look.hair).multiplyScalar(0.38));
+  if (!comicInk) disposables.push(ink);
+  const at = (u: number, v: number, lift = 0.001) =>
+    skullSurfacePoint(u, v, -Math.sqrt(1 - u * u - v * v), lift, comic);
+  const strokes: THREE.BufferGeometry[] = [];
+  const line = (pts: THREE.Vector3[], radius: number) =>
+    strokes.push(taperedTube(new THREE.CatmullRomCurve3(pts), 12, radius, 5));
 
-  const S = (dx: number, dy: number, dz: number, lift = 0.0018) => skullSurfacePoint(dx, dy, dz, lift, true);
-  const staticStrokes: THREE.BufferGeometry[] = [];
-  const pushStroke = (pts: THREE.Vector3[], radius: number, segs = 12, profile?: (u: number) => number) => {
-    staticStrokes.push(taperedTube(new THREE.CatmullRomCurve3(pts), segs, radius, 5, profile));
-  };
-
-  // 1) 눈: 차분하고 집중한 반쯤 감은(half-lidded) 뉴 유니버스형 날렵한 눈(놀란 둥근 눈 방지: 굵고 곧은 윗눈꺼풀이 홍채 윗부분을 살짝 덮는다)
-  eyes.forEach((eye, i) => {
-    const sx = i === 0 ? -1 : 1;
-    for (const c of eye.children) c.visible = false;
-
-    // 눈알을 납작하고 깊게 안착시켜 옆모습에서 튀어나오지 않게 한다
-    const sc = new THREE.SphereGeometry(0.0118, 12, 8).scale(1.26, 0.42, 0.22);
-    sc.rotateZ(sx * 0.1);
-    sc.translate(0, -0.0002, 0.0022);
-    // 홍채 윗부분이 윗눈꺼풀 아래 살짝 물리도록 높이를 맞추어 차분하고 카리스마 있는 눈매를 만든다
-    const irisOuter = new THREE.SphereGeometry(0.0056, 10, 6).scale(1.0, 0.86, 0.22);
-    irisOuter.translate(-sx * 0.0005, -0.0008, -0.0006);
-    const irisCore = new THREE.SphereGeometry(0.0038, 8, 6).scale(1.0, 0.86, 0.22);
-    irisCore.translate(-sx * 0.0005, -0.001, -0.0016);
-    const glint = new THREE.SphereGeometry(0.0013, 6, 4);
-    glint.translate(-sx * 0.0022, 0.0004, -0.0025);
-
-    const parts: THREE.BufferGeometry[] = [
-      colorNonIndexed(sc, '#f2ebe2'),
-      colorNonIndexed(irisOuter, '#442214'),
-      colorNonIndexed(irisCore, '#120a08'),
-      colorNonIndexed(glint, '#fffcf2'),
-      // 곧고 묵직한 윗눈꺼풀 쐐기(홍채 윗부분을 덮어 시크하고 집중한 표정 형성)
-      colorNonIndexed(
-        taperedTube(
-          new THREE.CatmullRomCurve3([
-            V(-0.0148 * sx, -0.0016, 0.0002),
-            V(-0.005 * sx, 0.0034, -0.0028),
-            V(0.006 * sx, 0.0044, -0.0026),
-            V(0.016 * sx, 0.0024, 0.0012),
-          ]),
-          12,
-          0.0029,
-          4,
-          (u) => Math.pow(Math.sin(u * Math.PI), 0.32) * (0.78 + 0.42 * u),
-        ),
-        inkColor,
-      ),
-      // 윗눈꺼풀 아래 얇은 그늘 덮개(흰자 상단 노출 제거)
-      colorNonIndexed(
-        taperedTube(
-          new THREE.CatmullRomCurve3([
-            V(-0.0115 * sx, -0.0004, -0.0004),
-            V(0.0, 0.0022, -0.0026),
-            V(0.0125 * sx, 0.0018, 0.0004),
-          ]),
-          8,
-          0.0016,
-          4,
-        ),
-        inkColor,
-      ),
-      // 아래 속눈썹 바깥쪽 얇고 절제된 선
-      colorNonIndexed(
-        taperedTube(
-          new THREE.CatmullRomCurve3([
-            V(-0.007 * sx, -0.004, -0.0012),
-            V(0.0035 * sx, -0.0044, -0.002),
-            V(0.0135 * sx, -0.001, 0.0006),
-          ]),
-          8,
-          0.00085,
-          4,
-        ),
-        inkColor,
-      ),
-      // 윗눈꺼풀 바로 위 쌍꺼풀 주름선
-      colorNonIndexed(
-        taperedTube(
-          new THREE.CatmullRomCurve3([
-            V(-0.0105 * sx, 0.0062, -0.0006),
-            V(0.0008 * sx, 0.0086, -0.0032),
-            V(0.013 * sx, 0.0068, 0.0005),
-          ]),
-          8,
-          0.00075,
-          4,
-        ),
-        inkColor,
-      ),
-    ];
-    const eyeGeo = mergeGeometries(parts)!;
-    parts.forEach((g) => g.dispose());
-    disposables.push(eyeGeo);
-    const eyeMesh = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeMesh.userData.noShadow = true;
-    eye.add(eyeMesh);
-  });
-
-  // 2) 뉴 유니버스 시그니처: 낮고 곧게 뻗은 굵은 직선형 눈썹(눈 바로 위에서 안쪽이 힘있게 내려온 집중 표정)
-  for (const sx of [-1, 1]) {
-    staticStrokes.push(
-      graphicRibbon(
-        [
-          S(sx * 0.09, 0.19, -0.97, 0.002),
-          S(sx * 0.27, 0.235, -0.92, 0.0022),
-          S(sx * 0.47, 0.265, -0.83, 0.002),
-          S(sx * 0.63, 0.23, -0.72, 0.0014),
-        ],
-        (u) => 0.0048 * (1.0 - 0.62 * u * u) * Math.min(1, u * 6 + 0.4),
-        0.002,
-        10,
-      ),
-    );
-    // 귀 안쪽 소용돌이(이륜) 잉크선
+  // 양쪽 눈을 한 메시로 만든다. 아래 눈꺼풀과 눈꼬리는 고정하고 윗눈꺼풀만
+  // 내려오도록 두 자세를 굽힌 안와 위에서 만든다. 감았을 때도 속눈썹 두께는 유지한다.
+  const open: number[] = [], closed: number[] = [], colors: number[] = [], indices: number[] = [];
+  const dark = new THREE.Color(comic ? '#20131d' : '#37201e');
+  const white = new THREE.Color(comic ? '#c5ad9a' : '#b19b8a');
+  const amber = new THREE.Color('#75422f');
+  const glint = new THREE.Color('#fff6d7');
+  const nx = 32, ny = 10;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= nx; i++) {
+      const s = i / nx;
+      const u = 0.18 + 0.397 * s;
+      const arch = Math.sin(Math.PI * s);
+      const base = 0.081 + 0.029 * s - 0.033 * arch;
+      const width = Math.pow(arch, 0.83) * (comic ? 0.061 : 0.056);
+      const edge = Math.pow(arch, 0.42);
+      for (let j = -1; j <= ny + 1; j++) {
+        const v = clamp(j / ny, 0, 1);
+        const lash = (j === -1 ? -0.010 : j === ny + 1 ? 0.024 : 0) * edge;
+        const depth = 0.001 + 0.0036 * arch;
+        const a = at(side * u, base + width * v + lash, depth);
+        const b = at(side * u, base + lash, depth);
+        open.push(a.x, a.y, a.z);
+        closed.push(b.x, b.y, b.z);
+        // 홍채 중심은 건반 쪽으로 약간 내려 두고 양쪽 각막의 반사광은 같은 방향에 둔다.
+        const x = (u - 0.355) * 77, y = (base + width * v - 0.082) * 103;
+        const r = Math.hypot(x, y);
+        const col = white.clone().multiplyScalar(1 - 0.5 * v * v);
+        if (r < 5.8) col.copy(dark).lerp(amber, ss(r, 2.2, 4.5) * (1 - ss(r, 4.5, 5.8)));
+        col.lerp(glint, 1 - ss(Math.hypot(side * x + 1.65, y - 1.7), 0.65, 1.6));
+        if (j <= 0 || j >= ny) col.copy(dark);
+        colors.push(col.r, col.g, col.b);
+        if (i && j > -1) {
+          const k = colors.length / 3 - 1, prev = k - (ny + 3);
+          indices.push(prev - 1, prev, k, prev - 1, k, k - 1);
+        }
+      }
+    }
+    // 안쪽이 살짝 모인 눈썹과 가늘어지는 눈꺼풀 주름
+    strokes.push(graphicRibbon(
+      [at(side * 0.12, 0.207), at(side * 0.32, 0.234), at(side * 0.49, 0.248), at(side * 0.65, 0.20)],
+      (s) => (comic ? 0.0041 : 0.0032) * Math.pow(Math.sin(Math.PI * s), 0.46) * (1.25 - 0.76 * s),
+      0.0011,
+    ));
+    line([at(side * 0.22, 0.133), at(side * 0.37, 0.16), at(side * 0.54, 0.145)], 0.00054);
+    line([at(side * 0.048, -0.303), at(side * 0.09, -0.299), at(side * 0.134, -0.308)], 0.0009);
     if (look.hairStyle !== 'bob') {
-      pushStroke(
-        [V(sx * 0.083, 0.013, 0.002), V(sx * 0.085, 0.002, 0.013), V(sx * 0.082, -0.014, 0.008)],
-        0.0011,
-        8,
-      );
+      line([V(side * 0.083, 0.013, 0.002), V(side * 0.085, 0.002, 0.013), V(side * 0.082, -0.014, 0.008)], 0.00092);
     }
   }
-
-  // 3) 미간 집중 주름(눈썹 사이 짧은 각진 세로 획)
-  pushStroke([S(0.03, 0.22, -0.97, 0.0016), S(0.034, 0.13, -0.98, 0.0016)], 0.00095, 6);
-  pushStroke([S(-0.038, 0.21, -0.97, 0.0016), S(-0.036, 0.14, -0.98, 0.0016)], 0.0008, 6);
-
-  // 4) 절제된 직선 콧대 선 + 코밑 그래픽 그림자 바(과장된 굵은 곡선 제거)
-  pushStroke(
-    [
-      S(0.064, 0.12, -0.98, 0.0012),
-      S(0.072, -0.08, -0.99, 0.0012),
-      S(0.056, -0.25, -0.96, 0.0013),
-      S(-0.015, -0.31, -0.95, 0.0013),
-    ],
-    0.0008,
-    12,
-    (u) => Math.sin(u * Math.PI) * (0.45 + 0.75 * u),
-  );
-  pushStroke(
-    [S(-0.078, -0.312, -0.94, 0.0014), S(0.0, -0.332, -0.94, 0.0015), S(0.078, -0.312, -0.94, 0.0014)],
-    0.0018,
-    8,
-    (u) => Math.sin(u * Math.PI),
-  );
-
-  // 5) 단단하고 세련된 입 선 + 아랫입술 밑 짧은 그래픽 그림자 바
-  pushStroke(
-    [
-      S(-0.26, -0.495, -0.82, 0.0014),
-      S(-0.08, -0.492, -0.86, 0.0014),
-      S(0.08, -0.492, -0.86, 0.0014),
-      S(0.26, -0.49, -0.82, 0.0014),
-    ],
-    0.00145,
-    12,
-  );
-  pushStroke(
-    [S(-0.1, -0.602, -0.79, 0.0014), S(0.0, -0.614, -0.8, 0.0015), S(0.1, -0.602, -0.79, 0.0014)],
-    0.0019,
-    8,
-    (u) => Math.sin(u * Math.PI),
-  );
-
-  // 정적 얼굴 잉크선을 전부 합쳐 단일 드로 호출(1 Mesh)로 추가
-  const mergedFaceInk = mergeNonIndexed(staticStrokes);
-  disposables.push(mergedFaceInk);
-  const faceInkMesh = new THREE.Mesh(mergedFaceInk, inkMat);
-  faceInkMesh.userData.noShadow = true;
-  head.add(faceInkMesh);
+  // 입꼬리를 살짝 올리고 얇은 입술 경계선을 실제 입의 오목한 부분에 밀착한다.
+  line([-1, -0.65, -0.3, 0, 0.3, 0.65, 1].map((x) =>
+    at(0.27 * x, -0.494 + 0.016 * x * x - 0.005 * Math.cos(2 * Math.PI * x), 0.0023)), 0.00105);
+  const eyeGeo = new THREE.BufferGeometry();
+  const positions = new THREE.Float32BufferAttribute(open, 3).setUsage(THREE.DynamicDrawUsage);
+  eyeGeo.setAttribute('position', positions);
+  eyeGeo.computeBoundingSphere();
+  eyeGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  eyeGeo.setIndex(indices);
+  const eyeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const eyes = new THREE.Mesh(eyeGeo, eyeMat);
+  eyes.name = 'pianist-eyes';
+  const faceInk = mergeNonIndexed(strokes);
+  const detail = new THREE.Mesh(faceInk, ink);
+  eyes.userData.noShadow = detail.userData.noShadow = true;
+  head.add(eyes, detail);
+  disposables.push(eyeGeo, eyeMat, faceInk);
+  // 눈꺼풀이 지나간 행만 위 속눈썹 아래로 접는다. 남은 홍채와 반사광은 움직이지 않는다.
+  // 깜박이지 않는 동안에는 버퍼를 다시 올리지 않는다.
+  let previous = 0;
+  return (blink: number) => {
+    if (previous === blink) return;
+    previous = blink;
+    for (let k = 0; k < positions.count; k++) {
+      const row = (k % (ny + 3)) - 1;
+      if (row <= 0) continue;
+      const v = Math.min(row / ny, 1);
+      const amount = Math.max(0, 1 - (1 - blink) / v);
+      for (let c = k * 3; c < k * 3 + 3; c++) {
+        positions.array[c] = THREE.MathUtils.lerp(open[c], closed[c], amount);
+      }
+    }
+    positions.needsUpdate = true;
+  };
 }
 
 export interface TorsoRingInfo {

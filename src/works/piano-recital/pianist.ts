@@ -1,7 +1,7 @@
 // 연주자: 한 덩어리로 이어진 몸(스킨드 메시)과 뼈대.
 // · 몸통·팔·다리는 관절 사이를 링으로 이어 감싼 연속 메시이고, 관절 가까이에서는 두 뼈의 가중치가 섞여
 //   어깨→팔꿈치→손목이 끊기지 않고 휜다. 로우폴리(면마다 한 법선)는 유지하되 관절 둘레는 링을 촘촘히 둔다.
-// · 머리는 정이십면체를 잘게 나눈 구를 조각해(이마뼈·눈두덩·광대·콧대·코끝·입술·턱) 얼굴을 짓고, 감은 눈꺼풀 선·눈썹·귀를 붙인다.
+// · 머리는 정이십면체를 잘게 나눈 구를 조각해(이마뼈·눈두덩·광대·콧대·코끝·입술·턱) 얼굴을 짓고, 홍채와 움직이는 눈꺼풀·눈썹·귀를 붙인다.
 // · 팔: 어깨→손목 두 뼈 IK, 팔꿈치는 몸 바깥 아래로. 아래팔 뼈의 비틀림은 손등 방향을 따라 손목에서 이어진다.
 // · 손가락: 마디 셋(엄지는 손허리뼈와 둘)을 평면 IK로 풀어 손끝이 건반 윗면에 정확히 닿는다(누르면 건반과 함께 내려간다).
 //   치지 않는 손가락은 건반 위 몇 mm에서 살짝 굽혀 쉰다.
@@ -9,13 +9,13 @@
 // 좌표: 뿌리(root)는 의자 위 엉덩관절 아래 바닥, 연주자는 -z(피아노)를 본다. 뼈는 모두 뿌리의 자식이고 매 프레임 자리와 방향을 직접 정한다.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BW, WW, KEY_TOP, keyX, keySurface, isBlack } from './piano';
+import { BW, WW, KEY_TOP, keyX, keySurface, isBlack, damperTip } from './piano';
 import type { Piece } from './piece';
 import {
   ComicKeyShadows,
   ComicMotionLines,
   buildComicBodyInk,
-  buildComicFaceInk,
+  buildFaceDetails,
   makeInkMaterial,
   skullSurfacePoint,
   taperedTube,
@@ -72,6 +72,28 @@ const UPPER = 0.29,
   FORE = 0.262;
 const THIGH = 0.44,
   SHIN = 0.45;
+// 발 뼈 기준으로 +y가 앞코, +z가 발등이다. 발목에서 굽 뒷모서리까지의 거리와 밑창 깊이(m).
+const HEEL_RADIUS = 0.027, HEEL_BACK = 0.031, HEEL_HEIGHT = 0.019, SOLE_DEPTH = 0.047, TOE = 0.198;
+
+/** 굽을 마루에 고정하고 밑창이 페달 앞끝에 접하도록 회전한다. */
+function footOnFloor(side: -1 | 1, root: V3, pedal: number) {
+  const heel = V(-0.20, 0, -0.13);
+  // 왼발은 앞코가 낮으므로 굽 앞쪽, 오른발은 앞코가 높으므로 굽 뒤쪽으로 지탱한다.
+  const heelOffset = side < 0 ? HEEL_BACK - 2 * HEEL_RADIUS : HEEL_BACK;
+  let tilt = -Math.atan2(HEEL_HEIGHT, TOE + heelOffset);
+  if (side > 0) {
+    const tip = damperTip(pedal);
+    heel.set(tip.x + 0.01, 0, -0.125);
+    // 페달 접점과 굽 축을 이은 선에서 굽 높이만큼 밑창을 띄운다.
+    const dz = heel.z - tip.z;
+    tilt = Math.atan2(tip.y, dz) - Math.asin(HEEL_HEIGHT / Math.hypot(tip.y, dz));
+  }
+  const ankle = heel.sub(root)
+    .addScaledVector(V(0, Math.sin(tilt), -Math.cos(tilt)), heelOffset)
+    .addScaledVector(V(0, Math.cos(tilt), Math.sin(tilt)), SOLE_DEPTH + HEEL_HEIGHT);
+  return { ankle, pitch: -tilt };
+}
+
 /** 다리 살의 단면 반지름 [옆, 위]. k: 엉덩관절에서 다리를 따라 잰 길이 */
 function legProfile(k: number): [number, number] {
   if (k < 0) return [0.088, 0.082];
@@ -270,7 +292,8 @@ export class Pianist {
   root = new THREE.Group();
   private rig = new Rig();
   private skeleton: THREE.Skeleton;
-  private lids: THREE.Object3D[] = [];
+  private setBlink!: (blink: number) => void;
+  private blinkTimes: number[] = [];
   private hands: HandRig[] = [];
   private paths: HandPath[];
   private pads = new Map<string, V3[]>();
@@ -294,6 +317,7 @@ export class Pianist {
 
   private disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
   private expression: ExpressionProfile;
+  private lastRelease: number;
   private comic?: { config: ComicStyleConfig; uniforms: ComicUniforms };
   private inkMat?: THREE.Material;
   private outlineMat?: THREE.MeshBasicMaterial;
@@ -315,6 +339,7 @@ export class Pianist {
     comic?: ComicStyleConfig | { config: ComicStyleConfig; uniforms: ComicUniforms },
   ) {
     this.expression = resolveExpression(expression);
+    this.lastRelease = piece.notes.reduce((end, n) => Math.max(end, n.t + n.d), 0);
     if (comic) {
       if ('uniforms' in comic) {
         if (comic.config.enabled) this.comic = comic;
@@ -729,35 +754,28 @@ export class Pianist {
       });
       this.skinned(shape(loft(rings, AS, true, true), 0.003, 30 + side), L.skirt ? skin : pants);
       // 신(발 뼈): 앞코가 둥글고 굽이 있다. 발 뼈의 +y가 발끝
-      let shoeG: THREE.BufferGeometry;
-      if (this.comic) {
-        // 코믹 정장 구두: 발밑 네모판(BoxGeometry) 없이 둥근 발 윤곽 밑창과 날렵한 앞코·낮은 굽으로 일체 성형
-        const footShape = new THREE.Shape();
-        footShape.moveTo(-0.032, -0.025);
-        footShape.quadraticCurveTo(0, -0.044, 0.032, -0.025);
-        footShape.quadraticCurveTo(0.039, 0.06, 0.036, 0.135);
-        footShape.quadraticCurveTo(0.028, 0.195, 0, 0.198);
-        footShape.quadraticCurveTo(-0.028, 0.195, -0.036, 0.135);
-        footShape.quadraticCurveTo(-0.039, 0.06, -0.032, -0.025);
-        const soleG = new THREE.ExtrudeGeometry(footShape, { depth: 0.011, bevelEnabled: false });
-        soleG.translate(0, 0, -0.044);
-        const upperG = new THREE.CapsuleGeometry(0.036, 0.142, 4, 10).scale(0.96, 1, 0.72).translate(0, 0.078, -0.014);
-        const ankleG = new THREE.CylinderGeometry(0.036, 0.041, 0.056, 10).rotateX(Math.PI / 2).translate(0, 0.002, 0.018);
-        const parts = [soleG, upperG, ankleG].map((g) => {
-          for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-          return g.index ? g.toNonIndexed() : g;
-        });
-        shoeG = mergeGeometries(parts)!;
-        parts.forEach((g) => g.dispose());
-        shoeG.computeVertexNormals();
-      } else {
-        shoeG = mergeGeometries([
-          new THREE.CapsuleGeometry(0.042, 0.17, 3, 8).scale(1, 1, 0.72).translate(0, 0.075, -0.012),
-          new THREE.BoxGeometry(0.088, 0.25, 0.018).translate(0, 0.075, -0.047),
-          new THREE.CylinderGeometry(0.04, 0.045, 0.07, 8).rotateX(Math.PI / 2).translate(0, 0, 0.02),
-        ])!;
-      }
-      const shoe = new THREE.Mesh(shape(shoeG, 0.002, 40 + side), this.mats.get(L.shoe, 'shoe'));
+      // 밑창은 로우폴리와 코믹 모두 같은 평면을 유지한다. 변형은 갑피에만 준다.
+      const footShape = new THREE.Shape();
+      footShape.moveTo(-0.032, -0.025);
+      footShape.quadraticCurveTo(0, -0.044, 0.032, -0.025);
+      footShape.quadraticCurveTo(0.039, 0.06, 0.036, 0.135);
+      footShape.quadraticCurveTo(0.028, 0.195, 0, TOE);
+      footShape.quadraticCurveTo(-0.028, 0.195, -0.036, 0.135);
+      footShape.quadraticCurveTo(-0.039, 0.06, -0.032, -0.025);
+      const sole = new THREE.ExtrudeGeometry(footShape, { depth: 0.012, bevelEnabled: false, curveSegments: 8 });
+      sole.translate(0, 0, -SOLE_DEPTH);
+      const heel = new THREE.CylinderGeometry(HEEL_RADIUS, HEEL_RADIUS, HEEL_HEIGHT, 12)
+        .rotateX(Math.PI / 2).translate(0, HEEL_RADIUS - HEEL_BACK, -SOLE_DEPTH - HEEL_HEIGHT / 2);
+      const upper = new THREE.CapsuleGeometry(0.036, 0.142, 4, 10).scale(0.96, 1, 0.72).translate(0, 0.078, -0.014);
+      const ankle = new THREE.CylinderGeometry(0.036, 0.041, 0.056, 10).rotateX(Math.PI / 2).translate(0, 0.002, 0.018);
+      const parts = [sole, heel, shape(upper, 0.001, 40 + side), ankle].map((g) => {
+        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        return g.index ? g.toNonIndexed() : g;
+      });
+      const shoeG = mergeGeometries(parts)!;
+      parts.forEach((g) => g.dispose());
+      shoeG.computeVertexNormals();
+      const shoe = new THREE.Mesh(shoeG, this.mats.get(L.shoe, 'shoe'));
       shoe.castShadow = true;
       R.b('foot' + s).add(shoe);
     }
@@ -923,9 +941,28 @@ export class Pianist {
         cloth.side = THREE.DoubleSide;
         C.add(new THREE.Mesh(mergedLapels, cloth));
 
+        // 두 건반 모양의 작은 핀. 가슴과 함께 움직이는 한 개의 메시로 유지한다.
+        const pinParts = [-1, 1].map((side) => {
+          const pos = chestSurf(0.42 + side * 0.0015, 0.068 + side * 0.0038, 0.0095);
+          return new THREE.BoxGeometry(0.0055, 0.017, 0.003).rotateZ(-0.28).rotateY(0.23).translate(...pos.toArray());
+        });
+        const pin = mergeGeometries(pinParts)!;
+        pinParts.forEach((g) => g.dispose());
+        this.disposables.push(pin);
+        C.add(new THREE.Mesh(pin, this.mats.get('#ffda86', 'metal')));
+
         // 3) 라펠 안쪽 V·칼라 경계 밀착 잉크선(단일 메시)
         if (this.inkMat) {
-          const inkStrokes: THREE.BufferGeometry[] = [];
+          // 셔츠 앞섶과 단추는 기존 잉크선에 병합한다.
+          const inkStrokes: THREE.BufferGeometry[] = [
+            taperedTube(
+              new THREE.CatmullRomCurve3([0.31, 0.34, 0.41, 0.455, 0.476].map((h) => chestSurf(h, -0.009, 0.0045))),
+              12, 0.00075, 4,
+            ),
+            ...[0.354, 0.402, 0.45].map((h) =>
+              new THREE.SphereGeometry(0.0045, 8, 5).deleteAttribute('uv').scale(1, 1, 0.45).translate(...chestSurf(h, 0, 0.005).toArray()),
+            ),
+          ];
           for (const sx of [-1, 1]) {
             inkStrokes.push(
               taperedTube(
@@ -1007,7 +1044,7 @@ export class Pianist {
     }
   }
 
-  // ── 머리: 조각한 얼굴, 감은 눈(코믹은 집중한 열린 눈), 눈썹, 귀, 머리카락 ─────────────────
+  // ── 머리: 조각한 얼굴, 건반을 보는 눈, 눈썹, 귀, 머리카락 ─────────────────
   // 머리 뼈 좌표: +y가 위, +z가 얼굴 앞. 얼굴 모양은 -z가 앞인 좌표로 짓고 뒤집어 붙인다
   private buildHead(high: boolean) {
     const L = this.look;
@@ -1015,7 +1052,7 @@ export class Pianist {
     head.position.set(0, 0.105, 0.004);
     head.rotation.y = Math.PI;
     this.rig.b('head').add(head);
-    const ico = new THREE.IcosahedronGeometry(1, this.comic ? (high ? 6 : 4) : high ? 4 : 3);
+    const ico = new THREE.IcosahedronGeometry(1, high ? 15 : 10);
     let g: THREE.BufferGeometry = ico.index ? ico.toNonIndexed() : ico;
     const p = g.attributes.position as THREE.BufferAttribute;
     const skinC = new THREE.Color(L.skin),
@@ -1032,40 +1069,15 @@ export class Pianist {
       const front = ss(-dz, 0.1, 0.85);
       const u = dx,
         v = dy;
-      if (this.comic) {
-        const pt = skullSurfacePoint(dx, dy, dz, 0, true);
-        p.setXYZ(i, pt.x, pt.y, pt.z);
-      } else {
-        const low = ss(-dy, 0.0, 1.0);
-        // 머리뼈: 위는 둥글고, 아래턱으로 좁아진다
-        const x = dx * 0.077 * (1 - 0.28 * low * low * (0.6 + 0.4 * front));
-        const y = dy * (dy > 0 ? 0.103 : 0.12);
-        let z = dz * 0.094;
-        if (dz < 0) z *= 1 - 0.06 * front;
-        // 얼굴 특징(앞에서 본 u=dx, v=dy). out은 앞으로 내미는 양(m)
-        let out = 0;
-        out += 0.006 * G(u, v - 0.3, 0.42, 0.07) * front; // 이마뼈
-        out -= 0.007 * (G(u - 0.36, v - 0.12, 0.14, 0.09) + G(u + 0.36, v - 0.12, 0.14, 0.09)) * front; // 눈두덩
-        out += 0.005 * (G(u - 0.55, v + 0.08, 0.13, 0.12) + G(u + 0.55, v + 0.08, 0.13, 0.12)) * front; // 광대
-        const ridge = ss(v, 0.2, 0.05) * ss(v, -0.34, -0.2);
-        out += 0.012 * G(u, 0, 0.07, 1) * ridge * front; // 콧대
-        out += 0.012 * G(u, v + 0.25, 0.1, 0.07) * front; // 코끝
-        out += 0.004 * (G(u - 0.11, v + 0.29, 0.06, 0.05) + G(u + 0.11, v + 0.29, 0.06, 0.05)) * front; // 콧방울
-        out -= 0.003 * G(u, v + 0.38, 0.08, 0.04) * front; // 인중
-        out += 0.004 * G(u, v + 0.45, 0.22, 0.035) * front; // 윗입술
-        out -= 0.002 * G(u, v + 0.5, 0.25, 0.015) * front; // 입술 사이
-        out += 0.0035 * G(u, v + 0.55, 0.18, 0.035) * front; // 아랫입술
-        out += 0.006 * G(u, v + 0.82, 0.25, 0.1) * front; // 턱끝
-        z -= out;
-        p.setXYZ(i, x, y, z);
-      }
+      const pt = skullSurfacePoint(dx, dy, dz, 0, !!this.comic);
+      p.setXYZ(i, pt.x, pt.y, pt.z);
       const c = skinC.clone();
-      const lip = Math.max(G(u, v + 0.45, 0.2, 0.03), G(u, v + 0.55, 0.16, 0.03)) * front;
+      const lip = Math.max(G(u, v + 0.458, 0.166, 0.042), G(u, v + 0.536, 0.156, 0.039)) * front;
       c.lerp(lipC, clamp(lip * 1.3, 0, 0.85));
       c.lerp(browShade, 0.52 * (G(u - 0.36, v - 0.12, 0.16, 0.1) + G(u + 0.36, v - 0.12, 0.16, 0.1)) * front);
       c.lerp(blushC, 0.28 * (G(u - 0.5, v + 0.2, 0.14, 0.1) + G(u + 0.5, v + 0.2, 0.14, 0.1)) * front);
-      // 깔끔한 헤어라인 페이드(afro: 테이퍼드 페이드, 코믹 wavy: 물결 머리 아래 두피 빈틈을 막는 자연스러운 헤어라인)
-      if (L.hairStyle === 'afro' || (this.comic && L.hairStyle === 'wavy')) {
+      // 깔끔한 헤어라인 페이드(afro: 테이퍼드 페이드, wavy: 물결 머리 아래 두피 빈틈을 막는 자연스러운 헤어라인)
+      if (L.hairStyle === 'afro' || L.hairStyle === 'wavy') {
         const backW = ss(dz, -0.25, 0.42);
         const sideW = ss(Math.abs(u), 0.44, 0.78);
         const fadeBase =
@@ -1133,37 +1145,17 @@ export class Pianist {
       headOutlineParts.push(skOut);
     }
 
-    if (this.comic) {
-      // 코믹 모드에서는 기본 감은 눈·기본 눈썹·기본 입 메시를 만들지 않고 빈 눈 그룹만 둔다(buildComicFaceInk가 병합 메시로 채운다)
-      for (const sx of [-1, 1]) {
-        const eye = new THREE.Group();
-        eye.position.set(sx * 0.03, 0.009, -0.0785);
-        head.add(eye);
-        this.lids.push(eye);
+    this.setBlink = buildFaceDetails(head, L, this.inkMat, this.disposables);
+    // 다음 악구로 넘어가기 직전에 깜박인다. 긴 악구에서는 중간의 마디 경계도 사용한다.
+    // 연주 시각만으로 재현할 수 있도록 초기화 시점에 정하고 임의 탐색 때도 같은 표정을 쓴다.
+    const phrase = Math.max(1, Math.round(this.expression.phraseBars));
+    this.blinkTimes = [-0.84];
+    for (let i = 1; i < this.piece.bars.length; i++) {
+      const time = this.piece.bars[i];
+      const gap = time - this.blinkTimes[this.blinkTimes.length - 1];
+      if (gap > 3.3 && (i % phrase === 0 || gap > 6.2 + 0.8 * Math.sin(i * 2.4))) {
+        this.blinkTimes.push(time - 0.27 - 0.11 * Math.cos(i * 1.7));
       }
-    } else {
-      // 감은 눈: 눈두덩 위로 살짝 부푼 눈꺼풀과 아래로 둥근 속눈썹 선
-      const lash = this.mats.get('#22140e', 'plain');
-      const lidMat = this.mats.get(new THREE.Color(L.skin).multiplyScalar(0.96), 'skin');
-      for (const sx of [-1, 1]) {
-        const eye = new THREE.Group();
-        eye.position.set(sx * 0.03, 0.011, -0.081);
-        head.add(eye);
-        const lidG = new THREE.SphereGeometry(0.0125, 10, 6).scale(1.2, 0.62, 0.26);
-        const lid = new THREE.Mesh(lidG, lidMat);
-        lid.position.set(0, 0.0015, 0.0045);
-        eye.add(lid);
-        const arc = new THREE.CatmullRomCurve3([V(-0.013, 0.0005, -0.001), V(-0.006, -0.0032, -0.0055), V(0.002, -0.0036, -0.0058), V(0.012, 0.0, -0.0015)].map((q) => q.setX(q.x * sx)));
-        const lm = new THREE.Mesh(new THREE.TubeGeometry(arc, 8, 0.001, 4), lash);
-        lm.position.z = -0.0012;
-        eye.add(lm);
-        this.lids.push(eye);
-        const brow = new THREE.CatmullRomCurve3([V(sx * 0.012, 0.034, -0.088), V(sx * 0.028, 0.039, -0.087), V(sx * 0.046, 0.034, -0.077)]);
-        head.add(new THREE.Mesh(new THREE.TubeGeometry(brow, 6, 0.0023, 4), this.mats.get(new THREE.Color(L.hair).multiplyScalar(0.8), 'hair')));
-      }
-      // 입 선
-      const mouth = new THREE.CatmullRomCurve3([V(-0.016, -0.0595, -0.0868), V(0, -0.0602, -0.0905), V(0.016, -0.0595, -0.0868)]);
-      head.add(new THREE.Mesh(new THREE.TubeGeometry(mouth, 6, 0.0008, 4), this.mats.get(new THREE.Color(L.lip).multiplyScalar(0.55), 'plain')));
     }
     // 귀(긴 머리에 가려지면 짓지 않는다)
     if (L.hairStyle !== 'bob') {
@@ -1212,12 +1204,6 @@ export class Pianist {
       headOut.receiveShadow = false;
       headOut.userData.noShadow = true;
       head.add(headOut);
-    }
-    if (this.comic && this.inkMat) {
-      const before = head.children.length;
-      buildComicFaceInk(head, this.lids, L, this.inkMat, this.disposables);
-      for (let i = before; i < head.children.length; i++) head.children[i].userData.noShadow = true;
-      for (const eye of this.lids) eye.traverse((obj) => (obj.userData.noShadow = true));
     }
   }
 
@@ -1298,8 +1284,6 @@ export class Pianist {
       return nonIdx;
     };
     const parts: THREE.BufferGeometry[] = [];
-    let sd = 9;
-    const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     // 유선형으로 휘어 두상을 감싸며 끝이 날렵하게 모이는 부드러운 머리카락 가닥(바깥쪽 법선, 8각 매끄러운 단면)
     const makeStrand = (pts: THREE.Vector3[], wHalf: number, thick: number, segs = 9) => {
       const curve = new THREE.CatmullRomCurve3(pts);
@@ -1419,8 +1403,8 @@ export class Pianist {
         parts.push(strand);
         if (this.comic && outlineOut) outlineOut.push(strand.clone());
       }
-    } else if (this.comic) {
-      // 코믹 물결 머리(기억의 거리): 부드럽게 뒤로 넘어가 귀 뒤·뒷목까지 자연스럽게 흐르는 클래식 로맨틱 웨이브(비코믹 곡은 기존 그대로 유지)
+    } else {
+      // 물결 머리: 가르마에서 귀 뒤와 뒷목으로 이어지는 부드러운 웨이브
       const baseShell = shell({
         grow: 0.085,
         hairline: 0.46,
@@ -1431,7 +1415,7 @@ export class Pianist {
         outward: true,
       });
       parts.push(baseShell);
-      if (outlineOut) outlineOut.push(baseShell.clone());
+      if (this.comic && outlineOut) outlineOut.push(baseShell.clone());
       const wavySpecs: [number, number, number, number, number, number, number, number, number, number][] = [
         // 이마에서 부드럽게 아치를 그리며 뒤·옆으로 넘어가는 로맨틱 올백·가르마 웨이브
         [-0.32, 0.74, -0.58, 0.94, -1.12, 0.46, 1.26, 1.14, 0.026, 0.015],
@@ -1465,24 +1449,25 @@ export class Pianist {
         const p3 = scalpPt(a1, e1, tc);
         const strand = makeStrand([p0, p1, p2, p3], w, th, high ? 10 : 7);
         parts.push(strand);
-        if (outlineOut) outlineOut.push(strand.clone());
+        if (this.comic && outlineOut) outlineOut.push(strand.clone());
       }
-    } else {
-      // 물결 머리(비코믹 기존 곡): 덮개 위에 각진 머리 덩이(앞머리는 위로 쓸어 올림)
-      parts.push(shell({ grow: 0.09, hairline: 0.64, back: -0.5, side: 0.12, puff: 0.1, part: 0.05 }));
-      for (let i = 0; i < 26; i++) {
-        const a = (rr() - 0.5) * Math.PI * 1.7;
-        const e = 0.55 + rr() * 0.95;
-        const dir = V(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
-        const front = Math.max(0, Math.cos(a)) * (1 - Math.abs(e - 1.0));
-        // 이마 쪽 덩이는 위로만(앞머리가 눈썹을 덮지 않게)
-        if (Math.cos(a) > 0.5 && e < 0.85) continue;
-        const sz = 0.026 + rr() * 0.014 + front * 0.01;
-        const c = new THREE.IcosahedronGeometry(sz, 0).scale(1.35, 0.6, 1);
-        c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir));
-        c.rotateY(rr() * 0.6);
-        c.translate(dir.x * 0.087, dir.y * 0.12 + 0.008 + front * 0.01, dir.z * 0.103);
-        parts.push(c);
+    }
+
+    // 큰 머리 덩어리 위로 가르마에서 시작해 관자놀이까지 이어지는 가는 결.
+    // 같은 메시로 합쳐서 머리카락의 윤곽과 본체가 정확히 겹치게 한다.
+    for (const side of [-1, 1]) {
+      const wavy = L.hairStyle === 'wavy';
+      const volume = wavy ? 1.31 : L.hairStyle === 'afro' ? 1.27 : L.hairStyle === 'bob' ? 1.22 : 1.16;
+      for (let i = 0; i < 3; i++) {
+        const a = 0.07 + 0.34 * i;
+        const strand = makeStrand([
+          scalpPt(side * a, 1.26, 1.12),
+          scalpPt(side * (a + 0.18), 0.98, volume + 0.04),
+          scalpPt(side * (a + 0.48), 0.69 - 0.05 * i, volume),
+          scalpPt(side * (a + 0.76), 0.28 - 0.13 * i, 1.08),
+        ], 0.0065 - 0.001 * i, 0.0035, high ? 13 : 8);
+        parts.push(strand);
+        if (this.comic && outlineOut) outlineOut.push(strand.clone());
       }
     }
     const g = mergeGeometries(
@@ -1493,9 +1478,9 @@ export class Pianist {
       }),
     )!;
     parts.forEach((x) => x.dispose());
-    if (!this.comic) g.computeVertexNormals();
     this.disposables.push(g);
-    const hair = new THREE.Mesh(this.comic ? g : facet(g, 0.0025, 3), mat);
+    // 가는 머리 끝은 두 변의 외적 길이 제곱이 매우 작다. 면적이 0인 극점만 제거한다.
+    const hair = new THREE.Mesh(this.comic ? g : facet(g, 0.0007, 3, 1e-18), mat);
     hair.name = 'hair';
     (mat as THREE.Material).side = THREE.DoubleSide;
     hair.castShadow = true;
@@ -1510,11 +1495,6 @@ export class Pianist {
     this.maxTravel = Infinity;
     this.lastTime = t;
     const P = this.piece;
-    const lvl = P.level(Math.max(0, t));
-    const bar = P.barAt(Math.max(0, t));
-    const bt = P.bars[bar],
-      bl = (P.bars[bar + 1] ?? bt + 3) - bt;
-    const inBar = clamp((t - bt) / bl, 0, 1);
     const o = this.root.position;
     const pose = new Pose();
     const poses = this.paths.map((path) => path.sample(t));
@@ -1523,9 +1503,9 @@ export class Pianist {
     this.legs = [];
     for (const side of [-1, 1] as const) {
       const hip = V(side * 0.095, HIP_Y - 0.01, -0.02);
-      const ankle = side < 0 ? V(-0.17, 0.1, -0.56) : V(0.1, 0.12 - pedal * 0.01, -0.68);
+      const { ankle, pitch } = footOnFloor(side, o, pedal);
       const knee = solveElbow(hip, ankle, THIGH, SHIN, V(side * 0.15, 1, -0.3));
-      pose.leg(side, hip, knee, ankle, side > 0 ? -0.35 - pedal * 0.12 : 0.05);
+      pose.leg(side, hip, knee, ankle, pitch);
       this.legs.push({ hip, knee });
     }
 
@@ -1551,39 +1531,64 @@ export class Pianist {
       else H.wrist.copy(lap);
     }
 
-    // 몸통: 손이 간 쪽으로, 세게 칠수록·크레셴도에서 앞으로, 프레이즈마다 숨(곡별 표현 강도 반영)
+    // 상체의 준비와 이완은 악보 시각으로 정한다. 손가락과 오디오의 시간축은 건드리지 않는다.
     const exp = this.expression;
-    const cx = (this.hands[0].wrist.x + this.hands[1].wrist.x) / 2;
+    const motion = opts?.reducedMotion ? 0 : 1;
+    const bar = P.barAt(Math.max(0, t));
+    const bt = P.bars[bar], next = P.bars[bar + 1];
+    const inBar = clamp((t - bt) / Math.max(0.01, (next ?? P.length) - bt), 0, 1);
     const phraseBars = Math.max(1, Math.round(exp.phraseBars));
     const phrasePos = ((bar % phraseBars) + inBar) / phraseBars;
     const breathe = Math.sin(phrasePos * Math.PI * 2) * 0.016 * exp.breath;
+    const phraseLift = ss(phrasePos, 0.76, 0.92) * (1 - ss(phrasePos, 0.92, 1)) * exp.phraseLift;
+
+    // 갑자기 바뀌는 셈여림 기호에도 몸은 앞뒤 0.2초 동안 부드럽게 반응한다.
+    const level = (time: number) => {
+      const a = Math.max(0, Math.floor(time * 5) / 5);
+      return lerp(P.level(a), P.level(a + 0.2), ss(time, a, a + 0.2));
+    };
+    const lvl = level(t + 0.08);
     const dynLean =
       0.05 * clamp(lvl - 0.5, 0, 0.8) * exp.lean -
       (exp.lean > 1 ? 0.025 * clamp(0.55 - lvl, 0, 0.25) * (exp.lean - 1) : 0);
-    const cresc =
-      exp.crescendoLean > 0
-        ? clamp(((P.level(Math.max(0, t + 0.35)) - P.level(Math.max(0, t - 0.35))) / 0.7) / 0.08, 0, 1) *
-          exp.crescendoLean
-        : 0;
-    const phraseLift =
-      exp.phraseLift > 0
-        ? ss(phrasePos, 0.76, 0.92) * (1 - ss(phrasePos, 0.92, 1.0)) * exp.phraseLift
-        : 0;
+    const cresc = exp.crescendoLean > 0
+      ? clamp((level(t + 0.35) - level(t - 0.35)) / 0.056, 0, 1) * exp.crescendoLean
+      : 0;
+
+    // 첫 숨에 가슴이 열리고, 마지막 울림을 들은 뒤 손이 내려갈 때 고개를 천천히 든다.
+    const inhale = ss(t, -2.95, -1.62) * (1 - ss(t, -1.62, -0.15)) * motion;
+    const tail = t - this.lastRelease;
+    const listen = ss(tail, -0.25, 0.84) * (1 - ss(tail, 0.84, 3.65)) * motion;
     const lean = clamp(
-      0.09 + dynLean + (breathe + cresc - phraseLift) * (1 - rest) - rest * 0.05,
-      0.02,
-      0.24,
+      0.09 + dynLean + (breathe + cresc - phraseLift) * (1 - rest) - rest * 0.05 -
+        0.034 * inhale + 0.046 * listen,
+      0.008, 0.24,
     );
-    const spineYaw = cx * 0.32 * exp.sway;
-    const spineRoll = -cx * 0.16 * exp.sway;
-    pose.spine(lean, spineYaw, spineRoll);
-    const nod = Math.exp(-inBar * bl * 3.5) * 0.05 * lvl * exp.nod * (1 - rest);
-    const softBow = exp.softHeadBow > 0 ? clamp((0.66 - lvl) / 0.3, 0, 1) * exp.softHeadBow * (1 - rest) : 0;
-    const look = (this.hands[0].wrist.x * 0.4 + this.hands[1].wrist.x * 0.6) * 0.8;
+
+    // 큰 도약 때 고개가 90ms 앞서고 어깨는 조금 뒤따른다. 과거 프레임을 누적하지 않아
+    // 느린 재생·일시 정지·즉시 탐색에서도 동일하다. 왼쪽 40%, 오른쪽 60%로 손 위치를 합친다.
+    let look = 0, center = 0;
+    for (let i = -4; i <= 4; i++) {
+      const sample = t + i * 0.06;
+      const left = this.paths[0].wristX(sample) - o.x;
+      const right = this.paths[1].wristX(sample) - o.x;
+      look += (left * 0.4 + right * 0.6) * Math.max(0, 3.5 - Math.abs(i - 1.5)) / 12;
+      center += (left + right) * 0.5 * Math.max(0, 4 - Math.abs(i + 1)) / 16;
+    }
+    const focus = ss(t, -2.05, -0.55) * (1 - ss(tail, 0.6, 3.5));
+    const cx = center * (1 - rest);
+    // 정면이 -Z이고 머리와 가슴 모두 뿌리의 직속 뼈다. 오른쪽을 향하려면 Y 회전은 음수다.
+    pose.spine(lean, -cx * 0.32 * exp.sway, -cx * 0.16 * exp.sway, 0.009 * inhale - 0.004 * listen);
+    // 다음 첫 박을 미리 준비하고, 악구 첫머리를 제외한 약박은 작게 풀어 준다.
+    const accent = (i: number) => i % phraseBars === 0 ? 1 : 0.64;
+    const nod = (accent(bar) * ss(t, bt - 0.16, bt) * (1 - ss(t, bt, bt + 0.32)) +
+      (next === undefined ? 0 : accent(bar + 1) * ss(t, next - 0.16, next))) *
+      0.05 * lvl * exp.nod * (1 - rest) * motion;
+    const softBow = clamp((0.66 - lvl) / 0.3, 0, 1) * exp.softHeadBow * (1 - rest);
     pose.headTurn(
-      0.32 - rest * 0.12 + nod + softBow,
-      look - spineYaw,
-      Math.sin(t * 0.37) * 0.04 * exp.headTilt - cx * 0.08 * exp.sway,
+      0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion,
+      -Math.atan(look * 1.2) * focus,
+      (-cx * 0.1 * exp.sway + (breathe - phraseLift) * exp.headTilt + listen * 0.055) * motion,
     );
 
     // 팔·손·손가락
@@ -1762,15 +1767,16 @@ export class Pianist {
 
     for (const p of placed) this.priorTips.set(p.side + '/' + p.finger, p.joints[2]);
 
-    // 눈꺼풀: 기본은 감은 채, 코믹은 집중한 열린 눈으로 짧게 깜빡인다(결정적 주기: 같은 시각이면 같은 표정)
-    const blinkCycle = ((t % 5.4) + 5.4) % 5.4;
-    if (this.comic) {
-      const blink = blinkCycle > 5.22 ? Math.sin(((blinkCycle - 5.22) / 0.18) * Math.PI) : 0;
-      for (const lid of this.lids) lid.scale.y = 1 - blink * 0.88;
-    } else {
-      const open = blinkCycle > 5.15 && lvl > 0.7 ? 0.3 : 0;
-      for (const lid of this.lids) lid.scale.y = 1 - open;
+    // 70ms에 걸쳐 감고 잠깐 멈춘 뒤 125ms에 걸쳐 뜬다. 시작과 마지막 여운에는 천천히 눈을 감는다.
+    let blink = Math.max(1 - ss(t, -2.65, -1.95), ss(rest, 0.35, 0.97) * ss(t, 0, 1));
+    if (!opts?.reducedMotion) {
+      for (const time of this.blinkTimes) {
+        if (time > t + 0.07) break;
+        const delta = t - time;
+        if (delta < 0.15) blink = Math.max(blink, ss(delta, -0.07, 0) * (1 - ss(delta, 0.025, 0.15)));
+      }
     }
+    this.setBlink(blink);
 
     this.applyPose(pose);
 
@@ -2113,6 +2119,10 @@ export class Pianist {
   ) {
     const { f, u, l, side, wrist } = H;
     const s = side > 0 ? 'R' : 'L';
+    const thumbLift = rest ? 0 : tip?.thumbLift ?? 0;
+    const leavingBlack = thumbLift > 0 && tip?.destination !== undefined && isBlack(tip.destination);
+    // 해제 구간에서는 손허리손목관절에 허용한 3°의 신전 여유까지 쓴다.
+    if (thumbLift) minPhi = -THREE.MathUtils.degToRad(3) * thumbLift;
 
     const digit = digits[s][i],
       { root, segments, contactLength: c } = digit;
@@ -2198,7 +2208,9 @@ export class Pianist {
       const rawYaw = fitted?.[0] ?? tip?.yaw ?? (i ? 0 : -0.9);
       // 자유 엄지(active === undefined)는 원거리 접촉 해(fitYaw)로 꺾이지 않도록 계획 각도(tip.yaw)에서 travel로 연속 수렴한다.
       const targetYaw = i ? rawYaw : active === undefined && tip ? lerp(tip.yaw, rawYaw, travel) : rawYaw;
-      const yaw = lerp(i ? 0 : -0.9, i ? clamp(targetYaw, minYaw, maxYaw) : targetYaw, weight);
+      // 엄지가 흑건반 앞쪽을 향할 때는 내려오기 전에 먼저 가장자리를 벗어난다.
+      const yawWeight = leavingBlack && tip!.yaw > -0.9 ? weight ** 4 : weight;
+      const yaw = lerp(i ? 0 : -0.9, i ? clamp(targetYaw, minYaw, maxYaw) : targetYaw, yawWeight);
       forward
         .copy(f)
         .multiplyScalar(Math.cos(yaw))
@@ -2220,8 +2232,8 @@ export class Pianist {
         );
       };
       let ideal = solve(bend);
-      if (rest > 0 && ideal < minPhi) {
-        // 무릎 위: 손허리 관절을 더 젖힐 수 없으면 굽힌 손가락을 펴서 손끝을 옷 위에 얹는다(rest만큼, 건반을 떠나는 순간 튀지 않게)
+      if ((rest > 0 || thumbLift) && ideal < minPhi) {
+        // 손허리 관절을 더 젖힐 수 없으면 굽힌 관절을 펴서 목표 높이를 지킨다.
         let lo = 0,
           hi = bend;
         for (let k = 0; k < 14; k++) {
@@ -2229,7 +2241,7 @@ export class Pianist {
           if (solve(mid) < minPhi) hi = mid;
           else lo = mid;
         }
-        bend = lerp(bend, lo, rest);
+        bend = lerp(bend, lo, thumbLift || rest);
         ideal = solve(bend);
       }
       phi = clamp(ideal, minPhi, i ? 1.12 : 0.95);
@@ -2296,12 +2308,21 @@ export class Pianist {
     let dipBend = 0.7 * bend;
     if (active === undefined && !rest) {
       const yaw = Math.atan2(side * forward.dot(l), forward.dot(f));
+      const seed = [yaw, phi, bend, dipBend];
+      if (leavingBlack && thumbLift < 1) {
+        // 아래로 굽히기 전에 현재 손목에서 충돌 없는 중립 아치의 방향을 미리 구한다.
+        // 이전 프레임과 무관하게 옆면·앞면 사이의 같은 경로로 내려온다.
+        const neutral = freeArch(
+          H, i, base, undefined, [-0.9, 0, 0.38, 0.38 * 0.7], 0, placed, pad, this.root.position, undefined, Infinity,
+        );
+        seed[0] = lerp(yaw, clamp(neutral[0], -1.05, -0.75), ss(1 - thumbLift, 0, 0.7));
+      }
       const angles = freeArch(
         H,
         i,
         base,
         tip,
-        [yaw, phi, bend, dipBend],
+        seed,
         minPhi,
         placed,
         pad,
@@ -2349,14 +2370,14 @@ class Pose {
     return this.t.get(name)!;
   }
   /** 골반은 거의 그대로, 가슴이 숙이고(lean) 돌고(yaw) 기운다(roll) */
-  spine(lean: number, yaw: number, roll: number) {
+  spine(lean: number, yaw: number, roll: number, lift = 0) {
     const hip = V(0, HIP_Y, 0);
     this.set('pelvis', hip, V(0, 1, 0), V(0, 0, -1));
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, yaw, roll, 'YXZ'));
     const up = V(0, 1, 0).applyQuaternion(q),
       fwd = V(0, 0, -1).applyQuaternion(q);
     const lower = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean * 0.4, yaw * 0.3, roll * 0.4, 'YXZ'));
-    const chest = hip.clone().add(V(0, CHEST_UP, 0).applyQuaternion(lower));
+    const chest = hip.clone().add(V(0, CHEST_UP + lift, 0).applyQuaternion(lower));
     this.set('chest', chest, up, fwd);
     // 가슴 좌표: x 옆, y 척추 위, z 앞(-z 세계 앞을 +z로)
     const xa = V().crossVectors(up, fwd).normalize();

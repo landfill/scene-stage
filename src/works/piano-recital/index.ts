@@ -22,7 +22,7 @@ import { cameraForCue, compileDirection, cueAt, handCenterAt, legacyShotPose, re
 import { autoKeyPressure, buildBench, buildPiano } from './piano';
 import { FollowView } from './follow';
 import { Pianist } from './pianist';
-import { dynName, HANDS_ONLY, keyPressure, pedalAt, readPiece, type Hands, type RawPiece } from './piece';
+import { dynName, HANDS_ONLY, keyPressure, visualPedalAt, readPiece, type Hands, type RawPiece } from './piece';
 import { STAGING } from './pieces';
 import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
@@ -163,7 +163,7 @@ export function recital(slug: string): Mount {
       W.prevM = m;
       W.hit = Math.max(hit * 0.35, W.hit * Math.exp(-dt * 4));
       // 페달: 갈이 직후 잠깐 떼고, 떼어 두는 구간에서는 뗀 채 둔다
-      const pedal = pedalAt(W.P, m, W.lastNote);
+      const pedal = visualPedalAt(W.P, m, W.lastNote);
       // 손: 시작 전과 끝난 뒤에는 무릎으로
       const rest = restAt(m, W.lastNote, W.dir.expression);
       // 따라 치기: 누르는 건반을 손 색으로

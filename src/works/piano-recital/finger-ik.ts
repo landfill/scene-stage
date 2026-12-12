@@ -185,6 +185,7 @@ export function contactAngles(
 export type PlacedFinger = { side: number; finger: number; joints: V3[] };
 export type FingerTarget = {
   destination?: number;
+  thumbLift?: number;
   yaw: number;
   bend: number;
   point: V3;
