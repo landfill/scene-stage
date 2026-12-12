@@ -650,8 +650,9 @@ export class Pianist {
             s1: total - 0.026,
             prof: (sv) => armProf(sv).map((v) => v + 0.0014) as [number, number],
           });
+          const secondStripe = L.accent === '#18e4ff' ? '#ff2e92' : (this.comic.config.rimColor ?? '#ff2e92');
           this.skinned(paintSkinned(loft(cyanRing, 20, false, false), L.accent), cuffAccentMat);
-          this.skinned(paintSkinned(loft(magentaRing, 20, false, false), '#ff2e92'), cuffAccentMat);
+          this.skinned(paintSkinned(loft(magentaRing, 20, false, false), secondStripe), cuffAccentMat);
           // 소매 바깥쪽 작은 단추 2개
           const btnRef = sleeve[Math.max(0, sleeve.length - 2)];
           const bSide = V().crossVectors(btnRef.dir, btnRef.up).normalize();
@@ -1063,12 +1064,14 @@ export class Pianist {
       c.lerp(lipC, clamp(lip * 1.3, 0, 0.85));
       c.lerp(browShade, 0.52 * (G(u - 0.36, v - 0.12, 0.16, 0.1) + G(u + 0.36, v - 0.12, 0.16, 0.1)) * front);
       c.lerp(blushC, 0.28 * (G(u - 0.5, v + 0.2, 0.14, 0.1) + G(u + 0.5, v + 0.2, 0.14, 0.1)) * front);
-      // 깔끔한 테이퍼드 페이드 헤어라인(앞 이마 선·관자놀이·귀 뒤·뒷목 아래까지 빈틈 없이 자연스럽게 이어진다)
-      if (L.hairStyle === 'afro') {
+      // 깔끔한 헤어라인 페이드(afro: 테이퍼드 페이드, 코믹 wavy: 물결 머리 아래 두피 빈틈을 막는 자연스러운 헤어라인)
+      if (L.hairStyle === 'afro' || (this.comic && L.hairStyle === 'wavy')) {
         const backW = ss(dz, -0.25, 0.42);
         const sideW = ss(Math.abs(u), 0.44, 0.78);
-        // 뒷목(v≈-0.68)까지 매끄럽게 내려와 뒤통수에 어색한 밝은 빈 공간이 생기지 않게 한다
-        const fadeBase = 0.42 - 0.30 * sideW - 1.05 * backW;
+        const fadeBase =
+          L.hairStyle === 'afro'
+            ? 0.42 - 0.30 * sideW - 1.05 * backW
+            : 0.46 - 0.36 * sideW - 1.12 * backW;
         const sideburn =
           G(Math.abs(u) - 0.82, v - 0.06, 0.14, 0.18) * ss(dz, -0.58, -0.15) * (1 - ss(dz, 0.12, 0.34));
         const fadeSpan = lerp(0.10, 0.22, backW);
@@ -1204,6 +1207,7 @@ export class Pianist {
       headOutlineParts.forEach((og) => og.dispose());
       this.disposables.push(headOutGeo);
       const headOut = new THREE.Mesh(headOutGeo, this.outlineMat);
+      headOut.name = 'comic-head-outline';
       headOut.castShadow = false;
       headOut.receiveShadow = false;
       headOut.userData.noShadow = true;
@@ -1222,7 +1226,16 @@ export class Pianist {
     const mat = this.mat(L.hair, 'hair', 'hair');
     const seg = high ? 14 : 11;
     /** 머리카락 덮개: 둘레마다 머리선에서 정수리까지, 가장자리는 두피에 붙고 안쪽으로 부푼다 */
-    const shell = (o: { grow: number; hairline: number; back: number; side: number; puff?: number; part?: number; fall?: boolean }) => {
+    const shell = (o: {
+      grow: number;
+      hairline: number;
+      back: number;
+      side: number;
+      puff?: number;
+      part?: number;
+      fall?: boolean;
+      outward?: boolean;
+    }) => {
       const NA = seg * 2,
         NE = Math.round(seg * 0.9);
       const pos: number[] = [],
@@ -1258,17 +1271,93 @@ export class Pianist {
         for (let j = 0; j < NE; j++) {
           const a = i * (NE + 1) + j,
             b = (i + 1) * (NE + 1) + j;
-          idx.push(a, b, a + 1, b, b + 1, a + 1);
+          if (o.outward) idx.push(a, a + 1, b, b, a + 1, b + 1);
+          else idx.push(a, b, a + 1, b, b + 1, a + 1);
         }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(idx);
       g.computeVertexNormals();
-      return g.toNonIndexed();
+      if (o.outward) {
+        // 이음새(i=0/NA)와 정수리 극점(j=NE) 법선을 매끄럽게 맞춰 테두리광·역면 외곽선이 끊기지 않게 한다
+        const n = g.attributes.normal as THREE.BufferAttribute;
+        for (let j = 0; j <= NE; j++) {
+          const i0 = j;
+          const i1 = NA * (NE + 1) + j;
+          const nx = n.getX(i0) + n.getX(i1);
+          const ny = n.getY(i0) + n.getY(i1);
+          const nz = n.getZ(i0) + n.getZ(i1);
+          const l = Math.hypot(nx, ny, nz) || 1;
+          n.setXYZ(i0, nx / l, ny / l, nz / l);
+          n.setXYZ(i1, nx / l, ny / l, nz / l);
+        }
+        for (let i = 0; i <= NA; i++) n.setXYZ(i * (NE + 1) + NE, 0, 1, 0);
+      }
+      const nonIdx = g.toNonIndexed();
+      g.dispose();
+      return nonIdx;
     };
     const parts: THREE.BufferGeometry[] = [];
     let sd = 9;
     const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    // 유선형으로 휘어 두상을 감싸며 끝이 날렵하게 모이는 부드러운 머리카락 가닥(바깥쪽 법선, 8각 매끄러운 단면)
+    const makeStrand = (pts: THREE.Vector3[], wHalf: number, thick: number, segs = 9) => {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const radial = 8;
+      const pos: number[] = [];
+      const idx: number[] = [];
+      const p = V(),
+        t = V(),
+        outN = V(),
+        sideV = V();
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        curve.getPointAt(u, p);
+        curve.getTangentAt(u, t).normalize();
+        outN.copy(p).normalize();
+        sideV.crossVectors(t, outN);
+        if (sideV.lengthSq() < 1e-8) sideV.set(1, 0, 0);
+        else sideV.normalize();
+        outN.crossVectors(sideV, t).normalize();
+        const env = Math.sin(Math.pow(u, 0.68) * Math.PI);
+        const wx = wHalf * env;
+        const wy = thick * env;
+        for (let j = 0; j < radial; j++) {
+          const a = (j / radial) * Math.PI * 2;
+          const ca = Math.cos(a),
+            sa = Math.sin(a);
+          pos.push(
+            p.x + wx * ca * sideV.x + wy * sa * outN.x,
+            p.y + wx * ca * sideV.y + wy * sa * outN.y,
+            p.z + wx * ca * sideV.z + wy * sa * outN.z,
+          );
+        }
+      }
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radial; j++) {
+          const jn = (j + 1) % radial;
+          const a = i * radial + j,
+            b0 = i * radial + jn,
+            c = (i + 1) * radial + j,
+            d = (i + 1) * radial + jn;
+          idx.push(a, c, b0, b0, c, d);
+        }
+      }
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      lg.setIndex(idx);
+      lg.computeVertexNormals();
+      const nonIdx = lg.toNonIndexed();
+      lg.dispose();
+      return nonIdx;
+    };
+    const scalpPt = (a: number, e: number, rScale: number) => {
+      const dx = Math.cos(e) * Math.sin(a),
+        dy = Math.sin(e),
+        dz = -Math.cos(e) * Math.cos(a);
+      return V(dx * 0.077 * rScale, dy * (dy > 0 ? 0.103 : 0.12) * rScale, dz * 0.094 * rScale);
+    };
+
     if (L.hairStyle === 'bun') {
       parts.push(shell({ grow: 0.09, hairline: 0.5, back: -0.55, side: 0.05, puff: 0.04, part: 0.04 }));
       parts.push(new THREE.IcosahedronGeometry(0.045, 1).scale(1, 0.85, 0.9).translate(0, 0.03, 0.1));
@@ -1277,73 +1366,18 @@ export class Pianist {
     } else if (L.hairStyle === 'short') {
       parts.push(shell({ grow: 0.08, hairline: 0.55, back: -0.45, side: 0.15, puff: 0.08, part: 0.06 }));
     } else if (L.hairStyle === 'afro') {
-      // 뉴 유니버스풍 세련된 테이퍼드 사이드스윕 컷: 두상을 따라 매끄럽게 감기는 베이스 + 유선형 레이어드 가닥(각진 레고 덩어리·과한 솟음 제거)
-      const baseShell = shell({ grow: 0.075, hairline: 0.43, back: -0.62, side: 0.10, puff: 0.12, part: 0.045 });
+      // 뉴 유니버스풍 세련된 테이퍼드 사이드스윕 컷: 두상을 따라 매끄럽게 감기는 베이스 + 유선형 레이어드 가닥
+      const baseShell = shell({
+        grow: 0.075,
+        hairline: 0.43,
+        back: -0.62,
+        side: 0.1,
+        puff: 0.12,
+        part: 0.045,
+        outward: !!this.comic,
+      });
       parts.push(baseShell);
-
-      // 유선형으로 휘어 두상을 감싸며 끝이 날렵하게 모이는 부드러운 머리카락 가닥(바깥쪽 법선, 8각 매끄러운 단면)
-      const makeStrand = (pts: THREE.Vector3[], wHalf: number, thick: number, segs = 9) => {
-        const curve = new THREE.CatmullRomCurve3(pts);
-        const radial = 8;
-        const pos: number[] = [];
-        const idx: number[] = [];
-        const p = V(),
-          t = V(),
-          outN = V(),
-          sideV = V();
-        for (let i = 0; i <= segs; i++) {
-          const u = i / segs;
-          curve.getPointAt(u, p);
-          curve.getTangentAt(u, t).normalize();
-          outN.copy(p).normalize();
-          // 두상 바깥(outN)을 두께 축, 접선×바깥(sideV)을 너비 축으로 고정해 꼬임 없는 매끄러운 리본형 가닥을 만든다
-          sideV.crossVectors(t, outN);
-          if (sideV.lengthSq() < 1e-8) sideV.set(1, 0, 0);
-          else sideV.normalize();
-          outN.crossVectors(sideV, t).normalize();
-          const env = Math.sin(Math.pow(u, 0.68) * Math.PI);
-          const wx = wHalf * env;
-          const wy = thick * env;
-          for (let j = 0; j < radial; j++) {
-            const a = (j / radial) * Math.PI * 2;
-            const ca = Math.cos(a),
-              sa = Math.sin(a);
-            pos.push(
-              p.x + wx * ca * sideV.x + wy * sa * outN.x,
-              p.y + wx * ca * sideV.y + wy * sa * outN.y,
-              p.z + wx * ca * sideV.z + wy * sa * outN.z,
-            );
-          }
-        }
-        for (let i = 0; i < segs; i++) {
-          for (let j = 0; j < radial; j++) {
-            const jn = (j + 1) % radial;
-            const a = i * radial + j,
-              b0 = i * radial + jn,
-              c = (i + 1) * radial + j,
-              d = (i + 1) * radial + jn;
-            // (sideV, outN, t) 왼손/오른손 확인: sideV = t × outN → (dP/da) × t = +radial(바깥)
-            idx.push(a, c, b0, b0, c, d);
-          }
-        }
-        const lg = new THREE.BufferGeometry();
-        lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        lg.setIndex(idx);
-        lg.computeVertexNormals();
-        const nonIdx = lg.toNonIndexed();
-        lg.dispose();
-        return nonIdx;
-      };
-
-      const scalpPt = (a: number, e: number, rScale: number) => {
-        const dx = Math.cos(e) * Math.sin(a),
-          dy = Math.sin(e),
-          dz = -Math.cos(e) * Math.cos(a);
-        return V(dx * 0.077 * rScale, dy * (dy > 0 ? 0.103 : 0.12) * rScale, dz * 0.094 * rScale);
-      };
-
-      // 세련된 비대칭 7:3 가르마·앞쪽 자연스러운 레이어드 스윕 + 뒤로 매끄럽게 떨어지는 유선형 실루엣
-      // [a0, e0, aMid, eMid, aEnd, eEnd, crestScale, tipScale, width, thick]
+      if (this.comic && outlineOut) outlineOut.push(baseShell.clone());
       const strandSpecs: [number, number, number, number, number, number, number, number, number, number][] = [
         // 앞머리 메인 스윕(과한 리젠트 봉우리 없이 자연스러운 볼륨으로 앞이마를 감싸며 흐르는 5가닥)
         [-0.45, 1.06, -0.18, 0.84, 0.14, 0.39, 1.21, 1.11, 0.024, 0.014],
@@ -1385,8 +1419,56 @@ export class Pianist {
         parts.push(strand);
         if (this.comic && outlineOut) outlineOut.push(strand.clone());
       }
+    } else if (this.comic) {
+      // 코믹 물결 머리(기억의 거리): 부드럽게 뒤로 넘어가 귀 뒤·뒷목까지 자연스럽게 흐르는 클래식 로맨틱 웨이브(비코믹 곡은 기존 그대로 유지)
+      const baseShell = shell({
+        grow: 0.085,
+        hairline: 0.46,
+        back: -0.68,
+        side: 0.04,
+        puff: 0.13,
+        part: 0.05,
+        outward: true,
+      });
+      parts.push(baseShell);
+      if (outlineOut) outlineOut.push(baseShell.clone());
+      const wavySpecs: [number, number, number, number, number, number, number, number, number, number][] = [
+        // 이마에서 부드럽게 아치를 그리며 뒤·옆으로 넘어가는 로맨틱 올백·가르마 웨이브
+        [-0.32, 0.74, -0.58, 0.94, -1.12, 0.46, 1.26, 1.14, 0.026, 0.015],
+        [-0.08, 0.72, -0.32, 0.98, -0.78, 0.56, 1.28, 1.15, 0.027, 0.015],
+        [0.16, 0.72, 0.44, 0.98, 0.95, 0.54, 1.28, 1.15, 0.027, 0.015],
+        [0.42, 0.74, 0.72, 0.92, 1.28, 0.42, 1.26, 1.14, 0.026, 0.015],
+        // 관자놀이 옆을 감싸며 부드럽게 흘러내리는 옆머리 웨이브(눈썹 위를 산뜻하게 비운다)
+        [0.04, 0.62, 0.34, 0.54, 0.64, 0.28, 1.20, 1.12, 0.019, 0.011],
+        [-0.26, 0.60, -0.54, 0.50, -0.78, 0.24, 1.19, 1.12, 0.018, 0.011],
+        [0.58, 0.68, 0.96, 0.44, 1.38, 0.06, 1.21, 1.11, 0.023, 0.013],
+        [-0.58, 0.68, -0.96, 0.44, -1.38, 0.06, 1.21, 1.11, 0.023, 0.013],
+        // 정수리~뒤통수 풍성한 웨이브 층
+        [0.0, 1.22, 0.14, 1.04, 0.45, 0.68, 1.28, 1.16, 0.029, 0.016],
+        [-0.45, 1.24, -0.95, 0.96, -1.62, 0.38, 1.27, 1.14, 0.028, 0.015],
+        [0.45, 1.24, 0.95, 0.96, 1.62, 0.38, 1.27, 1.14, 0.028, 0.015],
+        // 귀 뒤·뒷목까지 살짝 길게 흐르는 부드러운 뒷머리 웨이브
+        [-1.18, 0.76, -1.68, 0.36, -2.08, -0.24, 1.23, 1.12, 0.026, 0.014],
+        [1.18, 0.76, 1.68, 0.36, 2.08, -0.24, 1.23, 1.12, 0.026, 0.014],
+        [-1.78, 0.94, -2.22, 0.48, -2.52, -0.34, 1.24, 1.12, 0.027, 0.015],
+        [1.78, 0.94, 2.22, 0.48, 2.52, -0.34, 1.24, 1.12, 0.027, 0.015],
+        [-2.42, 0.98, -2.75, 0.44, -2.92, -0.42, 1.24, 1.11, 0.028, 0.015],
+        [2.42, 0.98, 2.75, 0.44, 2.92, -0.42, 1.24, 1.11, 0.028, 0.015],
+        [3.12, 1.04, 3.06, 0.42, 3.12, -0.46, 1.25, 1.12, 0.029, 0.015],
+        [-2.78, 0.56, -2.94, 0.02, -3.02, -0.52, 1.18, 1.09, 0.024, 0.013],
+        [2.78, 0.56, 2.94, 0.02, 3.02, -0.52, 1.18, 1.09, 0.024, 0.013],
+      ];
+      for (const [a0, e0, am, em, a1, e1, sc, tc, w, th] of wavySpecs) {
+        const p0 = scalpPt(a0, e0, 1.03);
+        const p1 = scalpPt(am, em, sc);
+        const p2 = scalpPt(lerp(am, a1, 0.58), lerp(em, e1, 0.55), lerp(sc, tc, 0.42));
+        const p3 = scalpPt(a1, e1, tc);
+        const strand = makeStrand([p0, p1, p2, p3], w, th, high ? 10 : 7);
+        parts.push(strand);
+        if (outlineOut) outlineOut.push(strand.clone());
+      }
     } else {
-      // 물결 머리: 덮개 위에 각진 머리 덩이(앞머리는 위로 쓸어 올림)
+      // 물결 머리(비코믹 기존 곡): 덮개 위에 각진 머리 덩이(앞머리는 위로 쓸어 올림)
       parts.push(shell({ grow: 0.09, hairline: 0.64, back: -0.5, side: 0.12, puff: 0.1, part: 0.05 }));
       for (let i = 0; i < 26; i++) {
         const a = (rr() - 0.5) * Math.PI * 1.7;
@@ -1414,6 +1496,7 @@ export class Pianist {
     if (!this.comic) g.computeVertexNormals();
     this.disposables.push(g);
     const hair = new THREE.Mesh(this.comic ? g : facet(g, 0.0025, 3), mat);
+    hair.name = 'hair';
     (mat as THREE.Material).side = THREE.DoubleSide;
     hair.castShadow = true;
     head.add(hair);
