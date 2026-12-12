@@ -42,6 +42,7 @@ for (const work of works) {
       await nav();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(work.title);
+      await expect(dialog.getByRole('img', { name: work.coverAlt, exact: true })).toHaveAttribute('src', work.cover);
       await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveAttribute('href', work.originalUrl);
     }
     await page.getByRole('button', { name: '선반에 돌려놓기' }).click();

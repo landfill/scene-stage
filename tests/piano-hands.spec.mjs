@@ -228,13 +228,46 @@ test('길게 누른 화음 위에서 손을 다시 켜면 그 화음이 이어 �
   expect(errors).toEqual([]);
 });
 
-test('일시정지 중 손을 바꾸면 따라 치기 카메라가 그 자리에서 새 구도로 옮겨 간다', async ({ page, isMobile }) => {
+// 따라 치기 캔버스에서 각 손 이름 바로 앞에 칠한 색상표와 글자의 실제 위치를 기록한다.
+function trackLegend(canvas) {
+  const g = canvas.getContext('2d');
+  const { clearRect, fill, fillText } = g;
+  let swatch;
+  g.clearRect = function (...args) {
+    canvas.legend = [];
+    clearRect.apply(this, args);
+  };
+  g.fill = function (...args) {
+    swatch = { color: this.fillStyle, alpha: this.globalAlpha };
+    fill.apply(this, args);
+  };
+  g.fillText = function (label, x, ...args) {
+    if (label === '왼손' || label === '오른손') {
+      canvas.legend.push({ label, x, ...swatch });
+    }
+    fillText.call(this, label, x, ...args);
+  };
+}
+
+async function expectLegend(roll, hand) {
+  await expect(async () => {
+    const entries = await roll.evaluate((c) => c.legend.slice().sort((a, b) => a.x - b.x));
+    expect(entries).toEqual([
+      { label: '왼손', x: expect.any(Number), color: '#4fb3e8', alpha: expect.closeTo(hand === 'right' ? 0.35 : 1) },
+      { label: '오른손', x: expect.any(Number), color: '#f2a94e', alpha: expect.closeTo(hand === 'left' ? 0.35 : 1) },
+    ]);
+    expect(entries[0].x).toBeLessThan(entries[1].x);
+  }).toPass({ timeout: 5000 });
+}
+
+test('일시정지 중 손을 바꾸면 따라 치기 카메라와 범례가 선택한 손에 맞게 바뀐다', async ({ page, isMobile }) => {
   test.skip(isMobile, '데스크톱에서 한 번');
   const errors = collectErrors(page);
   const venue = await enterVenue(page, 'la-lampe', 40);
   await expect(venue.locator('.v-ctrls button[data-c="hand"]')).toHaveText(['양손', '왼손', '오른손']);
   const b = (c, v) => venue.locator(`.v-ctrls button[data-c="${c}"][data-v="${v}"]`);
   const roll = page.locator('#venue .pr-roll');
+  await roll.evaluate(trackLegend);
   const shot = () => roll.evaluate((c) => c.toDataURL());
   await b('camera', 'follow').click();
   await page.waitForTimeout(1500);
@@ -242,10 +275,12 @@ test('일시정지 중 손을 바꾸면 따라 치기 카메라가 그 자리에
   await expect(venue).toHaveAttribute('data-phase', 'paused');
   await page.waitForTimeout(300);
   const before = await shot();
+  await expectLegend(roll, 'both');
   await venue.evaluate((v) => (v.dataset.ui = 'show'));
   await b('hand', 'left').click();
   await page.waitForTimeout(600);
   const switched = await shot();
+  await expectLegend(roll, 'left');
   expect(switched, '손을 바꾼 그림').not.toBe(before);
   // 다른 시점에 갔다가 돌아오면 따라 치기가 지금 손에 맞춰 처음부터 자리를 잡는다: 멈춘 채 바꾼 뒤의 그림이 그것과 같아야 한다
   await b('camera', 'auto').click();
@@ -253,6 +288,8 @@ test('일시정지 중 손을 바꾸면 따라 치기 카메라가 그 자리에
   await b('camera', 'follow').click();
   await page.waitForTimeout(600);
   expect(await shot(), '새로 자리 잡은 구도').toBe(switched);
+  await b('hand', 'right').click();
+  await expectLegend(roll, 'right');
   expect(errors).toEqual([]);
 });
 

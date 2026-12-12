@@ -25,8 +25,8 @@ export const icon = (name: keyof typeof paths | string) =>
 const vars = (w: Work) => `--ink:${e(w.ink)};--paper:${e(w.paper)}`;
 
 /** VHS 슬리브 앞면 */
-export function cover(w: Work) {
-  return `<span class="sleeve-art"><img src="${e(w.cover)}" alt="" draggable="false" decoding="async"></span><span class="sleeve-strip"><span>Scene / Stage</span><span>No. ${e(w.id)}</span></span><span class="sleeve-title"><span class="st-main">${e(w.title)}</span><span class="st-sub">${e(w.subtitle)}</span></span><span class="sleeve-foot"><span class="fmt">Video</span><span>Hi-Fi Stereo</span><i class="barcode"></i></span>`;
+export function cover(w: Work, alt = '') {
+  return `<span class="sleeve-art"><img src="${e(w.cover)}" alt="${e(alt)}" draggable="false" decoding="async"></span><span class="sleeve-strip"><span>Scene / Stage</span><span>No. ${e(w.id)}</span></span><span class="sleeve-title"><span class="st-main">${e(w.title)}</span><span class="st-sub">${e(w.subtitle)}</span></span><span class="sleeve-foot"><span class="fmt">Video</span><span>Hi-Fi Stereo</span><i class="barcode"></i></span>`;
 }
 
 /** VHS 슬리브 뒷면: 한 줄 문구, 장면 컷, 사양, 대여 카드 */
@@ -185,7 +185,7 @@ export function inspect(w: Work, related: Work[]) {
     <div class="ins-stage">
       <div class="case-orbit" id="case-orbit">
         <div class="case" id="case">
-          <div class="face front">${cover(w)}</div>
+          <div class="face front">${cover(w, w.coverAlt)}</div>
           <div class="face back">${back(w)}</div>
           <div class="face side-l">${spine(w)}</div>
           <div class="face side-r"></div>
