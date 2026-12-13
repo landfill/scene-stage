@@ -17,6 +17,7 @@ import { loadCloseAssets } from './npc-close';
 import { SPEECH_KEEP_DISTANCE, type SpeechPoint, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
+import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
 import { buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
@@ -702,7 +703,7 @@ export class StreetWorld {
   /** 흔들림(나무·별·사람). photo: 기준 화면처럼 걷던 사람도 그 자세로 멈춘다 */
   setMotion(on: boolean, photo = false) {
     this.motion = on;
-    if (!on) this.clearMemoryLamp();
+    if (!on) this.clearAfterglow();
     this.crowd?.setMode(on ? 'live' : photo ? 'photo' : 'still');
   }
   /** 서 있는 사람 밖으로 민다(나는 사람을 지나 걷지 않는다) */
@@ -917,7 +918,7 @@ export class StreetWorld {
     this.renderPass.camera = room.camera;
     return room;
   }
-  clearMemoryLamp() {
+  clearAfterglow() {
     this.afterglow?.dispose();
     this.afterglow = null;
   }
@@ -925,8 +926,11 @@ export class StreetWorld {
     this.room = null;
     this.renderPass.scene = this.scene;
     this.renderPass.camera = this.camera;
-    this.clearMemoryLamp();
-    this.afterglow = memoryLamp(endedSlug, this.motion, this.scene, this.district, this.mats.pool as THREE.MeshBasicMaterial, performance.now() / 1000);
+    this.clearAfterglow();
+    const pool = this.mats.pool as THREE.MeshBasicMaterial;
+    const start = performance.now() / 1000;
+    this.afterglow = memoryLamp(endedSlug, this.motion, this.scene, this.district, pool, start)
+      ?? recitalAfterglow(endedSlug, this.motion, this.scene, this.district, pool, start);
   }
   /** 방 스크린이 화면에서 차지하는 사각형(카메라가 스크린을 정면으로 볼 때 반듯한 직사각형) */
   roomRect(W: number, H: number) {
@@ -974,7 +978,7 @@ export class StreetWorld {
   // ── 매 프레임 ─────────────────────────────────────────────
   /** focus: 서 있거나 걸어가는 건물 앞. stand: 그리로 걸어가는 중이면 도착할 자리(걷는 사람이 미리 그 앞을 비운다) */
   update(t: number, dt: number, focus: VenueId | null, stand: { x: number; z: number } | null = null) {
-    if (this.afterglow && !this.afterglow.update(t, this.camera)) this.clearMemoryLamp();
+    if (this.afterglow && !this.afterglow.update(t, this.camera)) this.clearAfterglow();
     if (this.motion) this.time.value = t;
     if (this.busted) this.busted.update(this.motion ? t : 0, this.camera.position);
     this.ghost?.update(this.camera, this.motion);
