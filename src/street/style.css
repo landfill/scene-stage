@@ -509,6 +509,15 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .scene-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
 .scene-head b { font: 700 18px var(--display); color: var(--paper); }
 .scene-head span { font-size: 13px; color: var(--fg-2); }
+.scene-head select {
+  margin-left: auto; min-height: 36px; padding: 0 8px; cursor: pointer; font: inherit; font-size: 14px;
+  color: var(--lamp); background: #30232a; border: 1px solid rgba(255, 220, 169, .52); border-radius: 10px;
+}
+.scene-head select + button { margin-left: 0; }
+@media (max-width: 480px) {
+  .scene-head:has(select) { flex-wrap: wrap; }
+  .scene-head:has(select) span { order: 1; width: 100%; }
+}
 .scene-head button { margin-left: auto; margin-right: -6px; width: 36px; height: 36px; padding: 0; border: 0; background: none; font: 22px/1 sans-serif; }
 .scene-card {
   position: relative; display: grid; align-content: start; gap: 9px; padding: 0 0 4px; border: 0; border-radius: 10px;

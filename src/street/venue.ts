@@ -1,3 +1,4 @@
+import { pianoSound } from '../works/piano-recital/sound-choice';
 // 건물 안: 공연장은 막이 열리는 무대에서, 극장은 카운트다운 뒤 스크린에서 작품을 본다.
 // 3D 감상실(stage를 받으면): 방은 거리 렌더러가 3D로 그리고, 이 층은 투명해진다. 작품 화면(.v-frame)은
 // 방의 스크린 자리에 정확히 겹쳐 둔다(placeFrame). 막·객석·빛은 3D가 맡고, 여기는 작품과 조작만.
@@ -650,6 +651,8 @@ export class VenueRoom {
     const url = new URL(placeUrl(null, w.slug, true), location.origin);
     // 첫 장면도 t=0을 붙인다: 받은 사람에게 이어 보기 자리가 있어도 링크가 앞서 처음부터 튼다
     url.searchParams.set('t', String(t));
+    const sound = pianoSound(w.slug, new URLSearchParams(location.search));
+    if (sound !== 'grand') url.searchParams.set('piano', sound);
     const ok = await copyText(url.href);
     if (inst !== this.inst) return;
     const at = clock(t, false);

@@ -298,6 +298,16 @@ export function pedalAt(P: Piece, m: number, lastNote: number) {
   return 1;
 }
 
+/** 재생 준비 때 한 번만 계산한다. 겹치는 해제 구간에서 페달 소리를 두 번 내지 않는다. */
+export function pedalTransitions(p: Piece) {
+  const last = Math.max(...p.notes.map(n => n.t + n.d));
+  const edges = new Set([0, last + 1.5, ...p.pedalUp.flat(), ...p.lifts.flatMap(t => [liftStart(p, t), liftEnd(p, t)])]);
+  return [...edges].filter(t => Number.isFinite(t) && t >= 0).sort((a, b) => a - b).flatMap(t => {
+    const down = !!pedalAt(p, t + 1e-6, last);
+    return down === !!pedalAt(p, t - 1e-6, last) ? [] : [{ t, down }];
+  });
+}
+
 /** 발과 페달의 공통 이동량. 음표의 울림은 건드리지 않고 곡 시각만으로 풀어 탐색해도 자세가 같다. */
 export function visualPedalAt(P: Piece, m: number, lastNote: number) {
   // 완전히 떼기 65ms 전부터 들어 올리고 다시 밟을 때 85ms에 걸쳐 내린다.

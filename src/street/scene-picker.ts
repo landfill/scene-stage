@@ -1,3 +1,4 @@
+import { pianoSound, UPRIGHT_WORK } from '../works/piano-recital/sound-choice';
 import { clock, escape as e, type Work } from '../catalog';
 import { recitalScenes } from './recital-scenes';
 
@@ -65,6 +66,19 @@ export class ScenePicker {
         <span></span>
         <button aria-label="장면 선택 닫기">×</button></div>`;
       this.panel.querySelector('button')!.onclick = () => this.close(true);
+      if (this.panel.id === 'front-scenes' && w.slug === UPRIGHT_WORK) {
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', '피아노 음색');
+        select.add(new Option('그랜드', 'grand'));
+        select.add(new Option('업라이트', 'upright'));
+        select.onchange = () => {
+          const url = new URL(location.href);
+          if (select.value === 'grand') url.searchParams.delete('piano');
+          else url.searchParams.set('piano', select.value);
+          history.replaceState(history.state, '', url);
+        };
+        this.panel.querySelector('.scene-head button')!.before(select);
+      }
       scenes.forEach(([t, title], i) => {
         const card = document.createElement('button');
         card.className = 'scene-card';
@@ -80,6 +94,8 @@ export class ScenePicker {
     // 입장 전에는 기기 설정을, 연주 중에는 실제로 열린 무대의 설정을 따른다.
     const reduced = this.reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.panel.querySelector('.scene-head span')!.textContent = reduced ? '동작 줄이기 적용 중' : '연출 시점';
+    const select = this.panel.querySelector('select');
+    if (select) select.value = pianoSound(w.slug, new URLSearchParams(location.search)).replace('-dry', '');
     this.toggle.setAttribute('aria-expanded', 'true');
     this.panel.hidden = false;
     document.addEventListener('pointerdown', this.outside, true);

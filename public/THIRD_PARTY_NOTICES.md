@@ -1,5 +1,10 @@
 # 출처와 라이선스
 
+## 88번가 피아노홀
+
+- 업라이트는 Simon Dalzell(Ivy Audio)이 녹음한 [VCSL Knight](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight) 표본을 사용합니다. [CC0 1.0](/piano/CC0-1.0.txt)으로 제공되며 강약별 타건과 해제 및 페달 소리를 모노 변환하고 길이와 음량을 조정해 MP3로 묶었습니다.
+- 그랜드는 Alexander Holm의 [Salamander Grand Piano V3](https://archive.org/details/SalamanderGrandPianoV3)를 사용합니다. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)에 따라 모노 변환한 표본의 길이와 음량을 조정했습니다. [원본과 변경 내역](/media/piano/LICENSE.txt)
+
 ## StepChase
 
 Surroundyou의 [landfill/StepChase](https://github.com/landfill/StepChase)에서
