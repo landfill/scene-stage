@@ -874,7 +874,7 @@ function inspect(v: Venue, w: Work): Pose {
   return s ? inspectPose(v, s, world.camera.fov, world.camera.aspect) : overview(v);
 }
 /** 주소에 남겨 둘 보기 옵션(품질·기준 화면·사람·계측). 건물과 작품은 경로로 적는다(layout.ts의 placeUrl) */
-const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech', 'perf', 'comic'];
+const OPTIONS = ['q', 'shot', 'npc', 'egg', 'speech', 'perf', 'comic', 'piano'];
 function options() {
   const now = new URLSearchParams(location.search),
     keep = new URLSearchParams();
