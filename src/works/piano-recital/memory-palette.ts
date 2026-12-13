@@ -23,7 +23,8 @@ const nape = /* glsl */ `
     #ifdef CORRIDOR
       return mix(skin,shadow,shade)*vec3(.56,.53,.60);
     #elif defined(WALTZ)
-      return mix(skin,shadow,shade)*vec3(1.20,1.32,1.42);
+      // 턱 아래와 목에도 창가의 간접광을 남겨 피부색을 잇는다.
+      return mix(skin,shadow,shade) + vec3(.175,.083,.056);
     #else
       return mix(skin,shadow,shade);
     #endif
@@ -91,6 +92,17 @@ export function portraitSkin(variant: Portrait) {
       void main(){
         vec3 N = normalize(n), W = normalize(worldN);
         vec2 p = point.xy, q = vec2(abs(p.x),p.y);
+        #ifdef WALTZ
+        // 왈츠의 창빛은 넓게 퍼진다. 눈동자를 따라 움직이는 광원이나
+        // 망점 없이 얼굴 전체에 부드러운 명암만 남긴다.
+        float diffuse = dot(N, normalize(vec3(.24,.40,-1.)));
+        float side = smoothstep(27., 80., q.x);
+        float jaw = smoothstep(40., 107., -p.y);
+        float light = .45 + .39 * diffuse - .32 * side - .28 * jaw;
+        light -= .13 * smoothstep(24., 64., p.y);
+        light = clamp(light, 0., 1.);
+        vec3 c = mix(vec3(.48,.152,.124), vec3(1.08,.479,.312), light);
+        #else
         float front = smoothstep(12.,70.,-point.z);
         float occ = ellipse(q,vec2(31.,12.),vec2(22.,10.))*front;
         float nose = ellipse(q,vec2(0.,-28.),vec2(16.,8.))*front;
@@ -116,11 +128,6 @@ export function portraitSkin(variant: Portrait) {
           shadow = vec3(.143,.040,.044);
           honey = vec3(.368,.116,.057);
           sun = vec3(.75,.310,.115);
-        #elif defined(WALTZ)
-          violet = vec3(.146,.042,.078);
-          shadow = vec3(.46,.144,.124);
-          honey = vec3(.85,.341,.226);
-          sun = vec3(1.2,.627,.373);
         #endif
         vec3 c = mix(violet,shadow,band(L,-.23));
         c = mix(c,honey,band(L,.25));
@@ -141,11 +148,6 @@ export function portraitSkin(variant: Portrait) {
           // 아치창 쪽의 푸른 반사광과 무대의 따뜻한 테두리.
           vec3 rim = mix(vec3(.095,.38,.58),vec3(1.25,.51,.11),band(N.x,.08));
           c += vec3(.028,.06,.125) * smoothstep(.35,.97,-N.x) * front;
-        #elif defined(WALTZ)
-          vec3 rim = mix(vec3(.32,.42,.62),vec3(1.64,.86,.28),band(N.x,.08));
-          // 고개를 들면 창살 사이의 햇빛이 볼과 눈가를 스친다.
-          float stripe = p.y - .58*p.x + 46. - 29.*lamp;
-          c += lamp * vec3(.62,.30,.093) * (1.-smoothstep(11.,22.,abs(stripe))) * front;
         #else
           vec3 rim = mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08));
         #endif
@@ -153,6 +155,7 @@ export function portraitSkin(variant: Portrait) {
         // 고개를 들어 가로등을 보면 볼과 콧등에 호박빛이 닿는다.
         float light = dot(W,normalize(vec3(-.76,.32,-.60)));
         c += lamp * vec3(.40,.16,.045) * smoothstep(.28,.94,light) * front * (1.-.8*hair);
+        #endif
         // 귀 밑부터 턱의 뒷면까지 목과 같은 명암으로 천천히 바꾼다.
         float under = smoothstep(16.,39.,-p.y);
         float seam = smoothstep(30.,44.,.9*point.z - p.y) * under;
