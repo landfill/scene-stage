@@ -2,6 +2,7 @@ import { test } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { pianoSound } from '../src/works/piano-recital/sound-choice.ts';
 import { Piano } from '../src/works/piano-recital/audio.ts';
 import { readPiece, pedalAt, pedalTransitions } from '../src/works/piano-recital/piece.ts';
 import { LEAD, TAIL } from '../src/works/piano-recital/stage-score.ts';
@@ -107,6 +108,7 @@ test('탐색 후 반속으로 왼손만 들으면 예약된 오른손과 건반 
   // 첫 음을 뗀 지 20ms 된 자리로 옮기면 시작 대기 50ms 안에서도 지난 해제음을 되풀이하지 않는다.
   const afterLift = LEAD + piece.notes[0].up + .02;
   piano.start(afterLift);
+  assert.ok(rig.sources.every(s => s.when >= .05), '탐색 후 잔향이 오디오 시계보다 앞서지 않는다');
   piano.setHands('right');
   piano.setHands('both');
   piano.setRate(.75);
@@ -141,4 +143,13 @@ test('기본 그랜드의 요청을 늘리지 않고 Knight가 없으면 같은 
   assert.ok(asset(bankPath).length <= grand.requests.reduce((size, path) => size + asset(path).length, 0));
   grand.piano.dispose();
   fallback.piano.dispose();
+});
+
+test('업라이트는 왈츠에 명시적으로 고를 때만 사용한다', () => {
+  const options = new URLSearchParams('piano=upright');
+  assert.equal(pianoSound('la-rue-des-souvenirs', options), 'grand');
+  assert.equal(pianoSound('slow-afternoon-waltz', options), 'upright');
+  assert.equal(pianoSound('slow-afternoon-waltz', new URLSearchParams()), 'grand');
+  options.set('piano', 'other');
+  assert.equal(pianoSound('slow-afternoon-waltz', options), 'grand');
 });

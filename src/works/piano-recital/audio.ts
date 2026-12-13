@@ -257,7 +257,8 @@ export class Piano {
     const L = this.lead;
     const when = this.wallOf(L + n.t); // 오디오 시계
     const offset = Math.max(0, t - L - n.t) / this.speed; // 이미 지나간 만큼(오디오 시계로)
-    const startAt = Math.max(ac.currentTime + 0.005, when);
+    // 탐색으로 이어지는 업라이트 잔향도 다른 타건과 같은 시계에서 시작한다.
+    const startAt = Math.max(ac.currentTime + 0.005, when, kit ? this.wall0 : 0);
     const rate = Math.pow(2, (n.midi - sm) / 12);
     if (kit && L + n.up >= t) {
       const base = kit.keys.root(n.midi, 8);
