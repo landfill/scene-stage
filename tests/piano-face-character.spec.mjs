@@ -7,21 +7,78 @@ import { readPiece, visualPedalAt } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
-function fixture(slug) {
+function fixture(slug, high = false) {
   const piece = readPiece(JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url))));
   const stage = STAGING[slug];
   const expression = compileDirection(piece, stage).expression;
   const last = Math.max(...piece.notes.map(n => n.t + n.d));
   const mats = new Materials();
-  const man = new Pianist(stage.look, mats, piece, false, undefined, undefined, expression, stage.comic);
+  const man = new Pianist(stage.look, mats, piece, high, undefined, undefined, expression, stage.comic);
   man.root.position.set(-0.03, 0, 0.44);
-  const vertices = name => man.root.getObjectByName(name).geometry.getAttribute('position').array.slice();
+  const geometry = name => man.root.getObjectByName(name).geometry;
+  const vertices = name => geometry(name).getAttribute('position').array.slice();
   const at = (t, opts) => {
     man.update(t, 1 / 60, restAt(t, last, expression), visualPedalAt(piece, t, last), opts);
     return { eyes: vertices('pianist-eyes'), details: vertices('pianist-expression') };
   };
-  return { piece, last, vertices, at, dispose() { man.dispose(); mats.dispose(); } };
+  return { piece, last, geometry, vertices, at, dispose() { man.dispose(); mats.dispose(); } };
 }
+
+// 얼굴 중심 아래 14~66mm를 2mm 간격으로 자르고 정면과 사선에서 보이는 외곽을 구한다.
+function cheekProfile(face, angle) {
+  const pos = face.attributes.position, index = face.index.array;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const project = i => 1000 * (cos * pos.getX(i) - sin * pos.getZ(i));
+  const profile = Array(27).fill(-Infinity);
+  for (let k = 0; k < index.length; k++) {
+    const a = index[k], b = index[k % 3 === 2 ? k - 2 : k + 1];
+    const top = -1000 * pos.getY(a), bottom = -1000 * pos.getY(b);
+    // 인접한 삼각형에서 같은 변이 반대 방향으로 한 번 더 나온다.
+    if (top >= bottom || bottom < 14 || top > 66) continue;
+    const x = project(a), slope = (project(b) - x) / (bottom - top);
+    for (let i = Math.max(0, Math.ceil((top - 14) / 2)); i < profile.length && 14 + 2*i <= bottom; i++) {
+      profile[i] = Math.max(profile[i], x + slope * (14 + 2*i - top));
+    }
+  }
+  return profile;
+}
+
+test('일곱 연주자의 볼이 광대와 턱 사이에서 움푹 꺼지지 않고 목과 하관의 비율이 유지된다', ({ isMobile }) => {
+  test.skip(isMobile, '두 품질의 모델 좌표 검사');
+  for (const [slug, { look }] of Object.entries(STAGING)) {
+    for (const high of [false, true]) {
+      const { geometry, dispose } = fixture(slug, high);
+      try {
+        const face = geometry('pianist-face'), neck = geometry('portrait-neck');
+        const at = `${slug} high=${high}`;
+        for (const degrees of [0, 22.5, 45]) {
+          const edge = cheekProfile(face, degrees * Math.PI / 180);
+          expect(edge.every(Number.isFinite), at).toBe(true);
+          // 위아래 12mm 지점을 이은 선보다 가운데가 안으로 들어가면 오목한 볼이 된다.
+          const dips = edge.slice(6, -6).map((x, i) => (edge[i] + edge[i + 12]) / 2 - x);
+          expect(Math.max(...dips), at + ' ' + degrees + '°').toBeLessThan(0.1);
+        }
+        const slim = ['lamp', 'waltz', 'window'].includes(look.portrait);
+        // 표정 변형의 최대 변위까지 포함하는 경계 상자 대신 중립 자세의 턱끝을 잰다.
+        const skin = face.attributes.position;
+        let chin = -Infinity;
+        for (let i = 0; i < skin.count; i++) chin = Math.max(chin, -1000 * skin.getY(i));
+        expect(chin, at).toBeGreaterThan(slim ? 81 : 97);
+        expect(chin, at).toBeLessThan(slim ? 91 : 106);
+        // 목의 각 단면에서 UV의 시작점은 옆면의 가장 바깥쪽이다.
+        const { position, uv } = neck.attributes;
+        let width = Infinity;
+        for (let i = 0; i < uv.count; i++) {
+          if (uv.getX(i) === 0) width = Math.min(width, 2000 * Math.abs(position.getX(i)));
+        }
+        expect(width, at).toBeGreaterThan(slim ? 63 : 90);
+        expect(width, at).toBeLessThan(slim ? 75 : 100);
+      } finally {
+        dispose();
+      }
+    }
+  }
+});
 
 function motion(a, b, minY, maxY) {
   let max = 0;

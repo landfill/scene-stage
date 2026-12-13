@@ -592,6 +592,21 @@ export class Pianist {
         throat(0.064, 0.002, 0.052, 0.058, 1),
         throat(0.068, 0.007, 0.047, 0.055, 1),
       ];
+      if (L.portrait === 'waltz' || L.portrait === 'window' || L.portrait === 'lamp') {
+        // 어깨 윗면에서 좁혀 올라갔다가 유양돌기 뒤에서 두상과 잇는다.
+        const widths = [59, 47, 40.5, 35.5, 34.5, 34, 34.6, 36, 37.4, 39, 41.7, 44, 46, 45, 43];
+        const depths = [51, 45, 41, 38, 37, 37.5, 39, 41.7, 44, 46, 48, 51, 54, 53, 50];
+        const scale = L.portrait === 'waltz' ? .98 : L.portrait === 'lamp' ? 1.045 : 1;
+        const rear = [0, 0, 0, 0, 0, .3, 1, 1.6, 2.5, 3.75, 5.3, 5.5, 3, 0, 0];
+        const nape = L.portrait === 'waltz' ? 1 : L.portrait === 'window' ? .82 : .4;
+        bridge.forEach((ring, i) => {
+          ring.rx = widths[i]*scale/1000;
+          // 앞쪽 목선을 유지한 채 뒤쪽만 뒤통수 단면에 접하도록 한다.
+          const offset = rear[i]*nape/2000;
+          ring.ry = depths[i]*scale/1000 + offset;
+          ring.c.addScaledVector(hp.up, -offset);
+        });
+      }
       // 목과 두상이 같은 좌표에서 피부색과 그림자를 계산한다.
       const g = loft(bridge, n, false, false);
       const neckSkin = portraitNeck(R.b('head').matrixWorld, HEAD_OFFSET, L.portrait);
@@ -1202,11 +1217,11 @@ export class Pianist {
       if (this.comic && L.portrait !== undefined) {
         // 목 뒤에서 양쪽 어깨를 지나 가슴의 곡면을 따라 내려오는 금줄과 물방울 펜던트.
         const waltz = L.portrait === 'waltz';
-        const chainWidth = waltz ? .061 : .054, height = waltz ? .499 : .493;
+        const chainWidth = waltz ? .053 : .051, height = .499;
         const chain = new THREE.CatmullRomCurve3([
-          V(0,height+.001,-.054), V(chainWidth,height,-.004), V(.071,.479,.046),
+          V(0,height-.004,-.043), V(chainWidth,height,-.004), V(.067,.483,.048),
           V(.052,.446,.079), V(0,.418,.099),
-          V(-.052,.446,.079), V(-.071,.479,.046), V(-chainWidth,height,-.004),
+          V(-.052,.446,.079), V(-.067,.483,.048), V(-chainWidth,height,-.004),
         ], true);
         const gold = new THREE.MeshBasicMaterial({ color: 0xffcd78 });
         const gem = new THREE.MeshBasicMaterial({ color: L.portrait === 'lamp' ? 0x1fbe92 : L.portrait === 'window' ? 0xfff5d5 : 0x2388bc });
