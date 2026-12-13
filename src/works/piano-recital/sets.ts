@@ -29,6 +29,8 @@ export interface Mood {
 export interface Beat {
   /** 〈기억의 거리〉 마지막 화음 뒤 되돌아오는 가로등과 거리의 밝기 */
   memoryGlow?: number;
+  /** 왈츠 자동 시점에서만 창가의 나비를 연출한다. */
+  butterfly?: boolean;
   t: number;
   level: number;
   /** 1부터 세는 마디 번호, 마디 진행률, 타건 여운 */

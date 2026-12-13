@@ -691,10 +691,18 @@ test('브라우저: 느린 오후의 왈츠의 시작·창가·인사 사이를 
   await seek(35 + LEAD);
   await expect(pr).toHaveAttribute('data-cue-bar', '21');
   await expect(pr).toHaveAttribute('data-shot', 'hero');
+  await expect(pr).toHaveAttribute('data-portrait', 'waltz');
+  for (const t of [41.9, 47.8, 42.12]) {
+    await seek(t + LEAD);
+    await expect(pr).toHaveAttribute('data-cue-bar', '29');
+    await expect(pr).toHaveAttribute('data-shot', 'profile');
+  }
   await seek(134 + LEAD);
   await expect(pr).toHaveAttribute('data-cue-role', 'ending');
   await venue.evaluate((v) => (v.dataset.ui = 'show'));
   await venue.locator('.v-ctrls button[data-c="camera"][data-v="hands"]').click();
+  await expect(pr).toHaveAttribute('data-shot', 'hands');
+  await seek(47.8 + LEAD);
   await expect(pr).toHaveAttribute('data-shot', 'hands');
   await seek(0.5);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

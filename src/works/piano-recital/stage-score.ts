@@ -98,6 +98,29 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
     pose.p.x += k * (.035 + .21 * pull);
     pose.t.z += .062 * k * (1 - pull);
     pose.fov = lerp(34.5, 36, pull) + 13 * k;
+  } else if (kind === 'waltz' && cue.bar === 29 && cue.shot === 'profile') {
+    // 29~36마디. 눈높이에서 양손까지 물러난 뒤, 보면대에 내려앉는 나비를 따라간다.
+    const narrow = Math.max(1, .455 / aspect);
+    if (u < .52) {
+      const pull = ss(u, .118, .47);
+      pose.p.set(.51 + .19 * k, 1.19, -.205 - .135 * k).lerp(V(1.44 + 1.01 * k, 1.21, .065), pull);
+      pose.t.set(-.04 + .034 * k, 1.163, .24 - .011 * k).lerp(V(0, 1.067, .075 - .048 * k), pull);
+      pose.p.lerp(pose.t, 1 - narrow);
+      pose.fov = 33 + 4 * pull + 17 * k;
+    } else if (u < .70) {
+      const glide = ss(u, .52, .70);
+      pose.p.set(.62 + .064 * glide, 1.438 + .08 * glide, -.045 + .022 * glide);
+      const settle = 1 - ss(u, .52, .575);
+      pose.t.set(.31 - .008 * settle, 1.218 + .054 * settle, -.38 + .03 * settle);
+      pose.p.lerp(pose.t, 1 - narrow);
+      pose.fov = 23 - 6 * glide + 10 * k;
+    } else {
+      const drift = ss(u, .70, 1);
+      pose.p.set(1.52 + .86 * k, 1.175, .145 + .34 * drift);
+      pose.t.set(-.04, 1.105 - .1 * drift, .004 + .09 * k * drift);
+      pose.p.lerp(pose.t, 1 - narrow);
+      pose.fov = 39 + 15 * k;
+    }
   } else if (cue.shot === 'profile') {
     pose.p.set(1.15, 1.29, -0.32 + 0.10 * d).lerp(V(1.58, 1.25, -0.3), k);
     pose.t.set(0, 1.005, 0.22);

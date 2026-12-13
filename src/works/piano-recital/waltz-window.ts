@@ -2,6 +2,7 @@
 // 창살의 투영과 얇은 휘장의 접힌 면만 곡 시각에 따라 움직인다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildWaltzFlight } from './waltz-flight';
 import { disposeScene } from '../dispose';
 import type { Beat, SetPiece } from './sets';
 
@@ -198,9 +199,12 @@ export function buildWaltzWindow(scene: THREE.Scene, high: boolean): SetPiece {
   dust.renderOrder = 4;
   room.add(dust);
 
+  const butterfly = buildWaltzFlight();
+  scene.add(butterfly.root);
   let frozen = false;
   return {
     update(b: Beat) {
+      butterfly.update(b);
       if (frozen && !b.motion) return;
       frozen = !b.motion;
       const t = b.motion ? b.t : 0;
@@ -248,6 +252,7 @@ export function buildWaltzWindow(scene: THREE.Scene, high: boolean): SetPiece {
       motes.needsUpdate = true;
     },
     dispose() {
+      butterfly.dispose();
       room.removeFromParent();
       disposeScene(room);
     },

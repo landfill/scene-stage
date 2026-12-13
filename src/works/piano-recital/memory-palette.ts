@@ -22,6 +22,9 @@ const nape = /* glsl */ `
     shade = max(shade, .94 * back * smoothstep(-88.,-57.,p.y));
     #ifdef CORRIDOR
       return mix(skin,shadow,shade)*vec3(.56,.53,.60);
+    #elif defined(WALTZ)
+      // 턱 아래와 목에도 창가의 간접광을 남겨 피부색을 잇는다.
+      return mix(skin,shadow,shade) + vec3(.175,.083,.056);
     #else
       return mix(skin,shadow,shade);
     #endif
@@ -31,7 +34,7 @@ export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3, variant: Po
   // 두상과 같은 원점과 Y축 회전으로 변환한 뒤, 피부에 고정된 좌표를 스키닝 전에 읽는다.
   const toHead = bindHead.clone().multiply(new T.Matrix4().makeTranslation(offset)).invert();
   return new T.ShaderMaterial({
-    defines: variant === 'corridor' ? { CORRIDOR: 1 } : {},
+    defines: variant === 'corridor' ? { CORRIDOR: 1 } : variant === 'waltz' ? { WALTZ: 1 } : {},
     uniforms: { toHead: { value: toHead } },
     vertexShader: /* glsl */ `
       #include <common>
@@ -59,8 +62,8 @@ export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3, variant: Po
 
 export function portraitSkin(variant: Portrait) {
   return new T.ShaderMaterial({
-    defines: variant === 'corridor' ? { CORRIDOR: 1 } : {},
-    uniforms: { lamp: { value: 0 }, warmth: { value: variant === 'corridor' ? 0 : [0.5, 1, 0][variant] } },
+    defines: variant === 'corridor' ? { CORRIDOR: 1 } : variant === 'waltz' ? { WALTZ: 1 } : {},
+    uniforms: { lamp: { value: 0 }, warmth: { value: typeof variant === 'string' ? 0 : [0.5, 1, 0][variant] } },
     vertexShader: /* glsl */ `
       #include <common>
       #include <morphtarget_pars_vertex>
@@ -89,6 +92,17 @@ export function portraitSkin(variant: Portrait) {
       void main(){
         vec3 N = normalize(n), W = normalize(worldN);
         vec2 p = point.xy, q = vec2(abs(p.x),p.y);
+        #ifdef WALTZ
+        // 왈츠의 창빛은 넓게 퍼진다. 눈동자를 따라 움직이는 광원이나
+        // 망점 없이 얼굴 전체에 부드러운 명암만 남긴다.
+        float diffuse = dot(N, normalize(vec3(.24,.40,-1.)));
+        float side = smoothstep(27., 80., q.x);
+        float jaw = smoothstep(40., 107., -p.y);
+        float light = .45 + .39 * diffuse - .32 * side - .28 * jaw;
+        light -= .13 * smoothstep(24., 64., p.y);
+        light = clamp(light, 0., 1.);
+        vec3 c = mix(vec3(.48,.152,.124), vec3(1.08,.479,.312), light);
+        #else
         float front = smoothstep(12.,70.,-point.z);
         float occ = ellipse(q,vec2(31.,12.),vec2(22.,10.))*front;
         float nose = ellipse(q,vec2(0.,-28.),vec2(16.,8.))*front;
@@ -141,6 +155,7 @@ export function portraitSkin(variant: Portrait) {
         // 고개를 들어 가로등을 보면 볼과 콧등에 호박빛이 닿는다.
         float light = dot(W,normalize(vec3(-.76,.32,-.60)));
         c += lamp * vec3(.40,.16,.045) * smoothstep(.28,.94,light) * front * (1.-.8*hair);
+        #endif
         // 귀 밑부터 턱의 뒷면까지 목과 같은 명암으로 천천히 바꾼다.
         float under = smoothstep(16.,39.,-p.y);
         float seam = smoothstep(30.,44.,.9*point.z - p.y) * under;
@@ -156,8 +171,8 @@ export function portraitEyes(variant: Portrait) {
     side: T.DoubleSide,
     uniforms: {
       gaze: { value: new T.Vector2() },
-      irisScale: { value: variant === 'corridor' ? 1.095 : 1 },
-      iris: { value: new T.Color(variant === 'corridor' ? '#78422a' : ['#945032','#ae6c38','#516480'][variant]) },
+      irisScale: { value: variant === 'waltz' ? 1.14 : variant === 'corridor' ? 1.095 : 1 },
+      iris: { value: new T.Color(variant === 'waltz' ? '#956232' : variant === 'corridor' ? '#78422a' : ['#945032','#ae6c38','#516480'][variant]) },
     },
     vertexShader: /* glsl */ `
       varying vec2 xy;

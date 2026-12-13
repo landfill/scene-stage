@@ -205,7 +205,16 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   cCel += uRimColor * rimEdge * rimDir * rimLit * ${rimGain} * plainDamp;
 
   ${
-    isCloth
+    role === 'velvet'
+      ? /* glsl */ `
+  // 벨벳은 세로로 부드럽게 접히는 주름과 결을 따라가는 가는 광택.
+  float fold = vComicUv.x - .19 * sin(vComicUv.y * 5.);
+  float ridge = smoothstep(.63,.98,fold);
+  float valley = 1. - smoothstep(-.95,-.32,fold);
+  cCel = mix(cCel, uShadowColor * .52, .29 * valley * plainDamp);
+  cCel += vec3(.03,.044,.060) * ridge * bandMid * plainDamp;
+  `
+      : isCloth
       ? /* glsl */ `
   // 정장 소매·몸통의 대담한 그래픽 각진 주름 그림자 띠(loft UV를 따라 꺾이는 굵은 코믹 셰이프)
   float uvFade = smoothstep(0.04, 0.14, vComicUv.y);
@@ -265,9 +274,11 @@ export function applyComicShader(
     if (prev) prev.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
 
+    // 링 둘레의 UV 이음매를 건너지 않게 주름은 정점에서 먼저 계산한다.
+    const folds = role === 'velvet' ? 'vComicUv.x = cos(uv.x * 25.132741);' : '';
     shader.vertexShader =
       VERTEX_DECL +
-      shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERTEX_ASSIGN}`);
+      shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERTEX_ASSIGN}\n${folds}`);
 
     shader.fragmentShader =
       FRAGMENT_HELPERS +

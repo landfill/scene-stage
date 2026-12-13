@@ -115,8 +115,8 @@ export function recital(slug: string): Mount {
       scene.add(bench);
       // 인물 시안은 해당 곡 안에서만 비교한다. 다음 공연에도 쓰이는 STAGING은 변경하지 않는다.
       const look = { ...S.look };
-      if (comicConfig && look.portrait === 'corridor') {
-        root.dataset.portrait = 'corridor';
+      if (comicConfig && typeof look.portrait === 'string') {
+        root.dataset.portrait = look.portrait;
       } else if (comicConfig && typeof look.portrait === 'number') {
         const choice = params.get('portrait');
         if (choice === 'b') look.portrait = 1;
@@ -173,14 +173,16 @@ export function recital(slug: string): Mount {
       const follow = camMode === 'follow';
       if (comicUniforms) comicUniforms.uPlain.value = follow ? 1 : 0;
       const memoryEnding = S.prop === 'streetlamp' && camMode === 'auto' && !ctx.reducedMotion;
+      const butterfly = S.prop === 'waltz' && camMode === 'auto' && !ctx.reducedMotion;
       W.man.update(m, dt, rest, pedal, {
-        plain: follow, reducedMotion: ctx.reducedMotion, memoryEnding,
+        plain: follow, reducedMotion: ctx.reducedMotion, memoryEnding, butterfly,
         ceremony: !ctx.reducedMotion && (camMode === 'auto' || camMode === 'wide'),
       });
       W.pn.mark(follow ? W.follow.paint(m) : null);
       W.pn.update(W.press, W.glow, pedal);
       const beat = stageBeat(W.P, m, W.lastNote, !ctx.reducedMotion && !follow && camMode !== 'cover');
       if (memoryEnding) beat.memoryGlow = memoryGlow(m - W.lastNote);
+      if (butterfly) beat.butterfly = true;
       W.set.update(beat);
       W.prop.update(beat);
       // 카메라: 곡을 열 때 만들어 둔 큐 표를 현재 곡 시각으로 조회(추가 렌더 패스 없음, 탐색·순차 재생 동일)

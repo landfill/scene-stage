@@ -13,9 +13,10 @@ const loadPiece = key => readPiece(JSON.parse(readFileSync(new URL('../src/works
 const piece = loadPiece(slug);
 const stage = STAGING[slug];
 const last = Math.max(...piece.notes.map(n => n.t + n.d));
+const portraitSlug = portrait => ({ corridor: 'after-the-rain-corridor', waltz: 'slow-afternoon-waltz' })[portrait] ?? slug;
 
 function fixture(portrait, high, comic = true) {
-  const key = portrait === 'corridor' ? 'after-the-rain-corridor' : slug;
+  const key = portraitSlug(portrait);
   const stage = STAGING[key];
   const piece = loadPiece(key);
   const dir = compileDirection(piece, stage);
@@ -33,18 +34,22 @@ function fixture(portrait, high, comic = true) {
   return { update, mesh, face, eyes, hair, stage, piece, dir, last, dispose() { man.dispose(); mats.dispose(); } };
 }
 
-for (const portrait of [0, 'corridor']) {
-  const name = portrait === 0 ? '기억의 거리' : '비가 그친 복도';
-  const samples = portrait === 0 ? [-1.14, 114.63, 126.3, last + 1.5] : [-1.14, 50.5, 53.72, loadPiece('after-the-rain-corridor').length + 1.5];
-  test(name + '에서 움직이는 목이 턱과 셔츠 깃 안으로 이어진다', () => {
+for (const [portrait, samples] of [
+  [0, [-1.14, 114.63, 126.3, last + 1.5]],
+  ['corridor', [-1.14, 50.5, 53.72, loadPiece('after-the-rain-corridor').length + 1.5]],
+  ['waltz', [-1.14, 28, 41.95, 101.0667, loadPiece('slow-afternoon-waltz').length + 1.5]],
+]) {
+  const name = STAGING[portraitSlug(portrait)].title;
+  const hasShirt = portrait !== 'waltz';
+  test(name + '에서 움직이는 목이 턱' + (hasShirt ? '과 셔츠 깃' : '') + ' 안으로 이어진다', () => {
     for (const high of [false, true]) {
       const { update, face, mesh, dispose } = fixture(portrait, high);
       const neck = mesh('portrait-neck'), shirt = mesh('portrait-shirt');
       try {
         for (const t of samples) {
-          update(t);
+          update(t, { butterfly: portrait === 'waltz' });
           neck.computeBoundingSphere();
-          // 목뼈 위 34mm(옷깃 안)부터 두상 중심 아래 45mm(턱 안)까지 양옆에서 잰다.
+          // 목뼈 위 34mm부터 두상 중심 아래 45mm(턱 안)까지 양옆에서 잰다.
           // 중심선 앞뒤 20mm에서 현재 표정과 스키닝이 적용된 삼각형을 검사한다.
           for (const z of [-0.02, 0.02]) {
             const base = mesh('neck').localToWorld(new Vector3(0, 0.034, -z));
@@ -57,8 +62,8 @@ for (const portrait of [0, 'corridor']) {
                 const at = `t=${t}, z=${z}, side=${side}, section=${i}`;
                 const skin = ray.intersectObject(neck, false)[0];
                 expect(skin, at).toBeDefined();
-                if (i === 0 || i === 10) {
-                  // 양 끝에서 피부가 바깥 표면보다 최소 1mm 안에 들어가야 절단면이 보이지 않는다.
+                if ((i === 0 && hasShirt) || i === 10) {
+                  // 턱과 셔츠 깃이 있는 곳에서는 피부가 겉면보다 최소 1mm 안쪽이어야 한다.
                   const outer = ray.intersectObject(i === 0 ? shirt : face, false)[0];
                   expect(outer, at).toBeDefined();
                   expect(skin.distance - outer.distance, at).toBeGreaterThan(0.001);
@@ -79,7 +84,7 @@ for (const portrait of [0, 'corridor']) {
       const neck = mesh('portrait-neck');
       try {
         for (const t of samples) {
-          update(t);
+          update(t, { butterfly: portrait === 'waltz' });
           neck.computeBoundingSphere();
           for (const deg of [-75, -60, -45, -30, 0, 30, 45, 60, 75]) {
             const at = `뒤에서 ${deg}°, ${t}s, high=${high}`;
@@ -165,13 +170,14 @@ test('세 시안의 두상과 시선, 눈 감기, 중간 탐색과 동작 줄이
 for (const [portrait, bar, times] of [
   [0, 45, [125.3, 126.3, 128.5, 130, 133.1]],
   ['corridor', 27, [53.2, 53.72, 54.5, 55.7, 57.23]],
+  ['waltz', 29, [40.74, 41.95, 42.25, 43.64, 44.3, 46.54]],
 ]) {
   test(bar + '마디 클로즈업에서 카메라가 물러나는 동안 가로와 세로 모두 얼굴이 프레임 안에 남는다', () => {
     const { update, face, stage, piece, dir, last, dispose } = fixture(portrait, true);
     for (const aspect of [390 / 844, 16 / 9]) {
       const camera = new PerspectiveCamera(36, aspect, 0.02, 80);
       for (const t of times) {
-        update(t);
+        update(t, { butterfly: portrait === 'waltz' });
         const { pose, cue } = concertCamera(dir, stage.prop, t, last, aspect, handCenterAt(piece, t), false);
         expect(cue.bar).toBe(bar);
         camera.position.copy(pose.p);
