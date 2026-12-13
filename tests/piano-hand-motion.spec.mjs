@@ -172,9 +172,9 @@ const reviewed = {
   'evening-chorale': [1.52, 54, 10, 41, 172, 32, 19, 13, 12],
 };
 const automatic = {
-  'slow-afternoon-waltz': [19.85, 1192, 498, 342, 2550, 1510, 32, 16, 270],
-  'la-rue-des-souvenirs': [12.91, 775, 68, 207, 4950, 1850, 48, 46, 180],
-  'after-the-rain-corridor': [1.54, 44, 20.2, 66, 540, 135, 26, 14, 170],
+  'slow-afternoon-waltz': [1.67, 47, 20, 44, 2100, 145, 28, 14, 205],
+  'la-rue-des-souvenirs': [1.6, 53, 16, 61, 1600, 300, 23, 13, 132],
+  'after-the-rain-corridor': [1.52, 44, 19, 46, 470, 90, 26, 14, 155],
 };
 // 15 Hz elbow bounds: [maxStepMm, maxSecondDiffMm].
 const elbow15Hz = {

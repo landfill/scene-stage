@@ -12,6 +12,24 @@ export const blackCenters = Array.from({ length: 53 }, (_, column) =>
   blackKeys.filter((x) => Math.abs(x - (column - 26) * WW) < WW * 1.6),
 );
 
+// 마지막 뼈에 고정된 손끝 정점은 각도 탐색 중에도 같은 비틀림을 쓴다.
+// 원본과 같은 배정밀도로 한 번만 회전하고, 연주자가 사라지면 함께 해제한다.
+const rolledPads = new WeakMap<V3[], { roll: number; xyz: Float64Array }>();
+function rolledPad(pad: V3[], roll: number) {
+  const cached = rolledPads.get(pad);
+  if (cached && cached.roll === roll) return cached.xyz;
+  const rc = Math.cos(roll), rs = Math.sin(roll);
+  const xyz = new Float64Array(3 * pad.length);
+  let k = 0;
+  for (const p of pad) {
+    xyz[k++] = p.x * rc + p.z * rs;
+    xyz[k++] = p.y;
+    xyz[k++] = p.z * rc - p.x * rs;
+  }
+  rolledPads.set(pad, { roll, xyz });
+  return xyz;
+}
+
 // ── 손가락 평면 IK ─────────────────────────────────────────
 // Fit the yaw and interphalangeal flexion while solving the downward MCP angle
 // from key height. A pad may shift in depth as the key pivots beneath it.
@@ -38,11 +56,12 @@ export function contactAngles(
   const maxBend = ((i ? 85 : 62) * Math.PI) / 180;
   const maxPhi = i ? 1.12 : 0.95;
   const half = black ? 0.003 : 0.005;
-  const neighbors = black ? [] : [midi - 1, midi + 1].filter(isBlack).map(keyX);
+  // 두 흑건반 중 가까운 쪽이 충돌 한계를 정한다. 없는 쪽은 거리 무한대.
+  const left = !black && isBlack(midi - 1) ? keyX(midi - 1) : -Infinity;
+  const right = !black && isBlack(midi + 1) ? keyX(midi + 1) : Infinity;
   const wantX = clamp(target.x, center - half, center + half);
   const wantZ = clamp(target.z, -0.139, black ? -0.066 : -0.008);
-  const rc = Math.cos(roll),
-    rs = Math.sin(roll);
+  const xyz = rolledPad(pad, roll);
   let lastHard = 0;
   function error(yaw: number, bend: number) {
     const cy = Math.cos(yaw),
@@ -79,11 +98,10 @@ export function contactAngles(
         gap = Infinity,
         allGap = Infinity,
         neighbor = 0;
-      for (const pt of pad) {
-        const tx = pt.x * rc + pt.z * rs,
-          tz = pt.z * rc - pt.x * rs;
-        const along = pt.y * cs + tz * sn,
-          down = pt.y * sn - tz * cs;
+      for (let k = 0; k < xyz.length; k += 3) {
+        const tx = xyz[k], ty = xyz[k + 1], tz = xyz[k + 2];
+        const along = ty * cs + tz * sn,
+          down = ty * sn - tz * cs;
         const px = x + dx * along - u.x * down + lx * tx,
           py = y + dy * along - u.y * down + ly * tx,
           pz = z + dz * along - u.z * down + lz * tx;
@@ -92,14 +110,14 @@ export function contactAngles(
           -0.15 - pz,
           pz - (black ? -0.059 : 0),
         );
-        if (!black && pz < -0.055) for (const n of neighbors) outside = Math.max(outside, BW / 2 - Math.abs(px - n));
+        const distance = Math.min(Math.abs(px - left), Math.abs(px - right));
+        if (!black && pz < -0.055) outside = Math.max(outside, BW / 2 - distance);
         closest = Math.min(closest, outside);
         if (outside <= 0) gap = Math.min(gap, py - target.y);
         allGap = Math.min(allGap, py - target.y);
         if (!black && pz >= -0.151 && pz <= 0.001 && py < KEY_TOP + 0.001) {
           neighbor = Math.max(neighbor, Math.abs(px - center) - WW / 2 - 0.0003);
-          for (const n of neighbors)
-            neighbor = Math.max(neighbor, Math.min(-0.053 - pz, BW / 2 + 0.0003 - Math.abs(px - n)));
+          neighbor = Math.max(neighbor, Math.min(-0.053 - pz, BW / 2 + 0.0003 - distance));
         }
       }
       if (!Number.isFinite(gap)) gap = allGap;
@@ -241,41 +259,41 @@ export function freeArch(
       ];
   let lastWhiteViol = 0,
     lastBlackViol = 0;
+  // 같은 손가락의 후보를 반복 평가할 때 이전 후보의 임시 벡터를 재사용한다.
+  const front = V(), axis = V(), normal = V(), tx = V(), tmp = V();
+  const p1 = V(), p2 = V(), p3 = V(), joints = [p1, p2, p3];
+  const direction = (x: number) => axis.copy(front).multiplyScalar(Math.cos(x)).addScaledVector(u, -Math.sin(x));
+  const dst = tip?.destination;
+  const dstPressure = tip && dst !== undefined ? tip.pressure : 0;
+  const dstBlack = dst !== undefined && isBlack(dst);
+  const dstX = dst !== undefined ? keyX(dst) : 0;
   const evaluate = (values: number[]) => {
     lastWhiteViol = 0;
     lastBlackViol = 0;
     const [yaw, first, pip, dip] = values;
-    const front = f
-      .clone()
+    front.copy(f)
       .multiplyScalar(Math.cos(yaw))
       .addScaledVector(l, side * Math.sin(yaw));
-    const direction = (x: number) => front.clone().multiplyScalar(Math.cos(x)).addScaledVector(u, -Math.sin(x));
-    const p1 = base.clone().addScaledVector(direction(first), a);
-    const p2 = p1.clone().addScaledVector(direction(first + pip), b);
-    const distal = first + pip + dip,
-      axis = direction(distal);
-    const normal = u
-      .clone()
+    p1.copy(base).addScaledVector(direction(first), a);
+    p2.copy(p1).addScaledVector(direction(first + pip), b);
+    const distal = first + pip + dip;
+    direction(distal);
+    normal.copy(u)
       .multiplyScalar(Math.cos(distal))
       .addScaledVector(front, Math.sin(distal))
       .applyAxisAngle(axis, segments[2].roll);
-    const tx = V().crossVectors(axis, normal);
-    const p3 = p2.clone().addScaledVector(axis, segments[2].length);
-    const joints = [p1, p2, p3];
+    tx.crossVectors(axis, normal);
+    p3.copy(p2).addScaledVector(axis, segments[2].length);
     const displacement = previous ? p3.distanceTo(previous) : 0;
     let violation = Math.max(0, displacement - maxTravel);
     for (const other of placed) {
       const adjacent = side === other.side && i && other.finger && Math.abs(i - other.finger) === 1;
       for (let j = adjacent ? 0 : 2; j < 3; j++) {
-        const delta = joints[j].clone().sub(other.joints[j]);
+        const delta = tmp.subVectors(joints[j], other.joints[j]);
         violation = Math.max(violation, (j === 2 ? 0.0164 : 0.0144) - delta.length());
         if (adjacent) violation = Math.max(violation, 0.001 - (i - other.finger) * side * delta.dot(l));
       }
     }
-    const dst = tip?.destination;
-    const dstPressure = tip && dst !== undefined ? tip.pressure : 0;
-    const dstBlack = dst !== undefined && isBlack(dst);
-    const dstX = dst !== undefined ? keyX(dst) : 0;
     const keyGap = (x: number, y: number, z: number) => {
       if (z < -0.151) return;
       if (z > 0.001) {
@@ -303,8 +321,10 @@ export function freeArch(
       }
     };
 
-    for (const p of [p1.clone().lerp(p2, 0.5), p2]) keyGap(p.x + o.x, p.y + o.y, p.z + o.z);
-    const pt = p2.clone().addScaledVector(axis, c).add(o);
+    tmp.copy(p1).lerp(p2, 0.5).add(o);
+    keyGap(tmp.x, tmp.y, tmp.z);
+    keyGap(p2.x + o.x, p2.y + o.y, p2.z + o.z);
+    const pt = tmp.copy(p2).addScaledVector(axis, c).add(o);
     for (const v of pad)
       keyGap(
         pt.x + tx.x * v.x + axis.x * v.y + normal.x * v.z,

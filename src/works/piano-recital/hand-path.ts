@@ -432,6 +432,14 @@ export class HandPath {
         shapes.set(key, shape);
       }
       const targets = shape.targets.map((p, i) => p && { ...p, note: chord.find((n) => n.finger === i)! });
+      // 살짝 나눠 치는 화음은 첫 음 전에 손을 모두 펼쳐 둔다. 먼저 누른 건반을
+      // 계속 잡고 있을 때만 자세를 합친다. 손가락별 타건 시각과 팔의 강세는 그대로다.
+      const prev = this.frames[this.frames.length - 1];
+      if (!this.reviewed && prev && t - prev.t < .03 &&
+          prev.targets.every((p, i) => !p || p.note === targets[i]?.note)) {
+        this.frames[this.frames.length - 1] = { ...shape, t: prev.t, targets };
+      }
+      // 자세가 같아도 두 번째 타건의 시각과 강세 인덱스는 따로 유지한다.
       this.frames.push({ ...shape, t, targets });
       // 동시에 누르는 음은 팔에 한 번만 실린다. 계속 누르는 성부는 새 타건에서 뺀다.
       const struck = chord.filter(n => n.t === t);
