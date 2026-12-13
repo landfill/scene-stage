@@ -90,6 +90,14 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
     pose.p.lerp(V(1.54, 1.25, -.3), k * pull);
     pose.t.z += .072 * k * (1 - pull);
     pose.fov = lerp(32.4, 34, pull) + 12 * k;
+  } else if (kind === 'puddles' && cue.bar === 27 && cue.shot === 'profile') {
+    // 절정 뒤 두 마디. 아치창을 등진 옆얼굴에서 물에 비친 건반까지 물러난다.
+    const pull = ss(u, .095, 1);
+    pose.p.set(.55, 1.195, -.20).lerp(V(1.35, 1.24, -.31), pull);
+    pose.t.set(-.046, 1.155, .255).lerp(V(0, .985, .19), pull);
+    pose.p.x += k * (.035 + .21 * pull);
+    pose.t.z += .062 * k * (1 - pull);
+    pose.fov = lerp(34.5, 36, pull) + 13 * k;
   } else if (cue.shot === 'profile') {
     pose.p.set(1.15, 1.29, -0.32 + 0.10 * d).lerp(V(1.58, 1.25, -0.3), k);
     pose.t.set(0, 1.005, 0.22);

@@ -1,8 +1,11 @@
-// 〈기억의 거리〉 인물 연구. 얼굴과 표정선은 같은 단면을 쓴다.
+// 〈기억의 거리〉와 〈비가 그친 복도〉의 인물. 얼굴과 표정선은 같은 단면을 쓴다.
 // 머리 좌표계에서 앞은 -Z, 조형 단위는 mm. 버퍼에 넣을 때만 m로 변환한다.
 import * as T from 'three';
+import { corridorHair } from './corridor-hair';
 import { memoryHair } from './memory-hair';
 import { portraitSkin, portraitEyes, portraitOutline } from './memory-palette';
+
+export type Portrait = 0 | 1 | 2 | 'corridor';
 
 type Resources = (T.Material | T.BufferGeometry)[];
 type Point = [number, number, number];
@@ -29,9 +32,13 @@ function section(y: number) {
   return [at(1), at(2), at(3)];
 }
 
-function sculpt(variant: number) {
+function sculpt(variant: Portrait) {
   const bold = variant === 2 ? 1 : variant === 1 ? -1 : 0;
-  const width = (y: number) => section(y)[0] * (1 + bold * 0.055 * ss(-y, 20, 72));
+  const corridor = variant === 'corridor';
+  // 복도 연주자의 관자놀이와 턱 끝은 더 넓다. 귀 뒤와 목이 만나는 부분은 유지한다.
+  const width = (y: number) => section(y)[0] * (corridor
+    ? 1 + .03 * ss(y, -58, -16) + .105 * ss(-y, 50, 90)
+    : 1 + bold * 0.055 * ss(-y, 20, 72));
   const depth = (x: number, y: number) => {
     const [, front, back] = section(y);
     const a = Math.abs(x), u = Math.min(1, a / width(y));
@@ -45,8 +52,11 @@ function sculpt(variant: number) {
       * (1-ss(-y, 22, 38));
     const nose = (8.7 + bold) * G(0, -20, 10.4, 11.5) + 5.7 * G(10, -25, 5.6, 5.6) - 1.1*G(7, -31, 4, 3.6);
     const mouth = 3.7*G(0, -50, 24, 17) - 1.1*G(0,-39,3,6) - .85*G(0,-65,21,7) + 2.4*G(0,-83,25,14);
+    const profile = corridor
+      ? 2.2*G(42,-12,24,16) + 2.9*G(12,-24,6,6) + 2.3*G(0,-49,25,13) + 2.2*G(0,-84,22,12)
+      : 0;
     const plane = z * (1 + (0.16 + 0.04*ss(-y, 20, 85))*u*u);
-    return (front-back)/2 + (front+back)*plane/2 + (orbital+cheek+bridge+nose+mouth)*(1-ss(u,0.8,1));
+    return (front-back)/2 + (front+back)*plane/2 + (orbital+cheek+bridge+nose+mouth+profile)*(1-ss(u,0.8,1));
   };
   return { width, depth };
 }
@@ -103,13 +113,15 @@ function skull(shape: Sculpt, high: boolean) {
 
 // 굵기와 끝이 다른 붓질을 실제 표면 위의 리본으로 만든다.
 // 시야 방향에서 떠 보이지 않도록 각 정점의 깊이를 단면에서 다시 찾는다.
-function features(shape: Sculpt, variant: number, effort: number, release: number, breath: number, blink: number) {
+function features(shape: Sculpt, variant: Portrait, effort: number, release: number, breath: number, blink: number) {
   const eyes: number[] = [], uv: number[] = [], eyesIdx: number[] = [];
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const ink = new T.Color('#251523'), sepia = new T.Color('#8d4242');
-  const reflected = new T.Color('#ef9462'), shine = new T.Color('#ffce84').multiplyScalar(2.2);
-  const point = (x: number, y: number, raise: number): Point => {
-    const [dx,dy,dz] = muscle(x,y,effort,release,breath);
+  const corridor = variant === 'corridor';
+  const ink = new T.Color(corridor ? '#150f21' : '#251523'), sepia = new T.Color(corridor ? '#58243a' : '#8d4242');
+  const reflected = new T.Color(corridor ? '#d77c48' : '#ef9462');
+  const shine = new T.Color(corridor ? '#ffb968' : '#ffce84').multiplyScalar(2.2);
+  const point = (x: number, y: number, raise: number, inhale=breath): Point => {
+    const [dx,dy,dz] = muscle(x,y,effort,release,inhale);
     return [(x+dx)/1000,(y+dy)/1000,-(shape.depth(x,y)+raise+dz)/1000];
   };
   type Brush = (t: number, edge: number) => Point;
@@ -133,18 +145,20 @@ function features(shape: Sculpt, variant: number, effort: number, release: numbe
   }
   for (const side of [-1,1]) {
     // 눈꼬리를 내리고 아래 눈꺼풀을 둥글게 잇는다. 강주에서도 눈매의 경사는 유지한다.
-    const stretch = variant === 1 ? 1.06 : variant === 2 ? .97 : 1;
-    const tilt = (variant === 2 ? -.55 : -1.6) + side*.35;
+    const stretch = corridor ? .965 : variant === 1 ? 1.06 : variant === 2 ? .97 : 1;
+    const tilt = (corridor ? -1.25 : variant === 2 ? -.55 : -1.6) + side*.35;
+    // 복도 연주자의 들숨은 눈썹과 뺨에서 표현한다. 홍채와 눈꺼풀은 함께 밀려나지 않는다.
+    const eyeBreath = corridor ? 0 : breath;
     const eye = (t: number, v: number, offset: number, lift: number) => {
       const arch = Math.sin(PI*t), x = side*(13.2+35.7*t);
       const baseline = 5.6 + tilt*(t-.5) + 1.45*release*arch;
-      const height = 12.5*stretch*(1-.1*effort-.155*release+.065*breath);
+      const height = 12.5*stretch*(1-.1*effort-.155*release+.065*eyeBreath);
       const low = baseline - 6.2*Math.pow(arch,.9)*(.94+.12*t);
       const shut = baseline - 2.9*arch;
       const high = low + height*Math.pow(arch,.73)*(1.02-.04*t);
       const y = lerp(lerp(low,high,v),shut,blink) + offset;
       const cornea = arch*(1.45+1.65*Math.sin(PI*v)*(1-blink));
-      return point(x,y,cornea+lift);
+      return point(x,y,cornea+lift,eyeBreath);
     };
     const columns = 34, rows = 9;
     for (let i=0; i<=columns; i++) {
@@ -160,12 +174,12 @@ function features(shape: Sculpt, variant: number, effort: number, release: numbe
     ribbon(columns,sepia,(s,e)=>eye(s,1,.35 + (3.45+e*.39+1.2*blink)*Math.sin(PI*s),.55));
     ribbon(columns,reflected,(s,e)=>eye(s,0,-1.2-e*.45*Math.sin(PI*s),.50));
     // 눈썹 안쪽에 여백을 두고 끝은 관자놀이를 따라 가늘게 내려간다.
-    const focus = effort*1.35 - breath*2.35 - release*1.85;
-    const crest = (variant === 2 ? 1.9 : .6) + .48*side;
+    const focus = corridor ? effort*1.65 - breath*2.35 - release*2.58 : effort*1.35 - breath*2.35 - release*1.85;
+    const crest = (corridor ? 1.55 : variant === 2 ? 1.9 : .6) + .48*side;
     ribbon(32,ink,(s,e)=>{
-      const thickness = (variant === 2 ? 3.15 : 2.99)*Math.pow(Math.sin(PI*s),.4)*(1.44-.96*s);
+      const thickness = (corridor ? 3.34 : variant === 2 ? 3.15 : 2.99)*Math.pow(Math.sin(PI*s),.4)*(1.44-.96*s);
       const x = 11.8 + 43.5*s - e*thickness*.38;
-      const y = 21.7 + crest + 2.15*Math.sin(PI*s) - 4.5*ss(s,.61,1) - focus*(1-s);
+      const y = 21.7 + crest + (corridor ? 3.1 : 2.15)*Math.sin(PI*s) - 4.5*ss(s,.61,1) - focus*(1-s);
       return point(side*x, y+e*thickness, 1.3);
     },4);
     const S = (color:T.Color, w:number, ...pts:[number,number][]) =>
@@ -173,8 +187,14 @@ function features(shape: Sculpt, variant: number, effort: number, release: numbe
     S(ink,.35,[13,22.5+crest-focus],[20,25.5+crest-focus*.7],[34,25.8+crest-focus*.4]);
     S(sepia,.37,[26,-3.7+release],[36,-4.4+release],[45,-1.7]);
     S(reflected,.64,[30,-6.2],[36,-6],[42,-4.6]);
-    S(new T.Color('#713338'),.93,[4,-29.5],[7,-27.9],[9.8,-27.8],[11.6,-28.9]);
-    S(sepia,.42,[13,-27.5],[14,-25],[13,-22]);
+    if (corridor) {
+      S(new T.Color('#451726'),1.06,[4,-29.5],[8,-27.9],[11,-27.6],[13.1,-28.9]);
+      S(sepia,.52,[14,-27.4],[15.7,-24.7],[15,-22]);
+      S(reflected,.52,[40,-13],[44,-12],[49,-10]);
+    } else {
+      S(new T.Color('#713338'),.93,[4,-29.5],[7,-27.9],[9.8,-27.8],[11.6,-28.9]);
+      S(sepia,.42,[13,-27.5],[14,-25],[13,-22]);
+    }
     S(sepia,.52,[22,-49.1+3*release],[24,-48.5+3*release],[25,-48.8+3*release]);
   }
   stroke(sepia,.49,.76,[-7,8],[-6,-3],[-8,-14],[-9,-18]);
@@ -186,10 +206,10 @@ function features(shape: Sculpt, variant: number, effort: number, release: numbe
     const x = s*2-1, m = Math.pow(1-x*x,.74), a = Math.abs(x);
     const seam = -51.1 + (3.6*release-1.08*effort+2.62)*x*x + .68*x - .36*Math.cos(PI*x*2);
     const gap = .72+1.65*breath-.12*effort;
-    const levels = [3.76+1.14*gauss(a-.28,.17), gap, -gap,-gap-3.38,-gap-4.95];
-    return point(x*(24.8+1.7*release-.48*effort),seam+levels[row]*m, .86+[.5,2.1,2,2.45,.28][row]*m);
+    const levels = corridor ? [5.35+1.34*gauss(a-.28,.17), gap, -gap,-gap-4.8,-gap-6.6] : [3.76+1.14*gauss(a-.28,.17), gap, -gap,-gap-3.38,-gap-4.95];
+    return point(x*((corridor ? 26.1 : 24.8)+1.7*release-.48*effort),seam+levels[row]*m, .86+[.5,2.1,2,2.45,.28][row]*m);
   };
-  const lipColors = ['#a75146','#361727','#d2795e','#b76050'];
+  const lipColors = corridor ? ['#743038','#2b1021','#b05b42','#8d3e35'] : ['#a75146','#361727','#d2795e','#b76050'];
   lipColors.forEach((color,i)=>ribbon(36,new T.Color(color),(s,e)=>lip(s,i+(e>0?0:1))));
   stroke(reflected,.67,3.6,[-3,-53.5-breath],[2,-53.4-breath],[7,-53.7-breath]);
   stroke(sepia,.69,.8,[-8,-60],[-2,-61.4],[5,-61],[9,-60]);
@@ -197,14 +217,15 @@ function features(shape: Sculpt, variant: number, effort: number, release: numbe
 }
 
 // 귀바퀴의 나선과 귓바퀴 안쪽의 오목한 그늘.
-function ears(head: T.Group, out: T.BufferGeometry[], free: Resources) {
+function ears(head: T.Group, out: T.BufferGeometry[], free: Resources, corridor: boolean) {
   const xyz:number[] = [], rgb:number[] = [], triangles:number[] = [];
   for (const s of [-1,1]) {
     // 귀 윗부분은 바깥으로 벌어지고 귓불은 턱 쪽으로 들어간다.
     const vertex = (u:number,v:number,offset:number,color:T.Color) => {
       const x=75+.26*u+.11*v+7.8*Math.sqrt(Math.max(0,1-(u/16)**2-(v/27)**2));
       xyz.push(s*(x+offset)*.001,(v-9)*.001,(6+u+.24*v)*.001);
-      rgb.push(color.r,color.g,color.b);
+      if (corridor) rgb.push(color.r*.56,color.g*.44,color.b*.48);
+      else rgb.push(color.r,color.g,color.b);
     };
     const segments=30, rings=7;
     for(let j=0;j<=rings;j++) {
@@ -257,7 +278,7 @@ function ears(head: T.Group, out: T.BufferGeometry[], free: Resources) {
   }
 }
 
-export function memoryPortrait(head:T.Group,high:boolean,out:T.BufferGeometry[],free:Resources,variant:number) {
+export function buildPortrait(head:T.Group,high:boolean,out:T.BufferGeometry[],free:Resources,variant:Portrait) {
   const shape=sculpt(variant);
   const face=new T.Mesh(skull(shape,high),portraitSkin(variant));
   face.name='pianist-face';
@@ -267,8 +288,9 @@ export function memoryPortrait(head:T.Group,high:boolean,out:T.BufferGeometry[],
   silhouette.morphTargetInfluences=face.morphTargetInfluences;
   head.add(face,silhouette);
   free.push(face.material,face.geometry,silhouette.material);
-  ears(head,out,free);
-  memoryHair(head,high,out,free,variant);
+  ears(head,out,free,variant === 'corridor');
+  if (variant === 'corridor') corridorHair(head,high,out,free);
+  else memoryHair(head,high,out,free,variant);
   const neutral=features(shape,variant,0,0,0,0);
   const poses = [
     features(shape,variant,1,0,0,0), features(shape,variant,0,1,0,0),
@@ -286,11 +308,19 @@ export function memoryPortrait(head:T.Group,high:boolean,out:T.BufferGeometry[],
     geo.setAttribute('position',attr);
     geo.computeBoundingSphere();
     const [e,r,b,c,ce,cr,cb]=poses.map(v=>Float32Array.from(v[key],(x,i)=>x-base[i]));
+    // 윗눈꺼풀이 내려오는 동안 홍채의 아래쪽을 잠시 고정한다.
+    const hold = variant === 'corridor' && key === 'eyes'
+      ? Float32Array.from(base, (_,i) => {
+          const v = neutral.uv[2*Math.floor(i/3)+1];
+          return .55 * ss(v, .09, .33) * (1 - ss(v, .34, .86));
+        }) : undefined;
     return (effort:number,release:number,breath:number,blink:number)=>{
       for (let i=0;i<base.length;i++) {
         const open = effort*e[i]+release*r[i]+breath*b[i];
         const closed = blink ? c[i]+effort*(ce[i]-c[i])+release*(cr[i]-c[i])+breath*(cb[i]-c[i]) : 0;
-        attr.array[i]=base[i]+lerp(open,closed,blink);
+        const cut = blink && hold ? hold[i] : 0;
+        const lid = cut ? clamp((blink-cut)/(1-cut),0,1) : blink;
+        attr.array[i]=base[i]+lerp(open,closed,lid);
       }
       attr.needsUpdate=true;
     };
@@ -306,7 +336,7 @@ export function memoryPortrait(head:T.Group,high:boolean,out:T.BufferGeometry[],
   return (blink:number,effort:number,release:number,breath:number,look=0,focus=0,glance=0)=>{
     eyes.material.uniforms.gaze.value.set(
       lerp(clamp(look*13,-3.4,3.4),-1.65,glance),
-      lerp(-.85 - 1.94*focus + .85*breath,1.12,glance),
+      lerp(-.85 - (variant === 'corridor' ? 1.07 : 1.94)*focus + .85*breath,1.12,glance),
     );
     face.material.uniforms.lamp.value = glance;
     if (lastBlink===blink && lastEffort===effort && lastRelease===release && lastBreath===breath) return;

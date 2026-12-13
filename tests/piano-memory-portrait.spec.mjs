@@ -9,11 +9,17 @@ import { concertCamera } from '../src/works/piano-recital/stage-score.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
 const slug = 'la-rue-des-souvenirs';
-const piece = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
-const stage = STAGING[slug], dir = compileDirection(piece, stage);
+const loadPiece = key => readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + key + '.json', import.meta.url))));
+const piece = loadPiece(slug);
+const stage = STAGING[slug];
 const last = Math.max(...piece.notes.map(n => n.t + n.d));
 
 function fixture(portrait, high, comic = true) {
+  const key = portrait === 'corridor' ? 'after-the-rain-corridor' : slug;
+  const stage = STAGING[key];
+  const piece = loadPiece(key);
+  const dir = compileDirection(piece, stage);
+  const last = Math.max(...piece.notes.map(n => n.t + n.d));
   const mats = new Materials();
   const man = new Pianist({ ...stage.look, portrait }, mats, piece, high, undefined, undefined,
     dir.expression, comic ? stage.comic : undefined);
@@ -24,94 +30,99 @@ function fixture(portrait, high, comic = true) {
     man.update(t, 1 / 60, restAt(t, last, dir.expression), visualPedalAt(piece, t, last), opts);
     man.root.updateMatrixWorld(true);
   }
-  return { update, mesh, face, eyes, hair, dispose() { man.dispose(); mats.dispose(); } };
+  return { update, mesh, face, eyes, hair, stage, piece, dir, last, dispose() { man.dispose(); mats.dispose(); } };
 }
 
-test('기억의 거리에서 움직이는 목이 턱과 셔츠 깃 안으로 이어진다', () => {
-  for (const high of [false, true]) {
-    const { update, face, mesh, dispose } = fixture(stage.look.portrait, high);
-    const neck = mesh('portrait-neck'), shirt = mesh('portrait-shirt');
-    try {
-      for (const t of [-1.14, 114.63, 126.3, last + 1.5]) {
-        update(t);
-        neck.computeBoundingSphere();
-        // 목뼈 위 34mm(옷깃 안)부터 두상 중심 아래 45mm(턱 안)까지 양옆에서 잰다.
-        // 중심선 앞뒤 20mm에서 현재 표정과 스키닝이 적용된 삼각형을 검사한다.
-        for (const z of [-0.02, 0.02]) {
-          const base = mesh('neck').localToWorld(new Vector3(0, 0.034, -z));
-          const jaw = face.localToWorld(new Vector3(0, -0.045, z));
-          for (const side of [-1, 1]) {
-            const inward = new Vector3(-side, 0, 0).transformDirection(face.matrixWorld);
-            const ray = new Raycaster(undefined, inward, 0, 0.15);
-            for (let i = 0; i <= 10; i++) {
-              ray.ray.origin.lerpVectors(base, jaw, i / 10).addScaledVector(inward, -0.15);
-              const at = `t=${t}, z=${z}, side=${side}, section=${i}`;
-              const skin = ray.intersectObject(neck, false)[0];
-              expect(skin, at).toBeDefined();
-              if (i === 0 || i === 10) {
-                // 양 끝에서 피부가 바깥 표면보다 최소 1mm 안에 들어가야 절단면이 보이지 않는다.
-                const outer = ray.intersectObject(i === 0 ? shirt : face, false)[0];
-                expect(outer, at).toBeDefined();
-                expect(skin.distance - outer.distance, at).toBeGreaterThan(0.001);
+for (const portrait of [0, 'corridor']) {
+  const name = portrait === 0 ? '기억의 거리' : '비가 그친 복도';
+  const samples = portrait === 0 ? [-1.14, 114.63, 126.3, last + 1.5] : [-1.14, 50.5, 53.72, loadPiece('after-the-rain-corridor').length + 1.5];
+  test(name + '에서 움직이는 목이 턱과 셔츠 깃 안으로 이어진다', () => {
+    for (const high of [false, true]) {
+      const { update, face, mesh, dispose } = fixture(portrait, high);
+      const neck = mesh('portrait-neck'), shirt = mesh('portrait-shirt');
+      try {
+        for (const t of samples) {
+          update(t);
+          neck.computeBoundingSphere();
+          // 목뼈 위 34mm(옷깃 안)부터 두상 중심 아래 45mm(턱 안)까지 양옆에서 잰다.
+          // 중심선 앞뒤 20mm에서 현재 표정과 스키닝이 적용된 삼각형을 검사한다.
+          for (const z of [-0.02, 0.02]) {
+            const base = mesh('neck').localToWorld(new Vector3(0, 0.034, -z));
+            const jaw = face.localToWorld(new Vector3(0, -0.045, z));
+            for (const side of [-1, 1]) {
+              const inward = new Vector3(-side, 0, 0).transformDirection(face.matrixWorld);
+              const ray = new Raycaster(undefined, inward, 0, 0.15);
+              for (let i = 0; i <= 10; i++) {
+                ray.ray.origin.lerpVectors(base, jaw, i / 10).addScaledVector(inward, -0.15);
+                const at = `t=${t}, z=${z}, side=${side}, section=${i}`;
+                const skin = ray.intersectObject(neck, false)[0];
+                expect(skin, at).toBeDefined();
+                if (i === 0 || i === 10) {
+                  // 양 끝에서 피부가 바깥 표면보다 최소 1mm 안에 들어가야 절단면이 보이지 않는다.
+                  const outer = ray.intersectObject(i === 0 ? shirt : face, false)[0];
+                  expect(outer, at).toBeDefined();
+                  expect(skin.distance - outer.distance, at).toBeGreaterThan(0.001);
+                }
               }
             }
           }
         }
+      } finally {
+        dispose();
       }
-    } finally {
-      dispose();
     }
-  }
-});
+  });
 
-test('뒤와 양쪽 사선에서 목덜미와 뒤통수의 겉면이 꺾이거나 다시 돌출되지 않는다', () => {
-  for (const high of [false, true]) {
-    const { update, mesh, face, dispose } = fixture(stage.look.portrait, high);
-    const neck = mesh('portrait-neck');
-    try {
-      for (const t of [-1.14, 114.63, 126.3, last + 1.5]) {
-        update(t);
-        neck.computeBoundingSphere();
-        for (const deg of [-75, -60, -45, -30, 0, 30, 45, 60, 75]) {
-          const at = `뒤에서 ${deg}°, ${t}s, high=${high}`;
-          const a = deg * Math.PI / 180;
-          const outward = new Vector3(Math.sin(a), 0, Math.cos(a)).transformDirection(face.matrixWorld);
-          const ray = new Raycaster(undefined, outward.clone().negate(), 0, 0.15);
-          const hit = obj => (ray.intersectObject(obj, false)[0]?.distance ?? Infinity) * 1000;
-          const radius = [];
-          let onHead = false, buried = -Infinity;
-          for (let y = -90; y <= -28; y++) {
-            // 꼭짓점과 일치하지 않게 중심을 0.02mm 비켜, 드러나는 피부의 깊이를 1mm 간격으로 잰다.
-            ray.ray.origin.set(0.00002, y / 1000, 0).applyMatrix4(face.matrixWorld).addScaledVector(outward, 0.15);
-            const head = hit(face), nape = hit(neck);
-            if (Number.isFinite(nape)) buried = nape - head;
-            if (nape < head && onHead) throw Error(at + ' 목이 뒤통수를 뚫고 나옴 ' + y);
-            onHead = head < nape;
-            radius.push(150 - Math.min(head, nape));
+  test(name + ' 뒤와 양쪽 사선에서 목덜미와 뒤통수의 겉면이 꺾이거나 다시 돌출되지 않는다', () => {
+    for (const high of [false, true]) {
+      const { update, mesh, face, dispose } = fixture(portrait, high);
+      const neck = mesh('portrait-neck');
+      try {
+        for (const t of samples) {
+          update(t);
+          neck.computeBoundingSphere();
+          for (const deg of [-75, -60, -45, -30, 0, 30, 45, 60, 75]) {
+            const at = `뒤에서 ${deg}°, ${t}s, high=${high}`;
+            const a = deg * Math.PI / 180;
+            const outward = new Vector3(Math.sin(a), 0, Math.cos(a)).transformDirection(face.matrixWorld);
+            const ray = new Raycaster(undefined, outward.clone().negate(), 0, 0.15);
+            const hit = obj => (ray.intersectObject(obj, false)[0]?.distance ?? Infinity) * 1000;
+            const radius = [];
+            let onHead = false, buried = -Infinity;
+            for (let y = -90; y <= -28; y++) {
+              // 꼭짓점과 일치하지 않게 중심을 0.02mm 비켜, 드러나는 피부의 깊이를 1mm 간격으로 잰다.
+              ray.ray.origin.set(0.00002, y / 1000, 0).applyMatrix4(face.matrixWorld).addScaledVector(outward, 0.15);
+              const head = hit(face), nape = hit(neck);
+              if (Number.isFinite(nape)) buried = nape - head;
+              if (nape < head && onHead) throw Error(at + ' 목이 뒤통수를 뚫고 나옴 ' + y);
+              onHead = head < nape;
+              radius.push(150 - Math.min(head, nape));
+            }
+            expect(Math.min(...radius), at).toBeGreaterThan(20);
+            expect(buried, at + ' 목 끝단 매입 깊이(mm)').toBeGreaterThan(2);
+            // 3mm씩 양쪽에서 잰 기울기 변화. 직선으로 이어 붙인 목과 턱의 경계는 최대 45°였다.
+            let bend = 0, step = 0;
+            for (let i = 1; i < radius.length; i++) {
+              step = Math.max(step, Math.abs(radius[i] - radius[i - 1]));
+              if (i < 3 || i + 3 >= radius.length) continue;
+              const before = Math.atan2(radius[i] - radius[i - 3], 3);
+              const after = Math.atan2(radius[i + 3] - radius[i], 3);
+              bend = Math.max(bend, Math.abs(after - before) * 180 / Math.PI);
+            }
+            expect(step, at + ' 최대 깊이 변화(mm)').toBeLessThan(2);
+            expect(bend, at + ' 최대 꺾임(°)').toBeLessThan(25);
           }
-          expect(Math.min(...radius), at).toBeGreaterThan(20);
-          expect(buried, at + ' 목 끝단 매입 깊이(mm)').toBeGreaterThan(2);
-          // 3mm씩 양쪽에서 잰 기울기 변화. 직선으로 이어 붙인 목과 턱의 경계는 최대 45°였다.
-          let bend = 0, step = 0;
-          for (let i = 1; i < radius.length; i++) {
-            step = Math.max(step, Math.abs(radius[i] - radius[i - 1]));
-            if (i < 3 || i + 3 >= radius.length) continue;
-            const before = Math.atan2(radius[i] - radius[i - 3], 3);
-            const after = Math.atan2(radius[i + 3] - radius[i], 3);
-            bend = Math.max(bend, Math.abs(after - before) * 180 / Math.PI);
-          }
-          expect(step, at + ' 최대 깊이 변화(mm)').toBeLessThan(2);
-          expect(bend, at + ' 최대 꺾임(°)').toBeLessThan(25);
         }
+      } finally {
+        dispose();
       }
-    } finally {
-      dispose();
     }
-  }
-});
+  });
+}
 
-test('기억의 거리만 새 얼굴을 사용하고 코믹 모드를 끄면 기존 모델로 돌아간다', () => {
-  expect(Object.keys(STAGING).filter(k => STAGING[k].look.portrait !== undefined)).toEqual([slug]);
+test('기억의 거리의 세 시안을 복도와 구분하고 코믹 모드를 끄면 기존 모델로 돌아간다', () => {
+  expect(Object.keys(STAGING).filter(k => typeof STAGING[k].look.portrait === 'number')).toEqual([slug]);
+  expect(STAGING['after-the-rain-corridor'].look.portrait).toBe('corridor');
   expect(stage.look.portrait).toBe(0);
   const normal = fixture(0, false, false);
   expect(normal.face.geometry.morphAttributes.position).toBeUndefined();
@@ -151,24 +162,29 @@ test('세 시안의 두상과 시선, 눈 감기, 중간 탐색과 동작 줄이
   }
 });
 
-test('45마디 클로즈업에서 카메라가 물러나는 동안 가로와 세로 모두 얼굴이 프레임 안에 남는다', () => {
-  const { update, face, dispose } = fixture(0, true);
-  for (const aspect of [390 / 844, 16 / 9]) {
-    const camera = new PerspectiveCamera(36, aspect, 0.02, 80);
-    for (const t of [125.3, 126.3, 128.5, 130, 133.1]) {
-      update(t);
-      const { pose, cue } = concertCamera(dir, stage.prop, t, last, aspect, handCenterAt(piece, t), false);
-      expect(cue.bar).toBe(45);
-      camera.position.copy(pose.p);
-      camera.lookAt(pose.t);
-      camera.fov = pose.fov;
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld(true);
-      for (const pt of [[0, .135, 0], [0, -.107, -.067], [.08, 0, 0], [-.08, 0, 0], [0, -.021, -.112]]) {
-        const { x, y, z } = face.localToWorld(new Vector3(...pt)).project(camera);
-        expect(Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), aspect + ' @ ' + t + ' / ' + pt).toBeLessThan(1);
+for (const [portrait, bar, times] of [
+  [0, 45, [125.3, 126.3, 128.5, 130, 133.1]],
+  ['corridor', 27, [53.2, 53.72, 54.5, 55.7, 57.23]],
+]) {
+  test(bar + '마디 클로즈업에서 카메라가 물러나는 동안 가로와 세로 모두 얼굴이 프레임 안에 남는다', () => {
+    const { update, face, stage, piece, dir, last, dispose } = fixture(portrait, true);
+    for (const aspect of [390 / 844, 16 / 9]) {
+      const camera = new PerspectiveCamera(36, aspect, 0.02, 80);
+      for (const t of times) {
+        update(t);
+        const { pose, cue } = concertCamera(dir, stage.prop, t, last, aspect, handCenterAt(piece, t), false);
+        expect(cue.bar).toBe(bar);
+        camera.position.copy(pose.p);
+        camera.lookAt(pose.t);
+        camera.fov = pose.fov;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        for (const pt of [[0, .135, 0], [0, -.107, -.067], [.08, 0, 0], [-.08, 0, 0], [0, -.021, -.112]]) {
+          const { x, y, z } = face.localToWorld(new Vector3(...pt)).project(camera);
+          expect(Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), aspect + ' @ ' + t + ' / ' + pt).toBeLessThan(1);
+        }
       }
     }
-  }
-  dispose();
-});
+    dispose();
+  });
+}

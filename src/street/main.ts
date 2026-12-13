@@ -166,6 +166,7 @@ let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
   if (root.dataset.ready) root.dataset.mode = m;
+  if (m === 'venue' || m === 'arcade') world.clearMemoryLamp();
   if (m === 'front' || m === 'venue' || m === 'arcade') speech?.clear(performance.now() / 1000);
 };
 let world!: StreetWorld;
@@ -1298,10 +1299,11 @@ function leaveVenue(fromHistory = false) {
     curtain.classList.add('on');
     void curtain.offsetWidth;
   }
+  const endedSlug = room.endedSlug;
   room.close();
   // 나올 때 적은 이어 보기 자리를 입장 버튼에 보인다
   syncDoor();
-  world.leaveRoom();
+  world.leaveRoom(endedSlug);
   root.dataset.render = raf ? 'on' : 'off';
   sound.pause(false);
   root.classList.remove('inside');

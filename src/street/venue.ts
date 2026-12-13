@@ -151,6 +151,10 @@ export class VenueRoom {
   get playing() {
     return this.phase === 'playing';
   }
+  /** 지금 끝 화면에서 나가는 작품만 해당한다. 다시 보기·탐색·다음 작품으로 넘어가면 끝 기록을 물려주지 않는다. */
+  get endedSlug() {
+    return this.phase === 'ended' && this.stamped ? this.work?.slug : undefined;
+  }
   get failed() {
     return this.phase === 'error';
   }

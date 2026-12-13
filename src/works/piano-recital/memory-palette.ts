@@ -1,6 +1,7 @@
 // 황혼의 앰버 주광과 보라색 반사광. 망점과 해칭은 얼굴 표면에 붙이고,
 // 모양이 한 화소보다 작아질 때는 평균색으로 수렴시킨다.
 import * as T from 'three';
+import type { Portrait } from './memory-face';
 
 // 얼굴 좌표계(mm)에서 목과 뒤통수의 명암을 한 번에 정의한다.
 // 턱 아래와 머리카락 밑의 그림자는 서로 이어지며 목덜미에 가로선이 남지 않는다.
@@ -19,13 +20,18 @@ const nape = /* glsl */ `
     float shade = max(jaw,hair);
     // 뒷머리가 끝나는 부분에 얕은 그림자를 남긴다.
     shade = max(shade, .94 * back * smoothstep(-88.,-57.,p.y));
-    return mix(skin,shadow,shade);
+    #ifdef CORRIDOR
+      return mix(skin,shadow,shade)*vec3(.56,.53,.60);
+    #else
+      return mix(skin,shadow,shade);
+    #endif
   }`;
 
-export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3) {
+export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3, variant: Portrait) {
   // 두상과 같은 원점과 Y축 회전으로 변환한 뒤, 피부에 고정된 좌표를 스키닝 전에 읽는다.
   const toHead = bindHead.clone().multiply(new T.Matrix4().makeTranslation(offset)).invert();
   return new T.ShaderMaterial({
+    defines: variant === 'corridor' ? { CORRIDOR: 1 } : {},
     uniforms: { toHead: { value: toHead } },
     vertexShader: /* glsl */ `
       #include <common>
@@ -51,9 +57,10 @@ export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3) {
   });
 }
 
-export function portraitSkin(variant: number) {
+export function portraitSkin(variant: Portrait) {
   return new T.ShaderMaterial({
-    uniforms: { lamp: { value: 0 }, warmth: { value: [0.5, 1, 0][variant] } },
+    defines: variant === 'corridor' ? { CORRIDOR: 1 } : {},
+    uniforms: { lamp: { value: 0 }, warmth: { value: variant === 'corridor' ? 0 : [0.5, 1, 0][variant] } },
     vertexShader: /* glsl */ `
       #include <common>
       #include <morphtarget_pars_vertex>
@@ -102,6 +109,12 @@ export function portraitSkin(variant: number) {
         vec3 shadow = mix(vec3(.266,.081,.115),vec3(.328,.102,.092),warmth);
         vec3 honey = mix(vec3(.602,.211,.145),vec3(.7,.256,.153),warmth);
         vec3 sun = vec3(1.02,.485,.272);
+        #ifdef CORRIDOR
+          violet = vec3(.045,.014,.039);
+          shadow = vec3(.143,.040,.044);
+          honey = vec3(.368,.116,.057);
+          sun = vec3(.75,.310,.115);
+        #endif
         vec3 c = mix(violet,shadow,band(L,-.23));
         c = mix(c,honey,band(L,.25));
         c = mix(c,sun,band(L,.75));
@@ -117,8 +130,14 @@ export function portraitSkin(variant: number) {
         c *= 1. - .41*fade*hatch*(1.-band(L,-.04));
         // 일러스트의 끊긴 테두리광
         float edge = 1. - max(0.,dot(W,normalize(eye)));
-        c += mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08)) *
-             band(edge,.73)*smoothstep(-.5,.35,N.y+.41*abs(N.x));
+        #ifdef CORRIDOR
+          // 아치창 쪽의 푸른 반사광과 무대의 따뜻한 테두리.
+          vec3 rim = mix(vec3(.095,.38,.58),vec3(1.25,.51,.11),band(N.x,.08));
+          c += vec3(.028,.06,.125) * smoothstep(.35,.97,-N.x) * front;
+        #else
+          vec3 rim = mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08));
+        #endif
+        c += rim*band(edge,.73)*smoothstep(-.5,.35,N.y+.41*abs(N.x));
         // 고개를 들어 가로등을 보면 볼과 콧등에 호박빛이 닿는다.
         float light = dot(W,normalize(vec3(-.76,.32,-.60)));
         c += lamp * vec3(.40,.16,.045) * smoothstep(.28,.94,light) * front * (1.-.8*hair);
@@ -132,12 +151,13 @@ export function portraitSkin(variant: number) {
   });
 }
 
-export function portraitEyes(variant: number) {
+export function portraitEyes(variant: Portrait) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
       gaze: { value: new T.Vector2() },
-      iris: { value: new T.Color(['#945032','#ae6c38','#516480'][variant]) },
+      irisScale: { value: variant === 'corridor' ? 1.095 : 1 },
+      iris: { value: new T.Color(variant === 'corridor' ? '#78422a' : ['#945032','#ae6c38','#516480'][variant]) },
     },
     vertexShader: /* glsl */ `
       varying vec2 xy;
@@ -150,10 +170,11 @@ export function portraitEyes(variant: number) {
     fragmentShader: /* glsl */ `
       uniform vec2 gaze;
       uniform vec3 iris;
+      uniform float irisScale;
       varying vec2 xy;
       varying float lid;
       void main(){
-        vec2 p = xy - gaze;
+        vec2 p = (xy - gaze) / irisScale;
         float radius = length(p);
         float px = clamp(.55*fwidth(radius),.12,1.2);
         vec3 ink = vec3(.017,.006,.016);

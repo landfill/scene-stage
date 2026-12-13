@@ -11,6 +11,9 @@ const WARM = new THREE.Color('#ffc078');
 const NEON_RED = new THREE.Color('#ff3355');
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
+/** 가로등 갓 바로 밑의 발광면 중심 */
+export const lampHead = ({ x, z, arm }: (typeof LAMPS)[number]) => V(x + arm * 0.95, 4.868, z);
+
 export interface PropTex {
   banners: THREE.Texture[];
   chalk: THREE.Texture;
@@ -79,14 +82,15 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   // ── 가로등 ──────────────────────────────────────────────
   for (const L of LAMPS) {
     const { x, z, arm } = L;
-    const hx = x + arm * 0.95;
+    const head = lampHead(L);
+    const hx = head.x;
     b.put('steel', new THREE.CylinderGeometry(0.17, 0.21, 0.5, 16), new THREE.Matrix4().setPosition(x, 0.25, z));
     b.put('steel', new THREE.CylinderGeometry(0.055, 0.075, 4.6, 12), new THREE.Matrix4().setPosition(x, 2.8, z));
     b.put('steel', new THREE.CylinderGeometry(0.07, 0.055, 0.12, 12), new THREE.Matrix4().setPosition(x, 5.16, z));
     b.put('steel', rod(V(x, 5.0, z), V(hx, 4.98, z), 0.035));
     b.put('steel', rod(V(x, 4.7, z), V(x + arm * 0.5, 4.99, z), 0.018));
     b.put('steel', box(0.62, 0.11, 0.26), new THREE.Matrix4().setPosition(hx, 4.93, z));
-    b.put('lampHot', box(0.52, 0.012, 0.18), new THREE.Matrix4().setPosition(hx, 4.868, z));
+    b.put('lampHot', box(0.52, 0.012, 0.18), new THREE.Matrix4().setPosition(head));
     // 실제 빛을 쓰는 등(그림자 등, 높음)은 빛 무늬 없이 그 빛이 바닥을 밝힌다(둘이 겹치면 바닥이 하얗게 뜨고 그림자가 묻힌다)
     if (!(L.shadow && high)) b.put('pool', glowQuad(5.4, 5.4, WARM, 0.5, true), new THREE.Matrix4().setPosition(hx, 0.011, z));
     b.put('haze', new THREE.CylinderGeometry(0.12, 1.9, 4.75, 24, 1, true), new THREE.Matrix4().setPosition(hx, 4.86 - 2.375, z));
