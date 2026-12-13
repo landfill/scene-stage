@@ -442,19 +442,20 @@ src/
 
 ## 작품 등록
 
-1. 세로 표지를 `public/covers/`에 추가하고 `node scripts/covers-webp.mjs`로 거리용 WebP를 만들어 함께 커밋(배포 빌드에는 cwebp가 없음)
+1. 세로 표지를 `public/covers/`에 추가
 2. [작품 데이터](src/data/works.json)에 레코드 추가
    - 고유한 `id`, 영문 소문자·숫자·하이픈으로 된 `slug`
    - `category`: `music`(오늘의 음악), `scene`(오늘의 장면) 중 하나
    - `venue`: 거리에서 걸릴 건물. `hall`(88번가 피아노홀: 피아노 독주), `bar`(12번가 재즈바: 그 밖의 음악), `cinema`(극장: 영화), `gallery`(갤러리: 전시) 중 하나
 3. 필드 작성: 제목, 부제, 아티스트 또는 원작, 소개, 뒷면 한 줄(`backline`), 태그, 표지 경로와 대체 설명, 옆면 제목(`spine`), 포장 색(`ink`, `paper`), 상영 시간(초, `runtime`)
 4. `experienceType`은 `embedded`, `originalUrl`은 원본 서비스의 HTTPS 주소
-5. 선반 구조는 테이프 수와 관계없이 유지
+5. `node scripts/covers-webp.mjs`로 거리용 WebP를 만들어 함께 커밋(작품 데이터에 적힌 표지 경로만 변환하므로 레코드를 다 채운 뒤에 돌림, 배포 빌드에는 cwebp가 없음)
+6. 선반 구조는 테이프 수와 관계없이 유지
    - 칸은 꽂힌 테이프만큼만 자리를 차지하고, 한 단에 들어가면 나란히 서며 넘치면 다음 단으로 내려감
    - 한 칸이 단보다 길어지면 그 칸을 옆으로 밀어 넘김
-6. `src/works/{slug}/`에 `mount`를 내보내는 모듈을 만들고 [등록부](src/works/index.ts)에 연결
-7. 작품 데이터에 거리용 부분 글꼴에 없는 글자가 생기면 `node scripts/street-fonts.mjs`로 다시 만들어 커밋(fonttools 필요, 배포 빌드에는 없음)
-8. `npm run build`로 검사 및 생성
+7. `src/works/{slug}/`에 `mount`를 내보내는 모듈을 만들고 [등록부](src/works/index.ts)에 연결
+8. 작품 데이터에 거리용 부분 글꼴에 없는 글자가 생기면 `node scripts/street-fonts.mjs`로 다시 만들어 커밋(fonttools 필요, 배포 빌드에는 없음)
+9. `npm run build`로 검사 및 생성
    - 검사: ID, slug, 관련 작품, 표지와 거리용 WebP, 부분 글꼴에 작품 글자가 모두 있는지, 주소, 건물 경로와 `vercel.json` 옛 주소 리다이렉트(WebP나 작품 글자가 빠지면 빌드가 멈춤)
    - 생성: 거리 `/works/{slug}`, `/works/{slug}/play`와 건물 주소, 비디오 가게 `/video/works/{slug}`, `/video/works/{slug}/play` HTML
 
