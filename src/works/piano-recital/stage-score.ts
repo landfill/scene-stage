@@ -121,6 +121,38 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
       pose.p.lerp(pose.t, 1 - narrow);
       pose.fov = 39 + 15 * k;
     }
+  } else if (kind === 'letter' && cue.bar === 33 && cue.shot === 'lid') {
+    // 봉투에서 압화까지 천천히 다가간 뒤 다음 악구에서 표정을 받는다.
+    pose.p.set(.735, 1.265, -.053);
+    pose.t.set(.55 + .015 * k, .963, -.375 - .008 * k);
+    pose.p.lerp(pose.t, -.27 * (1 - d));
+    pose.fov = Math.max(28, 360 / Math.PI * Math.atan(.30 / aspect));
+  } else if ((kind === 'lamp' && (cue.bar === 29 || (cue.bar === 28 && u > .74))) ||
+             (kind === 'bells' && cue.bar === 9) || (kind === 'letter' && cue.bar === 35) ||
+             (kind === 'window' && cue.bar === 33)) {
+    // 눈높이에서 시작해 다음 호흡에 양손까지 물러난다. 종을 보는 눈길은 왼편에서 받는다.
+    const pull = cue.bar === 28 ? 0 : ss(u, .2, .49);
+    const side = kind === 'bells' || kind === 'window' ? -1 : 1;
+    pose.p.set(side * (.51 + .19 * k), 1.195, -.205 - .135 * k)
+      .lerp(V(side * (1.44 + 1.01 * k), 1.21, .065), pull);
+    pose.t.set(-.036 + .018 * k, 1.164, .25 + .068 * k).lerp(V(0, 1.067, .075 - .048 * k), pull);
+    pose.p.lerp(pose.t, 1 - Math.max(1, .455 / aspect));
+    pose.fov = 33 + 4 * pull + 17 * k;
+  } else if ((kind === 'lamp' || kind === 'window' || kind === 'bells') && cue.shot === 'hero') {
+    // 창과 피아노를 잇는 대각선. 짧은 자동 큐 경계에서도 같은 속도로 이동한다.
+    const progress = ss(m, 0, lastNote);
+    pose.p.set(3.56 + .36 * progress, 1.07, 1.75).lerp(V(3.55, 1.25, 1.85), k);
+    pose.t.set(-.62, 1.13, -.51).lerp(V(-.34, 1.07, -.16), k);
+    pose.fov = 38 + 10 * k;
+    // 긴 세로 화면에서도 좌측 종과 창가의 등이 잘리지 않게 한 걸음 물러선다.
+    pose.t.z += (kind === 'bells' ? .30 : kind === 'lamp' ? .20 : .09) * k;
+    if (kind === 'bells' || kind === 'lamp') pose.p.lerp(pose.t, -.11 * k);
+    if (cue.role === 'coda') pose.p.lerp(pose.t, .13 - .25 * d - .08 * k);
+    if (kind === 'window' && cue.bar === 35) {
+      pose.t.y += .18;
+      pose.p.lerp(pose.t, .21 - .07 * d - .15 * k);
+      pose.t.z += .12 * k;
+    }
   } else if (cue.shot === 'profile') {
     pose.p.set(1.15, 1.29, -0.32 + 0.10 * d).lerp(V(1.58, 1.25, -0.3), k);
     pose.t.set(0, 1.005, 0.22);

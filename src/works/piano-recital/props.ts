@@ -1,10 +1,13 @@
 // 곡마다 무대에 더하는 소품 하나와 그 빛(#113). 같은 공연장이라도 들어가면 곡이 바뀐 것을 알 수 있게 한다.
-// · 편지(볕이 접힌 편지): 피아노 뚜껑 앞쪽 판 위에 접힌 편지와 봉투, 그 위로 맺힌 작은 빛
+// · 편지(볕이 접힌 편지): 고음부 위 원목 받침에서 펼쳐지는 편지와 압화
 // · 등(창가의 등불): 연주자 왼쪽 뒤에 선 스탠드 등. 갓 안이 빛나고 둘레를 데운다
-// · 창살 빛(창가에 접어 둔 햇살): 무대 뒤 벽에 비스듬히 떨어진 창틀 무늬 빛
-// · 종(저녁 종소리): 피아노 뒤쪽 높이 매단 종 셋. 소리가 커지면 아주 조금 흔들린다
+// · 창살 빛(창가에 접어 둔 햇살): 나뭇가지 아래로 제비 한 쌍이 날아가는 아침
+// · 종(저녁 종소리): 피아노 뒤쪽 높이 매단 종 셋. 악구에 맞춰 종과 추가 다른 속도로 흔들린다
 // · 가로등과 황혼의 거리, 왈츠의 커튼과 햇살, 복도의 빗방울은 각 곡 전용 세트로 만든다.
 import { buildWaltzWindow } from './waltz-window';
+import { buildMorningWindow } from './morning-window';
+import { buildNightWindow } from './night-window';
+import { buildFoldedLetter } from './folded-letter';
 import { buildMemoryStreet } from './memory-street';
 import { buildRainReflections } from './rain-reflections';
 import type { Piece } from './piece';
@@ -37,20 +40,6 @@ function poolTex() {
     g.fillRect(0, 0, 128, 128);
   });
 }
-/** 물웅덩이: 가장자리가 고르지 않게 흐려지는 납작한 얼룩 */
-function windowTex() {
-  return canvasTex(256, 256, (g) => {
-    g.filter = 'blur(5px)';
-    g.fillStyle = '#fff';
-    const pad = 22,
-      bar = 12,
-      cols = 2,
-      rows = 3;
-    const cw = (256 - pad * 2 - bar * (cols - 1)) / cols,
-      ch = (256 - pad * 2 - bar * (rows - 1)) / rows;
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) g.fillRect(pad + i * (cw + bar), pad + j * (ch + bar), cw, ch);
-  });
-}
 /** 바닥(마루)에 눕힌 더하기 합성 빛 판 */
 function floorLight(map: THREE.Texture, color: THREE.ColorRepresentation, w: number, h: number, opacity: number) {
   const m = new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -76,14 +65,21 @@ function bellGeo(r: number) {
     [0.74, 0.08],
     [0.8, 0.0],
     [0.72, 0.0],
+    [0.57, 0.15],
+    [0.39, 0.60],
+    [0.30, 0.83],
+    [0, 0.92],
   ].map(([x, y]) => new THREE.Vector2(x * r, y * r * 1.25 - r * 1.25));
-  return new THREE.LatheGeometry(pts, 14);
+  return new THREE.LatheGeometry(pts.reverse(), 28);
 }
 
 export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | undefined, mood: Mood, high: boolean, piece: Piece): SetPiece {
   if (kind === 'waltz') return buildWaltzWindow(scene, high);
   if (kind === 'puddles') return buildRainReflections(scene, high, piece);
-  const street = kind === 'streetlamp' ? buildMemoryStreet(scene, high) : undefined;
+  if (kind === 'window') return buildMorningWindow(scene, high);
+  if (kind === 'letter') return buildFoldedLetter(scene, high);
+  const backdrop = kind === 'streetlamp' ? buildMemoryStreet(scene, high)
+    : kind === 'lamp' ? buildNightWindow(scene, high) : undefined;
   const g = new THREE.Group();
   scene.add(g);
   const textures: THREE.Texture[] = [];
@@ -104,45 +100,12 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
   const on = (b: Beat) => 0.35 + 0.65 * b.stage;
 
   switch (kind) {
-    case 'letter': {
-      // 뚜껑 앞쪽 판(높이 0.93m) 위, 보면대 오른쪽 끝과 케이스 모서리 사이. 객석에서 보인다
-      const paper = mats.get('#f6ecd6', 'paper');
-      const env = mats.get('#e8d4ac', 'paper');
-      const at = V(0.56, 0.935, -0.42);
-      const letter = new THREE.Group();
-      letter.position.copy(at);
-      letter.rotation.y = 0.5;
-      // 봉투(바닥에 납작)와 그 위에 반쯤 펼쳐 둔 편지(두 장이 접힌 선에서 꺾인다)
-      const e = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.12).rotateX(-Math.PI / 2), env);
-      e.position.set(-0.03, 0.001, 0.02);
-      e.rotation.y = -0.25;
-      const flap = new THREE.Mesh(new THREE.CircleGeometry(0.07, 3).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), env);
-      flap.position.set(-0.03, 0.002, -0.01);
-      flap.rotation.y = -0.25;
-      const half = new THREE.PlaneGeometry(0.15, 0.1).translate(0, 0.05, 0);
-      const a = new THREE.Mesh(half, paper);
-      a.rotation.x = -Math.PI / 2;
-      a.position.set(0.03, 0.006, 0.0);
-      const b2 = new THREE.Mesh(half.clone(), paper);
-      b2.rotation.x = -Math.PI / 2 + 0.55;
-      b2.position.set(0.03, 0.006, -0.1);
-      letter.add(e, flap, a, b2);
-      letter.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-      g.add(keep(letter));
-      // 편지 위에 맺힌 작은 빛
-      const pt = tex(poolTex());
-      const glow = keep(floorLight(pt, mood.key, 0.55, 0.55, 0.35));
-      glow.position.set(at.x, at.y + 0.002, at.z);
-      g.add(glow);
-      update = (b) => ((glow.material as THREE.MeshBasicMaterial).opacity = 0.35 * on(b));
-      break;
-    }
     case 'lamp': {
       // 연주자 왼쪽 뒤(객석에서 보면 연주자 너머)에 선 스탠드 등
       const metal = mats.get('#2a221c', 'metal');
       const shade = new THREE.MeshStandardMaterial({ color: '#f4d6a0', emissive: '#ffb058', emissiveIntensity: 1.4, side: THREE.DoubleSide, roughness: 0.9 });
       own.push(shade);
-      const at = V(-1.5, 0, -0.3);
+      const at = V(-1.5, 0, .24);
       const lamp = new THREE.Group();
       lamp.position.copy(at);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 14), metal);
@@ -172,53 +135,61 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
       };
       break;
     }
-    case 'window': {
-      // 무대 뒤 벽(나무 살)에 떨어진 창틀 무늬 빛. 창은 객석 쪽 위에 있어 빛이 비스듬히 기운다
-      const wt = tex(windowTex());
-      const m = new THREE.MeshBasicMaterial({ map: wt, color: mood.key, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-      const geo = new THREE.PlaneGeometry(1.5, 1.9).applyMatrix4(new THREE.Matrix4().makeShear(0.35, 0, 0, 0, 0, 0));
-      const w = keep(new THREE.Mesh(geo, m));
-      w.position.set(-3.4, 1.35, -1.8);
-      w.lookAt(1.1, 1.35, 0.7);
-      w.renderOrder = 2;
-      g.add(w);
-      update = (b) => (m.opacity = 0.5 * on(b) * (0.94 + 0.06 * b.level));
-      break;
-    }
     case 'bells': {
       // 객석에서 보면 연주자 너머(피아노 뚜껑 왼쪽) 높이 매단 종 셋(크기가 다르다)
-      const bronze = mats.get('#b48a48', 'metal');
-      const rod = mats.get('#1c1612', 'metal');
-      const bells: THREE.Group[] = [];
-      const spots: [number, number, number, number][] = [
-        [-2.6, 1.78, -0.85, 0.3],
-        [-2.45, 1.95, -1.15, 0.23],
-        [-2.3, 1.72, -1.45, 0.18],
+      const bronze = new THREE.MeshStandardMaterial({
+        color: '#eea75a', emissive: '#752e19', metalness: .47, roughness: .33,
+      });
+      const rod = mats.get('#c28956', 'metal');
+      const gold = new THREE.MeshBasicMaterial({ color: '#ffce79' });
+      own.push(bronze, gold);
+      const spots = [
+        [-2.54, 2.13, .13, .34],
+        [-2.45, 2.45, -.48, .28],
+        [-2.33, 2.07, -1.04, .23],
       ];
-      for (const [x, y, z, r] of spots) {
+      const glow = tex(poolTex());
+      const bells = spots.map(([x, y, z, r]) => {
         const hang = new THREE.Group();
-        hang.position.set(x, y + 1.2, z);
-        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.2, 4), rod);
-        line.position.y = -0.6;
-        const bell = new THREE.Mesh(bellGeo(r), bronze);
-        bell.position.y = -1.2;
-        const clap = new THREE.Mesh(new THREE.SphereGeometry(r * 0.12, 8, 6), rod);
-        clap.position.y = -1.2 - r * 1.15;
-        hang.add(line, bell, clap);
+        hang.name = 'evening-bell';
+        hang.position.set(x, y, z);
+        const line = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 2.6, 6), rod);
+        line.position.set(x, y + 1.3, z);
+        g.add(keep(line));
+        const body = new THREE.Mesh(bellGeo(r), bronze);
+        // 두 줄 금테와 매다는 고리를 하나의 장식으로 묶는다.
+        const trim = [
+          new THREE.TorusGeometry(.776*r, .027*r, 6, 36).rotateX(Math.PI / 2).translate(0, -1.215*r, 0),
+          new THREE.TorusGeometry(.57*r, .019*r, 6, 36).rotateX(Math.PI / 2).translate(0, -.89*r, 0),
+          new THREE.TorusGeometry(.14*r, .042*r, 6, 18).rotateY(1.14).translate(0, .067*r, 0),
+        ];
+        const bands = new THREE.Mesh(mergeGeometries(trim), gold);
+        trim.forEach(part => part.dispose());
+        const clap = new THREE.Group();
+        const weight = new THREE.Mesh(new THREE.SphereGeometry(.145*r, 12, 8), gold);
+        weight.position.y = -1.24*r;
+        clap.add(weight);
+        const light = halo(glow, '#ffb555', 3.4*r, .48);
+        light.position.y = -r;
+        hang.add(body, bands, clap, light);
         g.add(keep(hang));
-        bells.push(hang);
-      }
-      // 종을 비추는 빛(테두리빛 색)
-      const light = new THREE.PointLight(mood.rim, 5, 3.5, 2);
-      light.position.set(-1.7, 1.9, -0.5);
+        return { hang, clap, light };
+      });
+      const light = new THREE.PointLight('#ffe2b2', 7, 3.5, 2);
+      light.position.set(-1.32, 2.34, -.04);
       g.add(light);
-      update = (b) => {
-        bells.forEach((h, i) => {
-          const sway = b.motion ? (0.012 + 0.03 * b.level) * Math.sin(b.t * (1.1 + i * 0.37) + i * 2) : 0;
-          h.rotation.z = sway;
-          h.rotation.x = sway * 0.4;
+      update = b => {
+        bells.forEach(({ hang, clap, light }, i) => {
+          // 한 마디에 한 종씩, 마지막 화음에는 세 종이 함께 울린다.
+          const age = b.bar === 16 ? b.phase : (b.bar - 1 + 3 - i) % 3 + b.phase;
+          const decay = b.motion ? Math.exp(-2.55 * age) * (1 - THREE.MathUtils.smoothstep(age, 1.8, 2.8)) : 0;
+          const angle = decay * Math.sin(age * (11 + i * 1.65));
+          hang.rotation.z = .15 * angle;
+          hang.rotation.x = .23 * angle;
+          clap.rotation.x = -.36 * decay * Math.sin(age * (13 + i * 1.65));
+          light.material.opacity = (.23 + .62 * decay + .18 * b.accent) * on(b);
         });
-        light.intensity = 5 * on(b);
+        light.intensity = (7 + 2 * b.accent) * on(b);
       };
       break;
     }
@@ -285,10 +256,10 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
   return {
     update(b) {
       update(b);
-      street?.update(b);
+      backdrop?.update(b);
     },
     dispose() {
-      street?.dispose();
+      backdrop?.dispose();
       scene.remove(g);
       textures.forEach((t) => t.dispose());
       own.forEach((o) => o.dispose());

@@ -13,7 +13,14 @@ const loadPiece = key => readPiece(JSON.parse(readFileSync(new URL('../src/works
 const piece = loadPiece(slug);
 const stage = STAGING[slug];
 const last = Math.max(...piece.notes.map(n => n.t + n.d));
-const portraitSlug = portrait => ({ corridor: 'after-the-rain-corridor', waltz: 'slow-afternoon-waltz' })[portrait] ?? slug;
+const portraitSlug = portrait => typeof portrait === 'number' ? slug : ({
+  corridor: 'after-the-rain-corridor',
+  waltz: 'slow-afternoon-waltz',
+  lamp: 'la-lampe',
+  bells: 'evening-chorale',
+  letter: 'sunlight-in-the-fold',
+  window: 'window-light',
+})[portrait];
 
 function fixture(portrait, high, comic = true) {
   const key = portraitSlug(portrait);
@@ -34,20 +41,31 @@ function fixture(portrait, high, comic = true) {
   return { update, mesh, face, eyes, hair, stage, piece, dir, last, dispose() { man.dispose(); mats.dispose(); } };
 }
 
-for (const [portrait, samples] of [
-  [0, [-1.14, 114.63, 126.3, last + 1.5]],
-  ['corridor', [-1.14, 50.5, 53.72, loadPiece('after-the-rain-corridor').length + 1.5]],
-  ['waltz', [-1.14, 28, 41.95, 101.0667, loadPiece('slow-afternoon-waltz').length + 1.5]],
+for (const [portrait, moments] of [
+  [0, [114.63, 126.3]],
+  ['corridor', [50.5, 53.72]],
+  ['waltz', [28, 41.95, 101.0667]],
+  ['lamp', [66, 107.6]],
+  ['bells', [22, 33]],
+  ['letter', [26, 108.6]],
+  ['window', [51, 102, 112]],
 ]) {
-  const name = STAGING[portraitSlug(portrait)].title;
-  const hasShirt = portrait !== 'waltz';
+  const key = portraitSlug(portrait);
+  const name = STAGING[key].title;
+  const hasShirt = STAGING[key].look.topKind === 'tuxedo';
+  const samples = [-1.14, ...moments, (portrait === 0 ? last : loadPiece(key).length) + 1.5];
   test(name + '에서 움직이는 목이 턱' + (hasShirt ? '과 셔츠 깃' : '') + ' 안으로 이어진다', () => {
     for (const high of [false, true]) {
       const { update, face, mesh, dispose } = fixture(portrait, high);
       const neck = mesh('portrait-neck'), shirt = mesh('portrait-shirt');
       try {
+        expect(neck).toBeDefined();
+        expect(!!shirt).toBe(hasShirt);
+        // 얼굴과 목에 같은 명암을 적용한다. 창빛에 반점이 보였던 왈츠와 새 네 인물에는 부드러운 명암을 쓴다.
+        expect(neck.material.defines).toEqual(face.material.defines);
+        if (portrait !== 0 && portrait !== 'corridor') expect(face.material.defines.SOFT_PORTRAIT).toBe(1);
         for (const t of samples) {
-          update(t, { butterfly: portrait === 'waltz' });
+          update(t, { directed: true, butterfly: portrait === 'waltz' });
           neck.computeBoundingSphere();
           // 목뼈 위 34mm부터 두상 중심 아래 45mm(턱 안)까지 양옆에서 잰다.
           // 중심선 앞뒤 20mm에서 현재 표정과 스키닝이 적용된 삼각형을 검사한다.
@@ -84,7 +102,7 @@ for (const [portrait, samples] of [
       const neck = mesh('portrait-neck');
       try {
         for (const t of samples) {
-          update(t, { butterfly: portrait === 'waltz' });
+          update(t, { directed: true, butterfly: portrait === 'waltz' });
           neck.computeBoundingSphere();
           for (const deg of [-75, -60, -45, -30, 0, 30, 45, 60, 75]) {
             const at = `뒤에서 ${deg}°, ${t}s, high=${high}`;
@@ -125,13 +143,21 @@ for (const [portrait, samples] of [
   });
 }
 
-test('기억의 거리의 세 시안을 복도와 구분하고 코믹 모드를 끄면 기존 모델로 돌아간다', () => {
+test('기억의 거리의 세 시안을 다른 인물과 구분하고 코믹 모드를 끄면 일곱 곡 모두 기존 모델로 돌아간다', () => {
   expect(Object.keys(STAGING).filter(k => typeof STAGING[k].look.portrait === 'number')).toEqual([slug]);
   expect(STAGING['after-the-rain-corridor'].look.portrait).toBe('corridor');
   expect(stage.look.portrait).toBe(0);
-  const normal = fixture(0, false, false);
-  expect(normal.face.geometry.morphAttributes.position).toBeUndefined();
-  normal.dispose();
+  for (const { look, title } of Object.values(STAGING)) {
+    const normal = fixture(look.portrait, false, false);
+    try {
+      expect(normal.face.geometry.morphAttributes.position, title).toBeUndefined();
+      expect(normal.mesh('portrait-neck'), title).toBeUndefined();
+      expect(normal.mesh('portrait-shirt'), title).toBeUndefined();
+      expect(normal.mesh('comic-outlines'), title).toBeUndefined();
+    } finally {
+      normal.dispose();
+    }
+  }
 });
 
 test('세 시안의 두상과 시선, 눈 감기, 중간 탐색과 동작 줄이기를 두 품질에서 재현한다', () => {
@@ -177,7 +203,7 @@ for (const [portrait, bar, times] of [
     for (const aspect of [390 / 844, 16 / 9]) {
       const camera = new PerspectiveCamera(36, aspect, 0.02, 80);
       for (const t of times) {
-        update(t, { butterfly: portrait === 'waltz' });
+        update(t, { directed: true, butterfly: portrait === 'waltz' });
         const { pose, cue } = concertCamera(dir, stage.prop, t, last, aspect, handCenterAt(piece, t), false);
         expect(cue.bar).toBe(bar);
         camera.position.copy(pose.p);

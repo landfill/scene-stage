@@ -8,8 +8,7 @@ import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
-const casts = Object.keys(STAGING).map(slug => ({ slug, fallback: false }));
-casts.push({ slug: 'slow-afternoon-waltz', fallback: true });
+const casts = Object.keys(STAGING).flatMap(slug => [{ slug, fallback: false }, { slug, fallback: true }]);
 for (const { slug, fallback } of casts) {
   test(slug + (fallback ? ' (?comic=0)' : '') + ' steps, settles, keeps the score intact and bows from the bench', () => {
     const stage = STAGING[slug];
@@ -23,6 +22,7 @@ for (const { slug, fallback } of casts) {
     const pianist = new Pianist(stage.look, mats, score, slug === 'slow-afternoon-waltz', undefined, undefined, expression, comic);
     pianist.root.position.set(-0.03, 0, 0.44);
     const bone = name => pianist.root.getObjectByName(name);
+    expect(!!bone('portrait-neck')).toBe(!fallback);
     const draw = (time, opts = { ceremony: true }) => {
       pianist.update(time, 1 / 60, restAt(time, last, expression), 0, opts);
       pianist.root.updateMatrixWorld(true);

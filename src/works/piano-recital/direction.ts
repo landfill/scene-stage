@@ -62,6 +62,8 @@ export interface StageAtmosphere {
 export interface DirectionScript {
   /** 자동 기본 대본 위에 덧쓸 마디별 카메라 큐(곡마다 중요한 몇 마디만 지정) */
   cues?: CameraCueOverride[];
+  /** 곡 전체를 직접 연출하면 악구 사이에 자동 컷을 끼우지 않는다. */
+  cueMode?: 'overlay' | 'manual';
   /** 곡별 연주자 표현 강도(생략 항목은 기본값) */
   expression?: Partial<ExpressionProfile>;
   /** 무대·후처리 기존 효과 미세 조정 */
@@ -455,7 +457,7 @@ export function compileDirection(
     .map((c) => clamp(Math.round(c.bar), 1, base.analysis.barCount));
 
   // 자동 큐 중 수동 지정 마디와 겹치거나 구조 큐 바로 앞뒤(1마디)에 걸리는 본문 큐를 정리한다
-  const merged: CameraCueOverride[] = base.cues
+  const merged: CameraCueOverride[] = staging.direction.cueMode === 'manual' ? [] : base.cues
     .filter((c) => {
       if (manualBars.has(c.bar)) return false;
       if (c.role === 'body' && structuralManualBars.some((mb) => Math.abs(c.bar - mb) <= 1)) return false;

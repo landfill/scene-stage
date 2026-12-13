@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from '@playwright/test';
 import { Vector3 } from 'three';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
@@ -7,7 +8,6 @@ import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import recital from '../src/works/piano-recital/data/evening-chorale.json' with { type: 'json' };
-import waltz from '../src/works/piano-recital/data/slow-afternoon-waltz.json' with { type: 'json' };
 import baked from '../src/works/piano-recital/data/hands/mesh.json' with { type: 'json' };
 
 test('both bound hands retain all WebXR 1.0.20 vertex positions at unit scale', () => {
@@ -41,19 +41,22 @@ test('both bound hands retain all WebXR 1.0.20 vertex positions at unit scale', 
 });
 
 test('the dress forearms meet the WebXR wrist perimeter throughout a moving phrase', () => {
-  checkDressWrist();
+  checkDressWrist('slow-afternoon-waltz');
 });
 
-test('the comic waltz forearms meet the WebXR wrist perimeter throughout a moving phrase', () => {
-  const comic = STAGING['slow-afternoon-waltz'].comic;
-  assert.ok(comic?.enabled);
-  checkDressWrist(comic);
-});
+for (const slug of ['slow-afternoon-waltz', 'la-lampe', 'window-light']) {
+  test(slug + ' comic forearms meet the WebXR wrist perimeter throughout a moving phrase', () => {
+    const comic = STAGING[slug].comic;
+    assert.ok(comic?.enabled);
+    checkDressWrist(slug, comic);
+  });
+}
 
-function checkDressWrist(comic) {
-  const stage = STAGING['slow-afternoon-waltz'];
+function checkDressWrist(slug, comic) {
+  const stage = STAGING[slug];
+  const piece = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
   const mats = new Materials();
-  const man = new Pianist(stage.look, mats, readPiece(waltz), false, undefined, undefined, stage.expression, comic);
+  const man = new Pianist(stage.look, mats, piece, false, undefined, undefined, stage.direction?.expression ?? stage.expression, comic);
   assert.equal(!!man.root.getObjectByName('comic-outlines'), !!comic);
   const meshes = man.root.children.filter(c => c.isSkinnedMesh);
   const hands = meshes.find(c => c.geometry.attributes.uv1);

@@ -41,7 +41,7 @@ export interface Staging {
 
 const COMPOSER = 'Surroundyou';
 const TUX = { top: '#0c0c10', topKind: 'tuxedo', accent: '#0c0c0e', shirt: '#f3efe8', bottom: '#0c0c10', skirt: false, shoe: '#0b0b0d' } as const;
-/** 볕이 접힌 편지의 피아니스트: 물결 진 짙은 갈색 머리에 턱시도를 입은 남자(기억의 거리도 같은 사람이 친다) */
+/** 볕이 접힌 편지의 피아니스트: 물결 진 짙은 갈색 머리에 재킷을 입은 남자 */
 const LETTER_MAN: Look = { skin: '#e8c2a2', lip: '#a65a52', hair: '#3a2418', hairStyle: 'wavy', ...TUX };
 
 export const STAGING: Record<string, Staging> = {
@@ -50,32 +50,74 @@ export const STAGING: Record<string, Staging> = {
     title: '창가에 접어 둔 햇살',
     en: 'Window Light',
     by: COMPOSER,
-    look: { skin: '#efcdb4', lip: '#b8605a', hair: '#7a3e1e', hairStyle: 'bun', build: 0.96, top: '#e9dcc0', topKind: 'dress', accent: '#b08a46', shirt: '#d8b26a', bottom: '#e6d8ba', skirt: true, shoe: '#2a1e18' },
+    look: { portrait: 'window', skin: '#efcdb4', lip: '#b8605a', hair: '#7a3e1e', hairStyle: 'bun', build: 0.96, top: '#e9dcc0', topKind: 'dress', accent: '#b08a46', shirt: '#d8b26a', bottom: '#e6d8ba', skirt: true, shoe: '#2a1e18' },
     // 낮의 창가: 상아빛 스포트라이트, 밝은 채움빛, 옅은 나무
     mood: { key: '#fff2d8', keyI: 88, up: '#ffd8a0', fill: '#fff0dc', fillI: 1.0, rim: '#ffe6c0', floor: '#8a5430', wall: '#7a4e2e' },
     tint: '#ffe8c8',
     exposure: 1.0,
     shots: ['hero', 'hero', 'hands', 'hero', 'profile', 'hero', 'lid', 'hero'],
     cutBars: 6,
-    cover: { at: 24, p: [-2.1, 2.6, 2.3], t: [0.05, 0.74, -0.35], fov: 44 },
+    cover: { at: 102, p: [1.35, 1.28, .127], t: [-.04, 1.04, .233], fov: 37 },
     prop: 'window',
-    expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15 },
+    comic: {
+      enabled: true, halftone: 0.34, ink: 0.69, rimColor: '#ffe6ac',
+      shadowColor: '#603c46', inkColor: '#321c29', motionFx: false,
+    },
+    direction: {
+      cueMode: 'manual',
+      cues: [
+        { bar: 5, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 9, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 13, shot: 'hero', move: 'push', role: 'body' },
+        { bar: 17, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 21, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 25, shot: 'lid', move: 'push', role: 'body' },
+        { bar: 29, shot: 'hero', move: 'push', role: 'body' },
+        { bar: 33, shot: 'profile', move: 'pull', role: 'climax' },
+        { bar: 35, shot: 'hero', move: 'push', role: 'climax' },
+        { bar: 39, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 43, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
+      ],
+      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15 },
+    },
   },
   'sunlight-in-the-fold': {
     sheet: 109,
     title: '볕이 접힌 편지',
     en: 'Sunlight in the Fold',
     by: COMPOSER,
-    look: { ...LETTER_MAN, build: 1.03 },
+    look: { portrait: 'letter', ...LETTER_MAN, top: '#452b2b', bottom: '#38252a', accent: '#c67b46', build: 1.03 },
     // 꿀빛 오후: 짙은 호박색 업라이트와 채움빛
     mood: { key: '#ffcc78', keyI: 85, up: '#ff9030', fill: '#ffa850', fillI: 0.72, rim: '#ffb060', floor: '#6a3818', wall: '#7a4420' },
     tint: '#ffe0b8',
     exposure: 1.0,
     shots: ['hero', 'hero', 'profile', 'hero', 'hands', 'hero', 'lid', 'hero'],
     cutBars: 6,
-    cover: { at: 30, p: [1.05, 1.32, 0.42], t: [-0.2, 0.9, -0.18], fov: 40 },
+    cover: { at: 111.3, p: [.86, 1.13, -.30], t: [-.04, 1.026, .236], fov: 47 },
     prop: 'letter',
-    expression: { sway: 1.08, nod: 0.86, lean: 1.14, crescendoLean: 0.032, phraseBars: 4 },
+    comic: {
+      enabled: true, halftone: 0.34, ink: 0.69, rimColor: '#ffcc8a',
+      shadowColor: '#512d42', inkColor: '#281927', motionFx: false,
+    },
+    direction: {
+      cueMode: 'manual',
+      cues: [
+        { bar: 5, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 9, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 13, shot: 'hero', move: 'push', role: 'body' },
+        { bar: 18, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 23, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 25, shot: 'lid', move: 'push', role: 'body' },
+        { bar: 29, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 33, shot: 'lid', move: 'push', role: 'climax' },
+        { bar: 35, shot: 'profile', move: 'pull', role: 'climax' },
+        { bar: 39, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 41, shot: 'lid', move: 'push', role: 'body' },
+        { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
+      ],
+      expression: { sway: 1.08, nod: 0.86, lean: 1.14, crescendoLean: 0.032, phraseBars: 4 },
+    },
   },
   'la-lampe': {
     sheet: 108,
@@ -83,32 +125,65 @@ export const STAGING: Record<string, Staging> = {
     en: 'La lampe à la fenêtre',
     lang: 'fr',
     by: COMPOSER,
-    look: { skin: '#f0caa8', lip: '#b0504a', hair: '#1e120c', hairStyle: 'bob', build: 1.02, top: '#1e3a2e', topKind: 'dress', accent: '#c9a050', shirt: '#c9a050', bottom: '#1c3428', skirt: true, shoe: '#120c0a' },
+    look: { portrait: 'lamp', skin: '#f0caa8', lip: '#b0504a', hair: '#1e120c', hairStyle: 'bob', build: 1.02, top: '#126048', topKind: 'dress', accent: '#c9a050', shirt: '#c9a050', bottom: '#104636', skirt: true, shoe: '#120c0a' },
     // 밤의 등불: 남빛 방에 호박빛 등 하나(업라이트·채움빛·테두리빛이 푸르다)
     mood: { key: '#ffb466', keyI: 66, up: '#3a5ad0', fill: '#3a4ea0', fillI: 0.5, rim: '#6a8ae8', floor: '#3e2618', wall: '#2c2640' },
     tint: '#f0e4d8',
     exposure: 0.95,
     shots: ['hero', 'hero', 'hands', 'hero', 'lid', 'hero', 'profile', 'hero'],
     cutBars: 6,
-    cover: { at: 26, p: [5.2, 3.0, 5.0], t: [-0.25, 0.7, -0.45], fov: 30 },
+    cover: { at: 109, p: [1.35, 1.07, .01], t: [-.07, 1.039, .20], fov: 44 },
     prop: 'lamp',
-    expression: { sway: 1.22, lean: 1.15, nod: 1.14, crescendoLean: 0.045, softHeadBow: 0.054 },
+    comic: {
+      enabled: true, halftone: 0.34, ink: 0.69, rimColor: '#ffca85',
+      shadowColor: '#322142', inkColor: '#1c1529', motionFx: false,
+    },
+    direction: {
+      cueMode: 'manual',
+      cues: [
+        { bar: 5, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 9, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 13, shot: 'hero', move: 'push', role: 'body' },
+        { bar: 17, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 21, shot: 'lid', move: 'push', role: 'body' },
+        { bar: 25, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 28, shot: 'hero', move: 'push', role: 'body' },
+        { bar: 29, shot: 'profile', move: 'pull', role: 'climax' },
+        { bar: 31, shot: 'hero', move: 'push', role: 'body' },
+        { bar: 37, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 41, shot: 'profile', move: 'pull', role: 'body' },
+        { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
+      ],
+      expression: { sway: 1.22, lean: 1.15, nod: 1.14, crescendoLean: 0.045, softHeadBow: 0.054 },
+    },
   },
   'evening-chorale': {
     sheet: 107,
     title: '저녁 종소리',
     en: 'Evening Chorale',
     by: COMPOSER,
-    look: { skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', build: 1.1, ...TUX },
+    look: { portrait: 'bells', skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', build: 1.1, ...TUX, top: '#302339', bottom: '#281f31', accent: '#c99463' },
     // 저녁 노을: 보랏빛 벽, 산호빛 채움빛
     mood: { key: '#ffb08a', keyI: 76, up: '#a050e0', fill: '#ff8a70', fillI: 0.6, rim: '#d090ff', floor: '#5a2a30', wall: '#3e2650' },
     tint: '#ffd8c0',
     exposure: 1.0,
     shots: ['hero', 'hands', 'hero', 'profile'],
     cutBars: 4,
-    cover: { at: 22, p: [-1.4, 0.55, 3.6], t: [0.1, 1.35, -0.4], fov: 42 },
+    cover: { at: 19.9, p: [1.22, .974, .084], t: [-.055, 1.032, .211], fov: 46 },
     prop: 'bells',
-    expression: { sway: 0.76, breath: 1.26, phraseBars: 4, lean: 0.84, nod: 0.64, phraseLift: 0.038 },
+    comic: {
+      enabled: true, halftone: 0.34, ink: 0.69, rimColor: '#ffd299',
+      shadowColor: '#462642', inkColor: '#201627', motionFx: false,
+    },
+    direction: {
+      cueMode: 'manual',
+      cues: [
+        { bar: 5, shot: 'hands', move: 'pan', role: 'body' },
+        { bar: 9, shot: 'profile', move: 'pull', role: 'climax' },
+        { bar: 13, shot: 'hero', move: 'pull', role: 'coda' },
+      ],
+      expression: { sway: 0.76, breath: 1.26, phraseBars: 4, lean: 0.84, nod: 0.64, phraseLift: 0.038 },
+    },
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡. 3/8 Andante dolce, 4마디 도입 뒤 8마디 프레이즈
   'slow-afternoon-waltz': {

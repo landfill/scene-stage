@@ -245,10 +245,12 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(waltzSpotDx, '느린 오후의 왈츠 55.250→55.267s 중앙 건반 이동(px)').toBeLessThan(8);
     expect(maxWaltzDx, '느린 오후의 왈츠 전 구간 최대 이동(px)').toBeLessThan(8);
 
-    // 2) 대본 적용 곡(비가 그친 복도·기억의 거리) 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
-    for (const slug of ['after-the-rain-corridor', 'la-rue-des-souvenirs']) {
+    // 2) 일곱 곡 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
+    for (const slug of Object.keys(STAGING)) {
       const piece = loadPiece(slug);
       const dir = compileDirection(piece, STAGING[slug]);
+      // 왈츠는 기존 8마디 고정 컷에 무대 연출을 더한다.
+      expect(dir.scripted, slug).toBe(slug !== 'slow-afternoon-waltz');
       for (const reducedMotion of [false, true]) {
         let maxDx = 0;
         let prev = null;
@@ -312,9 +314,17 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     expect(auto.cues.some((c) => c.role === 'ritardando')).toBe(false);
     expect(auto.cues.length).toBeGreaterThanOrEqual(4);
 
-    // 대본을 아직 쓰지 않은 나머지 곡은 기존 고정 규칙 유지
+    // 자동 분석과 별개로 대본이 지정한 9마디 얼굴과 13마디 코다를 따른다.
     const current = compileDirection(piece, stage);
-    expect(current.scripted).toBe(false);
+    expect(current.scripted).toBe(true);
+    expect(current.cues.find(c => c.bar === 9)).toMatchObject({ shot: 'profile', role: 'climax', start: piece.bars[8] });
+    expect(current.cues.find(c => c.bar === 13)).toMatchObject({ shot: 'hero', role: 'coda', start: piece.bars[12] });
+    expect(current.cues.some(c => c.role === 'ritardando')).toBe(false);
+
+    // 대본을 제거한 경우에는 기존 고정 규칙 유지
+    const legacy = compileDirection(piece, { ...stage, direction: undefined });
+    expect(legacy.scripted).toBe(false);
+    expect(legacy.cues.every(c => c.legacy)).toBe(true);
 
     // 나중에 몇 마디만 지정하면 자동 기본값 위에 그대로 얹힌다
     const withOverride = compileDirection(piece, {
@@ -475,11 +485,12 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
 
   test('모든 큐에서 가로(1440×900)와 휴대폰 세로(390×844) 모두 연주자와 건반이 화면 안에 든다', ({ isMobile }) => {
     test.skip(isMobile, '투영 검사는 데스크톱에서 가로·세로 비율을 함께 잰다');
-    for (const slug of ['after-the-rain-corridor', 'la-rue-des-souvenirs']) {
+    for (const slug of Object.keys(STAGING)) {
       const piece = loadPiece(slug);
       const stage = STAGING[slug];
       const dir = compileDirection(piece, stage);
-      const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, dir.expression);
+      const mats = new Materials();
+      const man = new Pianist(stage.look, mats, piece, false, undefined, undefined, dir.expression, stage.comic);
       man.root.position.copy(PIANIST_AT);
 
       for (const [label, aspect] of [
@@ -521,6 +532,7 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
         }
       }
       man.dispose();
+      mats.dispose();
     }
   });
 });
