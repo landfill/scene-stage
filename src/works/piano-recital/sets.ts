@@ -194,6 +194,7 @@ export function buildHall(
       clipBias: 0.003,
       textureWidth: 1024,
       textureHeight: 1024,
+      multisample: atmosphere?.floorReflectionMSAA === false ? 0 : 4,
       color: new THREE.Color('#7a6a60'),
     });
     mirror.rotation.x = -Math.PI / 2;
@@ -237,7 +238,8 @@ export function buildHall(
   (back.material as THREE.Material).side = THREE.DoubleSide;
   back.position.set(C.x, 3.5, C.z);
   g.add(back);
-  const slats: THREE.Mesh[] = [];
+  // 반대편을 처음 비추는 컷에서 같은 벽살과 조명 형상을 하나씩 다시 올리지 않는다.
+  const slatShapes = [new THREE.BoxGeometry(.14, 7, .18), new THREE.BoxGeometry(.11, 7, .11)];
   const ups: THREE.Vector3[] = [];
   const a0 = Math.PI * 0.62,
     a1 = Math.PI * 1.82;
@@ -247,14 +249,11 @@ export function buildHall(
     // CylinderGeometry의 각(θ)과 같은 방향: x = sin θ, z = cos θ
     const x = C.x + Math.sin(a) * R,
       z = C.z + Math.cos(a) * R;
-    const deep = n % 2 === 0 ? 0.18 : 0.11;
-    const w = n % 2 === 0 ? 0.14 : 0.11;
-    const s = new THREE.Mesh(new THREE.BoxGeometry(w, 7, deep), slatMats[Math.floor(r() * 3)]);
+    const s = new THREE.Mesh(slatShapes[n % 2], slatMats[Math.floor(r() * 3)]);
     s.position.set(x, 3.5, z);
     s.lookAt(C.x, 3.5, C.z);
     s.receiveShadow = true;
     g.add(s);
-    slats.push(s);
     if (n % 4 === 1) ups.push(V(x, 0, z));
   }
   // 업라이트: 밑동의 작은 등과 벽을 핥는 빛(더하기 합성), 몇 개는 실제 빛
@@ -262,20 +261,21 @@ export function buildHall(
   const washMat = new THREE.MeshBasicMaterial({ map: wash, color: new THREE.Color(mood.up), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const fixture = mats.get('#1a120c', 'metal');
   const bulb = mats.get(new THREE.Color(mood.up).multiplyScalar(3), 'glow');
-  const washes: THREE.Mesh[] = [];
+  const washShape = new THREE.PlaneGeometry(0.5, 3.0);
+  const fixtureShape = new THREE.CylinderGeometry(0.05, 0.06, 0.06, 6);
+  const bulbShape = new THREE.CircleGeometry(0.04, 6).rotateX(-Math.PI / 2);
   const upLights: THREE.PointLight[] = [];
   ups.forEach((p, i) => {
     const dir = V(C.x - p.x, 0, C.z - p.z).normalize();
     const at = p.clone().addScaledVector(dir, 0.22);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 3.0), washMat);
+    const m = new THREE.Mesh(washShape, washMat);
     m.position.set(at.x, 1.5, at.z);
     m.lookAt(C.x, 1.8, C.z);
     g.add(m);
-    washes.push(m);
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.06, 6), fixture);
+    const f = new THREE.Mesh(fixtureShape, fixture);
     f.position.set(at.x, 0.03, at.z);
     g.add(f);
-    const b = new THREE.Mesh(new THREE.CircleGeometry(0.04, 6).rotateX(-Math.PI / 2), bulb);
+    const b = new THREE.Mesh(bulbShape, bulb);
     b.position.set(at.x, 0.062, at.z);
     g.add(b);
     if (i % 2 === 0 && upLights.length < (high ? 5 : 3)) {

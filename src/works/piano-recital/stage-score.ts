@@ -98,6 +98,15 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
     pose.p.x += k * (.035 + .21 * pull);
     pose.t.z += .062 * k * (1 - pull);
     pose.fov = lerp(34.5, 36, pull) + 13 * k;
+  } else if (kind === 'waltz' && cue.bar === 1 && cue.shot === 'hands') {
+    // 착석을 마친 뒤 첫 음과 함께 건반으로 자른다.
+    if (m < 0) return { pose: entrance(k), cue: { ...cue, shot: 'hero' as const } };
+    // 반주 쪽을 먼저 비추고 오른손이 들어오기 전에 고음 쪽까지 연다.
+    const open = ss(u, .14, .74);
+    pose.p.set(-.81 - .06 * open - .46 * k, 1.055 + .045 * open + .24 * k, .21 + .12 * open + .24 * k);
+    pose.t.set(-.15 + .09 * open, .764, -.045);
+    pose.fov = 36 + 12 * k;
+    return { pose, cue };
   } else if (kind === 'waltz' && cue.bar === 29 && cue.shot === 'profile') {
     // 29~36마디. 눈높이에서 양손까지 물러난 뒤, 보면대에 내려앉는 나비를 따라간다.
     const narrow = Math.max(1, .455 / aspect);
@@ -105,7 +114,9 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
       const pull = ss(u, .118, .47);
       pose.p.set(.51 + .19 * k, 1.19, -.205 - .135 * k).lerp(V(1.44 + 1.01 * k, 1.21, .065), pull);
       pose.t.set(-.04 + .034 * k, 1.163, .24 - .011 * k).lerp(V(0, 1.067, .075 - .048 * k), pull);
-      pose.p.lerp(pose.t, 1 - narrow);
+      // 세로 화면에서는 날개와 뒤통수 양쪽에 여백을 남긴다.
+      pose.p.lerp(pose.t, 1 - narrow - .12 * k * (1 - pull));
+      pose.t.z += .028 * k * (1 - pull);
       pose.fov = 33 + 4 * pull + 17 * k;
     } else if (u < .70) {
       const glide = ss(u, .52, .70);
@@ -121,6 +132,12 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
       pose.p.lerp(pose.t, 1 - narrow);
       pose.fov = 39 + 15 * k;
     }
+  } else if (kind === 'waltz' && cue.bar === 69 && cue.shot === 'profile') {
+    // 최고음 뒤 한 호흡은 눈높이에 머문 뒤, 내성을 받는 양손까지 물러난다.
+    const pull = ss(u, .13, .79);
+    pose.p.set(.55 + .22 * k, 1.19, -.21 - .12 * k).lerp(V(1.32 + .72 * k, 1.23, -.04), pull);
+    pose.t.set(-.04 + .03 * k, 1.16, .251 + .045 * k).lerp(V(0, 1.01, .16), pull);
+    pose.fov = 33 + 4 * pull + 16 * k;
   } else if (kind === 'letter' && cue.bar === 33 && cue.shot === 'lid') {
     // 봉투에서 압화까지 천천히 다가간 뒤 다음 악구에서 표정을 받는다.
     pose.p.set(.735, 1.265, -.053);
@@ -128,14 +145,17 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
     pose.p.lerp(pose.t, -.27 * (1 - d));
     pose.fov = Math.max(28, 360 / Math.PI * Math.atan(.30 / aspect));
   } else if ((kind === 'lamp' && (cue.bar === 29 || (cue.bar === 28 && u > .74))) ||
+             (kind === 'waltz' && cue.bar === 53) ||
              (kind === 'bells' && cue.bar === 9) || (kind === 'letter' && cue.bar === 35) ||
              (kind === 'window' && cue.bar === 33)) {
-    // 눈높이에서 시작해 다음 호흡에 양손까지 물러난다. 종을 보는 눈길은 왼편에서 받는다.
+    // 눈높이에서 시작해 다음 호흡에 양손까지 물러난다.
     const pull = cue.bar === 28 ? 0 : ss(u, .2, .49);
-    const side = kind === 'bells' || kind === 'window' ? -1 : 1;
+    const side = kind === 'bells' || kind === 'window' || kind === 'waltz' ? -1 : 1;
     pose.p.set(side * (.51 + .19 * k), 1.195, -.205 - .135 * k)
       .lerp(V(side * (1.44 + 1.01 * k), 1.21, .065), pull);
     pose.t.set(-.036 + .018 * k, 1.164, .25 + .068 * k).lerp(V(0, 1.067, .075 - .048 * k), pull);
+    // 왈츠는 다음 악구의 낮은 옥타브를 준비하는 왼손까지 담는다.
+    if (kind === 'waltz') pose.t.y -= .06 * pull * (1 - k);
     pose.p.lerp(pose.t, 1 - Math.max(1, .455 / aspect));
     pose.fov = 33 + 4 * pull + 17 * k;
   } else if ((kind === 'lamp' || kind === 'window' || kind === 'bells') && cue.shot === 'hero') {
@@ -159,7 +179,18 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
     pose.p.lerp(pose.t, 1 - lerp(cue.zoomFrom, cue.zoomTo, d));
     pose.fov = 34 + 12 * k;
   } else if (cue.shot === 'hands') {
-    pose.p.lerp(pose.t, (0.03 + 0.06 * d) * (1 - k));
+    if (kind === 'waltz') {
+      // 옥타브 저음부터 C6까지 벌어지는 양손. 세로에서 멀리 있는 건반 끝까지 담는다.
+      pose.t.z -= .10 * k;
+      pose.p.y -= .16 * (1 - k);
+      if (cue.bar === 61) {
+        // 61~68마디를 한 번에 내려온다. 정수리 너머로 저음이 가려지지 않게 건반 위에서 출발한다.
+        pose.p.lerp(V(.82 + .34 * k, 2.48 + .54 * k, .37 + .18 * k), 1 - d);
+        pose.t.lerp(V(-.09, .75, .04), 1 - d);
+      }
+    } else {
+      pose.p.lerp(pose.t, (0.03 + 0.06 * d) * (1 - k));
+    }
   } else if (kind === 'puddles' && cue.shot === 'low') {
     // 세로 화면에서도 왼편 창과 그 아래 물결을 한 프레임에 담는다.
     pose.p.lerp(V(3.18, 1.02, 0.84 + d * 0.10), k);
@@ -174,14 +205,19 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
   } else if (kind === 'waltz' && cue.shot === 'hero') {
     pose.p.set(3.7, 1.02, 1.68).lerp(V(3.52, 1.27, 1.95), k);
     pose.t.set(-0.72, 1.06, -0.55).lerp(V(-0.44, 1.03, -0.28), k);
+    pose.p.lerp(pose.t, 1 - lerp(cue.zoomFrom, cue.zoomTo, d));
     pose.fov = 39 + 9 * k;
   }
   if (m < 1.8) {
-    const intro: CameraPose = { p: V(2.7, 1.26, 2), t: V(0.16, 0.94, 0.02), fov: 40 + 10 * k };
+    const intro = entrance(k);
     const blend = 1 - ss(m, -1.6, 1.8);
     pose.p.lerp(intro.p, blend);
     pose.t.lerp(intro.t, blend);
     pose.fov = lerp(pose.fov, intro.fov, blend);
   }
   return { pose, cue };
+}
+
+function entrance(k: number): CameraPose {
+  return { p: V(2.7, 1.26, 2), t: V(0.16, 0.94, 0.02), fov: 40 + 10 * k };
 }

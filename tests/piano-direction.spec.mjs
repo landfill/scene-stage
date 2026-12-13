@@ -249,8 +249,7 @@ test.describe('곡별 연출 대본 규칙·구도·표현', () => {
     for (const slug of Object.keys(STAGING)) {
       const piece = loadPiece(slug);
       const dir = compileDirection(piece, STAGING[slug]);
-      // 왈츠는 기존 8마디 고정 컷에 무대 연출을 더한다.
-      expect(dir.scripted, slug).toBe(slug !== 'slow-afternoon-waltz');
+      expect(dir.scripted, slug).toBe(true);
       for (const reducedMotion of [false, true]) {
         let maxDx = 0;
         let prev = null;
@@ -685,7 +684,7 @@ test('브라우저: 기억의 거리 ?q=low 저품질 분기·순차/탐색 49�
   expect(errors).toEqual([]);
 });
 
-test('브라우저: 느린 오후의 왈츠의 시작·창가·인사 사이를 이동해도 사용자가 고른 건반 구도를 유지한다', async ({ page, isMobile }) => {
+test('브라우저: 느린 오후의 왈츠의 창가·나비·최고음·감속과 수동 건반 구도를 확인한다', async ({ page, isMobile }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
   const quality = isMobile ? 'low' : 'high';
@@ -708,6 +707,17 @@ test('브라우저: 느린 오후의 왈츠의 시작·창가·인사 사이를 
     await seek(t + LEAD);
     await expect(pr).toHaveAttribute('data-cue-bar', '29');
     await expect(pr).toHaveAttribute('data-shot', 'profile');
+  }
+  for (const [t, bar, shot, role] of [
+    [98.35, 65, 'hands', 'climax'],
+    [99.6, 69, 'profile', 'climax'],
+    [112, 73, 'hero', 'coda'],
+    [121, 81, 'hero', 'ritardando'],
+  ]) {
+    await seek(t + LEAD);
+    await expect(pr).toHaveAttribute('data-cue-bar', String(bar));
+    await expect(pr).toHaveAttribute('data-shot', shot);
+    await expect(pr).toHaveAttribute('data-cue-role', role);
   }
   await seek(134 + LEAD);
   await expect(pr).toHaveAttribute('data-cue-role', 'ending');
