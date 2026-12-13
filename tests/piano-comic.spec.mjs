@@ -5,7 +5,7 @@
 // 4. 브라우저(데스크톱·모바일 ?q=low)에서 ?comic=0 비교 토글, 직접 진입·다음 곡 전환 시 연주자 교체
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { CatmullRomCurve3, PerspectiveCamera, Vector3 } from 'three';
+import { CatmullRomCurve3, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import {
   ComicKeyShadows,
   ComicMotionLines,
@@ -19,7 +19,7 @@ import {
 } from '../src/works/piano-recital/comic-shader.ts';
 import { handCenterAt, legacyShotPose } from '../src/works/piano-recital/direction.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
-import { KEY_TOP, autoKeyPressure, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import { BW, KEY_TOP, WW, autoKeyPressure, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
 import { keyPressure, readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
@@ -262,6 +262,88 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
         mats.dispose();
       }
     }
+  });
+
+  test('저해상도에서 망점만 서서히 약해지고 해상도가 회복되면 원래 무늬로 돌아온다', () => {
+    const uniforms = createComicUniforms(STAGING['after-the-rain-corridor'].comic);
+    const strength = uniforms.uHalftone.value;
+    for (const dpr of [1.75, 1, 0.75, 0.5, 0.4, 1]) {
+      updateComicCellSize(uniforms, dpr);
+      expect(uniforms.uCellPx.value).toBeCloseTo(Math.max(4.5, 5.6 * dpr));
+      expect(uniforms.uHalftone.value).toBe(strength);
+      if (dpr >= 1) expect(uniforms.uPrintDetail.value).toBe(1);
+      else if (dpr <= 0.5) expect(uniforms.uPrintDetail.value).toBe(0);
+      else {
+        expect(uniforms.uPrintDetail.value).toBeGreaterThan(0);
+        expect(uniforms.uPrintDetail.value).toBeLessThan(1);
+      }
+    }
+  });
+
+  test('서로 다른 속도로 도약하는 양손의 잉크와 동작선은 각 손의 속도만 따른다', () => {
+    const u = createComicUniforms({ enabled: true });
+    const lines = new ComicMotionLines('#ffaa4a', u);
+    const hands = [
+      { wrist: new Vector3(), velocity: new Vector3(-1.2, 0, 0) },
+      { wrist: new Vector3(), velocity: new Vector3(0, 0, -0.6) },
+    ];
+    lines.update(hands, true, 0);
+    expect(u.uMotionL.value).toBeCloseTo(1);
+    expect(u.uMotionR.value).toBeCloseTo(0.2);
+    expect(u.uMotionDirL.value.x).toBe(-1);
+    expect(u.uMotionDirR.value.z).toBe(-1);
+    const strokes = lines.group.children;
+    expect(strokes[0].material.opacity).toBeCloseTo(0.62);
+    expect(strokes[3].material.opacity).toBeCloseTo(0.124);
+    hands[0].velocity.set(0, 0, 0);
+    lines.update(hands, true, 0);
+    expect(u.uMotionL.value).toBe(0);
+    expect(strokes[0].visible).toBe(false);
+    expect(strokes[3].material.opacity).toBeCloseTo(0.124);
+    lines.update(hands, false, 0);
+    expect(u.uMotionR.value).toBe(0);
+    expect(strokes.some((m) => m.visible)).toBe(false);
+    lines.dispose();
+  });
+
+  test('모서리 타건 그림자는 흑·백건반 윗면 안에 머물고 뗀 손가락은 그리지 않는다', () => {
+    const shadows = new ComicKeyShadows();
+    const { mesh } = shadows;
+    // 도입에서 면적 0인 인스턴스 한 개만 먼저 제출하고 이후에는 쉬는 동안 그리지 않는다.
+    shadows.update([], 0.6, true);
+    expect(mesh.visible).toBe(false);
+    shadows.update([], 0.6, false);
+    expect(mesh.count).toBe(1);
+    const warmup = new Matrix4();
+    mesh.getMatrixAt(0, warmup);
+    expect(warmup.getMaxScaleOnAxis()).toBe(0);
+    shadows.update([], 0.5, false);
+    expect(mesh.visible).toBe(false);
+    const contacts = [
+      { midi: 60, x: keyX(60) - 0.009, z: -0.01, pressure: 1 },
+      { midi: 61, x: keyX(61) + 0.004, z: -0.062, pressure: 0.75 },
+    ];
+    shadows.update(contacts, 0, false);
+    expect(mesh.count).toBe(2);
+    const matrix = new Matrix4();
+    for (const [i, { midi, pressure }] of contacts.entries()) {
+      mesh.getMatrixAt(i, matrix);
+      const pos = mesh.geometry.attributes.position;
+      for (let j = 0; j < pos.count; j++) {
+        const v = new Vector3().fromBufferAttribute(pos, j).applyMatrix4(matrix);
+        expect(Math.abs(v.x - keyX(midi))).toBeLessThanOrEqual((isBlack(midi) ? BW * 0.41 : WW / 2 - 0.0006) + 1e-7);
+        expect(v.z).toBeLessThanOrEqual(isBlack(midi) ? -0.059 : 0);
+        expect(v.y).toBeCloseTo(keySurface(midi, v.z, pressure) + 0.0007, 6);
+      }
+    }
+    shadows.update(contacts, 0, false, 1);
+    expect(mesh.count).toBe(1);
+    const version = mesh.instanceMatrix.version;
+    shadows.update([], 0, false);
+    expect(mesh.count).toBe(0);
+    expect(mesh.visible).toBe(false);
+    expect(mesh.instanceMatrix.version).toBe(version);
+    shadows.dispose();
   });
 
   test('comic-shader.ts의 모든 smoothstep 호출이 GLSL ES 사양(edge0 < edge1)을 지킨다', ({ isMobile }) => {

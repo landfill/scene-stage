@@ -32,6 +32,8 @@ test('both bound hands retain all WebXR 1.0.20 vertex positions at unit scale', 
       original.set([sign * p.z, -p.y, sign * p.x], 3 * i);
       p.sub(offset).applyMatrix4(wrist.matrixWorld);
       const actual = new Vector3().fromBufferAttribute(hand.geometry.attributes.position, index);
+      // The motion ink shader identifies each hand before skinning, even when a wrist crosses the keyboard centre.
+      assert.ok(sign * actual.x > 0, side + ' bind vertex ' + index);
       assert.deepEqual(actual.toArray(), p.toArray().map(Math.fround));
       assert.ok(hand.applyBoneTransform(index, actual).distanceTo(p) < 1e-7);
     }

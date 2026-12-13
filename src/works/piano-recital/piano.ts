@@ -68,7 +68,11 @@ export function keyX(midi: number) {
 /** 손끝이 닿는 깊이(z): 검은 건반은 안쪽 */
 export const keyZ = (m: number) => (isBlack(m) ? -0.075 : -0.035);
 const PIVOT = -0.42;
-const KEY_ANGLE = 0.026;
+export const KEY_ANGLE = 0.026;
+// 건반 메시와 손끝 그림자가 공유하는 윗면 경계
+export const WHITE_TOP_WIDTH = WW - 0.0012;
+export const BLACK_TOP_WIDTH = BW * 0.82;
+export const BLACK_TOP_FRONT = -(WL - BL) - 0.004;
 /** 회전한 건반의 세계 좌표 z에서 만나는 윗면(검은 건반의 윗단 포함). */
 export function keySurface(midi: number, z: number, pressure: number) {
   const angle = pressure * KEY_ANGLE;
@@ -79,10 +83,10 @@ export const keyY = (m: number) => (isBlack(m) ? KEY_TOP + 0.012 : KEY_TOP);
 /** 실제 그랜드 피아노 흑건반처럼 아래(BW)에서 윗면(BW*0.82)과 앞 경사면(-0.055→-0.059)으로 좁아지는 단일 테이퍼 프리즘. */
 export function buildBlackKeyGeometry(): THREE.BufferGeometry {
   const xb = BW / 2;
-  const xt = BW * 0.41;
+  const xt = BLACK_TOP_WIDTH / 2;
   const h = 0.018;
   const zb0 = -(WL - BL); // -0.055: 하단 앞끝
-  const zt0 = zb0 - 0.004; // -0.059: 윗면 앞끝(keySurface·손끝 접촉 영역과 일치)
+  const zt0 = BLACK_TOP_FRONT; // -0.059: 윗면 앞끝(keySurface·손끝 접촉 영역과 일치)
   const z1 = -WL; // -0.150: 뒤끝
   const bFL: [number, number, number] = [-xb, 0, zb0];
   const bFR: [number, number, number] = [xb, 0, zb0];
@@ -420,7 +424,7 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   const whites: number[] = [],
     blacks: number[] = [];
   for (let m = 21; m <= 108; m++) (isBlack(m) ? blacks : whites).push(m);
-  const wGeo = new THREE.BoxGeometry(WW - 0.0012, 0.022, WL).translate(0, -0.011, -WL / 2);
+  const wGeo = new THREE.BoxGeometry(WHITE_TOP_WIDTH, 0.022, WL).translate(0, -0.011, -WL / 2);
   const bGeo = buildBlackKeyGeometry();
   const wKeys = new THREE.InstancedMesh(wGeo, ivory, whites.length);
   const bKeys = new THREE.InstancedMesh(bGeo, ebony, blacks.length);

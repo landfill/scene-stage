@@ -336,8 +336,8 @@ export class Pianist {
   private outlineGroup?: THREE.Group;
   private keyShadows?: ComicKeyShadows;
   private motionLines?: ComicMotionLines;
-  private handVels = [V(), V()];
-  private handWristsWorld = [V(), V()];
+  private contacts: FingerContactSample[] = Array.from({ length: 10 }, () => ({ midi: 0, x: 0, z: 0, pressure: 0 }));
+  private motionSamples = Array.from({ length: 2 }, () => ({ wrist: V(), velocity: V() }));
 
   constructor(
     private look: Look,
@@ -392,7 +392,7 @@ export class Pianist {
       this.keyShadows.mesh.userData.noShadow = true;
       this.root.add(this.keyShadows.mesh);
       if (this.comic.config.motionFx !== false) {
-        this.motionLines = new ComicMotionLines(this.comic.uniforms.uRimColor.value);
+        this.motionLines = new ComicMotionLines(this.comic.uniforms.uRimColor.value, this.comic.uniforms);
         this.motionLines.group.userData.noShadow = true;
         this.motionLines.group.traverse((obj) => (obj.userData.noShadow = true));
         this.root.add(this.motionLines.group);
@@ -2077,51 +2077,43 @@ export class Pianist {
 
     this.applyPose(pose);
 
-    // 3D 코믹 보조 효과: 손끝-건반 접촉 그림자, 빠른 손 가장자리 색 어긋남·동작선(HandVelocityTrack O(log N) 조회, 추가 HandPath.sample 0회)
+    // 3D 코믹 보조 효과: 손끝-건반 접촉 그림자, 빠른 손 가장자리 색 어긋남·동작선(기존 HandPath 표본 재사용)
     if (this.comic) {
       const plain = !!opts?.plain;
       const reducedMotion = !!opts?.reducedMotion;
       if (this.keyShadows) {
         this.keyShadows.mesh.position.copy(o).negate();
-        const contacts: FingerContactSample[] = [];
+        let count = 0;
         for (const hand of [0, 1] as const) {
           const tips = poses[hand]?.tips;
           if (!tips) continue;
           for (let i = 0; i < 5; i++) {
             const tip = tips[i];
             if (tip && tip.midi !== undefined && tip.weight > 0.45) {
-              contacts.push({ midi: tip.midi, x: tip.point.x, z: tip.point.z, pressure: tip.pressure });
+              const contact = this.contacts[count++];
+              contact.midi = tip.midi;
+              contact.x = tip.point.x;
+              contact.z = tip.point.z;
+              contact.pressure = tip.pressure;
             }
           }
         }
-        this.keyShadows.update(contacts, rest, plain);
+        this.keyShadows.update(this.contacts, rest, plain, count);
       }
 
-      // HandPath.sample(t)의 실제 손목 곡선 해석적 속도 사용(추가 sample 호출 0회·실제 움직임과 동기)
-      const motionAllowed = this.comic.config.motionFx !== false && !plain && !reducedMotion && rest < 0.1;
-      const motionSamples: { wrist: V3; velocity: V3 }[] = [];
-      for (const hand of [0, 1] as const) {
-        const wWorld = this.handWristsWorld[hand].copy(this.hands[hand].wrist).add(o);
-        const vel = this.handVels[hand].set(0, 0, 0);
-        const planned = poses[hand];
-        if (motionAllowed && planned) {
-          vel.copy(planned.velocity);
-        }
-        // 동작선과 동일하게 좌우 도약(x)과 건반 진입(-z) 성분을 기준으로 빠른 이동 강도를 잰다
-        const effSpeed = Math.hypot(vel.x, Math.min(0, vel.z));
-        const k = clamp((effSpeed - 0.45) / 0.75, 0, 1);
-        if (hand === 0) {
-          this.comic.uniforms.uMotionL.value = k;
-          if (effSpeed > 1e-4) this.comic.uniforms.uMotionDirL.value.set(vel.x / effSpeed, 0, Math.min(0, vel.z) / effSpeed);
-        } else {
-          this.comic.uniforms.uMotionR.value = k;
-          if (effSpeed > 1e-4) this.comic.uniforms.uMotionDirR.value.set(vel.x / effSpeed, 0, Math.min(0, vel.z) / effSpeed);
-        }
-        motionSamples.push({ wrist: wWorld, velocity: vel });
-      }
       if (this.motionLines) {
-        this.motionLines.group.position.copy(o).negate();
-        this.motionLines.update(motionSamples, motionAllowed, rest);
+        const enabled = !plain && !reducedMotion && rest < 0.1;
+        if (enabled) {
+          this.motionLines.group.position.copy(o).negate();
+          for (const hand of [0, 1] as const) {
+            const sample = this.motionSamples[hand];
+            sample.wrist.copy(this.hands[hand].wrist).add(o);
+            const planned = poses[hand];
+            if (planned) sample.velocity.copy(planned.velocity);
+            else sample.velocity.set(0, 0, 0);
+          }
+        }
+        this.motionLines.update(this.motionSamples, enabled, rest);
       }
     }
   }
