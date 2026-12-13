@@ -49,6 +49,8 @@ export interface ExpressionProfile {
 }
 
 export interface StageAtmosphere {
+  /** 고품질 마루 반사의 멀티샘플링(기본 켬). 본 화면과 그림자에는 영향이 없다. */
+  floorReflectionMSAA?: boolean;
   /** 기존 scene.fog의 색·거리만 조정(추가 렌더 패스 없음) */
   fog?: { color?: string; near?: number; far?: number };
   /** 먼지 밝기(기본 0.55) */

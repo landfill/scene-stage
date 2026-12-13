@@ -204,7 +204,34 @@ export const STAGING: Record<string, Staging> = {
       enabled: true, halftone: 0.41, ink: 0.68, rimColor: '#ffd897',
       shadowColor: '#403752', inkColor: '#241d34', motionFx: false,
     },
-    expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42 },
+    direction: {
+      cueMode: 'manual',
+      cues: [
+        // 왼손 반주로 시작해 4마디에 들어오는 오른손을 함께 담는다.
+        { bar: 1, shot: 'hands', move: 'pull', role: 'intro', zoomTo: 1.26 },
+        { bar: 5, shot: 'profile', move: 'pull', zoomFrom: .97, zoomTo: 1.16 },
+        { bar: 13, shot: 'hands', move: 'drift', zoomTo: 1 },
+        // 베이스가 내려가는 동안 창을 보여 주고 나비의 비행·착지는 한 악구로 둔다.
+        { bar: 21, shot: 'hero', move: 'push' },
+        { bar: 29, shot: 'profile', move: 'pull' },
+        // 단조로 기우는 중간부. 낮은 시점에서 시작해 D♭m과 poco rit.의 숨을 왼쪽에서 받는다.
+        { bar: 37, shot: 'low', move: 'pan' },
+        { bar: 45, shot: 'profile', move: 'push', zoomFrom: 1.14, zoomTo: .96 },
+        { bar: 49, shot: 'lid', move: 'push' },
+        { bar: 53, shot: 'profile', move: 'pull' },
+        // 주제 재현의 옥타브 저음과 66~69마디 겹음. C6를 누른 뒤에야 표정으로 자른다.
+        { bar: 57, shot: 'hero', move: 'push' },
+        { bar: 61, shot: 'hands', move: 'push', zoomFrom: 1.5, zoomTo: 1.3 },
+        { bar: 65, shot: 'hands', move: 'push', role: 'climax', zoomFrom: 1.3, zoomTo: 1.04 },
+        { bar: 69, shot: 'profile', move: 'pull', role: 'climax' },
+        // 코다부터 감속까지 창과 연주자를 같은 축에 두고 물러난다.
+        { bar: 73, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: .77, zoomTo: .88, ease: 'smooth' },
+        { bar: 81, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: .88, zoomTo: 1.13, ease: 'smooth' },
+      ],
+      expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42 },
+      // 건반을 내려다보는 구도에서 마루 아래 반사면의 중복 샘플링을 줄인다.
+      atmosphere: { floorReflectionMSAA: false },
+    },
   },
   // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정(41마디 f)·48마디 rit.·코다(49마디 Più lento/morendo, 52마디).
   // 가로등 호박빛 스포트라이트·푸른 황혼 채움빛·장밋빛 테두리광에 곡별 연출 대본(#144)과 뉴 유니버스풍 3D 코믹 표현(#147)을 적용한다
