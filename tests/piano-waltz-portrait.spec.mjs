@@ -16,6 +16,14 @@ const dir = compileDirection(piece, stage);
 const last = Math.max(...piece.notes.map(n => n.t + n.d));
 const beat = t => ({ ...stageBeat(piece, t, last, true), butterfly: true });
 
+function aim(camera, pose) {
+  camera.position.copy(pose.p);
+  camera.lookAt(pose.t);
+  camera.fov = pose.fov;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+}
+
 test('왈츠는 첫 타건, 나비, 단조 전환, 최고음과 rit.를 악보에 맞춰 따라가며 탐색해도 같은 구도를 쓴다', () => {
   const peak = piece.notes.find(n => n.midi === 84);
   expect(piece.barAt(peak.t) + 1).toBe(68);
@@ -60,11 +68,7 @@ test('61~68마디 저음 옥타브와 C6까지 타건·해제 때 건반 끝이 
         for (const m of [n.t, n.up - .0001]) {
           const { pose, cue } = concertCamera(dir, stage.prop, m, last, aspect, handCenterAt(piece, m), reduced);
           expect(cue.shot).toBe('hands');
-          camera.position.copy(pose.p);
-          camera.lookAt(pose.t);
-          camera.fov = pose.fov;
-          camera.updateProjectionMatrix();
-          camera.updateMatrixWorld(true);
+          aim(camera, pose);
           const black = isBlack(n.midi);
           const half = (black ? BW : WW) / 2;
           for (const z of [-WL, black ? BL - WL : 0]) {
@@ -78,6 +82,32 @@ test('61~68마디 저음 옥타브와 C6까지 타건·해제 때 건반 끝이 
       }
       expect(edge, `aspect=${aspect}, reduced=${reduced}`).toBeLessThan(1);
     }
+  }
+});
+
+test('73마디 코다로 전환할 때 긴 세로 화면에서도 뒤통수가 잘리지 않는다', () => {
+  const mats = new Materials();
+  const man = new Pianist(stage.look, mats, piece, false, undefined, undefined, dir.expression, stage.comic);
+  man.root.position.set(-.03, 0, .44);
+  const hair = man.root.getObjectByName('hair');
+  const point = new Vector3();
+  const camera = new PerspectiveCamera(40, 9 / 21, .05, 80);
+  try {
+    let edge = 0;
+    for (let m = piece.bars[72]; m < piece.bars[73]; m += 1/30) {
+      man.update(m, 1/30, 0, visualPedalAt(piece, m, last), { directed: true, butterfly: true });
+      man.root.updateMatrixWorld(true);
+      const { pose } = concertCamera(dir, stage.prop, m, last, camera.aspect, handCenterAt(piece, m), false);
+      aim(camera, pose);
+      for (let i = 0; i < hair.geometry.attributes.position.count; i++) {
+        hair.getVertexPosition(i, point).applyMatrix4(hair.matrixWorld).project(camera);
+        edge = Math.max(edge, Math.abs(point.x), Math.abs(point.y));
+      }
+    }
+    expect(edge).toBeLessThan(1);
+  } finally {
+    man.dispose();
+    mats.dispose();
   }
 });
 
@@ -161,11 +191,7 @@ test('29마디부터 착지할 때까지 세로와 가로 화면 가장자리에
       update(beat(t));
       root.updateMatrixWorld(true);
       const { pose } = concertCamera(dir, stage.prop, t, last, aspect, 0, false);
-      camera.position.copy(pose.p);
-      camera.lookAt(pose.t);
-      camera.fov = pose.fov;
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld(true);
+      aim(camera, pose);
       for (const wing of root.children.slice(1)) {
         const pos = wing.geometry.attributes.position;
         for (let n = 0; n < pos.count; n++) {

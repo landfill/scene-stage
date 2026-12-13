@@ -225,7 +225,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 65, shot: 'hands', move: 'push', role: 'climax', zoomFrom: 1.3, zoomTo: 1.04 },
         { bar: 69, shot: 'profile', move: 'pull', role: 'climax' },
         // 코다부터 감속까지 창과 연주자를 같은 축에 두고 물러난다.
-        { bar: 73, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: .64, zoomTo: .88, ease: 'smooth' },
+        { bar: 73, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: .77, zoomTo: .88, ease: 'smooth' },
         { bar: 81, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: .88, zoomTo: 1.13, ease: 'smooth' },
       ],
       expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42 },
