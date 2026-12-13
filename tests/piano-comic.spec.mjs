@@ -25,6 +25,7 @@ import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
 const PIANIST_AT = new Vector3(-0.03, 0, 0.44);
+const COMIC_SLUGS = ['slow-afternoon-waltz', 'la-rue-des-souvenirs', 'after-the-rain-corridor'];
 
 function loadPiece(slug) {
   return readPiece(
@@ -138,7 +139,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     sg.dispose();
   });
 
-  test('코믹 헤어(기억의 거리·비가 그친 복도, 저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
+  test('코믹 헤어(왈츠·기억의 거리·비가 그친 복도, 저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '헤어 메시 방향·외곽선 검증은 데스크톱에서 한 번');
@@ -151,7 +152,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
       cen = new Vector3(),
       vn = new Vector3();
 
-    for (const slug of ['la-rue-des-souvenirs', 'after-the-rain-corridor']) {
+    for (const slug of COMIC_SLUGS) {
       const piece = loadPiece(slug);
       const stage = STAGING[slug];
       for (const high of [false, true]) {
@@ -163,7 +164,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
           high,
           undefined,
           undefined,
-          stage.direction?.expression,
+          stage.direction?.expression ?? stage.expression,
           stage.comic,
         );
         const head = man.root.getObjectByName('head');
@@ -174,7 +175,8 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
         expect(headOut.material.side).toBe(1); // THREE.BackSide
 
         const seg = high ? 14 : 11;
-        const baseTris = seg * 2 * Math.round(seg * 0.9) * 2;
+        // 왈츠는 정수리에서 한 점으로 모이는 마지막 줄에 열당 삼각형 하나만 만든다.
+        const baseTris = seg * 2 * (Math.round(seg * 0.9) * 2 - (stage.look.portrait === 'waltz' ? 1 : 0));
         // 정점을 공유할 때도 실제 삼각형을 그리는 순서로 검사한다.
         const triangles = hair.geometry.index ? hair.geometry.toNonIndexed() : hair.geometry;
         const { position: pos, normal: norm } = triangles.attributes;
@@ -209,7 +211,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
         expect(outwardVerts, `${slug} high=${high} 바탕 헤어 바깥쪽 정점 법선`).toBeGreaterThan(1200);
         expect(inwardVerts, `${slug} high=${high} 바탕 헤어 안쪽 정점 법선`).toBe(0);
 
-        // 복도는 전체, 거리는 바탕 셸과 큰 웨이브만 같은 순서로 외곽선에 제출한다.
+        // 인물별 헤어는 바탕 셸과 큰 머리 다발만 같은 순서로 외곽선에 제출한다.
         const outPos = headOut.geometry.attributes.position;
         const outNorm = headOut.geometry.attributes.normal;
         const same = (i, j) => pos.getX(i) === outPos.getX(j) && pos.getY(i) === outPos.getY(j) && pos.getZ(i) === outPos.getZ(j);
@@ -271,14 +273,15 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     }
   });
 
-  test('비가 그친 복도·기억의 거리만 코믹 표현이 활성화되고, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
+  test('왈츠·비가 그친 복도·기억의 거리만 코믹 표현이 활성화되고, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '구조 검증은 데스크톱에서 한 번');
     const enabledSlugs = Object.entries(STAGING)
       .filter(([, s]) => s.comic?.enabled)
       .map(([slug]) => slug);
-    expect(enabledSlugs).toEqual(['la-rue-des-souvenirs', 'after-the-rain-corridor']);
+    expect(enabledSlugs).toEqual(COMIC_SLUGS);
+    expect(STAGING['slow-afternoon-waltz'].look).toMatchObject({ portrait: 'waltz', topKind: 'dress', skirt: true });
 
     const stage = STAGING['after-the-rain-corridor'];
     expect(stage.by).toBe('Surroundyou');
@@ -680,15 +683,47 @@ test('브라우저: 비가 그친 복도·기억의 거리 코믹 활성화, ?co
     // 3) 다른 곡에 ?comic=1로 직접 진입해도 코믹 효과가 켜지지 않는다(적용 곡 전용 격리)
     const venueOther = await enterRecital(page, '/works/window-light/play?q=low&npc=0&comic=1&t=24');
     await expect(venueOther.locator('.pr')).toHaveAttribute('data-style', 'default');
-
-    // 4) 시범 곡을 ?comic=1로 끝까지 본 뒤 다음 곡(.v-next)으로 전환해도 URL에 ?comic=1이 남은 채 다음 곡은 default를 유지한다
-    const venueEnd = await enterRecital(page, '/works/after-the-rain-corridor/play?q=low&npc=0&comic=1&t=83');
-    await expect(venueEnd.locator('.pr')).toHaveAttribute('data-style', 'comic');
-    await expect(venueEnd).toHaveAttribute('data-phase', 'ended', { timeout: 15_000 });
-    await venueEnd.locator('.v-next').click();
-    await expect(venueEnd).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
-    await expect(page).toHaveURL(/\/works\/slow-afternoon-waltz\/play/);
-    await expect(venueEnd.locator('.pr')).toHaveAttribute('data-style', 'default');
   }
+  expect(errors).toEqual([]);
+});
+
+test('브라우저: 왈츠 코믹 인물은 ?comic=0에서 비활성화되고 다음 일반 곡에 남지 않는다', async ({ page, isMobile }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  // 모바일은 기본 설정, 데스크톱은 ?comic=1이 남아 있어도 다음 일반 곡으로 효과가 번지지 않는지 본다.
+  const query = isMobile ? 't=28' : 'comic=1&t=133';
+  const venue = await enterRecital(page, '/works/slow-afternoon-waltz/play?q=low&npc=0&' + query);
+  const pr = venue.locator('.pr');
+  await expect(pr).toHaveAttribute('data-style', 'comic');
+  await expect(pr).toHaveAttribute('data-portrait', 'waltz');
+  await expect(pr).toHaveAttribute('data-quality', 'low');
+  if (!isMobile) {
+    await expect(venue).toHaveAttribute('data-phase', 'ended', { timeout: 15_000 });
+    await venue.locator('.v-next').click();
+    await expect(venue).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+    await expect(page).toHaveURL(/\/works\/la-lampe\/play/);
+    await expect(pr).toHaveAttribute('data-style', 'default');
+    await expect(pr).not.toHaveAttribute('data-portrait', /.+/);
+
+    const fallback = await enterRecital(page, '/works/slow-afternoon-waltz/play?q=low&npc=0&comic=0&t=28');
+    await expect(fallback.locator('.pr')).toHaveAttribute('data-style', 'default');
+    await expect(fallback.locator('.pr')).not.toHaveAttribute('data-portrait', /.+/);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('브라우저: 복도에서 왈츠로 넘어가면 새 연주자가 등장한다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '다음 곡 연속 재생은 데스크톱에서 검사');
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  const venueEnd = await enterRecital(page, '/works/after-the-rain-corridor/play?q=low&npc=0&comic=1&t=79');
+  await expect(venueEnd.locator('.pr')).toHaveAttribute('data-style', 'comic');
+  await expect(venueEnd.locator('.pr')).toHaveAttribute('data-portrait', 'corridor');
+  await expect(venueEnd).toHaveAttribute('data-phase', 'ended', { timeout: 15_000 });
+  await venueEnd.locator('.v-next').click();
+  await expect(venueEnd).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+  await expect(page).toHaveURL(/\/works\/slow-afternoon-waltz\/play/);
+  await expect(venueEnd.locator('.pr')).toHaveAttribute('data-style', 'comic');
+  await expect(venueEnd.locator('.pr')).toHaveAttribute('data-portrait', 'waltz');
   expect(errors).toEqual([]);
 });

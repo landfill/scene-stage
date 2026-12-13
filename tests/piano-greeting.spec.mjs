@@ -1,20 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { Vector3 } from 'three';
+import { createComicUniforms } from '../src/works/piano-recital/comic-shader.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { resolveExpression, restAt } from '../src/works/piano-recital/direction.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
-for (const slug of Object.keys(STAGING)) {
-  test(slug + ' steps, settles, keeps the score intact and bows from the bench', () => {
+const casts = Object.keys(STAGING).map(slug => ({ slug, fallback: false }));
+casts.push({ slug: 'slow-afternoon-waltz', fallback: true });
+for (const { slug, fallback } of casts) {
+  test(slug + (fallback ? ' (?comic=0)' : '') + ' steps, settles, keeps the score intact and bows from the bench', () => {
     const stage = STAGING[slug];
     const score = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
     const last = Math.max(...score.notes.map(n => n.t + n.d));
     const expression = resolveExpression(stage.direction?.expression ?? stage.expression);
     const mats = new Materials();
-    const pianist = new Pianist(stage.look, mats, score, slug === 'slow-afternoon-waltz', undefined, undefined, expression, stage.comic);
+    const comic = !fallback && stage.comic?.enabled
+      ? { config: stage.comic, uniforms: createComicUniforms(stage.comic, stage.mood.rim) }
+      : undefined;
+    const pianist = new Pianist(stage.look, mats, score, slug === 'slow-afternoon-waltz', undefined, undefined, expression, comic);
     pianist.root.position.set(-0.03, 0, 0.44);
     const bone = name => pianist.root.getObjectByName(name);
     const draw = (time, opts = { ceremony: true }) => {
@@ -22,7 +28,10 @@ for (const slug of Object.keys(STAGING)) {
       pianist.root.updateMatrixWorld(true);
     };
     const snapshot = () => pianist.root.children.filter(o => o.isBone).flatMap(o => o.matrix.elements);
+    const skins = pianist.root.children.filter(o => o.isSkinnedMesh);
+    const skirt = skins.find(o => o.morphTargetInfluences?.length);
     draw(-3.2);
+    if (stage.look.skirt) expect(skirt?.morphTargetInfluences[0]).toBe(1);
     expect(bone('pelvis').position.x).toBeGreaterThan(0.4);
     expect(bone('pelvis').position.y).toBeGreaterThan(0.85);
     draw(-2.97);
@@ -32,9 +41,10 @@ for (const slug of Object.keys(STAGING)) {
     let prev = [], step = 0, clearance = 1, stretch = 0;
     const ids = ['pelvis','handL','handR','head','shinL','shinR','footL','footR','foreL','foreR'];
     let pianoDepth = 0, benchDepth = 0, lowestSkin = Infinity;
-    const bareSkin = mats.get(stage.look.skin, 'skin');
+    const bareSkin = comic
+      ? mats.getComic(stage.look.skin, 'skin', 'skin', comic.uniforms)
+      : mats.get(stage.look.skin, 'skin');
     const v = new Vector3();
-    const skins = pianist.root.children.filter(o => o.isSkinnedMesh);
     for (let i = 0; i <= 96; i++) {
       draw(-3.2 + i / 60);
       const positions = ids.map(n => bone(n).position.clone());
@@ -65,6 +75,7 @@ for (const slug of Object.keys(STAGING)) {
     }
     // The ankle-length dresses cover the legs throughout both steps and sitting down.
     if (stage.look.skirt) {
+      expect(skirt.morphTargetInfluences[0]).toBe(0);
       expect(lowestSkin).toBeGreaterThan(0.55);
       expect(Number.isFinite(lowestSkin)).toBe(true);
     }

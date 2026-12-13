@@ -115,7 +115,7 @@ export const STAGING: Record<string, Staging> = {
     title: '느린 오후의 왈츠',
     en: 'Slow Afternoon Waltz',
     by: COMPOSER,
-    look: { skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', build: 0.92, top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
+    look: { portrait: 'waltz', skin: '#f2cfb4', lip: '#b46058', hair: '#3a2418', hairStyle: 'short', build: 0.92, top: '#56708c', topKind: 'dress', accent: '#e8dcc4', shirt: '#e8dcc4', bottom: '#4e6680', skirt: true, shoe: '#1c1612' },
     // 맑은 오후: 하늘빛 업라이트와 채움빛, 푸른 잿빛 벽
     mood: { key: '#fff4e2', keyI: 80, up: '#9cc4ff', fill: '#c4dcf8', fillI: 0.9, rim: '#e0eeff', floor: '#7a4a2c', wall: '#4a5a70' },
     tint: '#fff0dc',
@@ -125,6 +125,10 @@ export const STAGING: Record<string, Staging> = {
     cutFrom: 4,
     cover: { at: 28, p: [1.2, 4.5, 2.1], t: [-0.15, 0.4, -0.45], fov: 42 },
     prop: 'waltz',
+    comic: {
+      enabled: true, halftone: 0.41, ink: 0.68, rimColor: '#ffd897',
+      shadowColor: '#403752', inkColor: '#241d34', motionFx: false,
+    },
     expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42 },
   },
   // 악보(LilyPond PDF)·MIDI로 받은 새 곡. 3/4 Andante nostalgico, 4마디 도입 뒤 A·B·A'·B'·절정(41마디 f)·48마디 rit.·코다(49마디 Più lento/morendo, 52마디).

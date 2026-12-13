@@ -17,6 +17,13 @@ const RIM_LO = 0.6,
   RIM_HI = 0.93;
 const FRONT = 0.17; // 건반 뒤 이름판까지
 
+// 보면대 상단에 앉는 나비와 같은 경사를 사용한다.
+const DESK_Y = RIM_HI - 0.02, DESK_Z = -FRONT - 0.12, DESK_HEIGHT = 0.3;
+export const DESK_TILT = -0.32;
+export function deskTop(x: number) {
+  return new THREE.Vector3(x, DESK_Y + DESK_HEIGHT * Math.cos(DESK_TILT), DESK_Z + DESK_HEIGHT * Math.sin(DESK_TILT));
+}
+
 // 페달 회전축과 윗면의 치수를 구두 접촉 계산과 공유한다.
 const LYRE_Z = -FRONT - 0.32;
 const PEDAL_Y = 0.07, PEDAL_Z = 0.07, PEDAL_LENGTH = 0.13, PEDAL_HALF = 0.006, PEDAL_SPACING = 0.06;
@@ -381,10 +388,10 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   group.add(felt1);
   // 보면대와 악보
   const desk = new THREE.Group();
-  desk.position.set(0, RIM_HI - 0.02, -FRONT - 0.12);
-  desk.rotation.x = -0.32;
-  const deskBoard = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.3, 0.012), lacquer);
-  deskBoard.position.y = 0.15;
+  desk.position.set(0, DESK_Y, DESK_Z);
+  desk.rotation.x = DESK_TILT;
+  const deskBoard = new THREE.Mesh(new THREE.BoxGeometry(0.78, DESK_HEIGHT, 0.012), lacquer);
+  deskBoard.position.y = DESK_HEIGHT / 2;
   desk.add(deskBoard);
   const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.012, 0.04), lacquer);
   ledge.position.set(0, 0.006, 0.02);

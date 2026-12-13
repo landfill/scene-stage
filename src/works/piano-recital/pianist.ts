@@ -858,7 +858,8 @@ export class Pianist {
         const y = lerp(knee.y + 0.02, 0.012, k);
         fall.push({ c: V(knee.x, y, knee.z - 0.02 - 0.06 * k), dir: V(0, -1, 0), up: V(0, 0, -1), rx: lerp(0.2, 0.27, k), ry: lerp(SKIRT_FALL, 0.16, k), w: [pelvis, pelvis, 0] });
       }
-      skirtFall = fall;
+      // 앉은 모양에 고정된 먹선은 입장할 때 펼쳐지는 치맛자락을 따라가지 못한다.
+      if (L.portrait !== 'waltz') skirtFall = fall;
       // 앉은 상태에서 골반에 고정된 무릎판과 치맛자락을 걸을 때는 수직으로 펼친다.
       const standing = (r: Ring, k: number): Ring => {
         // 보폭이 가장 클 때에도 구두 뒤축이 자락 밖으로 드러나지 않게 종아리 아래에서만 넓힌다.
@@ -1195,9 +1196,31 @@ export class Pianist {
       const sash = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.014, 4, TS).rotateX(Math.PI / 2).scale(1.0, 1, 0.72), this.mats.get(L.accent, 'velvet'));
       sash.position.copy(at(0.16, 0.003));
       C.add(sash);
-      const neckl = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.004, 4, 16).rotateX(Math.PI / 2 + 0.35), this.mats.get(L.shirt, 'metal'));
-      neckl.position.copy(at(0.47, 0.014));
-      C.add(neckl);
+      if (this.comic && L.portrait === 'waltz') {
+        // 목 뒤에서 양쪽 어깨를 지나 가슴의 곡면을 따라 내려오는 금줄과 물방울 펜던트.
+        const chain = new THREE.CatmullRomCurve3([
+          V(0,.500,-.054), V(.061,.499,-.004), V(.071,.479,.046),
+          V(.052,.446,.079), V(0,.418,.099),
+          V(-.052,.446,.079), V(-.071,.479,.046), V(-.061,.499,-.004),
+        ], true);
+        const gold = new THREE.MeshBasicMaterial({ color: 0xffcd78 });
+        const sapphire = new THREE.MeshBasicMaterial({ color: 0x2388bc });
+        this.disposables.push(gold, sapphire);
+        const line = new THREE.TubeGeometry(chain, 64, .00165, 5, true).translate(0, -CHEST_UP, 0);
+        const bezel = new THREE.OctahedronGeometry(.011).scale(.88, 1.26, .55).translate(0, .409 - CHEST_UP, .104);
+        const tube = line.toNonIndexed();
+        const ornament = mergeGeometries([tube, bezel]);
+        const jewel = new THREE.OctahedronGeometry(.0076).scale(.84, 1.25, .56).translate(0, .409 - CHEST_UP, .107);
+        this.disposables.push(ornament, jewel);
+        line.dispose();
+        tube.dispose();
+        bezel.dispose();
+        C.add(new THREE.Mesh(ornament, gold), new THREE.Mesh(jewel, sapphire));
+      } else {
+        const neckl = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.004, 4, 16).rotateX(Math.PI / 2 + 0.35), this.mats.get(L.shirt, 'metal'));
+        neckl.position.copy(at(0.47, 0.014));
+        C.add(neckl);
+      }
     }
     if (this.comic && this.inkMat) {
       for (const stroke of buildComicBodyInk(torso, skirtFall, L)) {
@@ -1665,7 +1688,7 @@ export class Pianist {
 
   // ── 매 프레임 ───────────────────────────────────────────
   /** t: 곡 시각(초). rest(0…1): 시작 전·끝난 뒤 손을 무릎으로. pedal(0…1): 오른발 */
-  update(t: number, dt: number, rest: number, pedal: number, opts?: { plain?: boolean; reducedMotion?: boolean; ceremony?: boolean; memoryEnding?: boolean }) {
+  update(t: number, dt: number, rest: number, pedal: number, opts?: { plain?: boolean; reducedMotion?: boolean; ceremony?: boolean; memoryEnding?: boolean; butterfly?: boolean }) {
     const elapsed = t - this.lastTime;
     // 순차 재생과 즉시 탐색이 모든 곡(검수·자동)에서 동일한 손 자세를 내도록 프레임 간 이동 제한을 두지 않는다.
     this.maxTravel = Infinity;
@@ -1778,11 +1801,16 @@ export class Pianist {
     // 마지막 화음을 놓은 다음 눈이 먼저 불빛을 찾고 뒤따라 턱을 든다.
     // 가로등까지의 각도(왼쪽 51°, 위로 18°) 중 마지막 몇 도는 홍채의 이동으로 채운다.
     const memory = opts?.memoryEnding && opts.ceremony && !opts.plain && !opts.reducedMotion && typeof this.look.portrait === 'number';
-    const glance = memory ? ss(tail, 0.40, 1.62) * (1 - ss(tail, 2.48, 3.5)) : 0;
-    const eyes = memory ? ss(tail, 0.24, 0.88) * (1 - ss(tail, 2.32, 3.08)) : 0;
+    // 29마디. 눈이 먼저 나비를 찾고 턱이 뒤따른다. 손이 이동하기 전에 건반으로 돌아온다.
+    const waltz = opts?.butterfly && !opts.plain && !opts.reducedMotion && this.look.portrait === 'waltz';
+    const measure = bar + 1 + inBar;
+    const lift = waltz ? ss(measure, 29.06, 29.79) * (1 - ss(measure, 30.16, 31.13)) : 0;
+    const glance = memory ? ss(tail, 0.40, 1.62) * (1 - ss(tail, 2.48, 3.5)) : lift;
+    const eyes = memory ? ss(tail, 0.24, 0.88) * (1 - ss(tail, 2.32, 3.08))
+      : waltz ? ss(measure, 28.97, 29.47) * (1 - ss(measure, 30.04, 30.78)) : 0;
     pose.headTurn(
-      lerp(0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion + (greeting?.nod ?? 0), -0.24, glance),
-      lerp(-Math.atan(look * 1.2) * focus + (greeting?.glance ?? 0), 0.79, glance),
+      lerp(0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion + (greeting?.nod ?? 0), waltz ? 0.015 : -0.24, glance),
+      lerp(-Math.atan(look * 1.2) * focus + (greeting?.glance ?? 0), waltz ? -0.16 : 0.79, glance),
       (-cx * 0.1 * exp.sway + (breathe - phraseLift) * exp.headTilt + listen * 0.055) * motion + (greeting?.tilt ?? 0),
     );
 
@@ -1995,7 +2023,7 @@ export class Pianist {
     const afterglow = ss(tail, -1.65, 1.1) * (1 - ss(tail, 3.8, 5.45));
     const release = playing * (0.24 * (1 - ss(lvl, 0.46, 0.79)) + 0.40 * phraseEnd);
     const breath = ss(t, -1.76, -1.14) * (1 - ss(t, -1.14, -0.26)) + playing * phraseEnd * 0.65;
-    if (expressive) this.setExpression(blink, effort, Math.max(release, afterglow), breath, look, focus, eyes);
+    if (expressive) this.setExpression(blink, effort, Math.max(release, afterglow, lift * 0.65), breath, look, focus, eyes);
     else this.setExpression(0, 0, 0, 0);
 
     this.applyPose(pose);

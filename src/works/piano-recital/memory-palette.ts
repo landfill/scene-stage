@@ -22,6 +22,8 @@ const nape = /* glsl */ `
     shade = max(shade, .94 * back * smoothstep(-88.,-57.,p.y));
     #ifdef CORRIDOR
       return mix(skin,shadow,shade)*vec3(.56,.53,.60);
+    #elif defined(WALTZ)
+      return mix(skin,shadow,shade)*vec3(1.20,1.32,1.42);
     #else
       return mix(skin,shadow,shade);
     #endif
@@ -31,7 +33,7 @@ export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3, variant: Po
   // 두상과 같은 원점과 Y축 회전으로 변환한 뒤, 피부에 고정된 좌표를 스키닝 전에 읽는다.
   const toHead = bindHead.clone().multiply(new T.Matrix4().makeTranslation(offset)).invert();
   return new T.ShaderMaterial({
-    defines: variant === 'corridor' ? { CORRIDOR: 1 } : {},
+    defines: variant === 'corridor' ? { CORRIDOR: 1 } : variant === 'waltz' ? { WALTZ: 1 } : {},
     uniforms: { toHead: { value: toHead } },
     vertexShader: /* glsl */ `
       #include <common>
@@ -59,8 +61,8 @@ export function portraitNeck(bindHead: T.Matrix4, offset: T.Vector3, variant: Po
 
 export function portraitSkin(variant: Portrait) {
   return new T.ShaderMaterial({
-    defines: variant === 'corridor' ? { CORRIDOR: 1 } : {},
-    uniforms: { lamp: { value: 0 }, warmth: { value: variant === 'corridor' ? 0 : [0.5, 1, 0][variant] } },
+    defines: variant === 'corridor' ? { CORRIDOR: 1 } : variant === 'waltz' ? { WALTZ: 1 } : {},
+    uniforms: { lamp: { value: 0 }, warmth: { value: typeof variant === 'string' ? 0 : [0.5, 1, 0][variant] } },
     vertexShader: /* glsl */ `
       #include <common>
       #include <morphtarget_pars_vertex>
@@ -114,6 +116,11 @@ export function portraitSkin(variant: Portrait) {
           shadow = vec3(.143,.040,.044);
           honey = vec3(.368,.116,.057);
           sun = vec3(.75,.310,.115);
+        #elif defined(WALTZ)
+          violet = vec3(.146,.042,.078);
+          shadow = vec3(.46,.144,.124);
+          honey = vec3(.85,.341,.226);
+          sun = vec3(1.2,.627,.373);
         #endif
         vec3 c = mix(violet,shadow,band(L,-.23));
         c = mix(c,honey,band(L,.25));
@@ -134,6 +141,11 @@ export function portraitSkin(variant: Portrait) {
           // 아치창 쪽의 푸른 반사광과 무대의 따뜻한 테두리.
           vec3 rim = mix(vec3(.095,.38,.58),vec3(1.25,.51,.11),band(N.x,.08));
           c += vec3(.028,.06,.125) * smoothstep(.35,.97,-N.x) * front;
+        #elif defined(WALTZ)
+          vec3 rim = mix(vec3(.32,.42,.62),vec3(1.64,.86,.28),band(N.x,.08));
+          // 고개를 들면 창살 사이의 햇빛이 볼과 눈가를 스친다.
+          float stripe = p.y - .58*p.x + 46. - 29.*lamp;
+          c += lamp * vec3(.62,.30,.093) * (1.-smoothstep(11.,22.,abs(stripe))) * front;
         #else
           vec3 rim = mix(vec3(.14,.2,.34),vec3(1.36,.34,.23),band(N.x,.08));
         #endif
@@ -156,8 +168,8 @@ export function portraitEyes(variant: Portrait) {
     side: T.DoubleSide,
     uniforms: {
       gaze: { value: new T.Vector2() },
-      irisScale: { value: variant === 'corridor' ? 1.095 : 1 },
-      iris: { value: new T.Color(variant === 'corridor' ? '#78422a' : ['#945032','#ae6c38','#516480'][variant]) },
+      irisScale: { value: variant === 'waltz' ? 1.14 : variant === 'corridor' ? 1.095 : 1 },
+      iris: { value: new T.Color(variant === 'waltz' ? '#956232' : variant === 'corridor' ? '#78422a' : ['#945032','#ae6c38','#516480'][variant]) },
     },
     vertexShader: /* glsl */ `
       varying vec2 xy;

@@ -41,8 +41,20 @@ test('both bound hands retain all WebXR 1.0.20 vertex positions at unit scale', 
 });
 
 test('the dress forearms meet the WebXR wrist perimeter throughout a moving phrase', () => {
-  const slug = 'slow-afternoon-waltz';
-  const man = new Pianist(STAGING[slug].look, new Materials(), readPiece(waltz), false);
+  checkDressWrist();
+});
+
+test('the comic waltz forearms meet the WebXR wrist perimeter throughout a moving phrase', () => {
+  const comic = STAGING['slow-afternoon-waltz'].comic;
+  assert.ok(comic?.enabled);
+  checkDressWrist(comic);
+});
+
+function checkDressWrist(comic) {
+  const stage = STAGING['slow-afternoon-waltz'];
+  const mats = new Materials();
+  const man = new Pianist(stage.look, mats, readPiece(waltz), false, undefined, undefined, stage.expression, comic);
+  assert.equal(!!man.root.getObjectByName('comic-outlines'), !!comic);
   const meshes = man.root.children.filter(c => c.isSkinnedMesh);
   const hands = meshes.find(c => c.geometry.attributes.uv1);
   const joins = [];
@@ -73,4 +85,5 @@ test('the dress forearms meet the WebXR wrist perimeter throughout a moving phra
       assert.ok(mesh.getVertexPosition(j, new Vector3()).distanceTo(hands.getVertexPosition(i, new Vector3())) < 1e-6);
   }
   man.dispose();
-});
+  mats.dispose();
+}
