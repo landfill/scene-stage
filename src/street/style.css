@@ -486,3 +486,71 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .curtain, .v-house, .v-host, .v-drape, .v-bar { animation: none !important; transition: none !important; }
   .v-leader { display: none; }
 }
+
+/* 피아노홀 장면 선택. 입장·감상 조작 줄에 붙여 두고, 펼쳤을 때만 사진을 올린다. */
+.scene-picker { flex: none; pointer-events: auto; }
+.scene-picker[hidden], #enter[hidden] + .scene-picker, .scene-panel[hidden] { display: none; }
+.scene-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 7px; height: 46px; padding: 0 17px; border-radius: 99px;
+  background: rgba(18, 13, 19, .84); color: var(--lamp); border: 1px solid rgba(255, 220, 169, .52); font-size: 15px;
+}
+.scene-toggle svg { width: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.scene-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.v-bar .scene-toggle { height: 40px; padding: 0 12px; font-size: 14px; border-color: rgba(255, 207, 143, .24); background: rgba(255, 207, 143, .07); }
+.scene-toggle:disabled { opacity: .4; cursor: default; }
+.scene-toggle:hover:not(:disabled), .scene-toggle[aria-expanded='true'] { color: #fff5df; border-color: var(--lamp); background: #52372a; }
+.scene-panel {
+  position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); bottom: calc(100% + 12px);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(690px, 100vw - 24px);
+  padding: 10px 18px 18px; max-height: calc(100dvh - var(--bar-h, 120px) - 52px - env(safe-area-inset-bottom)); overflow-y: auto;
+  border-radius: 20px; background: linear-gradient(155deg, #281f24, #15121e 75%); border: 1px solid rgba(255, 217, 168, .32);
+  box-shadow: 0 14px 48px rgba(0, 0, 0, .55); overscroll-behavior: contain; touch-action: pan-y;
+}
+.scene-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+.scene-head b { font: 700 18px var(--display); color: var(--paper); }
+.scene-head span { font-size: 13px; color: var(--fg-2); }
+.scene-head button { margin-left: auto; margin-right: -6px; width: 36px; height: 36px; padding: 0; border: 0; background: none; font: 22px/1 sans-serif; }
+.scene-card {
+  position: relative; display: grid; align-content: start; gap: 9px; padding: 0 0 4px; border: 0; border-radius: 10px;
+  background: transparent; font-size: 15px; color: var(--fg); text-align: left;
+}
+.scene-card img { display: block; width: 100%; height: auto; border: 1px solid rgba(255, 225, 180, .18); border-radius: 10px; background: #110e15; }
+.scene-card span { padding-inline: 2px; }
+.scene-card time {
+  position: absolute; right: 6px; top: 6px; padding: 2px 7px; border-radius: 6px; background: rgba(10, 6, 14, .8);
+  color: #fff5e5; font: 500 14px var(--label); letter-spacing: .04em;
+}
+.scene-card:is(:hover, :focus-visible), .scene-head button:hover { color: var(--lamp); }
+.scene-card:is(:hover, :focus-visible) img { border-color: var(--lamp); }
+@media (max-width: 720px) {
+  .v-bar .scene-picker { order: 2; }
+  .v-bar .scene-toggle { height: 36px; font-size: 13px; padding: 0 9px; gap: 5px; }
+  .front-bar .scene-toggle { padding: 0 12px; gap: 5px; font-size: 14px; }
+  .front-bar:has(.scene-picker:not([hidden])) { gap: 6px; max-width: calc(100vw - 16px); }
+  .front-bar:has(.scene-picker:not([hidden])) .go-in { padding: 0 12px; gap: 6px; font-size: 14px; }
+}
+@media (max-width: 480px) {
+  .scene-panel { padding: 6px 14px 14px; gap: 8px; }
+  .scene-head { gap: 8px; }
+  .scene-head b { font-size: 16px; }
+  .scene-head span { font-size: 12px; }
+  .scene-card { grid-column: 1 / -1; grid-template-columns: 32% 1fr auto; align-items: center; padding: 0; font-size: 14px; }
+  .scene-card time { position: static; color: var(--lamp); background: none; }
+}
+@media (max-width: 390px) {
+  .v-bar:has(.scene-picker) { column-gap: 4px; padding-inline: 5px; }
+  .front-bar:has(.scene-picker:not([hidden])) .go-in[data-from] { font-size: 13px; padding: 0 8px; gap: 4px; }
+}
+@media (max-width: 365px) {
+  .v-bar:has(.scene-picker) { column-gap: 2px; }
+  .v-bar .scene-toggle { padding: 0 6px; }
+  .v-bar:has(.scene-picker) .v-exit { padding-inline: 4px; }
+  .v-bar:has(.scene-picker) .v-icon { min-width: 34px; padding: 0 5px; }
+  .front-bar:has(.scene-picker:not([hidden])) .go-in { flex-direction: column; justify-content: center; gap: 0; padding: 0 10px; min-width: 120px; }
+  .front-bar:has(.scene-picker:not([hidden])) .go-in::before, .front-bar:has(.scene-picker:not([hidden])) .go-title::before { display: none; }
+  .front-bar:has(.scene-picker:not([hidden])) .go-title { font-size: 12px; max-width: 100%; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .scene-panel { width: min(540px, 100vw - 24px); gap: 5px; padding: 4px 12px 8px; }
+  .scene-card { font-size: 13px; gap: 5px; }
+}

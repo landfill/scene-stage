@@ -13,6 +13,8 @@ import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
 import { stamp } from '../room/rental';
 import { clearResume, resumable, saveResume, sceneStart } from '../player/resume';
+import { recitalScenes } from './recital-scenes';
+import { ScenePicker } from './scene-picker';
 import { placeUrl, type Venue } from './layout';
 import { HOLDEM } from '../games/holdem/meta';
 import type { GameInstance } from '../games/holdem/index';
@@ -69,6 +71,7 @@ const ICON = {
 };
 
 export class VenueRoom {
+  private scenes = new ScenePicker('venue-scenes', t => this.jumpToScene(t));
   private inst: WorkInstance | null = null;
   private work: Work | null = null;
   private venue: Venue | null = null;
@@ -282,6 +285,9 @@ export class VenueRoom {
     el.classList.remove('staged', 'lit');
     if (opts?.switching && !d3) el.classList.remove('dim');
     el.innerHTML = this.template(work, venue, d3, this.nextWork);
+    const reduced = this.hooks.reduced();
+    this.scenes.setWork(work, reduced);
+    if (!this.scenes.el.hidden) el.querySelector('.v-link')!.after(this.scenes.el);
     if (d3 && this.frameRect) this.placeFrame(this.frameRect);
     this.syncMute();
     this.syncFull();
@@ -290,7 +296,6 @@ export class VenueRoom {
     removeEventListener('keydown', this.gameKey, true);
     addEventListener('keydown', this.keyHandler);
     const bus = wake();
-    const reduced = this.hooks.reduced();
     this.readyP = new Promise<void>((ok) => (this.readyRes = ok));
     // 들어서는 시간: 3D 방이면 자리에 앉고 조명이 낮아질 때까지(극장은 그 뒤 카운트다운),
     // 아니면 공연장은 객석 조명이 꺼지고 막이 열린다, 극장은 카운트다운
@@ -399,6 +404,7 @@ export class VenueRoom {
   }
 
   close() {
+    this.scenes.setWork(null);
     this.persist();
     this.token++;
     clearTimeout(this.introTimer);
@@ -586,6 +592,27 @@ export class VenueRoom {
     this.el.dataset.from = start.from;
     this.el.querySelector('.v-now')!.textContent = clock(t, false);
   }
+  /** 연출 시점으로 옮기되 빠르기·연주 손·일시정지는 유지한다. 끝 화면에서는 다시 시작한다. */
+  private jumpToScene(t: number) {
+    const inst = this.inst;
+    if (!inst || !sceneStart(t, inst.duration)) return;
+    const camera = inst.controls?.find(c => c.id === 'camera');
+    if (camera?.kind === 'choice') camera.set('auto');
+    this.seeking = false;
+    this.stamped = false;
+    this.applyStart(inst, { t, from: 'link' });
+    this.el.classList.add('lit');
+    this.showBar();
+    if (this.phase === 'ended') {
+      void this.play();
+      return;
+    }
+    this.setPhase(this.phase);
+    this.persist(t);
+    this.note(this.fromText(), 2200);
+    this.say(this.fromText());
+  }
+
   /** 이어 볼 자리를 적는다(재생 중·멈춤만. 들어서는 중·끝난 뒤·실패는 적지 않는다) */
   private persist(t?: number) {
     const inst = this.inst,
@@ -616,7 +643,10 @@ export class VenueRoom {
     const inst = this.inst,
       w = this.work;
     if (!inst || !w) return;
-    const t = Math.floor(inst.time());
+    const now = inst.time();
+    // 장면이 바뀐 직후에 링크를 복사하면 초 단위 내림으로 이전 장면에 걸리지 않도록 한다.
+    const second = Math.floor(now);
+    const t = recitalScenes.get(w.slug)?.find(([at]) => second < at && at <= now)?.[0] ?? second;
     const url = new URL(placeUrl(null, w.slug, true), location.origin);
     // 첫 장면도 t=0을 붙인다: 받은 사람에게 이어 보기 자리가 있어도 링크가 앞서 처음부터 튼다
     url.searchParams.set('t', String(t));
@@ -732,6 +762,7 @@ export class VenueRoom {
     if (playBtn) {
       const ready = p === 'playing' || p === 'paused' || p === 'ended';
       playBtn.disabled = !ready;
+      this.scenes.toggle.disabled = !ready;
       // 끝나면 재생 자리가 다시 보기가 된다(처음부터 다시). 탐색·10초 이동으로 끝을 벗어나면 다시 재생
       const name = p === 'playing' ? '일시정지' : p === 'ended' ? '다시 보기' : '재생';
       playBtn.textContent = name;
@@ -809,7 +840,7 @@ export class VenueRoom {
       if (ctrlBox) syncControls(ctrlBox, inst.controls!);
       // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있으면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
       const focusIn = keyFocusIn(this.el.querySelector('.v-bar'));
-      if (this.phase === 'playing' && now > this.hideAt && !focusIn && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
+      if (this.phase === 'playing' && now > this.hideAt && !focusIn && !this.scenes.open && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
       const ended = inst.isEnded();
       if (!ended) this.stamped = false;
       if (this.phase === 'playing' && ended) {
@@ -828,7 +859,7 @@ export class VenueRoom {
         this.placeOver();
         const next = this.nextWork;
         this.say(next ? `끝났습니다. 다시 보거나 ${this.nextLabel(this.venue)}으로 넘어가거나 나갈 수 있습니다.` : '끝났습니다. 다시 보거나 나갈 수 있습니다.');
-        this.el.querySelector<HTMLButtonElement>('.v-play')?.focus({ preventScroll: true });
+        if (!this.scenes.open) this.el.querySelector<HTMLButtonElement>('.v-play')?.focus({ preventScroll: true });
         this.showBar();
       }
     };

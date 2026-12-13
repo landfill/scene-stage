@@ -8,6 +8,7 @@ import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
+import { ScenePicker } from './scene-picker';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
 import { parseSceneTime, resumeAt, sceneStart } from '../player/resume';
 import { HOLDEM } from '../games/holdem/meta';
@@ -149,6 +150,12 @@ const curtain = $('#curtain');
 const hint = $('#hint');
 const bill = $('#bill');
 const door = $<HTMLButtonElement>('#enter');
+const frontScenes = new ScenePicker('front-scenes', t => {
+  if (!chosen || !(mode === 'front' || stepping())) return;
+  sceneLink = { slug: chosen.slug, t };
+  enter();
+});
+door.after(frontScenes.el);
 /** 건물 앞의 이전·다음 작품 버튼(키보드는 [ ]) */
 const posterPrev = $<HTMLButtonElement>('#poster-prev');
 const posterNext = $<HTMLButtonElement>('#poster-next');
@@ -165,8 +172,9 @@ type Mode = 'loading' | 'street' | 'travel' | 'front' | 'venue' | 'arcade';
 let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
+  if (m !== 'front') frontScenes.close();
   if (root.dataset.ready) root.dataset.mode = m;
-  if (m === 'venue' || m === 'arcade') world.clearMemoryLamp();
+  if (m === 'venue' || m === 'arcade') world.clearAfterglow();
   if (m === 'front' || m === 'venue' || m === 'arcade') speech?.clear(performance.now() / 1000);
 };
 let world!: StreetWorld;
@@ -602,7 +610,7 @@ const fovH = () => 2 * Math.atan(Math.tan((world.camera.fov * Math.PI) / 360) * 
 root.addEventListener('pointerdown', (ev) => {
   if (root.inert || mode === 'venue' || mode === 'arcade' || ev.button > 0) return;
   if (ev.pointerType === 'mouse') sound.wake();
-  if ((ev.target as Element).closest('.hud, .back, a')) return;
+  if ((ev.target as Element).closest('.hud, .back, .scene-picker, a')) return;
   drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: rig.yaw, pitch: rig.pitch, moved: false, lx: ev.clientX, lt: performance.now(), vy: 0 };
   swallowClick = false;
 });
@@ -969,6 +977,7 @@ function syncDoor() {
 }
 function select(w: Work | null, move = true, done?: () => void) {
   chosen = w;
+  frontScenes.setWork(w);
   world.setSelected(w?.slug ?? null);
   root.querySelectorAll<HTMLButtonElement>('.poster, .chalk-line').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
   // 52번가 카드룸: 고를 작품 없이 문만
@@ -1036,6 +1045,7 @@ function stepPoster(dir: 1 | -1, from?: HTMLButtonElement) {
   if (!next || next === chosen) return;
   select(next, true, () => {
     frame(performance.now());
+    if (frontScenes.open) return;
     if (from && !from.hidden) from.focus({ preventScroll: true });
     else focusSelection();
   });
