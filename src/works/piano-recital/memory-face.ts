@@ -37,40 +37,62 @@ function section(y: number) {
 function sculpt(variant: Portrait) {
   const bold = variant === 2 ? 1 : variant === 1 ? -1 : 0;
   const corridor = variant === 'corridor';
+  const woman = variant === 'waltz' || variant === 'window' || variant === 'lamp';
+  const chinLift = variant === 'waltz' ? 22 : variant === 'lamp' ? 19.5 : variant === 'window' ? 23 : variant === 'bells' ? 4 : 7;
+  // 입과 턱을 같은 단면 좌표로 옮기고 귀 뒤와 두개골은 유지한다.
+  const height = (y: number) => y + chinLift * (.20 * ss(-y,24,54) + .80 * Math.pow(ss(-y,52,112),.74));
+  const taper = (y: number) => 1 - .038 * ss(-y, 16, 58) * (1-.86*ss(-y, 68, 104));
   // 관자놀이와 턱 끝의 폭을 달리한다. 귀 뒤와 목이 만나는 부분은 유지한다.
-  const width = (y: number) => section(y)[0] * (corridor
+  const originalWidth = (y: number, radius: number) => radius * taper(y) * (corridor
     ? 1 + .03 * ss(y, -58, -16) + .105 * ss(-y, 50, 90)
     : variant === 'bells' ? 1 + .016 * ss(y, -48, -10) + .11 * ss(-y, 54, 90)
     : variant === 'letter' ? 1 - .066 * ss(-y, 45, 89)
-    : variant === 'lamp' ? 1 - .03 * ss(y, -36, -5) - .108 * ss(-y, 52, 92)
-    : variant === 'window' ? 1 - .047 * ss(-y, 52, 92)
-    : variant === 'waltz' ? 1 - .027 * ss(y, -38, -10) - .082 * ss(-y, 53, 94)
+    : variant === 'lamp' ? 1 - .03 * ss(y, -36, -5)
+    : variant === 'waltz' ? 1 - .027 * ss(y, -38, -10)
     : 1 + bold * 0.055 * ss(-y, 20, 72));
-  const depth = (x: number, y: number) => {
-    const [, front, back] = section(y);
-    const a = Math.abs(x), u = Math.min(1, a / width(y));
+  // 턱을 올린 뒤의 실제 높이로 볼에서 턱까지 한 번에 잇는다.
+  const chinDepth = -height(-107);
+  const cheekRadius = originalWidth(0, section(0)[0]);
+  const curve = variant === 'window' ? .405 : variant === 'waltz' ? .37 : variant === 'lamp' ? .34
+    : corridor ? .171 : variant === 'bells' ? .158 : variant === 'letter' ? .32 : .255;
+  const width = (y: number, base: number) => {
+    if (y >= 0) return base;
+    const t = woman ? -height(y)/chinDepth : -y/107;
+    const t2 = t*t;
+    const oval = cheekRadius * Math.sqrt(Math.max(0, 1-t2)) * (1-curve*t2);
+    // 여성은 턱끝까지 한 곡선으로 잇고 남성은 아래턱의 고유한 폭과 각을 남긴다.
+    if (woman) return lerp(base, Math.max(.1, oval), ss(-y,0,16));
+    return lerp(base, oval*taper(y), ss(-y,0,16)*(1-ss(-y,52,80)));
+  };
+  const depth = (x: number, y: number, row = section(y), halfWidth = width(y, originalWidth(y, row[0]))) => {
+    const [, front, back] = row;
+    const a = Math.abs(x), u = Math.min(1, a / halfWidth);
     const z = Math.sqrt(1-u*u);
     const G = (cx: number, cy: number, w: number, h: number) => gauss(a-cx,w) * gauss(y-cy,h);
     // 눈확·눈썹뼈, 관자놀이, 광대의 앞면과 볼 아래로 떨어지는 면
     const orbital = -3.5 * G(30, 6, 23, 14) + 1.8 * G(25, 22, 26, 10) - 3 * G(62, 15, 10, 24);
-    const cheek = 4.1 * G(40, -16, 24, 18) - (1.6 + .8*bold)*G(45, -45, 18, 23);
+    const cheek = woman ? 3.0 * G(39, -22, 25, 26) + 1.05 * G(39, -41, 20, 21)
+      : 3.55 * G(39, -20, 24, 24) + (1.75 + .3*bold)*G(38, -39, 21, 18);
     // 콧등의 가늘고 긴 면, 코끝과 콧방울을 분리한다.
-    const bridge = (12.3 + bold) * gauss(a, 9.5 + ss(y, 3, 24)*5) * gauss(y+12, 28)
-      * (1-ss(-y, 22, 38));
-    const nose = (8.7 + bold) * G(0, -20, 10.4, 11.5) + 5.7 * G(10, -25, 5.6, 5.6) - 1.1*G(7, -31, 4, 3.6);
+    const bridge = (11.9 + bold) * gauss(a, 9.9 + ss(y, 3, 24)*5) * gauss(y+12, 28)
+      * (1-ss(-y, 18, 37));
+    const nose = (6.1 + bold) * G(0, -18.6, 11.25, 11.9) + 5.1 * G(10, -24.3, 6, 5.9) - 1.1*G(7, -31, 4, 3.6);
     const mouth = 3.7*G(0, -50, 24, 17) - 1.1*G(0,-39,3,6) - .85*G(0,-65,21,7) + 2.4*G(0,-83,25,14);
     const profile = corridor
-      ? 2.2*G(42,-12,24,16) + 2.9*G(12,-24,6,6) + 2.3*G(0,-49,25,13) + 2.2*G(0,-84,22,12)
-      : variant === 'bells' ? 2.8*G(0,-15,13,28) + 2*G(0,-82,23,17) + 2.5*G(35,-10,22,11) - 1.6*G(45,-44,19,20)
-      : variant === 'letter' ? 1.45*G(0,-9,11,27) + 2.3*G(42,-20,26,16) - 1.7*G(0,-81,22,22)
+      ? 1.85*G(42,-15,24,21) + 2.9*G(12,-24,6,6) + 2.3*G(0,-49,25,13) + 2.2*G(0,-84,22,12)
+      : variant === 'bells' ? 2.8*G(0,-15,13,28) + 2*G(0,-82,23,17) + 2.1*G(35,-13,22,16) - .45*G(45,-44,19,20)
+      : variant === 'letter' ? 1.45*G(0,-9,11,27) + 2.1*G(42,-21,26,22) - 1.7*G(0,-81,22,22)
       : variant === 'lamp' ? 1.5*G(40,-19,24,21) - 2.6*G(0,-14,12,27) - 1.5*G(11,-25,6,6) - 1.3*G(0,-50,25,12)
       : variant === 'window' ? 3.4*G(37,-25,23,22) - 5.6*G(0,-13,13,28) - 1.6*G(11,-26,7,6) - 3*G(0,-80,19,19)
       : variant === 'waltz' ? 2.6*G(37,-22,25,19) - 4.1*G(0,-12,13,26) - 1.9*G(11,-25,6,6) - 2.2*G(0,-50,24,14) + 1.3*G(0,-78,19,18)
       : 0;
+    // 입술 아래의 옴폭한 부분은 정중앙에 두고, 그 양옆을 턱으로 부드럽게 잇는다.
+    const lowerCheek = woman ? (variant === 'window' ? 4.8 : 3.6) * G(25,-74,16,14) : 2.7 * G(25,-71,15,14);
+    const chin = (woman ? -6.6 : -2.6) * G(0,-86,40,18) + lowerCheek;
     const plane = z * (1 + (0.16 + 0.04*ss(-y, 20, 85))*u*u);
-    return (front-back)/2 + (front+back)*plane/2 + (orbital+cheek+bridge+nose+mouth+profile)*(1-ss(u,0.8,1));
+    return (front-back)/2 + (front+back)*plane/2 + (orbital+cheek+bridge+nose+mouth+profile+chin)*(1-ss(u,0.8,1));
   };
-  return { width, depth };
+  return { width, depth, height, taper, woman, originalWidth };
 }
 
 type Sculpt = ReturnType<typeof sculpt>;
@@ -91,14 +113,22 @@ function skull(shape: Sculpt, high: boolean) {
   const pos: number[] = [], idx: number[] = [];
   const n = high ? 68 : 48, rows = high ? 64 : 46;
   for (let j = 0; j <= rows; j++) {
-    const y = -107 + 210*j/rows;
-    const [, f, back] = section(y);
+    // 아래쪽 몇 단의 간격만 조밀하게 해 턱끝에서 두 직선이 만나지 않도록 한다.
+    const h = 210*j/rows, r = Math.min(h/22, 1);
+    const y = -107 + h*r*(2-r);
+    const row = section(y), [radius, f, back] = row;
+    const base = shape.originalWidth(y, radius), halfWidth = shape.width(y, base);
+    const raised = shape.height(y), taper = shape.taper(y);
+    // 턱 아래로 갈수록 볼 보정 범위를 앞쪽으로 좁혀 귀 뒤와 목의 연결을 유지한다.
+    const cheekStart = lerp(-57, -14, ss(-y, 36, 54));
     for (let i = 0; i < n; i++) {
       // 코와 입을 지나는 정점 밀도를 뒤통수보다 높인다.
       const a = i*2*PI/n, angle = a - 0.55 * Math.sin(a);
-      const x = shape.width(y)*Math.sin(angle), z = Math.cos(angle);
-      const d = z >= 0 ? shape.depth(x,y) : (f-back)/2 + (f+back)*z/2;
-      pos.push(x/1000, y/1000, -d/1000);
+      const sin = Math.sin(angle), x = halfWidth*sin, z = Math.cos(angle);
+      const d = z >= 0 ? shape.depth(x,y,row,halfWidth) : (f-back)/2 + (f+back)*z/2;
+      const lift = shape.woman ? 1 : ss(d, 3, 64);
+      const side = shape.woman ? x : lerp(base*sin, x, ss(d, cheekStart, 8));
+      pos.push(lerp(side/taper,side,lift)/1000,lerp(y,raised,lift)/1000,-d/1000);
       if (j) {
         const b = (j-1)*n+i, c = (j-1)*n+(i+1)%n;
         idx.push(b,b+n,c,c,b+n,c+n);
@@ -129,14 +159,15 @@ function features(shape: Sculpt, variant: Portrait, effort: number, release: num
   const eyes: number[] = [], uv: number[] = [], eyesIdx: number[] = [];
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const corridor = variant === 'corridor';
-  const lashes = variant === 'waltz' || variant === 'lamp' || variant === 'window';
+  const lashes = shape.woman;
   const ink = new T.Color(corridor ? '#150f21' : '#251523'), sepia = new T.Color(corridor ? '#58243a' : '#8d4242');
   const brow = variant === 'bells' ? new T.Color('#544452') : variant === 'window' ? new T.Color('#612f2c') : ink;
   const reflected = new T.Color(corridor ? '#d77c48' : '#ef9462');
   const shine = new T.Color(corridor ? '#ffb968' : '#ffce84').multiplyScalar(2.2);
   const point = (x: number, y: number, raise: number, inhale=breath): Point => {
-    const [dx,dy,dz] = muscle(x,y,effort,release,inhale);
-    return [(x+dx)/1000,(y+dy)/1000,-(shape.depth(x,y)+raise+dz)/1000];
+    const raised = shape.height(y);
+    const [dx,dy,dz] = muscle(x,raised,effort,release,inhale);
+    return [(x+dx)/1000,(raised+dy)/1000,-(shape.depth(x,y)+raise+dz)/1000];
   };
   type Brush = (t: number, edge: number) => Point;
   const ribbon = (count: number, color: T.Color, path: Brush, rows=1) => {
@@ -165,12 +196,14 @@ function features(shape: Sculpt, variant: Portrait, effort: number, release: num
     // 새 연주자의 들숨은 눈썹과 뺨에서 표현한다. 홍채와 눈꺼풀은 함께 밀려나지 않는다.
     const eyeBreath = typeof variant === 'string' ? 0 : breath;
     const eye = (t: number, v: number, offset: number, lift: number) => {
-      const arch = Math.sin(PI*t), x = side*(13.2+35.7*t);
-      const baseline = 5.6 + tilt*(t-.5) + 1.45*release*arch;
+      const arch = Math.sin(PI*t);
+      const across = lerp(t, .5 - .5*Math.cos(PI*t), .80);
+      const x = side * (13.7 + 34*across);
+      const baseline = 5.6 + tilt*(across-.5) + 1.45*release*arch;
       const height = 12.5*stretch*(1-.1*effort-.155*release+.065*eyeBreath);
-      const low = baseline - 6.2*Math.pow(arch,.9)*(.94+.12*t);
+      const low = baseline - 6.35*Math.pow(arch,.87)*(.88+.24*across);
       const shut = baseline - 2.9*arch;
-      const high = low + height*Math.pow(arch,.73)*(1.02-.04*t);
+      const high = low + height*Math.pow(arch,.88)*(1.02-.04*across);
       const y = lerp(lerp(low,high,v),shut,blink) + offset;
       const cornea = arch*(1.45+1.65*Math.sin(PI*v)*(1-blink));
       return point(x,y,cornea+lift,eyeBreath);
@@ -184,7 +217,7 @@ function features(shape: Sculpt, variant: Portrait, effort: number, release: num
         if(i && j) eyesIdx.push(k-rows-2,k-1,k,k-rows-2,k,k-rows-1);
       }
     }
-    ribbon(columns,ink,(s,e)=>eye(s,1,e*(.14+(lashes ? 1.67 : 1.32)*Math.pow(Math.sin(PI*s),.67)*(.45+s)),1.27));
+    ribbon(columns,ink,(s,e)=>eye(s,1,e*(.25+(lashes ? 1.46 : 1.19)*Math.pow(Math.sin(PI*s),.67)*(.54+.87*s)),1.27));
     ribbon(columns,sepia,(s,e)=>eye(s,0,e*.42*Math.pow(Math.sin(PI*s),.55),.97));
     ribbon(columns,sepia,(s,e)=>eye(s,1,.35 + (3.45+e*.39+1.2*blink)*Math.sin(PI*s),.55));
     ribbon(columns,reflected,(s,e)=>eye(s,0,-1.2-e*.45*Math.sin(PI*s),.50));
@@ -201,8 +234,8 @@ function features(shape: Sculpt, variant: Portrait, effort: number, release: num
       stroke(color,w,.72,...pts.map(([x,y]):[number,number]=>[x*side,y]));
     if (lashes) {
       // 속눈썹 끝도 윗눈꺼풀을 따라 감긴다.
-      for (const start of [.78,.87,.94]) {
-        ribbon(6,ink,(s,e)=>eye(start+.055*s,1,s*(4.5-start*2)+e*.85*(1-s),1.47));
+      for (const start of [.70,.77,.835]) {
+        ribbon(6,ink,(s,e)=>eye(start+.064*s,1,s*(5.7-start*1.8)+e*.82*(1-s),1.47));
       }
     } else S(brow,.35,[13,22.5+crest-focus],[20,25.5+crest-focus*.7],[34,25.8+crest-focus*.4]);
     if (variant === 'bells') {
@@ -219,15 +252,15 @@ function features(shape: Sculpt, variant: Portrait, effort: number, release: num
       S(sepia,.52,[14,-27.4],[15.7,-24.7],[15,-22]);
       S(reflected,.52,[40,-13],[44,-12],[49,-10]);
     } else {
-      S(new T.Color('#713338'),.93,[4,-29.5],[7,-27.9],[9.8,-27.8],[11.6,-28.9]);
+      S(new T.Color('#713338'),.76,[4.5,-29.3],[7,-28.15],[9.5,-28.2],[10.9,-28.85]);
       S(sepia,.42,[13,-27.5],[14,-25],[13,-22]);
     }
-    S(sepia,.52,[22,-49.1+3*release],[24,-48.5+3*release],[25,-48.8+3*release]);
+    S(sepia,.48,[21.5,-49.1+3*release],[23.4,-48.5+3*release],[24,-48.8+3*release]);
   }
-  stroke(sepia,.49,.76,[-7,8],[-6,-3],[-8,-14],[-9,-18]);
+  stroke(sepia,lashes ? .28 : .42,.76,[-6.4,6],[-6.25,-3],[-7.2,-12.5],[-8,-16.5]);
   stroke(shine,.82,.84,[2,3],[2.5,-6],[2,-13]);
-  stroke(shine,1.25,.95,[-1,-20],[3,-19],[5,-20]);
-  stroke(sepia,.69,.81,[-3,-30],[0,-31.4],[3,-30.5]);
+  stroke(shine,1.04,.95,[-1,-19],[2,-18],[4,-19]);
+  stroke(sepia,.51,.81,[-2.3,-30],[0,-30.95],[2.6,-30.2]);
   // 큐피드 활, 호흡에 따라 벌어지는 입술, 두 입꼬리의 시차
   const lip = (s: number, row: number) => {
     const x = s*2-1, m = Math.pow(1-x*x,.74), a = Math.abs(x);
