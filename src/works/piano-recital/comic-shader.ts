@@ -26,6 +26,7 @@ export type ComicShaderRole = 'hand' | 'skin' | 'face' | 'cloth' | 'velvet' | 'h
 export interface ComicUniforms {
   /** 화면 공간 하프톤 격자 한 칸(물리 픽셀, DPR·해상도 배율에 맞춰 갱신) */
   uCellPx: { value: number };
+  uPrintDetail: { value: number };
   uHalftone: { value: number };
   uInk: { value: number };
   uRimColor: { value: THREE.Color };
@@ -43,7 +44,8 @@ export interface ComicUniforms {
 
 export function createComicUniforms(config: ComicStyleConfig, fallbackRim = '#ffaa4a'): ComicUniforms {
   return {
-    uCellPx: { value: 5.8 },
+    uCellPx: { value: 5.6 },
+    uPrintDetail: { value: 1 },
     uHalftone: { value: config.halftone ?? 0.78 },
     uInk: { value: config.ink ?? 0.85 },
     uRimColor: { value: new THREE.Color(config.rimColor ?? fallbackRim) },
@@ -59,7 +61,11 @@ export function createComicUniforms(config: ComicStyleConfig, fallbackRim = '#ff
 
 /** DPR·자동 해상도 축소(scale)가 바뀌어도 하프톤 망점의 체감 크기를 일정하게 유지한다 */
 export function updateComicCellSize(uniforms: ComicUniforms, dpr: number) {
-  uniforms.uCellPx.value = Math.max(4.5, 5.6 * Math.max(0.6, dpr));
+  // 축소된 화면에서 최소 격자를 그대로 키우면 손가락 폭만 한 점이 튄다.
+  // 격자 하한을 적용하기 전의 물리 픽셀 수로 무늬를 평균 잉크 농도에 섞는다.
+  const pitch = 5.6 * dpr;
+  uniforms.uCellPx.value = Math.max(4.5, pitch);
+  uniforms.uPrintDetail.value = THREE.MathUtils.smoothstep(pitch, 2.8, 5.0);
 }
 
 const VERTEX_DECL = /* glsl */ `
@@ -75,17 +81,22 @@ vComicWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
 vComicUv = uv;
 `;
 
+const HAND_MOTION = /* glsl */ `
+uniform float uMotionL;
+uniform float uMotionR;
+uniform vec3 uMotionDirL;
+uniform vec3 uMotionDirR;
+varying vec3 vComicMotion;
+`;
+
 const FRAGMENT_HELPERS = /* glsl */ `
 uniform float uCellPx;
+uniform float uPrintDetail;
 uniform float uHalftone;
 uniform float uInk;
 uniform vec3 uRimColor;
 uniform vec3 uShadowColor;
 uniform vec3 uInkColor;
-uniform float uMotionL;
-uniform float uMotionR;
-uniform vec3 uMotionDirL;
-uniform vec3 uMotionDirR;
 uniform float uPlain;
 varying vec3 vComicWorldPos;
 varying vec3 vComicWorldNormal;
@@ -93,26 +104,27 @@ varying vec2 vComicUv;
 
 // 45도 회전 벤데이 도트: fwidth 안티에일리어싱 + 저해상도 감쇠로 깜빡임 방지
 float comicHalftone(vec2 fragPx, float cellPx, float radius) {
+  float coverage = 3.14159265 * radius * radius;
+  if (uPrintDetail == 0.0) return coverage;
   float inv = 1.0 / max(4.0, cellPx);
   vec2 p = fragPx * inv;
   vec2 rot = vec2(p.x + p.y, p.y - p.x) * 0.70710678;
   vec2 cell = fract(rot) - 0.5;
   float dist = length(cell);
   float fw = max(0.06, fwidth(dist) * 1.2);
-  float fade = smoothstep(3.5, 5.0, cellPx);
   float dotMask = 1.0 - smoothstep(radius - fw, radius + fw, dist);
-  return mix(radius * radius * 2.1, dotMask, fade);
+  return mix(coverage, dotMask, uPrintDetail);
 }
 
 // 뉴 유니버스 스타일 그림자 면 사선 잉크 해칭(화면 공간 대각선 선화, 저해상도 감쇠 포함)
 float comicHatch(vec2 fragPx, float spacingPx, float thickness) {
+  if (uPrintDetail == 0.0) return 2.0 * thickness;
   float inv = 1.0 / max(4.2, spacingPx);
   float diag = (fragPx.x * 0.82 + fragPx.y * 0.57) * inv;
   float d = abs(fract(diag) - 0.5);
   float fw = max(0.04, fwidth(diag) * 1.15);
-  float fade = smoothstep(3.8, 5.4, spacingPx);
   float line = 1.0 - smoothstep(thickness - fw, thickness + fw, d);
-  return line * fade;
+  return mix(2.0 * thickness, line, uPrintDetail);
 }
 `;
 
@@ -232,8 +244,8 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   // 손가락 관절·손등 주름 잉크선(기존 Skin2 AO 활용) + 손끝 아랫면 건반 접촉 암부
   float aoCrease = 0.0;
   #ifdef USE_AOMAP
-    float aoVal = texture2D(aoMap, vAoMapUv).r;
-    aoCrease = 1.0 - smoothstep(0.44, 0.84, aoVal);
+    // Lambert의 aomap_fragment가 이미 읽은 값을 재사용한다(aoMapIntensity 0.9).
+    aoCrease = 1.0 - smoothstep(0.496, 0.856, ambientOcclusion);
   #endif
   cCel = mix(cCel, uInkColor, clamp(aoCrease * uInk * 0.74 * (1.0 - 0.5 * uPlain), 0.0, 0.74));
 
@@ -243,16 +255,12 @@ function fragmentEffectFor(role: ComicShaderRole): string {
   float underSide = smoothstep(-0.05, 0.50, -vComicWorldNormal.y);
   cCel *= 1.0 - overKeys * (1.0 - keyGap) * underSide * 0.45;
 
-  // 빠른 구절 움직이는 손 가장자리 미세 청록·마젠타 인쇄 어긋남
-  float isRight = smoothstep(-0.04, 0.04, vComicWorldPos.x);
-  float mSpeed = mix(uMotionL, uMotionR, isRight) * (1.0 - uPlain);
-  if (mSpeed > 0.01) {
-    vec3 mDir = normalize(mix(uMotionDirL, uMotionDirR, isRight) + vec3(1e-4, 0.0, 0.0));
-    float side = dot(normalize(vComicWorldNormal), mDir);
-    float mRim = (1.0 - smoothstep(0.14, 0.45, cNdotV)) * mSpeed;
-    cCel += vec3(0.10, 0.90, 1.0) * max(0.0, side) * mRim * 0.48;
-    cCel += vec3(1.0, 0.18, 0.58) * max(0.0, -side) * mRim * 0.48;
-  }
+  // 검은 건반 윗면(0.738 m)까지는 접촉부의 원래 색과 윤곽을 남긴다.
+  float clearOfKeys = smoothstep(0.738, 0.760, vComicWorldPos.y);
+  float mRim = (1.0 - smoothstep(0.14, 0.45, cNdotV)) * clearOfKeys * (1.0 - uPlain);
+  float side = dot(normalize(vComicWorldNormal), vComicMotion);
+  cCel += vec3(0.10, 0.90, 1.0) * max(0.0, side) * mRim * 0.48;
+  cCel += vec3(1.0, 0.18, 0.58) * max(0.0, -side) * mRim * 0.48;
   `
       : ''
   }
@@ -274,14 +282,18 @@ export function applyComicShader(
     if (prev) prev.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
 
+    // bakedHands의 바인드 자세에서 양손은 x=0 양편에 있다. 스키닝 전 위치를
+    // 사용하므로 실제 연주 중 중앙을 넘어가도 반대 손의 색이 섞이지 않는다.
+    const hand = role === 'hand';
+    const motion = hand ? 'vComicMotion = position.x < 0.0 ? uMotionDirL * uMotionL : uMotionDirR * uMotionR;' : '';
     // 링 둘레의 UV 이음매를 건너지 않게 주름은 정점에서 먼저 계산한다.
     const folds = role === 'velvet' ? 'vComicUv.x = cos(uv.x * 25.132741);' : '';
     shader.vertexShader =
-      VERTEX_DECL +
-      shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERTEX_ASSIGN}\n${folds}`);
+      VERTEX_DECL + (hand ? HAND_MOTION : '') +
+      shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERTEX_ASSIGN}\n${folds}\n${motion}`);
 
     shader.fragmentShader =
-      FRAGMENT_HELPERS +
+      FRAGMENT_HELPERS + (hand ? 'varying vec3 vComicMotion;\n' : '') +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `${fragmentEffectFor(role)}\n#include <opaque_fragment>`,

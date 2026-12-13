@@ -1,7 +1,8 @@
 // 3D 코믹 가변 굵기 잉크선(단일 병합 드로 호출), 표정 눈, 의상 잉크선, 건반 접촉 그림자, 빠른 손 동작선(#147)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BW, WW, isBlack, keySurface, keyX } from './piano';
+import { BLACK_TOP_FRONT, BLACK_TOP_WIDTH, KEY_ANGLE, WHITE_TOP_WIDTH, WL, isBlack, keySurface, keyX } from './piano';
+import type { ComicUniforms } from './comic-shader';
 import type { Look } from './pianist';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -565,33 +566,50 @@ export class ComicKeyShadows {
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, 10);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
-    this.update([], 0, false);
+    this.mesh.count = 0;
+    this.mesh.visible = false;
   }
 
-  update(contacts: readonly FingerContactSample[], rest: number, plain: boolean) {
-    const vis = !plain && rest < 0.85;
-    this.mesh.visible = vis;
-    if (!vis) return;
-    const fade = 1 - ss(rest, 0.25, 0.85);
-    this.mat.opacity = 0.78 * fade;
-    for (let i = 0; i < 10; i++) {
-      const c = contacts[i];
-      if (!c) {
-        this.dummy.scale.set(0, 0, 0);
+  update(contacts: readonly FingerContactSample[], rest: number, plain: boolean, count = contacts.length) {
+    const mesh = this.mesh;
+    mesh.count = plain || rest >= 0.85 ? 0 : Math.min(count, contacts.length, mesh.instanceMatrix.count);
+    mesh.visible = mesh.count > 0;
+    if (!mesh.visible) {
+      // 손을 들어 올릴 때 한 번만 빈 삼각형을 제출한다. count=0이면 WebGL이
+      // 실제 그리기를 건너뛰어 첫 음에서야 그림자 파이프라인을 준비할 수 있다.
+      if (!plain && rest > 0 && rest < 0.85 && mesh.instanceMatrix.version === 0) {
+        this.dummy.scale.setScalar(0);
         this.dummy.updateMatrix();
-        this.mesh.setMatrixAt(i, this.dummy.matrix);
-        continue;
+        mesh.setMatrixAt(0, this.dummy.matrix);
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.count = 1;
+        mesh.visible = true;
       }
+      return;
+    }
+    this.mat.opacity = 0.78 * (1 - ss(rest, 0.25, 0.85));
+    for (let i = 0; i < mesh.count; i++) {
+      const c = contacts[i];
       const blk = isBlack(c.midi);
       const kx = keyX(c.midi);
-      const clampedX = clamp(c.x, kx - (blk ? BW * 0.36 : WW * 0.42), kx + (blk ? BW * 0.36 : WW * 0.42));
-      const clampedZ = clamp(c.z, -0.14, blk ? -0.062 : -0.01);
-      const y = keySurface(c.midi, clampedZ, c.pressure) + 0.0007;
-      const w = (blk ? BW * 1.15 : WW * 0.92) * (0.85 + 0.25 * c.pressure);
-      const len = (blk ? 0.028 : 0.034) * (0.85 + 0.25 * c.pressure);
-      this.dummy.position.set(clampedX, y, clampedZ);
-      this.dummy.rotation.set(c.pressure * 0.026, 0, 0);
-      this.dummy.scale.set(w, 1, len);
+      const half = (blk ? BLACK_TOP_WIDTH : WHITE_TOP_WIDTH) / 2;
+      // 최대 회전 때 윗면 앞뒤 끝의 z 이동(흑건반도 0.47 mm 이하)을 남겨 둔다.
+      const rear = -WL + 0.0005;
+      const front = (blk ? BLACK_TOP_FRONT : 0) - 0.0005;
+      // 손가락이 모서리에 놓이면 그림자만 건반 윗면 안으로 좁힌다.
+      const x = clamp(c.x, kx - half, kx + half);
+      const z = clamp(c.z, rear, front);
+      const scale = 0.85 + 0.15 * c.pressure;
+      const left = Math.max(kx - half, x - half * scale);
+      const right = Math.min(kx + half, x + half * scale);
+      const radius = (blk ? 0.014 : 0.017) * scale;
+      const back = Math.max(rear, z - radius);
+      const near = Math.min(front, z + radius);
+      const centerZ = (back + near) / 2;
+      const y = keySurface(c.midi, centerZ, c.pressure) + 0.0007;
+      this.dummy.position.set((left + right) / 2, y, centerZ);
+      this.dummy.rotation.set(c.pressure * KEY_ANGLE, 0, 0);
+      this.dummy.scale.set(right - left, 1, near - back);
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(i, this.dummy.matrix);
     }
@@ -599,6 +617,7 @@ export class ComicKeyShadows {
   }
 
   dispose() {
+    this.mesh.dispose();
     this.geo.dispose();
     this.mat.dispose();
     this.tex.dispose();
@@ -611,26 +630,25 @@ export class ComicKeyShadows {
 export class ComicMotionLines {
   group = new THREE.Group();
   private lines: THREE.Mesh[] = [];
-  private mat: THREE.MeshBasicMaterial;
+  private mats: THREE.MeshBasicMaterial[];
   private geo: THREE.BufferGeometry;
   private dir = V();
-  private side = V();
-  private up = V(0, 1, 0);
   private pos = V();
   private target = V();
 
-  constructor(color: THREE.ColorRepresentation = '#ffaa4a') {
+  constructor(color: THREE.ColorRepresentation = '#ffaa4a', private uniforms?: ComicUniforms) {
     this.group.name = 'comic-motion-lines';
     const curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 0.0025, -0.5), V(0, 0, -1)]);
     this.geo = taperedTube(curve, 8, 0.0017, 4, (u) => Math.sin(u * Math.PI));
-    this.mat = new THREE.MeshBasicMaterial({
+    const mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
       opacity: 0,
       depthWrite: false,
     });
+    this.mats = [mat, mat.clone()];
     for (let i = 0; i < 6; i++) {
-      const m = new THREE.Mesh(this.geo, this.mat);
+      const m = new THREE.Mesh(this.geo, this.mats[i < 3 ? 0 : 1]);
       m.visible = false;
       m.frustumCulled = false;
       this.group.add(m);
@@ -643,11 +661,12 @@ export class ComicMotionLines {
     enabled: boolean,
     rest: number,
   ) {
-    if (!enabled || rest > 0.1) {
+    const u = this.uniforms;
+    if (u) u.uMotionL.value = u.uMotionR.value = 0;
+    if (!enabled || rest >= 0.1) {
       for (const m of this.lines) m.visible = false;
       return;
     }
-    let maxIntensity = 0;
     for (let h = 0; h < 2; h++) {
       const { wrist, velocity } = hands[h];
       // 건반 방향(-z)으로 꼬리가 뻗지 않도록 좌우 도약(x)과 건반 진입(-z) 성분만 쓴다
@@ -655,16 +674,18 @@ export class ComicMotionLines {
       const dz = Math.min(0, velocity.z);
       const speed = Math.hypot(dx, dz);
       const k = clamp((speed - 0.45) / 0.75, 0, 1);
-      if (k > maxIntensity) maxIntensity = k;
       if (k <= 0.01) {
         for (let s = 0; s < 3; s++) this.lines[h * 3 + s].visible = false;
         continue;
       }
       // dir.y = 0, dir.z <= 0이므로 튜브 꼬리(-dir)는 항상 +z(연주자 몸 쪽)와 수평(±x)으로만 뻗는다
       this.dir.set(dx / speed, 0, dz / speed);
-      this.side.crossVectors(this.dir, this.up);
-      if (this.side.lengthSq() < 1e-6) this.side.set(0, 0, 1);
-      else this.side.normalize();
+      // 동작선과 인쇄 어긋남은 한 번 계산한 손별 속도와 방향을 함께 쓴다.
+      this.mats[h].opacity = k * 0.62;
+      if (u) {
+        (h === 0 ? u.uMotionL : u.uMotionR).value = k;
+        (h === 0 ? u.uMotionDirL : u.uMotionDirR).value.copy(this.dir);
+      }
 
       const len = 0.036 + k * 0.052;
       for (let s = 0; s < 3; s++) {
@@ -682,11 +703,10 @@ export class ComicMotionLines {
         m.visible = true;
       }
     }
-    this.mat.opacity = maxIntensity * 0.62;
   }
 
   dispose() {
     this.geo.dispose();
-    this.mat.dispose();
+    for (const mat of this.mats) mat.dispose();
   }
 }

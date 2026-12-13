@@ -14,6 +14,42 @@ import type { StageAtmosphere } from './direction';
 
 export type MatKind = 'handSkin' | 'skin' | 'cloth' | 'velvet' | 'hair' | 'lacquer' | 'wood' | 'metal' | 'paper' | 'plain' | 'eye' | 'glow' | 'leather' | 'shoe';
 
+// 양손이 공유하는 Skin2 손등 UV에 맞춰 엄지부터 새끼까지 마디와 손톱 뿌리를 그린다.
+// 로딩 시 한 번만 원래 크기의 AO에 합쳐, 손이 굽어도 선이 스킨을 따라가고 기존 밉맵에서 함께 줄어든다.
+function inkKnuckles(map: THREE.Texture) {
+  const canvas = document.createElement('canvas');
+  canvas.width = map.image.width;
+  canvas.height = map.image.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(map.image, 0, 0);
+  ctx.scale(canvas.width / 1024, canvas.height / 1024);
+  // 가운데 관절. 두 곡선 사이의 폭이 양끝으로 갈수록 가늘어진다.
+  ctx.fillStyle = 'rgba(0,0,0,0.68)';
+  ctx.fill(new Path2D([
+    'M344 358 Q380 367 375 401 Q366 380 344 358',
+    'M457 529 Q493 533 492 573 Q480 550 457 529',
+    'M488 696 Q513 722 479 750 Q493 725 488 696',
+    'M446 824 Q446 858 394 862 Q427 846 446 824',
+    'M319 898 Q312 924 267 911 Q296 912 319 898',
+  ].join(' ')));
+  // 손등 쪽 첫 마디와 손톱 뿌리에는 더 짧은 획을 둔다.
+  ctx.fillStyle = 'rgba(0,0,0,0.47)';
+  ctx.fill(new Path2D([
+    'M263 407 Q289 404 287 442 Q281 418 263 407',
+    'M346 562 Q370 559 369 602 Q361 575 346 562',
+    'M350 659 Q373 670 345 702 Q357 677 350 659',
+    'M316 737 Q332 755 292 777 Q315 751 316 737',
+    'M257 807 Q265 830 234 837 Q253 824 257 807',
+    'M375 349 Q364 382 405 386 Q379 374 375 349',
+    'M547 486 Q528 517 571 525 Q544 513 547 486',
+    'M603 730 Q572 748 603 775 Q587 749 603 730',
+    'M502 885 Q464 892 493 925 Q480 898 502 885',
+    'M324 991 Q308 968 291 998 Q310 981 324 991',
+  ].join(' ')));
+  map.image = canvas;
+}
+
 export class Materials {
   private cache = new Map<string, THREE.Material>();
 
@@ -48,8 +84,8 @@ export class Materials {
         };
         if (typeof document !== 'undefined') {
           const loader = new THREE.TextureLoader();
-          const tex = (url: string) => {
-            const map = loader.load(url);
+          const tex = (url: string, onLoad?: (map: THREE.Texture) => void) => {
+            const map = loader.load(url, onLoad);
             map.flipY = false;
             map.anisotropy = 4;
             return map;
@@ -57,7 +93,7 @@ export class Materials {
           p.map = tex(new URL('./data/hands/Skin2-Albedo.webp', import.meta.url).href);
           p.map.colorSpace = THREE.SRGBColorSpace;
           p.normalMap = tex(new URL('./data/hands/Skin2-Normal.webp', import.meta.url).href);
-          p.aoMap = tex(new URL('./data/hands/Skin2-AmbientOcclusion.webp', import.meta.url).href);
+          p.aoMap = tex(new URL('./data/hands/Skin2-AmbientOcclusion.webp', import.meta.url).href, inkKnuckles);
           p.aoMap.channel = 1;
         }
         const lm = new THREE.MeshLambertMaterial(p);
