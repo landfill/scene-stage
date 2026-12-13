@@ -7,6 +7,7 @@ import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece, keyPressure } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 import { autoKeyPressure, BW, WW, isBlack, keySurface, keyX } from '../src/works/piano-recital/piano.ts';
+import keyPoses from '../src/works/piano-recital/data/hands/key-poses.json' with { type: 'json' };
 import { fingertipPads } from './piano-fingertips.mjs';
 
 const centers = Array.from({ length: 109 }, (_, midi) => keyX(midi));
@@ -27,7 +28,8 @@ for (const [slug, staging] of Object.entries(STAGING)) {
       new Materials(),
       piece,
       false,
-      undefined,
+      // 등록된 일곱 곡은 시작할 때 새 화음 자세를 계산하지 않아야 한다.
+      Object.freeze({ ...keyPoses }),
       undefined,
       staging.direction?.expression ?? staging.expression,
       staging.comic,

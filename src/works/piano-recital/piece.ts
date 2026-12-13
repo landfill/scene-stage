@@ -1,5 +1,6 @@
 // 한 곡의 연주 데이터: Clairkeys 음표(음높이·시작·길이·손)와 악보의 마디·셈여림을 읽어
 // 소리(세기·페달)와 연주자의 몸(손 위치·손가락·건반)이 같은 판단을 쓰도록 미리 풀어 둔다.
+import { fingeringEdits } from './data/fingering-edits';
 import { eveningChoraleFingering } from './data/evening-chorale-fingering';
 import { laLampeFingering } from './data/la-lampe-fingering';
 import { sunlightInTheFoldFingering } from './data/sunlight-in-the-fold-fingering';
@@ -191,11 +192,16 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
     planReleases(notes);
     planPedal(notes, lifts, length, pedalUp);
   } else {
-    for (const hand of [0, 1] as const) {
-      const hs = notes.filter((n) => n.hand === hand);
-      assignFingers(hs, hand);
-      releaseForReach(hs, hand);
+    const hands = [notes.filter(n => !n.hand), notes.filter(n => n.hand)];
+    assignFingers(hands[0], 0);
+    assignFingers(hands[1], 1);
+    // 악보가 바뀌어 번호가 어긋나면 그 곡은 자동 운지만 사용한다.
+    const edits = fingeringEdits[raw.id];
+    if (edits?.every(([i, t, midi, digit]) => notes[i]?.t === t && notes[i].midi === midi && notes[i].hand === Number(digit > 0))) {
+      for (const [i, , , digit] of edits) notes[i].finger = Math.abs(digit) - 1;
     }
+    releaseForReach(hands[0], 0);
+    releaseForReach(hands[1], 1);
     for (const n of notes) {
       const end = n.t + n.d;
       if (releasedUp(pedalUp, end)) {
