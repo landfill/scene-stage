@@ -8,13 +8,13 @@ import { readPiece, visualPedalAt } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
-function player(slug, high = false) {
+function player(slug, high = false, comic = true) {
   const piece = readPiece(JSON.parse(readFileSync(new URL(`../src/works/piano-recital/data/${slug}.json`, import.meta.url))));
   const stage = STAGING[slug];
   const expression = compileDirection(piece, stage).expression;
   const last = Math.max(...piece.notes.map(n => n.t + n.d));
   const mats = new Materials();
-  const man = new Pianist(stage.look, mats, piece, high, undefined, undefined, expression, stage.comic);
+  const man = new Pianist(stage.look, mats, piece, high, undefined, undefined, expression, comic ? stage.comic : undefined);
   man.root.position.set(-0.03, 0, 0.44);
   const bone = name => man.root.getObjectByName(name);
   const at = (t, reducedMotion = false) => {
@@ -48,13 +48,14 @@ test('기억의 거리에서 멀리 뻗는 손 쪽을 보며 첫 박을 미리 �
 
 test('눈을 깜박일 때 아래쪽 홍채를 고정하고, 동작 줄이기에서는 준비 호흡과 깜박임을 생략한다', ({ isMobile }) => {
   test.skip(isMobile, '모델 좌표 검사');
-  for (const slug of ['after-the-rain-corridor', 'slow-afternoon-waltz']) {
+  // 기억의 거리 시안은 홍채 전체가 감기며 다른 인물은 아래쪽을 고정한다.
+  for (const slug of Object.keys(STAGING).filter(key => key !== 'la-rue-des-souvenirs')) {
     const { at, last, bone, dispose } = player(slug);
     const eyes = bone('pianist-eyes').geometry.getAttribute('position');
     const height = t => { at(t); return bone('chest').position.y; };
     const peak = height(-1.62);
     at(-1.62, true);
-    expect(peak - bone('chest').position.y).toBeGreaterThan(0.007);
+    expect(peak - bone('chest').position.y, slug).toBeGreaterThan(0.007);
     at(-0.84, true);
     const open = eyes.array.slice();
     at(-0.84);
@@ -66,12 +67,12 @@ test('눈을 깜박일 때 아래쪽 홍채를 고정하고, 동작 줄이기에
       if (eyes.array[i] === open[i]) fixed++;
       else moving++;
     }
-    expect(fixed).toBeGreaterThan(0);
-    expect(moving).toBeGreaterThan(0);
+    expect(fixed, slug).toBeGreaterThan(0);
+    expect(moving, slug).toBeGreaterThan(0);
     at(last + 6);
-    expect(eyes.array).toEqual(closed);
+    expect(eyes.array, slug).toEqual(closed);
     at(0);
-    expect(eyes.array).toEqual(open);
+    expect(eyes.array, slug).toEqual(open);
     dispose();
   }
 });
@@ -79,7 +80,7 @@ test('눈을 깜박일 때 아래쪽 홍채를 고정하고, 동작 줄이기에
 test('일반 화풍의 머리카락은 헤어라인만 열리고 가는 가닥 끝까지 닫힌다', ({ isMobile }) => {
   test.skip(isMobile, '모델 좌표 검사');
   for (const high of [false, true]) {
-    const { bone, dispose } = player('window-light', high);
+    const { bone, dispose } = player('window-light', high, false);
     const pos = bone('hair').geometry.getAttribute('position');
     // 비인덱스 메시에서 같은 위치의 변을 짝지으면 두피 덮개의 아래 테두리만 남는다.
     const edges = new Map();

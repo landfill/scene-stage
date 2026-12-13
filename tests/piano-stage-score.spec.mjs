@@ -58,8 +58,15 @@ test('일곱 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 
           expect(shot(t, true).pose).toEqual(cameraForCue(cue, u, aspect, handCenterAt(p, t), true));
         }
         if (cue.shot === 'hands') check(t, [[handCenterAt(p, t), 0.75, -0.04]]);
-        else check(t, [[-0.03, 1.22, 0.34], [0, 0.8, 0.32]]);
+        else if (stage.prop === 'letter' && cue.bar === 33) {
+          // 편지 삽입 컷은 인물 대신 접힘선과 압화 및 봉인을 담는다.
+          check(t, [[.535, .94, -.39], [.64, .94, -.365], [.465, .94, -.36]]);
+        } else check(t, [[-0.03, 1.22, 0.34], [0, 0.8, 0.32]]);
       }
+      // 자동 구도에서 마지막 악구의 소품이 세로 화면 양옆으로 사라지지 않는다.
+      if (stage.prop === 'lamp') check(174, [[-3.36, 2.27, -.31], [-1.5, 1.58, .46]]);
+      if (stage.prop === 'bells') check(30.2, [[-2.54, 1.72, .40], [-2.45, 2.45, -.48], [-2.33, 1.8, -1.24]]);
+      if (stage.prop === 'window') check(109, [[-3.55, 2.3, .01], [-2.54, 2.35, -2.03]]);
       if (stage.prop === 'puddles') check(18, [[-3.88, 1.59, 0.62], [-1.64, 0.02, 1.08]]);
       if (stage.prop === 'waltz') check(35, [[-3.05, 1.7, -1.05]]);
       if (stage.prop === 'streetlamp') {

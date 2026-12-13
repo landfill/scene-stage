@@ -175,7 +175,7 @@ export function recital(slug: string): Mount {
       const memoryEnding = S.prop === 'streetlamp' && camMode === 'auto' && !ctx.reducedMotion;
       const butterfly = S.prop === 'waltz' && camMode === 'auto' && !ctx.reducedMotion;
       W.man.update(m, dt, rest, pedal, {
-        plain: follow, reducedMotion: ctx.reducedMotion, memoryEnding, butterfly,
+        plain: follow, reducedMotion: ctx.reducedMotion, memoryEnding, butterfly, directed: camMode === 'auto',
         ceremony: !ctx.reducedMotion && (camMode === 'auto' || camMode === 'wide'),
       });
       W.pn.mark(follow ? W.follow.paint(m) : null);

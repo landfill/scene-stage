@@ -2,7 +2,7 @@
 // 1. 가변 굵기(taper) 3D 잉크선과 스킨드 주름선 지오메트리·바깥쪽 삼각형 방향·UV 보존·재질 격리
 // 2. GLSL ES smoothstep(edge0 < edge1) 사양 준수 검증
 // 3. 실제 곡 프레임(느린 프레임 vs 빠른 도약 프레임)에서 손목 속도·접촉 그림자·동작선 검증 + 결정성
-// 4. 브라우저(데스크톱·모바일 ?q=low)에서 ?comic=0 비교 토글, 다른 곡 직접 진입·다음 곡 전환 시 코믹 비활성 격리
+// 4. 브라우저(데스크톱·모바일 ?q=low)에서 ?comic=0 비교 토글, 직접 진입·다음 곡 전환 시 연주자 교체
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { CatmullRomCurve3, PerspectiveCamera, Vector3 } from 'three';
@@ -25,7 +25,15 @@ import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
 const PIANIST_AT = new Vector3(-0.03, 0, 0.44);
-const COMIC_SLUGS = ['slow-afternoon-waltz', 'la-rue-des-souvenirs', 'after-the-rain-corridor'];
+const CAST = {
+  'window-light': { portrait: 'window', topKind: 'dress', skirt: true },
+  'sunlight-in-the-fold': { portrait: 'letter', topKind: 'tuxedo', skirt: false },
+  'la-lampe': { portrait: 'lamp', topKind: 'dress', skirt: true },
+  'evening-chorale': { portrait: 'bells', topKind: 'tuxedo', skirt: false },
+  'slow-afternoon-waltz': { portrait: 'waltz', topKind: 'dress', skirt: true },
+  'la-rue-des-souvenirs': { portrait: 0, topKind: 'tuxedo', skirt: false },
+  'after-the-rain-corridor': { portrait: 'corridor', topKind: 'tuxedo', skirt: false },
+};
 
 function loadPiece(slug) {
   return readPiece(
@@ -139,7 +147,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     sg.dispose();
   });
 
-  test('코믹 헤어(왈츠·기억의 거리·비가 그친 복도, 저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
+  test('일곱 곡의 코믹 헤어(저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '헤어 메시 방향·외곽선 검증은 데스크톱에서 한 번');
@@ -152,7 +160,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
       cen = new Vector3(),
       vn = new Vector3();
 
-    for (const slug of COMIC_SLUGS) {
+    for (const [slug, { portrait }] of Object.entries(CAST)) {
       const piece = loadPiece(slug);
       const stage = STAGING[slug];
       for (const high of [false, true]) {
@@ -175,8 +183,9 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
         expect(headOut.material.side).toBe(1); // THREE.BackSide
 
         const seg = high ? 14 : 11;
-        // 왈츠는 정수리에서 한 점으로 모이는 마지막 줄에 열당 삼각형 하나만 만든다.
-        const baseTris = seg * 2 * (Math.round(seg * 0.9) * 2 - (stage.look.portrait === 'waltz' ? 1 : 0));
+        // 기억의 거리와 복도를 제외한 다섯 머리는 정수리 한 점에 모이는 마지막 줄에 열당 삼각형 하나만 만든다.
+        const singleTip = portrait !== 0 && portrait !== 'corridor';
+        const baseTris = seg * 2 * (Math.round(seg * 0.9) * 2 - (singleTip ? 1 : 0));
         // 정점을 공유할 때도 실제 삼각형을 그리는 순서로 검사한다.
         const triangles = hair.geometry.index ? hair.geometry.toNonIndexed() : hair.geometry;
         const { position: pos, normal: norm } = triangles.attributes;
@@ -215,21 +224,18 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
         const outPos = headOut.geometry.attributes.position;
         const outNorm = headOut.geometry.attributes.normal;
         const same = (i, j) => pos.getX(i) === outPos.getX(j) && pos.getY(i) === outPos.getY(j) && pos.getZ(i) === outPos.getZ(j);
-        let offset = outPos.count - pos.count;
-        if (stage.look.portrait !== undefined) {
-          offset = 0;
-          while (offset < outPos.count && !same(0, offset)) offset += 3;
-          expect(outPos.count - offset).toBeGreaterThan(baseTris * 3);
-          expect(outPos.count - offset).toBeLessThan(pos.count * 0.6);
-          expect(hair.userData.noShadow && headOut.castShadow).toBe(true);
-        }
+        let offset = 0;
+        while (offset < outPos.count && !same(0, offset)) offset += 3;
+        expect(outPos.count - offset).toBeGreaterThan(baseTris * 3);
+        expect(outPos.count - offset).toBeLessThan(pos.count * 0.6);
+        expect(hair.userData.noShadow && headOut.castShadow).toBe(true);
         expect(offset, `${slug} high=${high} 머리카락 외곽선 시작`).toBeGreaterThan(0);
         let j = offset;
         let maxPosDiff = 0,
           maxNormDiff = 0;
         for (let i = 0; i < pos.count && j < outPos.count; i++) {
           // 첫 셸의 모든 삼각형은 필수. 이후 생략한 낱가닥은 삼각형 단위로 건너뛴다.
-          if (stage.look.portrait !== undefined && i >= baseTris * 3 && i % 3 === 0 && (!same(i, j) || !same(i + 1, j + 1) || !same(i + 2, j + 2))) {
+          if (i >= baseTris * 3 && i % 3 === 0 && (!same(i, j) || !same(i + 1, j + 1) || !same(i + 2, j + 2))) {
             i += 2;
             continue;
           }
@@ -273,15 +279,17 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     }
   });
 
-  test('왈츠·비가 그친 복도·기억의 거리만 코믹 표현이 활성화되고, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
+  test('일곱 곡에 각자의 코믹 인물과 의상을 쓰며, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '구조 검증은 데스크톱에서 한 번');
     const enabledSlugs = Object.entries(STAGING)
       .filter(([, s]) => s.comic?.enabled)
       .map(([slug]) => slug);
-    expect(enabledSlugs).toEqual(COMIC_SLUGS);
-    expect(STAGING['slow-afternoon-waltz'].look).toMatchObject({ portrait: 'waltz', topKind: 'dress', skirt: true });
+    expect(enabledSlugs).toEqual(Object.keys(CAST));
+    for (const [slug, look] of Object.entries(CAST)) {
+      expect(STAGING[slug].look, slug).toMatchObject(look);
+    }
 
     const stage = STAGING['after-the-rain-corridor'];
     expect(stage.by).toBe('Surroundyou');
@@ -454,9 +462,9 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
     expect(stage.look.hairStyle).toBe('wavy');
     expect(stage.look.topKind).toBe('tuxedo');
     expect(stage.look.skirt).toBe(false);
-    // 〈볕이 접힌 편지〉와 look 객체를 공유하지 않고, 비코믹 곡 설정도 오염되지 않는다
+    // 〈볕이 접힌 편지〉와 인물·코믹 설정 객체를 공유하지 않는다.
     expect(stage.look).not.toBe(STAGING['sunlight-in-the-fold'].look);
-    expect(STAGING['sunlight-in-the-fold'].comic).toBeUndefined();
+    expect(stage.comic).not.toBe(STAGING['sunlight-in-the-fold'].comic);
 
     const piece = loadPiece('la-rue-des-souvenirs');
     const mats = new Materials();
@@ -680,17 +688,21 @@ test('브라우저: 비가 그친 복도·기억의 거리 코믹 활성화, ?co
     const venueSouvenirsDefault = await enterRecital(page, '/works/la-rue-des-souvenirs/play?q=low&npc=0&comic=0&t=119');
     await expect(venueSouvenirsDefault.locator('.pr')).toHaveAttribute('data-style', 'default');
 
-    // 3) 다른 곡에 ?comic=1로 직접 진입해도 코믹 효과가 켜지지 않는다(적용 곡 전용 격리)
+    // 3) ?comic=1로 직접 진입하면 이 곡에 배정한 연주자가 등장한다.
     const venueOther = await enterRecital(page, '/works/window-light/play?q=low&npc=0&comic=1&t=24');
-    await expect(venueOther.locator('.pr')).toHaveAttribute('data-style', 'default');
+    await expect(venueOther.locator('.pr')).toHaveAttribute('data-style', 'comic');
+    await expect(venueOther.locator('.pr')).toHaveAttribute('data-portrait', 'window');
+    const windowDefault = await enterRecital(page, '/works/window-light/play?q=low&npc=0&comic=0&t=24');
+    await expect(windowDefault.locator('.pr')).toHaveAttribute('data-style', 'default');
+    await expect(windowDefault.locator('.pr')).not.toHaveAttribute('data-portrait', /.+/);
   }
   expect(errors).toEqual([]);
 });
 
-test('브라우저: 왈츠 코믹 인물은 ?comic=0에서 비활성화되고 다음 일반 곡에 남지 않는다', async ({ page, isMobile }) => {
+test('브라우저: 왈츠에서 창가의 등불로 넘어가면 연주자가 바뀌고 ?comic=0에서 기존 모델로 돌아간다', async ({ page, isMobile }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
-  // 모바일은 기본 설정, 데스크톱은 ?comic=1이 남아 있어도 다음 일반 곡으로 효과가 번지지 않는지 본다.
+  // 모바일은 기본 설정, 데스크톱은 ?comic=1이 남아 있어도 다음 곡의 인물로 교체되는지 본다.
   const query = isMobile ? 't=28' : 'comic=1&t=133';
   const venue = await enterRecital(page, '/works/slow-afternoon-waltz/play?q=low&npc=0&' + query);
   const pr = venue.locator('.pr');
@@ -702,8 +714,8 @@ test('브라우저: 왈츠 코믹 인물은 ?comic=0에서 비활성화되고 �
     await venue.locator('.v-next').click();
     await expect(venue).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
     await expect(page).toHaveURL(/\/works\/la-lampe\/play/);
-    await expect(pr).toHaveAttribute('data-style', 'default');
-    await expect(pr).not.toHaveAttribute('data-portrait', /.+/);
+    await expect(pr).toHaveAttribute('data-style', 'comic');
+    await expect(pr).toHaveAttribute('data-portrait', 'lamp');
 
     const fallback = await enterRecital(page, '/works/slow-afternoon-waltz/play?q=low&npc=0&comic=0&t=28');
     await expect(fallback.locator('.pr')).toHaveAttribute('data-style', 'default');

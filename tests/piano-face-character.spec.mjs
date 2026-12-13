@@ -34,21 +34,26 @@ function motion(a, b, minY, maxY) {
 
 test('일곱 곡의 얼굴과 머리카락이 구별되고 눈썹·입술은 악구와 들숨에 따라 움직인다', ({ isMobile }) => {
   test.skip(isMobile, '모델 좌표 검사');
-  const jaws = new Set(), fringes = new Set();
+  const jaws = new Set(), fringes = new Set(), hairstyles = new Set();
   for (const slug of Object.keys(STAGING)) {
     const { piece, vertices, at, dispose } = fixture(slug);
     const face = vertices('pianist-face');
     const hair = vertices('hair');
     expect(face.every(Number.isFinite) && hair.every(Number.isFinite), slug).toBe(true);
     // 얼굴 너비와 턱 높이, 앞머리 좌표를 색과 무관하게 비교한다.
-    let chin = Infinity, width = 0, fringe = Infinity;
+    let chin = Infinity, width = 0, fringe = Infinity, crown = -Infinity, hem = Infinity;
     for (let i = 1; i < face.length; i += 3) {
       chin = Math.min(chin, face[i]);
       if (face[i] < -0.07) width = Math.max(width, face[i - 1]);
     }
-    for (let i = 2; i < hair.length; i += 3) fringe = Math.min(fringe, hair[i]);
+    for (let i = 2; i < hair.length; i += 3) {
+      fringe = Math.min(fringe, hair[i]);
+      crown = Math.max(crown, hair[i - 1]);
+      hem = Math.min(hem, hair[i - 1]);
+    }
     jaws.add([chin.toFixed(4), width.toFixed(4)].join('/'));
     fringes.add(fringe.toFixed(5));
+    hairstyles.add([fringe, crown, hem].map(x => x.toFixed(5)).join('/'));
     const calm = at(0);
     const inhale = at(-1.14);
     const middle = at(piece.bars[3] + 0.1);
@@ -61,8 +66,8 @@ test('일곱 곡의 얼굴과 머리카락이 구별되고 눈썹·입술은 악
     expect(middle.eyes.every((x, i) => x === seek.eyes[i]), slug).toBe(true);
     dispose();
   }
-  // 〈편지〉와 〈기억〉은 같은 연주자다.
-  expect(jaws.size).toBeGreaterThanOrEqual(6);
+  expect(jaws.size).toBe(7);
+  expect(hairstyles.size).toBe(7);
   expect(fringes.size).toBeGreaterThanOrEqual(6);
 });
 
