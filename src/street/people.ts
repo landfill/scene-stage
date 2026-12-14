@@ -8,7 +8,7 @@ import { cardPlayer } from './card-player';
 import { FACES, FACE_INK, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, tiredFace, toteGeometry } from './figure';
 import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, STAND, TREES, VENUES, findRoute, onFacade, rng, slide, standsOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
-import { SPEECH_STAYS, type Speaker } from './speech';
+import { SPEECH_KEEP_DISTANCE, SPEECH_STAYS, type Speaker } from './speech';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
 const THIGH = 0.46,
@@ -790,6 +790,7 @@ export class Crowd {
   /** 거울(젖은 포장)에 그리지 않을 것: 접지 그림자 */
   readonly blob: THREE.InstancedMesh;
   private parts = {} as Record<Part, THREE.InstancedMesh>;
+  private readonly meshes: THREE.InstancedMesh[];
   private faces: THREE.Texture;
   private faceAttr: THREE.InstancedBufferAttribute;
   /** 생김새가 바뀌었다: 가진 사람만 그리는 부위의 자리를 다시 나눈다 */
@@ -885,6 +886,7 @@ export class Crowd {
     mk('phone', g.phone, glow, n);
     this.blob = mk('blob', g.blob, opts.blob, n);
     this.blob.renderOrder = 1;
+    this.meshes = Object.values(this.parts);
     // 인스턴스 색 버퍼는 처음부터(나중에 생기면 재질을 다시 컴파일한다)
     for (const [k, m] of Object.entries(this.parts)) if (k !== 'phone' && k !== 'blob') m.setColorAt(0, WHITE);
 
@@ -1029,7 +1031,7 @@ export class Crowd {
     const [u, v] = faceCell(L.face);
     this.faceAttr.setXY(i, u, v);
     this.faceAttr.needsUpdate = true;
-    for (const m of Object.values(P)) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    for (const m of this.meshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
     const rig = this.closePool?.getRig(i);
     if (rig) {
       if (rig.modelId !== closeModelFor(L)) this.closePool!.release(i);
@@ -1050,7 +1052,6 @@ export class Crowd {
           j++;
         } else p.slot[name] = -1;
       }
-      m.count = j;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
@@ -1625,10 +1626,19 @@ export class Crowd {
   }
 
   // ── 근접 LOD 풀(0~14m 진입 / 16m 해제 히스테리시스, 동시 최대 6~8명) ──
-  private inView(p: Person) {
+  private inView(p: Person, mirror = false) {
     this.sphere.center.set(p.x, p.y + 0.9, p.z);
     this.sphere.radius = 2.2;
+    if (this.frustum.intersectsSphere(this.sphere)) return true;
+    if (!mirror) return false;
+    // 젖은 포장에만 보이는 사람도 남긴다. wet.ts의 거울은 y=0 평면이다.
+    this.sphere.center.y *= -1;
     return this.frustum.intersectsSphere(this.sphere);
+  }
+  private skipDistant(p: Person) {
+    const dx = p.x - this.cam.x, dz = p.z - this.cam.z;
+    // 말풍선과 가림 검사에 필요한 주변 인물은 화면 밖에서도 머리 좌표를 갱신한다.
+    return dx * dx + dz * dz > SPEECH_KEEP_DISTANCE ** 2 && !this.inView(p, this.closeHigh);
   }
   private updateClosePool() {
     const pool = this.closePool;
@@ -1683,14 +1693,14 @@ export class Crowd {
     this.updateClosePool();
     const t = this.t;
     const pool = this.closePool;
+    for (const m of this.meshes) m.count = 0;
     for (const p of this.people) {
       if (!p.on) {
         this.hide(p);
         continue;
       }
       const rig = pool?.getRig(p.i) ?? null;
-      if (rig && !rig.group.visible) {
-        // 시야 밖 근접 NPC: 스켈레톤 본 업데이트와 원거리 인스턴스 쓰기를 모두 생략한다
+      if (rig ? !rig.group.visible : this.hasCam && this.skipDistant(p)) {
         this.hide(p);
         continue;
       }
@@ -1727,7 +1737,7 @@ export class Crowd {
         this.write(p, sitH);
       }
     }
-    for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
+    for (const m of this.meshes) if (m.count) m.instanceMatrix.needsUpdate = true;
   }
   private hideBody(p: Person) {
     const P = this.parts,
@@ -1750,7 +1760,10 @@ export class Crowd {
     if (!m) return this.parts[part].setMatrixAt(i, ZERO);
     _X.copy(m);
     if (sx !== 1 || sy !== 1 || sz !== 1) _X.scale(_S.set(sx, sy, sz));
-    this.parts[part].setMatrixAt(i, _X);
+    // 사람과 각 부위의 슬롯을 모두 오름차순으로 쓴다. 마지막으로 보이는 슬롯까지만 그린다.
+    const mesh = this.parts[part];
+    mesh.setMatrixAt(i, _X);
+    mesh.count = i + 1;
   }
   private write(p: Person, sitH: number) {
     const q = p.q,

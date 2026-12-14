@@ -275,6 +275,38 @@ test('카드룸 앞에 앉은 인물은 거리가 바뀌어도 같은 얼굴과 
   }
 });
 
+test('시야 밖 인물은 바닥 반사와 말풍선에 필요할 때만 그리고 다시 보이면 복원한다', async ({ page, isMobile }) => {
+  await openCrowdLab(page);
+  const result = await page.evaluate((high) => {
+    const { THREE, Crowd, EYE } = Lab;
+    const crowd = new Crowd({ high, blob: new THREE.MeshBasicMaterial() });
+    const cam = new THREE.PerspectiveCamera(2, 1, 0.08, 1400);
+    cam.position.set(0, EYE, 0);
+    const look = (y, z) => {
+      cam.lookAt(0, y, z);
+      cam.updateMatrixWorld();
+      crowd.update(0, 0, cam, null, () => 1);
+      return [crowd.parts.head.count, crowd.parts.shoe.count];
+    };
+    look(0, -10);
+    const p = crowd.people.at(-1);
+    for (const o of crowd.people) o.on = o === p;
+    crowd.walkers = [];
+    Object.assign(p, { x: 0, y: 0, z: -10 });
+    const hidden = look(0, 10);
+    const reflection = look(-1.9, -10);
+    const front = look(0.9, -10);
+    p.z = -5;
+    const nearby = look(0, 10);
+    return { hidden, reflection, front, nearby, n: p.i + 1 };
+  }, !isMobile);
+  const slots = [result.n, 2 * result.n];
+  expect(result.hidden).toEqual([0, 0]);
+  expect(result.reflection).toEqual(isMobile ? [0, 0] : slots);
+  expect(result.front).toEqual(slots);
+  expect(result.nearby).toEqual(slots);
+});
+
 /** 걷는 사람이 걸을 수 없는 곳(건물 안·데크 위·장애물 안)에 있는가. 문으로 드나드는 토막(free)은 뺀다 */
 function inside({ high, dt }) {
   const { THREE, Crowd, VENUES, EYE, START, overviewPose, walkable } = Lab;
