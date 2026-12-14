@@ -62,7 +62,7 @@ const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ss-
 
 test.describe.configure({ timeout: 300_000 });
 
-test('이어 보기 규칙: 시작 15초·끝 10초 안은 적지 않고, ?t= 값은 초·1m35s를 읽고 그 밖은 처음부터', async ({ isMobile }) => {
+test('이어 보기 규칙: 시작 15초·끝 10초 안은 적지 않고, ?t= 값은 초·1m35s를 읽고 그 밖은 처음부터', { tag: '@unit' }, async ({ isMobile }) => {
   test.skip(isMobile, '브라우저 없이 규칙만: 한 번');
   // 장면 시각 읽기
   expect(parseSceneTime('95')).toBe(95);

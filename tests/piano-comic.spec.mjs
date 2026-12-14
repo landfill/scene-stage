@@ -86,7 +86,7 @@ function assertOutwardStraightZTube(g, label) {
   expect(checkedVerts).toBeGreaterThan(0);
 }
 
-test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', () => {
+test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', { tag: '@unit' }, () => {
   test('taperedTube와 skinnedTaperedTube는 끝이 가늘어지고 바깥쪽 감기 방향·유효 법선·UV·스킨 가중치를 만든다', ({
     isMobile,
   }) => {

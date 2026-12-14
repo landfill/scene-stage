@@ -23,7 +23,7 @@ for (const [slug, moment, portrait, bar, shot] of cast) {
   const dir = compileDirection(piece, stage);
   const title = stage.title;
 
-  test(title + '의 눈길과 고갯짓은 악보에 맞고 두 손의 연주를 바꾸지 않는다', ({ isMobile }) => {
+  test(title + '의 눈길과 고갯짓은 악보에 맞고 두 손의 연주를 바꾸지 않는다', { tag: '@unit' }, ({ isMobile }) => {
     test.skip(isMobile, '모델 좌표 검사');
     const mats = new Materials();
     const man = new Pianist(stage.look, mats, piece, true, undefined, undefined, dir.expression, stage.comic);

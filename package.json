@@ -7,7 +7,10 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/detail-pages.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "playwright test",
+    "test": "node scripts/test.mjs all",
+    "test:quick": "node scripts/test.mjs quick",
+    "test:piano": "node scripts/test.mjs piano",
+    "test:street": "node scripts/test.mjs street",
     "predev": "node scripts/prepare-media.mjs",
     "prebuild": "node scripts/prepare-media.mjs"
   },

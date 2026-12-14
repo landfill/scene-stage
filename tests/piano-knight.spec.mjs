@@ -1,5 +1,6 @@
 import { test } from '@playwright/test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pianoSound } from '../src/works/piano-recital/sound-choice.ts';
@@ -9,8 +10,20 @@ import { LEAD, TAIL } from '../src/works/piano-recital/stage-score.ts';
 
 const piece = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/slow-afternoon-waltz.json', import.meta.url))));
 const bankPath = '/piano/knight.bin';
-const asset = path => readFileSync(new URL('../public' + path, import.meta.url));
 const digest = bytes => createHash('sha256').update(new Uint8Array(bytes)).digest('hex');
+
+// 계산 검사는 빌드 전에 실행되므로 그랜드 표본은 원본 묶음에서 한 번씩 읽는다.
+const samples = new Map();
+function asset(path) {
+  if (path === bankPath) return readFileSync(new URL('../public' + bankPath, import.meta.url));
+  const match = /^\/media\/piano\/(\d+\.mp3)$/.exec(path);
+  assert.ok(match, `예상하지 못한 음원 요청: ${path}`);
+  if (!samples.has(path)) {
+    samples.set(path, execFileSync('tar', ['-xOf', 'integration/sources/clairkeys-piano.tar.gz',
+      `clairkeys-piano/samples/${match[1]}`]));
+  }
+  return samples.get(path);
+}
 
 // 실제 묶음에서 표본을 식별한다. 재생기가 어떤 순서로 디코딩하는지는 관계없다.
 function sampleNames() {

@@ -28,7 +28,7 @@ async function tapUntil(page, key, predicate) {
 
 test.describe.configure({ timeout: 90_000 });
 
-test('조사는 한글 받침과 숫자의 한자음을 따르고 발음을 모르는 끝에는 붙이지 않는다', () => {
+test('조사는 한글 받침과 숫자의 한자음을 따르고 발음을 모르는 끝에는 붙이지 않는다', { tag: '@unit' }, () => {
   expect(['피아노홀', '재즈바', '1917', '5?', '10', 'A.I.', '〈기억의 거리〉'].map((name) =>
     [particle(name, 'subject'), particle(name, 'object'), particle(name, 'topic')],
   )).toEqual([
@@ -42,7 +42,7 @@ test('조사는 한글 받침과 숫자의 한자음을 따르고 발음을 모�
   ]);
 });
 
-test('다섯 장소 모두 위트 있는 대사를 2개 이상 갖고, 현재 작품과 카드룸 문장을 짓는다', () => {
+test('다섯 장소 모두 위트 있는 대사를 2개 이상 갖고, 현재 작품과 카드룸 문장을 짓는다', { tag: '@unit' }, () => {
   const lines = speechLines(works, new Set(works.map((work) => work.slug)), new Set());
   const sentence = ({ before, name, after }) => `${before}${name}${after}`;
   const guides = lines.filter((line) => line.kind === 'guide');
@@ -101,7 +101,7 @@ test('다섯 장소 모두 위트 있는 대사를 2개 이상 갖고, 현재 �
   }
 });
 
-test('영문과 한글 제목 모두 조사 유무에 따라 자연스러운 추천 문장을 짓는다', () => {
+test('영문과 한글 제목 모두 조사 유무에 따라 자연스러운 추천 문장을 짓는다', { tag: '@unit' }, () => {
   const sample = [
     { slug: 'h0', title: 'Nocturne', category: 'music', venue: 'hall', featuredOrder: 1 },
     { slug: 'h1', title: 'Prelude', category: 'music', venue: 'hall', featuredOrder: 2 },
@@ -133,7 +133,7 @@ test('영문과 한글 제목 모두 조사 유무에 따라 자연스러운 추
   });
 });
 
-test('작품 배정과 최신 입간판 가중치, 보행자 추천 비중을 반영하고 한 말을 다시 고르지 않는다', () => {
+test('작품 배정과 최신 입간판 가중치, 보행자 추천 비중을 반영하고 한 말을 다시 고르지 않는다', { tag: '@unit' }, () => {
   const older = works.find((work) => work.slug === 'kenny-g');
   const recent = works.find((work) => work.slug === 'la-rue-des-souvenirs');
   const lines = speechLines(works, new Set([older.slug, recent.slug]), new Set([recent.slug]));
@@ -150,7 +150,7 @@ test('작품 배정과 최신 입간판 가중치, 보행자 추천 비중을 �
   expect(pickSpeech(lines, 'walker', new Set(recommendations), () => 0.95).kind).toBe('guide');
 });
 
-test('말풍선은 글자 수에 따라 6초에서 10초까지 뜨고, 띄어쓰기는 세지 않는다', () => {
+test('말풍선은 글자 수에 따라 6초에서 10초까지 뜨고, 띄어쓰기는 세지 않는다', { tag: '@unit' }, () => {
   const lines = speechLines(works, new Set(works.map((work) => work.slug)), new Set());
   const sentence = ({ before, name = '', after = '' }) => `${before}${name}${after}`;
   const guide = lines.find((line) => line.kind === 'guide' && line.venue.id === 'bar');
@@ -186,7 +186,7 @@ function speechClock({ reduced = false } = {}) {
   return { speech, bubble, live, state, run };
 }
 
-test('말을 시작한 뒤에는 멀어지거나 가려져도 최소 3초는 남고, 끝나면 0.5초 흐려진 뒤 사라진다', () => {
+test('말을 시작한 뒤에는 멀어지거나 가려져도 최소 3초는 남고, 끝나면 0.5초 흐려진 뒤 사라진다', { tag: '@unit' }, () => {
   const { speech, bubble, live, state, run } = speechClock();
   run(0);
   expect(bubble.hidden).toBe(false);
@@ -206,7 +206,7 @@ test('말을 시작한 뒤에는 멀어지거나 가려져도 최소 3초는 남
   expect(live.textContent).toBe('');
 });
 
-test('말하는 동안은 4.6m보다 먼 7m까지, 잠깐 가려져도 끝까지 이어 간다', () => {
+test('말하는 동안은 4.6m보다 먼 7m까지, 잠깐 가려져도 끝까지 이어 간다', { tag: '@unit' }, () => {
   const { bubble, state, run } = speechClock();
   run(0);
   state.distance = (SPEECH_DISTANCE + SPEECH_KEEP_DISTANCE) / 2;
@@ -231,7 +231,7 @@ test('말하는 동안은 4.6m보다 먼 7m까지, 잠깐 가려져도 끝까지
   expect(bubble.hidden).toBe(true);
 });
 
-test('사라지는 말풍선에 손을 올리면 다시 붙잡고, 움직임 줄이기에서는 흐려지지 않고 바로 사라진다', () => {
+test('사라지는 말풍선에 손을 올리면 다시 붙잡고, 움직임 줄이기에서는 흐려지지 않고 바로 사라진다', { tag: '@unit' }, () => {
   const held = speechClock();
   held.run(6.1);
   expect(held.bubble.dataset.leaving).toBe('');
@@ -253,7 +253,7 @@ test('사라지는 말풍선에 손을 올리면 다시 붙잡고, 움직임 줄
   expect(still.bubble.dataset.leaving).toBeUndefined();
 });
 
-test('가려진 사람이나 4.6m 밖의 사람은 말을 걸지 않는다', () => {
+test('가려진 사람이나 4.6m 밖의 사람은 말을 걸지 않는다', { tag: '@unit' }, () => {
   const { bubble, state, run } = speechClock();
   state.seen = false;
   run(1);
@@ -267,7 +267,7 @@ test('가려진 사람이나 4.6m 밖의 사람은 말을 걸지 않는다', () 
   expect(bubble.hidden).toBe(false);
 });
 
-test('카메라와 사람의 머리 사이의 불투명한 기하만 시야를 가린다', () => {
+test('카메라와 사람의 머리 사이의 불투명한 기하만 시야를 가린다', { tag: '@unit' }, () => {
   const visibility = new SpeechVisibility();
   const eye = new THREE.Vector3(0, 1.62, 0);
   const head = new THREE.Vector3(0, 1.5, -4);
