@@ -52,7 +52,7 @@ function forwardPitch(bone) {
   return Math.atan2(-dir.z, dir.y);
 }
 
-test.describe('곡별 연출 대본 규칙·구도·표현', () => {
+test.describe('곡별 연출 대본 규칙·구도·표현', { tag: '@unit' }, () => {
   test('비가 그친 복도 자동 분석·큐 병합·29마디 코다(57.273s)·33마디 감속(65.455s) 물러남', ({ isMobile }) => {
     test.skip(isMobile, '순수 데이터·수학 검증은 데스크톱에서 한 번');
     const slug = 'after-the-rain-corridor';

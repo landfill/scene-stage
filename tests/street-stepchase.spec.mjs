@@ -208,7 +208,7 @@ test('공유 주소와 기준 화면은 거리에서 열리고 안내판·작품
   await expect(page.locator('#street-speech')).toBeHidden();
 });
 
-test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀할 수 있다', () => {
+test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀할 수 있다', { tag: '@unit' }, () => {
   expect(CABINETS.map(({ venue }) => venue).sort()).toEqual(['bar', 'cafe', 'cinema', 'gallery', 'hall']);
   const approach = {
     bar: { x: 0, z: -4 },

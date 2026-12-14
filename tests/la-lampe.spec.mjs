@@ -105,7 +105,7 @@ test('CH 12 plays the pitches, rhythms and tied voices of the two MusicXML stave
 });
 
 const maxSpan = [[0, 10, 12, 14, 15], [0, 0, 5, 7, 10], [0, 0, 0, 4, 7], [0, 0, 0, 0, 5]];
-test('CH 12 sustains every voice and fits each attack beside the fingers still down', () => {
+test('CH 12 sustains every voice and fits each attack beside the fingers still down', { tag: '@unit' }, () => {
   const lastOnKey = new Map();
   for (const n of piece.notes) {
     assert.ok(n.up > n.t && Number.isInteger(n.finger) && n.finger >= 0 && n.finger < 5, label(n));
@@ -128,7 +128,7 @@ test('CH 12 sustains every voice and fits each attack beside the fingers still d
   }
 });
 
-test('CH 12 releases the held D♯4 before the bass staff repeats it in bar 4', () => {
+test('CH 12 releases the held D♯4 before the bass staff repeats it in bar 4', { tag: '@unit' }, () => {
   const [first, repeat] = piece.notes.filter(n => piece.barAt(n.t) === 3 && n.midi === 63);
   assert.deepEqual([first.t, first.d, repeat.t, repeat.d], [12.328, 3.103, 14.397, 1.034]);
   assert.deepEqual([first, repeat].map(n => [n.hand, n.finger + 1]), [[1, 2], [1, 2]]);
@@ -140,7 +140,7 @@ test('CH 12 releases the held D♯4 before the bass staff repeats it in bar 4', 
   assert.ok(keyPressure(repeat, repeat.t + 0.016) > 0.99);
 });
 
-test('CH 12 strikes the two simultaneous F♯4 voices in bar 32 with one finger', () => {
+test('CH 12 strikes the two simultaneous F♯4 voices in bar 32 with one finger', { tag: '@unit' }, () => {
   const attacks = piece.notes.filter(n => n.t === 120.948);
   assert.equal(attacks.length, 1);
   const [n] = attacks;
@@ -173,7 +173,7 @@ function keyBelow(p) {
   if (Math.abs(p.x - centers[white]) <= WW / 2 - 0.0006) return white;
 }
 
-test('CH 12 lifts the right index off D♯4 and prepares the left wrist for the next bass', () => {
+test('CH 12 lifts the right index off D♯4 and prepares the left wrist for the next bass', { tag: '@unit' }, () => {
   const man = new Pianist(STAGING['la-lampe'].look, new Materials(), piece, false);
   man.root.position.set(-0.03, 0, 0.44);
   const pose = t => { man.update(t, 1 / 120, 0, 1); man.root.updateMatrixWorld(true); };
@@ -199,7 +199,7 @@ test('CH 12 lifts the right index off D♯4 and prepares the left wrist for the 
   man.dispose();
 });
 
-test('CH 12 places all ten animated fingertips on the moving keyboard for 52 bars', () => {
+test('CH 12 places all ten animated fingertips on the moving keyboard for 52 bars', { tag: '@unit' }, () => {
   const man = new Pianist(STAGING['la-lampe'].look, new Materials(), piece, false);
   man.root.position.set(-0.03, 0, 0.44);
   const pads = fingertipPads(man);

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import works from '../src/data/works.json' with { type: 'json' };
 
 const categoryName = { music: '오늘의 음악', scene: '오늘의 장면' };
@@ -23,8 +24,13 @@ test.describe.configure({ timeout: 120_000 });
 // 비디오 가게는 /video로 옮겨 두고 지켜보는 중이라, 재생까지 볼 때만 DECK=1 npm test
 const skipDeck = () => test.skip(!process.env.DECK, '데크 재생 검사는 DECK=1에서만');
 
+const representative = works.find(work => Object.hasOwn(STAGING, work.slug));
 for (const work of works) {
-  test(`${work.title} 직접 접속과 새로고침`, async ({ page, request }) => {
+  // 공통 데크 동작은 첫 독주회 곡이 맡고, 곡별 메타데이터와 실제 재생은 모두 확인한다.
+  const smoke = Object.hasOwn(STAGING, work.slug) && work !== representative;
+  const check = smoke ? '직접 접속과 곡 정보 확인' : '직접 접속과 새로고침';
+  test(`${work.title} ${check}`, async ({ page, request }) => {
+    const errors = smoke ? collectErrors(page) : [];
     for (const [path, label] of [
       [`/video/works/${work.slug}`, ''],
       [`/video/works/${work.slug}/play`, ' 감상'],
@@ -38,17 +44,31 @@ for (const work of works) {
       expect(html).toMatch(new RegExp(`property="og:image"\\s+content="https://[^"/]+${work.cover}"`));
       expect(html).toContain(`<link rel="canonical" href="https://`);
     }
-    for (const nav of [() => page.goto(`/video/works/${work.slug}`), () => page.reload()]) {
+    const visits = [() => page.goto(`/video/works/${work.slug}`)];
+    if (!smoke) visits.push(() => page.reload());
+    for (const nav of visits) {
       await nav();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(work.title);
       await expect(dialog.getByRole('img', { name: work.coverAlt, exact: true })).toHaveAttribute('src', work.cover);
       await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveAttribute('href', work.originalUrl);
     }
+    if (smoke) {
+      if (process.env.DECK) {
+        await page.getByRole('button', { name: '데크에 넣고 감상' }).click();
+        await expect(page).toHaveURL(`/video/works/${work.slug}/play`);
+        await expectPlaying(page);
+        expect(await page.locator('#work-host > *').count()).toBeGreaterThan(0);
+      }
+      expect(errors).toEqual([]);
+      return;
+    }
     await page.getByRole('button', { name: '선반에 돌려놓기' }).click();
     await expect(page).toHaveURL(new RegExp(`/video\\?tape=${work.slug}$`));
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
+
+  if (smoke) continue;
 
   test(`${work.title} 분류 → 꺼내기 → 데크에 넣기 → 재생 → 꺼내기`, async ({ page }) => {
     skipDeck();

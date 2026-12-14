@@ -22,7 +22,7 @@ function firstBad(a, legs, step = 0.02) {
   return null;
 }
 
-test('드나드는 곳·머무는 곳은 걸을 수 있는 곳이고, 어느 두 곳 사이에도 건물·장애물을 뚫지 않는 길이 난다(#141)', () => {
+test('드나드는 곳·머무는 곳은 걸을 수 있는 곳이고, 어느 두 곳 사이에도 건물·장애물을 뚫지 않는 길이 난다(#141)', { tag: '@unit' }, () => {
   const places = [
     ...portals().map((p) => ({ name: `${p.id} 들머리`, x: p.out.x, z: p.out.z })),
     ...spots().map((s, i) => ({ name: `자리 ${i}(${s.x}, ${s.z})`, x: s.x, z: s.z })),
@@ -42,7 +42,7 @@ test('드나드는 곳·머무는 곳은 걸을 수 있는 곳이고, 어느 두
   expect(bad).toEqual([]);
 });
 
-test('이을 수 없는 곳으로는 길을 내지 않는다(곧은 선으로 대신하지 않는다)', () => {
+test('이을 수 없는 곳으로는 길을 내지 않는다(곧은 선으로 대신하지 않는다)', { tag: '@unit' }, () => {
   // 극장 데크 위(걸을 수 있는 곳 밖)와 갤러리 1층 안
   expect(findRoute(0, 2, 6, 6)).toBeNull();
   expect(findRoute(-17, -12, -8.7, 5.35)).toBeNull();
@@ -53,7 +53,7 @@ test('이을 수 없는 곳으로는 길을 내지 않는다(곧은 선으로 �
   expect(findRoute(0, -11 + r, 0, 2)).toEqual([{ x: 0, z: 2 }]);
 });
 
-test('걸을 수 있는 어느 자리에서 다시 낸 길도 걸을 수 없는 곳을 지나지 않는다(모퉁이를 깎지 않는다)', ({ isMobile }) => {
+test('걸을 수 있는 어느 자리에서 다시 낸 길도 걸을 수 없는 곳을 지나지 않는다(모퉁이를 깎지 않는다)', { tag: '@unit' }, ({ isMobile }) => {
   test.skip(isMobile, '데스크톱 프로젝트에서 한 번');
   const places = [...portals().map((p) => ({ name: `${p.id} 들머리`, ...p.out })), ...spots().map((s, i) => ({ name: `자리 ${i}`, x: s.x, z: s.z }))];
   // 극장 문 앞에서 재즈바 앞마당으로: 곧은 선이 입구 길과 광장 사이 모퉁이 밖을 0.23m 지났다(#143 리뷰)

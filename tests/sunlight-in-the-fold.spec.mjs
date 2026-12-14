@@ -89,7 +89,7 @@ test('CH 11 plays the pitches, rhythms and tied voices of the two MusicXML stave
 });
 
 const maxSpan = [[0, 10, 12, 14, 15], [0, 0, 5, 7, 10], [0, 0, 0, 4, 7], [0, 0, 0, 0, 5]];
-test('CH 11 sustains every voice and fits each attack beside the fingers still down', () => {
+test('CH 11 sustains every voice and fits each attack beside the fingers still down', { tag: '@unit' }, () => {
   const lastOnKey = new Map();
   for (const n of piece.notes) {
     assert.ok(n.up > n.t && Number.isInteger(n.finger) && n.finger >= 0 && n.finger < 5, label(n));
@@ -112,7 +112,7 @@ test('CH 11 sustains every voice and fits each attack beside the fingers still d
   }
 });
 
-test('CH 11 hands the F4–A4 accompaniment to the right hand in bars 9 and 25', () => {
+test('CH 11 hands the F4–A4 accompaniment to the right hand in bars 9 and 25', { tag: '@unit' }, () => {
   for (const bar of [9, 25]) {
     const start = raw.bars[bar - 1];
     const notes = piece.notes.filter(n => n.t >= start && n.t < raw.bars[bar]);
@@ -130,7 +130,7 @@ test('CH 11 hands the F4–A4 accompaniment to the right hand in bars 9 and 25',
   }
 });
 
-test('CH 11 lifts the left wrist between the E3 thumb and the C4 middle finger in bar 33', () => {
+test('CH 11 lifts the left wrist between the E3 thumb and the C4 middle finger in bar 33', { tag: '@unit' }, () => {
   const bass = piece.notes.filter(n => n.hand === 0 && piece.barAt(n.t) === 32);
   const [, thumb, middle] = bass;
   assert.deepEqual([thumb.midi, thumb.finger + 1, middle.midi, middle.finger + 1], [52, 1, 60, 3]);
@@ -149,7 +149,7 @@ test('CH 11 lifts the left wrist between the E3 thumb and the C4 middle finger i
   assert.ok(travel.y > Math.max(release.y, attack.y));
 });
 
-test('CH 11 uses the right thumb for B4 under the C5–A5 chord in bar 38', () => {
+test('CH 11 uses the right thumb for B4 under the C5–A5 chord in bar 38', { tag: '@unit' }, () => {
   const notes = piece.notes.filter(n => n.t === 118.816);
   assert.deepEqual(notes.map(n => [n.midi, n.hand, n.finger + 1]), [[71, 1, 1], [72, 1, 2], [81, 1, 5]]);
   const [held] = piece.notes.filter(n => n.t === 117.237 && n.midi === 83);
@@ -173,7 +173,7 @@ function keyBelow(p) {
   if (Math.abs(p.x - centers[white]) <= WW / 2 - 0.0006) return white;
 }
 
-test('CH 11 places all ten animated fingertips on the moving keyboard for 48 bars', () => {
+test('CH 11 places all ten animated fingertips on the moving keyboard for 48 bars', { tag: '@unit' }, () => {
   const man = new Pianist(STAGING['sunlight-in-the-fold'].look, new Materials(), piece, false);
   man.root.position.set(-0.03, 0, 0.44);
   const pads = fingertipPads(man);

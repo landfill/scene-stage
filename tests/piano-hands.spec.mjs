@@ -105,7 +105,7 @@ function onlyPitches(P, hand, a, b) {
 
 test.describe.configure({ timeout: 300_000 });
 
-test('손 규칙: 양손은 모두, 오른손·왼손은 그 손만', async ({ isMobile }) => {
+test('손 규칙: 양손은 모두, 오른손·왼손은 그 손만', { tag: '@unit' }, async ({ isMobile }) => {
   test.skip(isMobile, '브라우저 없이 규칙만: 한 번');
   expect([hears('both', 0), hears('both', 1)]).toEqual([true, true]);
   expect([hears('right', 0), hears('right', 1)]).toEqual([false, true]);

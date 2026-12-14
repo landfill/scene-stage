@@ -87,7 +87,7 @@ test('CH 10 plays the pitches, rhythms and tied voices of the two MusicXML stave
 });
 
 const maxSpan = [[0, 10, 12, 14, 15], [0, 0, 5, 7, 10], [0, 0, 0, 4, 7], [0, 0, 0, 0, 5]];
-test('CH 10 sustains every voice and fits each attack beside the fingers still down', () => {
+test('CH 10 sustains every voice and fits each attack beside the fingers still down', { tag: '@unit' }, () => {
   const lastOnKey = new Map();
   for (const n of piece.notes) {
     assert.ok(n.up > n.t && Number.isInteger(n.finger) && n.finger >= 0 && n.finger < 5, label(n));
@@ -108,7 +108,7 @@ test('CH 10 sustains every voice and fits each attack beside the fingers still d
   }
 });
 
-test('CH 10 keeps the upper voice down across the D4–F4–D4 figure in bars 12 and 28', () => {
+test('CH 10 keeps the upper voice down across the D4–F4–D4 figure in bars 12 and 28', { tag: '@unit' }, () => {
   for (const bar of [12, 28]) {
     const notes = piece.notes.filter(n => piece.barAt(n.t) + 1 === bar);
     const held = notes.filter(n => n.t === piece.bars[bar - 1] && n.hand === 1);
@@ -119,7 +119,7 @@ test('CH 10 keeps the upper voice down across the D4–F4–D4 figure in bars 12
   }
 });
 
-test('CH 10 bar 44 releases both sustained keys before the lower voice repeats them', () => {
+test('CH 10 bar 44 releases both sustained keys before the lower voice repeats them', { tag: '@unit' }, () => {
   for (const [midi, second, digit] of [[59, 136.579, 1], [62, 136.974, 2]]) {
     const [held, again] = piece.notes.filter(n => n.midi === midi && n.t >= piece.bars[43] && n.t <= second);
     assert.equal(held.t, 135.789);
@@ -150,7 +150,7 @@ function keyBelow(p) {
   if (Math.abs(p.x - centers[white]) <= WW / 2 - 0.0006) return white;
 }
 
-test('CH 10 places all ten animated fingertips on the moving keyboard for 52 bars', () => {
+test('CH 10 places all ten animated fingertips on the moving keyboard for 52 bars', { tag: '@unit' }, () => {
   const man = new Pianist(STAGING['window-light'].look, new Materials(), piece, false);
   man.root.position.set(-0.03, 0, 0.44);
   const pads = fingertipPads(man);
