@@ -1,7 +1,7 @@
-// 사람의 생김새: 모델 파일 없이 코드로 짓는다. 기준은 그림책 같은 캐릭터: 사실적인 이목구비 대신 단순한 얼굴,
+// 사람의 생김새: 모델 파일 없이 코드로 짓는다. 피아노홀의 얼굴선,
 // 옷이 옷으로 읽히는 실루엣(치마·원피스·코트 자락, 소맷부리·바짓단), 소품(스카프·모자·꽃핀·가방).
 // · 머리: 구를 깎아 턱·광대·이마뼈·뒤통수를 만들고 코·귀·목을 붙인다. 얼굴은 앞에서 본 평면 UV로 그림 한 칸을 입힌다.
-// · 얼굴: 작은 눈·옅은 눈썹·볼 홍조·짧은 입 선만 그린 16가지를 한 장에 모아 사람마다 한 칸(피부색에 곱한다).
+// · 얼굴: 눈매·눈썹·볼·입술을 그린 16가지를 한 장에 모아 거리와 관계없이 한 사람에게 같은 칸을 쓴다.
 // · 머리 모양 여덟과 모자 넷(야구모자·털모자·베레모·버킷햇), 꽃핀.
 // · 옷: 치마·원피스·코트 자락, 옷깃·후드·스카프, 소맷부리·바짓단, 밑창, 엄지 있는 손, 가방(색은 무광 단색).
 // 좌표: 머리는 목 밑(어깨 사이)이 원점, 얼굴은 -z. 몸통·옷깃·스카프는 골반이 원점.
@@ -24,14 +24,14 @@ const lathe = (prof: [number, number][], seg: number) => new THREE.LatheGeometry
 
 // ── 머리 ─────────────────────────────────────────────────────
 /** 앞쪽은 평면 UV(얼굴 칸), 뒤쪽은 칸 가장자리(그림 없는 살결)로 */
-function faceUV(g: THREE.BufferGeometry, sideOf?: (i: number) => number) {
+export function faceUV(g: THREE.BufferGeometry, sideOf?: (i: number) => number, centerY = HEAD.cy) {
   const p = g.attributes.position as THREE.BufferAttribute,
     uv = g.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
-      y = p.getY(i) - HEAD.cy,
+      y = p.getY(i) - centerY,
       z = p.getZ(i);
-    let u = 0.5 + x / FACE_W;
+    const u = 0.5 + x / FACE_W;
     const v = 0.5 + y / FACE_H;
     // 뒤통수는 칸의 위쪽 가장자리(그림 없는 살결)로: 멀리서 밉맵이 섞여도 얼굴 결이 번지지 않게
     if (z > 0.012) {
@@ -110,11 +110,14 @@ export function headGeometry(high: boolean, neckTop = 0.07) {
 export const FACES = 16;
 /** 16가지 얼굴을 한 장(4×4)에. 칸 k의 UV 왼쪽 아래 */
 export const faceCell = (k: number) => [(k % 4) * 0.25, 1 - (Math.floor(k / 4) + 1) * 0.25] as const;
-/** 얼굴 그림의 바탕 회색(sRGB 222 → 선형 0.73). 피부색에 1/0.73을 곱해 넣으면 바탕이 피부색이 되고,
- *  그보다 밝은 붓자국(볼·콧등의 빛)도 그릴 수 있다 */
-const FACE_BASE = 222;
-export const FACE_GAIN = 1 / Math.pow((FACE_BASE / 255 + 0.055) / 1.055, 2.4);
-function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
+/** 배경은 투명하게 두고 피부 위에 선을 얹는다. 눈빛과 입술 색이 피부색에 묻히지 않는다. */
+export const FACE_INK = `
+  vec4 ink = texture2D(map, vMapUv);
+  ink.rgb *= 0.48 + 0.52 * diffuseColor.r;
+  diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
+`;
+
+function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number, tired = false) {
   const U = (x: number) => (0.5 + x / FACE_W) * C;
   const V = (y: number) => (0.5 - y / FACE_H) * C;
   const px = (m: number) => (m / FACE_W) * C;
@@ -150,66 +153,81 @@ function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
     g.lineCap = 'round';
     g.stroke();
   };
-  // 그림책 얼굴: 동그란 눈, 옅은 눈썹, 볼 홍조, 코 밑 그늘, 짧은 입 선. 모양은 단순하게, 결은 곱게
-  const gap = 0.028 + r() * 0.006,
-    eyeR = 0.0048 + r() * 0.0016,
-    brow = 0.22 + r() * 0.22,
-    blush = 0.12 + r() * 0.12,
-    smile = 0.001 + r() * 0.003,
-    mouthW = 0.009 + r() * 0.006;
+  // 피아노홀 연주자의 눈매와 표정선을 같은 비율로 그린다. 거리에서는 한 칸에 미리 그려 둔다.
+  const gap = 0.029 + r() * 0.004;
+  const half = 0.015 + r() * 0.003;
+  const rise = tired ? 0.002 : 0.005 + r() * 0.003;
+  const tilt = tired ? -0.003 : (r() - 0.6) * 0.003;
+  const brow = 0.022 + r() * 0.004;
+  const iris = ['#905733', '#693a32', '#4c5860', '#604535'][Math.floor(r() * 4)];
+  const smile = tired ? -0.0035 : 0.0003 + r() * 0.0045;
+  const mouth = 0.019 + r() * 0.005;
+  const lipY = -0.048 - r() * 0.005;
   for (const s of [-1, 1]) {
-    soft(s * 0.044, -0.026, 0.022, 0.016, '214,96,84', blush);
-    // 눈두덩의 아주 옅은 그늘
-    soft(s * gap, 0.008, 0.016, 0.01, '120,70,60', 0.12);
-    // 눈: 동그란 눈동자, 얇은 윗눈꺼풀 선, 작은 눈빛
-    ell(s * gap, 0.006, eyeR, eyeR * 1.35, ink(0.82, '28,18,16'));
-    curve([s * gap - eyeR * 1.7, 0.0068], [s * gap, 0.006 + eyeR * 2.1], [s * gap + eyeR * 1.7, 0.0074], ink(0.55, '26,16,14'), lw(1.2));
-    ell(s * gap + eyeR * 0.35, 0.006 + eyeR * 0.5, eyeR * 0.28, eyeR * 0.28, 'rgba(255,255,255,0.55)');
-    // 눈썹: 안쪽은 굵고 바깥으로 가늘어진다
-    curve([s * (gap - 0.011), 0.0215], [s * gap, 0.026], [s * (gap + 0.011), 0.0205], ink(brow), lw(1.8));
-    curve([s * (gap - 0.011), 0.0215], [s * (gap - 0.004), 0.0245], [s * (gap + 0.002), 0.024], ink(brow * 0.7), lw(1.4));
+    soft(s * 0.041, -0.019, 0.027, 0.016, '226,94,83', 0.21);
+    soft(s * gap, 0.011, 0.024, 0.015, '105,42,48', 0.27);
+    const x = s * gap, y = 0.006, inner = x - s * half, outer = x + s * half;
+    if (tired) {
+      soft(x, -0.004, 0.025, 0.013, '83,46,65', 0.42);
+      curve([inner, -0.004], [x, -0.011], [outer, -0.004], ink(0.27), lw(0.85));
+      soft(s * 0.042, -0.055, 0.023, 0.032, '65,49,54', 0.26);
+    }
+    g.save();
+    g.beginPath();
+    g.moveTo(U(inner), V(y));
+    g.quadraticCurveTo(U(x), V(y + 2 * rise), U(outer), V(y + tilt));
+    g.quadraticCurveTo(U(x), V(y - 0.009), U(inner), V(y));
+    g.fillStyle = '#ffe5cb';
+    g.fill();
+    g.clip();
+    const gaze = tired ? y - 0.004 : y;
+    ell(x, gaze, 0.008, 0.008, '#311923');
+    ell(x, gaze, 0.0065, 0.0065, iris);
+    ell(x, gaze + 0.001, 0.0047, 0.005, '#201424');
+    ell(x + 0.0028, gaze + 0.0024, 0.002, 0.002, '#fff7e4');
+    g.restore();
+    curve([inner, y], [x, y + 2 * rise], [outer + s * 0.002, y + tilt], '#281423', lw(1.85));
+    curve([inner, y], [x, y - 0.012], [outer, y + tilt], ink(0.66), lw(0.7));
+    // 눈썹 끝은 관자놀이 쪽으로 가늘게 모은다.
+    const innerBrow = tired ? brow + 0.007 : brow;
+    g.beginPath();
+    g.moveTo(U(s * 0.011), V(innerBrow - 0.001));
+    g.quadraticCurveTo(U(x), V(brow + 0.009), U(s * 0.053), V(brow - (tired ? 0.009 : 0.003)));
+    g.quadraticCurveTo(U(x), V(brow + 0.003), U(s * 0.013), V(innerBrow - 0.005));
+    g.fillStyle = ink(0.92);
+    g.fill();
+    curve([s * 0.004, -0.029], [s * 0.008, -0.026], [s * 0.011, -0.028], ink(0.72, '98,39,43'), lw(1));
   }
-  // 코 밑 그늘과 콧등 옆의 아주 옅은 그늘
-  soft(0, -0.031, 0.011, 0.005, '110,60,52', 0.22);
-  for (const s of [-1, 1]) soft(s * 0.009, -0.016, 0.004, 0.012, '120,70,60', 0.08);
-  // 입: 짧은 입 선, 옅은 아랫입술
-  soft(0, -0.057, mouthW * 0.9, 0.004, '190,90,86', 0.22);
-  curve([-mouthW, -0.053], [0, -0.053 - smile * 2], [mouthW, -0.053], ink(0.38, '110,46,40'), lw(1.2));
+  soft(0, -0.027, 0.015, 0.008, '117,43,47', 0.27);
+  curve([0.002, -0.003], [0.003, -0.012], [0.001, -0.018], 'rgba(255,222,163,0.48)', lw(1.2));
+  if (tired) {
+    soft(0, -0.073, 0.046, 0.021, '58,42,49', 0.34);
+    for (let i = 0; i < 230; i++) {
+      const x = (r() - 0.5) * 0.116, y = -0.034 - 0.053 * r();
+      if (Math.abs(x) < 0.027 && y > -0.063) continue;
+      ell(x, y, 0.00065, 0.0012, ink(0.24));
+    }
+  }
+  // 윗입술은 옅은 활 모양, 아랫입술에는 작게 반사광을 둔다.
+  const corner = lipY + smile;
+  g.beginPath();
+  g.moveTo(U(-mouth), V(corner));
+  for (const s of [-1, 1])
+    g.quadraticCurveTo(U(s * 0.007), V(lipY + 0.007), U(s < 0 ? 0 : mouth), V(s < 0 ? lipY + 0.003 : corner));
+  g.quadraticCurveTo(U(0), V(lipY - 0.014), U(-mouth), V(corner));
+  g.fillStyle = tired ? 'rgba(143,65,60,0.75)' : 'rgba(181,69,67,0.82)';
+  g.fill();
+  curve([-mouth, corner], [0, lipY - smile], [mouth, corner], '#612137', lw(1.25));
+  ell(0.002, lipY - 0.003, 0.005, 0.001, 'rgba(255,176,131,0.8)');
 }
-/** 눈을 질끈 감고 입꼬리가 처진 얼굴. 같은 머리 UV에 이마와 턱의 수염 자국을 그린다. */
+/** 카드룸 앞 인물도 같은 눈매로 그리되, 눈을 내리깔고 눈썹 안쪽을 올린다. */
 export function tiredFace() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 256;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#d9ac91';
-  g.fillRect(0, 0, 256, 256);
-  const r = rng(52);
-  g.fillStyle = 'rgba(65,48,52,.27)';
-  for (let i = 0; i < 155; i++) {
-    const x = r() * 160 - 80;
-    const y = 159 + 61 * r() + .22 * Math.abs(x);
-    if (Math.hypot(x / 86, (y - 171) / 52) < 1) g.fillRect(128 + x, y, 1.6, 2.5);
-  }
-  g.strokeStyle = '#503937';
-  g.lineCap = 'round';
-  for (const s of [-1, 1]) {
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(128 + s * 29, 102);
-    g.lineTo(128 + s * 61, 111);
-    g.stroke();
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(128 + s * 27, 122);
-    g.quadraticCurveTo(128 + s * 43, 130, 128 + s * 62, 118);
-    g.stroke();
-  }
-  g.beginPath();
-  g.moveTo(109, 187);
-  g.quadraticCurveTo(129, 172, 148, 187);
-  g.stroke();
+  paintFace(cv.getContext('2d')!, cv.width, rng(52), true);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -222,8 +240,9 @@ export function crouchedPose() {
       hip: joint(s * .085, .29, .09), knee: joint(s * .19, .52, -.24), ankle: joint(s * .16, .08, -.13),
     })),
     arms: [
-      { shoulder: joint(-.166, .445, 0), elbow: joint(-.22, .30, -.21), wrist: joint(-.065, .605, -.18) },
-      { shoulder: joint(.166, .445, 0), elbow: joint(.222, .195, -.14), wrist: joint(.115, .104, -.35) },
+      // 이마에 댄 손목은 머리 기준이다.
+      { shoulder: joint(-.166, .445, 0), elbow: joint(-.222, .30, -.165), wrist: joint(-.104, .158, -.064) },
+      { shoulder: joint(.166, .445, 0), elbow: joint(.222, .195, -.14), wrist: joint(.16, .17, -.34) },
     ],
   };
 }
@@ -234,9 +253,6 @@ export function faceAtlas(high: boolean) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = C * N;
   const g = cv.getContext('2d')!;
-  const base = `rgb(${FACE_BASE},${FACE_BASE},${FACE_BASE})`;
-  g.fillStyle = base;
-  g.fillRect(0, 0, C * N, C * N);
   for (let k = 0; k < FACES; k++) {
     g.save();
     g.translate((k % N) * C, Math.floor(k / N) * C);
@@ -244,15 +260,7 @@ export function faceAtlas(high: boolean) {
     paintFace(g, C, rng(77 + k * 131));
     g.restore();
   }
-  // 살짝 흐리게(캔버스 필터가 없으면 그대로)
-  const out = document.createElement('canvas');
-  out.width = out.height = C * N;
-  const o = out.getContext('2d')!;
-  o.fillStyle = base;
-  o.fillRect(0, 0, C * N, C * N);
-  o.filter = high ? 'blur(0.6px)' : 'blur(0.4px)';
-  o.drawImage(cv, 0, 0);
-  const t = new THREE.CanvasTexture(out);
+  const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
