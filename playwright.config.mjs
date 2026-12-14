@@ -10,7 +10,10 @@ const unit = [
   /\bpiano-(?:expression|face-character|foot-contact|greeting|hand-(?:anatomy|bind|contact|motion|rest)|keys-and-jitter|knight|memory-ending|memory-portrait|pedal|recital-scenes|score-sync|stage-score|thumb-release|touch|waltz-portrait)\.spec\.mjs\b/,
 ];
 const suites = {
-  piano: '**/{piano-*,archive,window-light,sunlight-in-the-fold,la-lampe,evening-chorale}.spec.mjs',
+  piano: [
+    '**/{piano-*,archive,window-light,sunlight-in-the-fold,la-lampe,evening-chorale}.spec.mjs',
+    '**/street-{recital-scenes,waltz-sound}.spec.mjs',
+  ],
   street: '**/{street*,stepchase-turn}.spec.mjs',
 };
 const phase = process.env.SCENE_TEST_PHASE;

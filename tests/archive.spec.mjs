@@ -19,6 +19,17 @@ async function expectPlaying(page) {
   await expect.poll(() => counter(page), { timeout: 15_000 }).toBeGreaterThan(a);
 }
 
+async function playAndReturn(page, slug) {
+  await page.getByRole('button', { name: '데크에 넣고 감상' }).click();
+  await expect(page).toHaveURL(`/video/works/${slug}/play`);
+  await expectPlaying(page);
+  const content = page.locator('#work-host > *');
+  expect(await content.count()).toBeGreaterThan(0);
+  await page.goBack();
+  await expect(page).toHaveURL(`/video/works/${slug}`);
+  await expect(content).toHaveCount(0);
+}
+
 test.describe.configure({ timeout: 120_000 });
 // 데크 재생 검사(테이프를 데크에 넣어 트는 것)는 기본 실행에서 뺀다: 무거운 작품은 GPU 없는 헤드리스에서 시간 제한을 넘긴다.
 // 비디오 가게는 /video로 옮겨 두고 지켜보는 중이라, 재생까지 볼 때만 DECK=1 npm test
@@ -54,12 +65,7 @@ for (const work of works) {
       await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveAttribute('href', work.originalUrl);
     }
     if (smoke) {
-      if (process.env.DECK) {
-        await page.getByRole('button', { name: '데크에 넣고 감상' }).click();
-        await expect(page).toHaveURL(`/video/works/${work.slug}/play`);
-        await expectPlaying(page);
-        expect(await page.locator('#work-host > *').count()).toBeGreaterThan(0);
-      }
+      if (process.env.DECK) await playAndReturn(page, work.slug);
       expect(errors).toEqual([]);
       return;
     }
@@ -119,13 +125,7 @@ for (const work of works) {
     skipDeck();
     const errors = collectErrors(page);
     await page.goto(`/video/works/${work.slug}`);
-    for (let i = 0; i < 3; i++) {
-      await page.getByRole('button', { name: '데크에 넣고 감상' }).click();
-      await expectPlaying(page);
-      await page.goBack();
-      await expect(page).toHaveURL(`/video/works/${work.slug}`);
-      await expect(page.locator('#work-host > *')).toHaveCount(0);
-    }
+    for (let i = 0; i < 3; i++) await playAndReturn(page, work.slug);
     expect(errors).toEqual([]);
   });
 }
