@@ -106,11 +106,15 @@ async function bundle() {
   return lab;
 }
 
-test('보행자는 딛는 발을 바닥에 두고 반대쪽 발만 넘긴다. 조각에 막히면 걸음을 멈춘다', async ({ page, isMobile }) => {
+async function openCrowdLab(page) {
   // GLB만 실제 주소에서 받고 거리 전체를 그리지 않는다.
   await page.route('**/walk-lab', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto('/walk-lab');
   await page.addScriptTag({ content: await bundle() });
+}
+
+test('보행자는 딛는 발을 바닥에 두고 반대쪽 발만 넘긴다. 조각에 막히면 걸음을 멈춘다', async ({ page, isMobile }) => {
+  await openCrowdLab(page);
   const results = await page.evaluate(async (high) => {
     const { THREE, Crowd, EYE, SCULPTURE, loadCloseAssets } = Lab;
     const assets = await loadCloseAssets();
@@ -139,10 +143,13 @@ test('보행자는 딛는 발을 바닥에 두고 반대쪽 발만 넘긴다. �
         crowd.parts.sole.getMatrixAt(2 * w.p.i + side, m);
         return new THREE.Vector3(0, -0.08, 0.04).applyMatrix4(m);
       };
-      let previous = -1, start = 0, slip = 0, lift = 0, steps = 0;
+      let previous = -1, start = 0, slip = 0, lift = 0, steps = 0, widest = 0, narrowest = Infinity;
       for (let t = 0; t < 3; t += dt) {
         tick();
         const feet = [heel(0), heel(1)];
+        const width = (feet[1].x - feet[0].x) / w.p.look.s;
+        widest = Math.max(widest, width);
+        narrowest = Math.min(narrowest, width);
         const side = feet[0].y < feet[1].y ? 0 : 1;
         if (side !== previous) {
           previous = side;
@@ -163,7 +170,7 @@ test('보행자는 딛는 발을 바닥에 두고 반대쪽 발만 넘긴다. �
       w.legs = [{ x: w.p.x, z: 2 }];
       for (let t = 0; t < 1; t += dt) tick();
       const resumed = w.p.z > edge && w.phase !== phase && w.stride > 0;
-      out.push({ close: !!close, slip, lift, steps, stopped, resumed });
+      out.push({ close: !!close, slip, lift, steps, stopped, resumed, widest, narrowest });
     }
     return out;
   }, !isMobile);
@@ -173,8 +180,98 @@ test('보행자는 딛는 발을 바닥에 두고 반대쪽 발만 넘긴다. �
     expect(r.slip, label).toBeLessThan(0.035);
     expect(r.lift, label).toBeGreaterThan(0.035);
     expect(r.lift, label).toBeLessThan(0.14);
+    expect(r.widest, label).toBeLessThan(0.16);
+    expect(r.narrowest, label).toBeGreaterThan(0.07);
     expect(r.stopped, label).toBe(true);
     expect(r.resumed, label).toBe(true);
+  }
+});
+
+test('뒤에서 불러 세운 뒤 다시 걸을 때 얼굴이 이동 방향을 따른다', async ({ page, isMobile }) => {
+  await openCrowdLab(page);
+  const results = await page.evaluate(async (dt) => {
+    const { THREE, Crowd, EYE, loadCloseAssets } = Lab;
+    const assets = await loadCloseAssets();
+    if (!assets) throw Error('근접 인물 모델을 읽지 못했다');
+    const cam = new THREE.PerspectiveCamera(50, 1.6, 0.08, 1400);
+    cam.position.set(0, EYE, 22);
+    cam.updateMatrixWorld();
+    return [null, assets].map((close) => {
+      const crowd = new Crowd({ high: true, close, blob: new THREE.MeshBasicMaterial() });
+      const tick = () => crowd.update(dt, 0, cam, null, () => 1);
+      tick();
+      const [w] = crowd.walkers;
+      const p = w.p;
+      for (const other of crowd.people) other.on = other === p;
+      crowd.walkers = [w];
+      Object.assign(p, { x: 0, y: 0, z: 17, yaw: 0 });
+      Object.assign(w, { state: 'walk', legs: [{ x: 0, z: 2 }], li: 0, v: w.speed, best: Infinity, blend: 0 });
+      const m = new THREE.Matrix4();
+      const gaze = () => {
+        if (close) m.copy(crowd.closePool.getRig(p.i).bones[5].matrixWorld);
+        else crowd.parts.head.getMatrixAt(p.i, m);
+        return new THREE.Vector3(0, 0, -1).transformDirection(m);
+      };
+      tick();
+      const stop = p.z;
+      crowd.hold(p.i);
+      for (let t = 0; t < 1; t += dt) tick();
+      const stationary = p.z === stop && gaze().z > 0.95;
+      crowd.hold(null);
+      let minDot = 1, maxTurn = 0;
+      for (let t = 0; t < 1.5; t += dt) {
+        const { x, z, yaw } = p;
+        tick();
+        maxTurn = Math.max(maxTurn, Math.abs(p.yaw - yaw) / dt);
+        const move = new THREE.Vector3(p.x - x, 0, p.z - z);
+        if (move.length() > 1e-5) minDot = Math.min(minDot, move.normalize().dot(gaze()));
+      }
+      return { stationary, distance: stop - p.z, maxTurn, minDot };
+    });
+  }, isMobile ? 1 / 20 : 1 / 30);
+  for (const r of results) {
+    expect(r.stationary).toBe(true);
+    expect(r.distance).toBeGreaterThan(0.5);
+    expect(r.maxTurn).toBeLessThan(5.1);
+    expect(r.minDot).toBeGreaterThan(0.89);
+  }
+});
+
+test('카드룸 앞에 앉은 인물은 거리가 바뀌어도 같은 얼굴과 머리 위치를 유지한다', async ({ page, isMobile }) => {
+  await openCrowdLab(page);
+  const results = await page.evaluate(async (high) => {
+    const { THREE, Crowd, loadCloseAssets } = Lab;
+    const assets = await loadCloseAssets();
+    if (!assets) throw Error('근접 인물 모델을 읽지 못했다');
+    const source = assets.templates.suit.holder.getObjectByName('suit-mesh');
+    return [assets, null].map((close) => {
+      const crowd = new Crowd({ high, close, blob: new THREE.MeshBasicMaterial() });
+      const player = crowd.bustedPlayer();
+      const sample = (distance) => {
+        const cam = player.group.position.clone();
+        cam.z += distance;
+        player.update(2.1, cam);
+        const meshes = [];
+        player.group.traverse((o) => { if (o.isMesh && o.material.map) meshes.push(o); });
+        if (meshes.length !== 1) throw Error('얼굴 그림이 하나여야 한다');
+        return { face: meshes[0], anchor: player.head(new THREE.Vector3()) };
+      };
+      const far = sample(12), near = sample(9), again = sample(12);
+      const g = near.face.geometry;
+      return {
+        sharesHead: far.face.geometry === g && far.face.material === near.face.material && far.face === again.face,
+        pianist: !!close && g.index === source.geometry.index && g.drawRange.start === source.userData.headStart
+          && g.drawRange.start > 0 && g.drawRange.start + g.drawRange.count === g.index.count,
+        jump: near.anchor.distanceTo(far.anchor),
+        rigs: crowd.closePool?.activeCount ?? 0,
+      };
+    });
+  }, !isMobile);
+  for (const [i, r] of results.entries()) {
+    expect(r.sharesHead).toBe(true);
+    expect(r.pianist).toBe(i === 0);
+    expect(r.jump).toBeLessThan(1e-5);
+    expect(r.rigs).toBe(0);
   }
 });
 

@@ -199,7 +199,7 @@ function portraitParts(id, head) {
   const locks = simplify(hair, hairLocks(hair), id === 'casual' ? 990 : 1400);
   let crown = 0;
   for (const i of locks) crown = Math.max(crown, hair.attributes.position.getY(i));
-  const scale = 1.12;
+  const scale = 1.02;
   const origin = new THREE.Vector3(head.x, HEIGHT - crown * scale, head.z - 0.018);
   const weight = new Float32Array(KEEP.length);
   weight[KEEP.indexOf('Head')] = 1;
@@ -310,16 +310,36 @@ function bake(model, glb) {
     .makeScale(scale, scale, scale)
     .multiply(new THREE.Matrix4().makeRotationY(flip ? Math.PI : 0))
     .multiply(new THREE.Matrix4().makeTranslation(-hips.x, -box.min.y, -hips.z));
-  const R3 = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(flip ? Math.PI : 0));
+  // 구두와 전체 키는 그대로 두고 허벅지·종아리를 함께 늘린다. 관절과 손끝도 같은 좌표로 옮긴다.
+  const hipY = extra('UpperLeg.L').applyMatrix4(T).y;
+  const narrow = model.id === 'dress' || model.id === 'blouse';
+  const newHipY = narrow ? 1.012 : 0.982;
+  const shoeY = 0.16;
+  const legScale = (newHipY - shoeY) / (hipY - shoeY);
+  const trunkScale = (HEIGHT - newHipY) / (HEIGHT - hipY);
+  const width = narrow ? 0.94 : 0.91, depth = 0.94;
+  const resize = (v) => {
+    v.applyMatrix4(T);
+    v.x *= width;
+    v.z *= depth;
+    if (v.y > hipY) v.y = newHipY + (v.y - hipY) * trunkScale;
+    else if (v.y > shoeY) v.y = shoeY + (v.y - shoeY) * legScale;
+    return v;
+  };
+  const normal = (heightScale) => new THREE.Matrix3().getNormalMatrix(
+    new THREE.Matrix4().makeScale(width, heightScale, depth).multiply(T),
+  );
+  const shoes = normal(1), legs = normal(legScale), trunk = normal(trunkScale);
   for (const p of prims) {
     const v = new THREE.Vector3();
     for (let i = 0; i < p.P.length; i += 3) {
-      v.fromArray(p.P, i).applyMatrix4(T).toArray(p.P, i);
-      v.fromArray(p.N, i).applyMatrix3(R3).normalize().toArray(p.N, i);
+      resize(v.fromArray(p.P, i)).toArray(p.P, i);
+      const n = v.y > newHipY ? trunk : v.y > shoeY ? legs : shoes;
+      v.fromArray(p.N, i).applyMatrix3(n).normalize().toArray(p.N, i);
     }
   }
-  bonePos.forEach((b) => b.applyMatrix4(T));
-  const at = (name) => extra(name).applyMatrix4(T);
+  bonePos.forEach(resize);
+  const at = (name) => resize(extra(name));
 
   // 원피스: 허리띠(장식) 높이에서 위는 웃옷, 아래는 아래옷(삼각형 단위로 나눠 경계 번짐 없음)
   if (model.split) {
@@ -380,12 +400,15 @@ function bake(model, glb) {
     neck.W[i].fill(0);
     neck.W[i][hi] = 1;
   }
+  // 카드룸 앞에 앉은 인물도 목부터 마지막 머리카락까지 같은 인덱스 버퍼를 쓴다.
   const parts = [...prims.filter((p) => p.part !== 'Head'), neck, ...portraitParts(model.id, head)];
 
   // 5) 가중치 네 개로 줄이고 8비트로, 같은 정점은 합친다
   const pos = [], nrm = [], joints = [], weights = [], roles = [], uv = [], index = [];
   const seen = new Map();
+  let headStart;
   for (const p of parts) {
+    if (p === neck) headStart = index.length;
     const emit = (i, role) => {
       const w = p.W[i];
       const top = [...w.keys()].filter((k) => w[k] > 1e-4).sort((a, b) => w[b] - w[a]).slice(0, 4);
@@ -429,7 +452,7 @@ function bake(model, glb) {
   }
 
   // 리타깃 자료: 손끝 방향, 발바닥의 뒤꿈치·발끝, 머리 꼭대기
-  const ext = { bones: KEEP };
+  const ext = { bones: KEEP, headStart };
   for (const s of ['L', 'R']) {
     const hand = bonePos[KEEP.indexOf(`Hand.${s}`)];
     const tip = at(nodeByName.has(`Middle3.${s}`) ? `Middle3.${s}` : `Middle2.${s}`);

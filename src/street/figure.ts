@@ -117,7 +117,7 @@ export const FACE_INK = `
   diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
 `;
 
-function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
+function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number, tired = false) {
   const U = (x: number) => (0.5 + x / FACE_W) * C;
   const V = (y: number) => (0.5 - y / FACE_H) * C;
   const px = (m: number) => (m / FACE_W) * C;
@@ -156,17 +156,22 @@ function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
   // 피아노홀 연주자의 눈매와 표정선을 같은 비율로 그린다. 거리에서는 한 칸에 미리 그려 둔다.
   const gap = 0.029 + r() * 0.004;
   const half = 0.015 + r() * 0.003;
-  const rise = 0.005 + r() * 0.003;
-  const tilt = (r() - 0.6) * 0.003;
+  const rise = tired ? 0.002 : 0.005 + r() * 0.003;
+  const tilt = tired ? -0.003 : (r() - 0.6) * 0.003;
   const brow = 0.022 + r() * 0.004;
   const iris = ['#905733', '#693a32', '#4c5860', '#604535'][Math.floor(r() * 4)];
-  const smile = 0.0003 + r() * 0.0045;
+  const smile = tired ? -0.0035 : 0.0003 + r() * 0.0045;
   const mouth = 0.019 + r() * 0.005;
   const lipY = -0.048 - r() * 0.005;
   for (const s of [-1, 1]) {
     soft(s * 0.041, -0.019, 0.027, 0.016, '226,94,83', 0.21);
     soft(s * gap, 0.011, 0.024, 0.015, '105,42,48', 0.27);
     const x = s * gap, y = 0.006, inner = x - s * half, outer = x + s * half;
+    if (tired) {
+      soft(x, -0.004, 0.025, 0.013, '83,46,65', 0.42);
+      curve([inner, -0.004], [x, -0.011], [outer, -0.004], ink(0.27), lw(0.85));
+      soft(s * 0.042, -0.055, 0.023, 0.032, '65,49,54', 0.26);
+    }
     g.save();
     g.beginPath();
     g.moveTo(U(inner), V(y));
@@ -175,24 +180,34 @@ function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
     g.fillStyle = '#ffe5cb';
     g.fill();
     g.clip();
-    ell(x, y, 0.008, 0.008, '#311923');
-    ell(x, y, 0.0065, 0.0065, iris);
-    ell(x, y + 0.001, 0.0047, 0.005, '#201424');
-    ell(x + 0.0028, y + 0.0024, 0.002, 0.002, '#fff7e4');
+    const gaze = tired ? y - 0.004 : y;
+    ell(x, gaze, 0.008, 0.008, '#311923');
+    ell(x, gaze, 0.0065, 0.0065, iris);
+    ell(x, gaze + 0.001, 0.0047, 0.005, '#201424');
+    ell(x + 0.0028, gaze + 0.0024, 0.002, 0.002, '#fff7e4');
     g.restore();
     curve([inner, y], [x, y + 2 * rise], [outer + s * 0.002, y + tilt], '#281423', lw(1.85));
     curve([inner, y], [x, y - 0.012], [outer, y + tilt], ink(0.66), lw(0.7));
     // 눈썹 끝은 관자놀이 쪽으로 가늘게 모은다.
+    const innerBrow = tired ? brow + 0.007 : brow;
     g.beginPath();
-    g.moveTo(U(s * 0.011), V(brow - 0.001));
-    g.quadraticCurveTo(U(x), V(brow + 0.009), U(s * 0.053), V(brow - 0.003));
-    g.quadraticCurveTo(U(x), V(brow + 0.003), U(s * 0.013), V(brow - 0.005));
+    g.moveTo(U(s * 0.011), V(innerBrow - 0.001));
+    g.quadraticCurveTo(U(x), V(brow + 0.009), U(s * 0.053), V(brow - (tired ? 0.009 : 0.003)));
+    g.quadraticCurveTo(U(x), V(brow + 0.003), U(s * 0.013), V(innerBrow - 0.005));
     g.fillStyle = ink(0.92);
     g.fill();
     curve([s * 0.004, -0.029], [s * 0.008, -0.026], [s * 0.011, -0.028], ink(0.72, '98,39,43'), lw(1));
   }
   soft(0, -0.027, 0.015, 0.008, '117,43,47', 0.27);
   curve([0.002, -0.003], [0.003, -0.012], [0.001, -0.018], 'rgba(255,222,163,0.48)', lw(1.2));
+  if (tired) {
+    soft(0, -0.073, 0.046, 0.021, '58,42,49', 0.34);
+    for (let i = 0; i < 230; i++) {
+      const x = (r() - 0.5) * 0.116, y = -0.034 - 0.053 * r();
+      if (Math.abs(x) < 0.027 && y > -0.063) continue;
+      ell(x, y, 0.00065, 0.0012, ink(0.24));
+    }
+  }
   // 윗입술은 옅은 활 모양, 아랫입술에는 작게 반사광을 둔다.
   const corner = lipY + smile;
   g.beginPath();
@@ -200,45 +215,19 @@ function paintFace(g: CanvasRenderingContext2D, C: number, r: () => number) {
   for (const s of [-1, 1])
     g.quadraticCurveTo(U(s * 0.007), V(lipY + 0.007), U(s < 0 ? 0 : mouth), V(s < 0 ? lipY + 0.003 : corner));
   g.quadraticCurveTo(U(0), V(lipY - 0.014), U(-mouth), V(corner));
-  g.fillStyle = 'rgba(181,69,67,0.82)';
+  g.fillStyle = tired ? 'rgba(143,65,60,0.75)' : 'rgba(181,69,67,0.82)';
   g.fill();
   curve([-mouth, corner], [0, lipY - smile], [mouth, corner], '#612137', lw(1.25));
   ell(0.002, lipY - 0.003, 0.005, 0.001, 'rgba(255,176,131,0.8)');
 }
-/** 눈을 질끈 감고 입꼬리가 처진 얼굴. 같은 머리 UV에 이마와 턱의 수염 자국을 그린다. */
+/** 카드룸 앞 인물도 같은 눈매로 그리되, 눈을 내리깔고 눈썹 안쪽을 올린다. */
 export function tiredFace() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 256;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#d9ac91';
-  g.fillRect(0, 0, 256, 256);
-  const r = rng(52);
-  g.fillStyle = 'rgba(65,48,52,.27)';
-  for (let i = 0; i < 155; i++) {
-    const x = r() * 160 - 80;
-    const y = 159 + 61 * r() + .22 * Math.abs(x);
-    if (Math.hypot(x / 86, (y - 171) / 52) < 1) g.fillRect(128 + x, y, 1.6, 2.5);
-  }
-  g.strokeStyle = '#503937';
-  g.lineCap = 'round';
-  for (const s of [-1, 1]) {
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(128 + s * 29, 102);
-    g.lineTo(128 + s * 61, 111);
-    g.stroke();
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(128 + s * 27, 122);
-    g.quadraticCurveTo(128 + s * 43, 130, 128 + s * 62, 118);
-    g.stroke();
-  }
-  g.beginPath();
-  g.moveTo(109, 187);
-  g.quadraticCurveTo(129, 172, 148, 187);
-  g.stroke();
+  paintFace(cv.getContext('2d')!, cv.width, rng(52), true);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -251,8 +240,9 @@ export function crouchedPose() {
       hip: joint(s * .085, .29, .09), knee: joint(s * .19, .52, -.24), ankle: joint(s * .16, .08, -.13),
     })),
     arms: [
-      { shoulder: joint(-.166, .445, 0), elbow: joint(-.22, .30, -.21), wrist: joint(-.065, .605, -.18) },
-      { shoulder: joint(.166, .445, 0), elbow: joint(.222, .195, -.14), wrist: joint(.115, .104, -.35) },
+      // 이마에 댄 손목은 머리 기준이다.
+      { shoulder: joint(-.166, .445, 0), elbow: joint(-.222, .30, -.165), wrist: joint(-.104, .158, -.064) },
+      { shoulder: joint(.166, .445, 0), elbow: joint(.222, .195, -.14), wrist: joint(.16, .17, -.34) },
     ],
   };
 }

@@ -13,7 +13,7 @@ const MODEL_IDS: CloseModelId[] = ['suit', 'casual', 'dress', 'blouse'];
 const NUM_ROLES = 9;
 const widthScale = (bx: number) => THREE.MathUtils.lerp(1, bx, 0.45);
 
-/** people.ts의 관절 배열 인덱스(NQ=22)와 동일 */
+/** people.ts의 관절 배열 인덱스(NQ=23)와 동일 */
 const LEAN = 0,
   TWIST = 1,
   HYAW = 2,
@@ -27,7 +27,8 @@ const LEAN = 0,
   UP = 14,
   UO = 16,
   UY = 18,
-  EL = 20;
+  EL = 20,
+  SHIFT = 22;
 
 /** 뼈 인덱스(scripts/bake-street-npcs.mjs의 KEEP 순서) */
 const B_HIPS = 0,
@@ -81,6 +82,7 @@ interface ModelTemplate {
   holder: THREE.Group;
   hipsRestY: number;
   upperLegOffY: number;
+  halfHipWidth: number;
   thighLen: number;
   shinLen: number;
   footH: number;
@@ -100,7 +102,7 @@ export interface CloseAssets {
   templates: Record<CloseModelId, ModelTemplate>;
 }
 
-const NPCS_URL = '/street/npcs.glb?v=2';
+const NPCS_URL = '/street/npcs.glb?v=3';
 let sharedLoad: Promise<CloseAssets | null> | null = null;
 
 /** public/street/npcs.glb를 한 번만 불러와 4종 템플릿을 준비한다 */
@@ -144,6 +146,7 @@ export function loadCloseAssets(): Promise<CloseAssets | null> {
               holder,
               hipsRestY,
               upperLegOffY: upperLegY - hipsRestY,
+              halfHipWidth: (worldPos[B_ULEG_R].x - worldPos[B_ULEG_L].x) * 0.5,
               thighLen: Math.hypot(worldPos[B_LLEG_L].y - upperLegY, worldPos[B_LLEG_L].z - worldPos[B_ULEG_L].z),
               shinLen: Math.hypot(footY - kneeY, worldPos[B_FOOT_L].z - worldPos[B_LLEG_L].z),
               footH: footY,
@@ -176,7 +179,7 @@ export function loadCloseAssets(): Promise<CloseAssets | null> {
 }
 
 /** 스타일 B(스무스 셰이딩): 62° 법선, roughness 0.72, metalness 0.02, 역할별 밤거리 색 유니폼 */
-function createNpcMaterial(faces: THREE.Texture, cell: THREE.Vector2) {
+function createNpcMaterial(faces: THREE.Texture, cell: THREE.Vector3) {
   const roleColors = Array.from({ length: NUM_ROLES }, () => new THREE.Color('#ffffff'));
   const mat = new THREE.MeshStandardMaterial({
     map: faces,
@@ -194,7 +197,7 @@ function createNpcMaterial(faces: THREE.Texture, cell: THREE.Vector2) {
         `#include <common>
 attribute vec4 _role;
 uniform vec3 uRole[${NUM_ROLES}];
-uniform vec2 uFace;
+uniform vec3 uFace;
 varying vec4 vRoleColor;`,
       )
       .replace(
@@ -205,7 +208,7 @@ varying vec4 vRoleColor;`,
   vec3 tint = uRole[face ? 3 : role];
   if (role == 8) tint = tint * (0.38 + 1.65 * uv.x) + vec3(0.13, 0.095, 0.11) * uv.x * uv.x;
   vRoleColor = vec4(tint, face ? 0.29 : (role == 3 || role == 8 ? 0.18 : 0.085));
-  vMapUv = face ? uFace + uv * 0.25 : vec2(-1.0);`,
+  vMapUv = face ? uFace.xy + uv * uFace.z : vec2(-1.0);`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec4 vRoleColor;')
@@ -262,7 +265,7 @@ export class CloseRig {
   /** 이번 프레임에 자세가 갱신됐는가 */
   posed = false;
 
-  private cell = new THREE.Vector2();
+  private cell = new THREE.Vector3(0, 0, 0.25);
 
   constructor(tpl: ModelTemplate, high: boolean, faces: THREE.Texture) {
     this.modelId = tpl.id;
@@ -294,7 +297,7 @@ export class CloseRig {
     c[6].copy(p.shoe);
     c[7].copy(p.sole);
     c[8].copy(p.hair);
-    this.cell.set(...faceCell(p.face));
+    this.cell.set(...faceCell(p.face), 0.25);
   }
 
   // 전후 방향 배율을 포함한 다리 길이. 골반과 발 사이 거리로 보행 각도를 정할 때 쓴다.
@@ -316,6 +319,7 @@ export class CloseRig {
 
     // 1) 골반 회전
     const hips = bones[B_HIPS];
+    hips.position.x = q[SHIFT];
     hips.quaternion.setFromEuler(_E.set(0, q[HYAW], q[ROLL], 'YZX'));
 
     // 2) 척추 3마디 분배(앞으로 숙임은 -Rx)
@@ -356,10 +360,10 @@ export class CloseRig {
     }
     bones[B_ULEG_L].quaternion.setFromEuler(_E.set(thL, 0, -q[TO], 'YZX'));
     bones[B_LLEG_L].quaternion.setFromEuler(_E.set(knL, 0, 0, 'YZX'));
-    bones[B_FOOT_L].quaternion.setFromEuler(_E.set(ftL, 0, 0, 'YZX'));
+    bones[B_FOOT_L].quaternion.setFromEuler(_E.set(ftL, -q[HYAW], q[TO] - q[ROLL], 'XZY'));
     bones[B_ULEG_R].quaternion.setFromEuler(_E.set(thR, 0, q[TO + 1], 'YZX'));
     bones[B_LLEG_R].quaternion.setFromEuler(_E.set(knR, 0, 0, 'YZX'));
-    bones[B_FOOT_R].quaternion.setFromEuler(_E.set(ftR, 0, 0, 'YZX'));
+    bones[B_FOOT_R].quaternion.setFromEuler(_E.set(ftR, -q[HYAW], -q[TO + 1] - q[ROLL], 'XZY'));
 
     // 발바닥 접지 계산(캐릭터 로컬 공간에서 양발 뒤꿈치·발끝의 최저 y)
     _mHips.compose(hips.position, hips.quaternion, _vOne);
@@ -510,6 +514,29 @@ export class ClosePool {
 
   getRig(personId: number) {
     return this.byOwner.get(personId) ?? null;
+  }
+
+  /** 카드룸 앞 인물은 양복 모델의 머리 부분만 그린다. 정점과 인덱스를 공유하고 뼈는 쓰지 않는다. */
+  cardPortrait(face: THREE.Texture) {
+    const tpl = this.assets.templates.suit;
+    const source = tpl.holder.getObjectByName('suit-mesh') as THREE.SkinnedMesh;
+    const { headStart, dequant } = source.userData;
+    const g = source.geometry;
+    if (!g.index || !Number.isInteger(headStart)) return null;
+    const head = new THREE.BufferGeometry();
+    for (const key of ['position', 'normal', 'uv', '_role']) head.setAttribute(key, g.getAttribute(key));
+    head.setIndex(g.index);
+    head.setDrawRange(headStart, g.index.count - headStart);
+    const { mat, roleColors } = createNpcMaterial(face, new THREE.Vector3(0, 0, 1));
+    roleColors[3].set('#ce9f82');
+    roleColors[8].set('#342632');
+    const portrait = new THREE.Mesh(head, mat);
+    // 좌표를 원래 크기로 되돌리고 정수리를 목 밑에서 31cm 위에 맞춘다.
+    const [x, y, z, half] = dequant;
+    portrait.position.set(x, y - tpl.headTop + 0.31, z);
+    portrait.scale.setScalar(half);
+    portrait.receiveShadow = this.high;
+    return portrait;
   }
 
   has(personId: number) {

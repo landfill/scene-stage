@@ -4,24 +4,24 @@
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
 import * as THREE from 'three';
 import { hillY } from './district';
-import { detailedCardPlayer } from './card-player';
-import { crouchedPose, tiredFace } from './figure';
-import { FACES, FACE_INK, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
+import { cardPlayer } from './card-player';
+import { FACES, FACE_INK, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, tiredFace, toteGeometry } from './figure';
 import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, STAND, TREES, VENUES, findRoute, onFacade, rng, slide, standsOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
-const HIP = 0.93; // 엉덩관절 높이(바로 섰을 때)
-const THIGH = 0.43,
-  SHIN = 0.42,
+const THIGH = 0.46,
+  SHIN = 0.445,
   ANKLE = 0.08,
-  HIP_W = 0.09;
-const SHO_Y = 0.44, // 골반에서 어깨까지
-  SHO_W = 0.178,
+  HIP_W = 0.083;
+const HIP = THIGH + SHIN + ANKLE;
+const TRUNK = 0.92;
+const SHO_Y = 0.44 * TRUNK, // 골반에서 어깨까지
+  SHO_W = 0.166,
   UPPER = 0.28,
   FORE = 0.25,
-  NECK_Y = 0.5;
+  NECK_Y = 0.5 * TRUNK;
 
 // ── 관절 값: 한 줄 배열(왼쪽 +0, 오른쪽 +1) ───────────────────────
 // 앞으로 굽히기·흔들기는 +(X축), 몸 돌리기는 왼쪽으로 +(Y축), 팔다리 벌리기와 팔 안쪽으로 모으기는 바깥·안쪽 크기
@@ -39,7 +39,8 @@ const LEAN = 0,
   UO = 16,
   UY = 18,
   EL = 20,
-  NQ = 22;
+  SHIFT = 22,
+  NQ = 23;
 
 type Act = 'stand' | 'pocket' | 'clasp' | 'phone' | 'photo' | 'talk' | 'listen' | 'sit' | 'sitPhone' | 'sitTalk' | 'cards' | 'table';
 const SEATED = new Set<Act>(['sit', 'sitPhone', 'sitTalk', 'cards', 'table']);
@@ -260,7 +261,7 @@ function shapes(high: boolean) {
       [0, 0.53],
     ],
     seg,
-  ).scale(1.12, 1, 0.64);
+  ).scale(1.04, TRUNK, 0.61);
   // 자락: 코트·원피스·치마(사람마다 길이·퍼짐 배율)
   const skirt = skirtGeometry(high);
   const limbs = limbGeometries(high, UPPER, FORE, THIGH, SHIN);
@@ -269,8 +270,8 @@ function shapes(high: boolean) {
   return {
     torso,
     skirt,
-    collar: collarGeometry(high),
-    hood: hoodGeometry(high),
+    collar: collarGeometry(high).scale(0.94, TRUNK, 0.94),
+    hood: hoodGeometry(high).scale(0.94, TRUNK, 0.94),
     head: headGeometry(high),
     hair: hairGeometries(high),
     cap: hats.cap,
@@ -278,7 +279,7 @@ function shapes(high: boolean) {
     beret: beretGeometry(high),
     bucket: bucketGeometry(high),
     flower: flowerGeometry(),
-    scarf: scarfGeometry(high),
+    scarf: scarfGeometry(high).scale(0.94, TRUNK, 0.94),
     tote: toteGeometry(),
     ...limbs,
     hand: handGeometry(high),
@@ -302,42 +303,48 @@ function legHeight(q: Float32Array) {
   return h;
 }
 // 한 걸음의 길이(m, 키 배율 적용 전). 빨리 걸을수록 보폭과 분당 걸음 수를 함께 늘린다.
-const stepLen = (speed: number) => speed / (1.52 + 0.4 * speed);
+const stepLen = (speed: number) => speed / (1.46 + 0.38 * speed);
 
-/** 무릎을 굽힌 채 발목을 골반 앞뒤의 d에 놓는다. 허벅지와 종아리 길이는 절반씩으로 근사한다. */
-function walkLeg(q: Float32Array, side: number, length: number, d: number, bend: number, pitch: number) {
-  const angle = Math.asin(d / (length * Math.cos(bend)));
+/** 골반의 회전과 좌우 이동을 빼고 지면 위 목표 위치에 발을 놓는다. */
+function walkLeg(q: Float32Array, side: number, length: number, hip: number, forward: number, lateral: number, bend: number, pitch: number) {
+  const reach = length * Math.cos(bend);
+  const angle = Math.asin(forward / reach);
+  const sign = side ? 1 : -1;
+  const drift = q[SHIFT] - q[HYAW] * forward;
+  q[TO + side] = (lateral - hip - sign * drift) / (reach * Math.cos(angle)) - sign * q[ROLL];
   q[TH + side] = angle + bend;
   q[KN + side] = -2 * bend;
   q[FT + side] = pitch - angle + bend;
 }
 
-/** phase 0~1은 왼발, 1~2는 오른발로 몸을 받친다. 팔은 다리와 반대로, 어깨와 골반은 서로 엇갈리게. */
-function walkPose(q: Float32Array, stride: number, phase: number, length: number) {
+/** phase 0~1은 왼발, 1~2는 오른발로 몸을 받친다. */
+function walkPose(q: Float32Array, stride: number, phase: number, length: number, hip: number) {
   q.fill(0);
   const planted = Math.floor(phase);
   const u = phase - planted;
-  const A = stride / 0.65;
+  const A = stride / 0.68;
   const s = Math.cos(phase * Math.PI);
+  const transfer = A * Math.sin(phase * Math.PI);
   const lift = 4 * u * (1 - u);
-  const bend = 0.04 + A * (0.04 + 0.12 * lift);
-  // 지지하는 발은 몸이 나아간 만큼 뒤로, 드는 발은 지면에 닿는 순간 속도가 이어지게 두 보 앞으로.
-  walkLeg(q, planted, length, stride * (0.5 - u), bend, 0);
+  const bend = 0.03 + A * (0.025 + 0.083 * lift);
+  q[HYAW] = -0.068 * A * s;
+  q[ROLL] = -0.016 * transfer;
+  q[SHIFT] = -0.017 * transfer;
+  // 양발은 중심선에서 약 5cm 간격으로 걷되, 발이 스칠 때만 드는 쪽에 신발 너비만큼 여유를 준다.
+  const track = 0.072 - 0.023 * A;
+  walkLeg(q, planted, length, hip, stride * (0.5 - u), track, bend, 0);
   const swing = 2 * u * u * (3 - 2 * u) - 0.5 - u;
-  walkLeg(q, 1 - planted, length, stride * swing, bend + A * lift * (0.32 - 0.16 * u), -0.18 * A * lift * (1 - u));
-  q[TO] = q[TO + 1] = 0.02;
-  q[UP] = -0.34 * A * s;
-  q[UP + 1] = 0.34 * A * s;
-  // 팔꿈치는 늘 조금 굽히고, 앞으로 흔들 때 조금 더 굽힌다(많이 굽히면 손이 들려 행진하듯 보인다)
-  q[EL] = 0.3 + 0.24 * A * Math.max(0, -s);
-  q[EL + 1] = 0.3 + 0.24 * A * Math.max(0, s);
-  // 팔은 몸에 붙여 흔들고, 손바닥이 허벅지 쪽(조금 뒤)을 보게 안으로 돌린다
-  q[UO] = q[UO + 1] = 0.04;
-  q[UY] = q[UY + 1] = 0.12;
-  q[TWIST] = 0.1 * A * s;
-  q[HYAW] = -0.08 * A * s;
-  q[ROLL] = 0.035 * A * Math.sin(phase * Math.PI);
-  q[LEAN] = 0.05 * A;
+  walkLeg(q, 1 - planted, length, hip, stride * swing, track + 0.024 * A * lift * lift,
+    bend + A * lift * (0.31 - 0.17 * u), -0.18 * A * lift * (1 - u));
+  // 골반과 반대로 어깨를 돌리고 팔은 작게 흔들어 시선이 정면에 머문다.
+  q[UP] = -0.27 * A * s;
+  q[UP + 1] = 0.27 * A * s;
+  q[EL] = 0.23 + 0.19 * A * Math.max(0, -s);
+  q[EL + 1] = 0.23 + 0.19 * A * Math.max(0, s);
+  q[UO] = q[UO + 1] = 0.035;
+  q[UY] = q[UY + 1] = 0.1;
+  q[TWIST] = 0.078 * A * s;
+  q[LEAN] = 0.028 * A;
   q[HY] = -q[TWIST] * 0.9;
 }
 
@@ -353,7 +360,7 @@ function idle(q: Float32Array, t: number, k: number, look: number) {
   q[KN + 1] = -0.04 - 0.1 * Math.max(0, -s);
   q[FT] = -(q[TH] + q[KN]);
   q[FT + 1] = -(q[TH + 1] + q[KN + 1]);
-  q[TO] = q[TO + 1] = 0.035;
+  q[TO] = q[TO + 1] = -0.012;
   // 팔은 곧게 늘어뜨리지 않고 팔꿈치를 조금 굽혀 손이 허벅지 앞에 온다
   q[UP] = q[UP + 1] = 0.08;
   q[UO] = q[UO + 1] = 0.05;
@@ -734,7 +741,7 @@ const OPTIONAL: Record<string, { uses: (L: Look) => boolean; color: (L: Look) =>
 /** 바닥 반사에 그리지 않는 작은 부위(레이어 1: 거리 카메라만 본다) */
 const HAT_PART = ['', 'cap', 'beanie', 'beret', 'bucket'];
 /** 그림책 비율: 머리와 손을 조금 크게 */
-const HEAD_K = 1.12,
+const HEAD_K = 1.025,
   HAND_K = 1.08;
 const SMALL = new Set(['collar', 'hood', 'hand', 'sole', 'bag', 'tote', 'phone', 'flower', 'scarf']);
 const WHITE = new THREE.Color('#ffffff');
@@ -915,107 +922,45 @@ export class Crowd {
     this.group.add(this.closePool.group);
   }
 
-  /** 52번가 카드룸 앞의 판 잃은 사람. 가까이 가면 얼굴·옷·손끝까지 그린다. */
+  /** 52번가 카드룸 앞의 판 잃은 사람. 얼굴은 그대로 두고 가까이 가면 옷과 손끝을 자세히 그린다. */
   bustedPlayer() {
-    const group = new THREE.Group(), distant = new THREE.Group();
+    const group = new THREE.Group();
     group.name = 'busted-player';
     group.position.set(15.18, 0, -13.77);
     group.rotation.y = 2.16;
-    group.add(distant);
-    const pose = crouchedPose();
-    const cloth = (color: string) => stylize(new THREE.MeshStandardMaterial({ color, roughness: .85 }), 'busted-cloth', .08);
-    const navy = cloth('#36425b'), fold = cloth('#515b73'), white = cloth('#e3d8ce'), red = cloth('#b43e49');
-    const skin = cloth('#d9ac91'), shoe = cloth('#29282c'), hair = cloth('#211e23');
-    const face = cloth('#ffffff');
-    face.map = tiredFace();
-    const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material) => {
-      const m = new THREE.Mesh(geo, material);
-      m.receiveShadow = true;
-      parent.add(m);
-      return m;
-    };
-    const bone = (parent: THREE.Object3D, part: Part, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, length: number) => {
-      const m = mesh(parent, this.parts[part].geometry, mat);
-      m.position.copy(a);
-      const direction = b.clone().sub(a);
-      m.scale.y = direction.length() / length;
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), direction.normalize());
-      return m;
-    };
-    for (const leg of pose.legs) {
-      bone(distant, 'thigh', navy, leg.hip, leg.knee, THIGH);
-      bone(distant, 'shin', navy, leg.knee, leg.ankle, SHIN);
-      mesh(distant, this.parts.shoe.geometry, shoe).position.copy(leg.ankle);
-      mesh(distant, this.parts.sole.geometry, fold).position.copy(leg.ankle);
+    const paint = stylize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }), 'card-close', .27);
+    const map = tiredFace();
+    let portrait = this.closePool?.cardPortrait(map);
+    if (!portrait) {
+      // GLB를 받지 못해도 같은 표정과 손 위치를 쓴다.
+      const mat = stylize(new THREE.MeshStandardMaterial({ color: '#ce9f82', map }), 'card-face', .29, (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', FACE_INK);
+      });
+      portrait = new THREE.Mesh(this.parts.head.geometry, mat);
+      portrait.add(new THREE.Mesh(this.parts.hair6.geometry, new THREE.MeshStandardMaterial({ color: '#342632' })));
     }
-    const chest = mesh(distant, this.parts.torso.geometry, navy);
-    chest.position.copy(pose.hip);
-    const head = mesh(chest, this.parts.head.geometry, face);
-    head.position.set(0, NECK_Y, -.012);
-    head.rotation.x = -.24;
-    mesh(head, this.parts.hair6.geometry, hair);
-
-    // 셔츠의 열린 V, 재킷의 양쪽 접힌 깃과 넥타이를 가슴 곡면 바로 앞에 놓는다.
-    const patch = (mat: THREE.Material, pts: number[]) => {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      geo.setIndex(pts.length === 9 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]);
-      geo.computeVertexNormals();
-      mat.side = THREE.DoubleSide;
-      return mesh(chest, geo, mat);
-    };
-    patch(white, [-.069,.50,-.065, .069,.50,-.065, .025,.16,-.099, -.018,.16,-.099]);
-    for (const s of [-1, 1]) {
-      patch(fold, [s*.067,.50,-.071, s*.122,.425,-.085, s*.082,.399,-.099, s*.008,.20,-.113]);
-      patch(fold, [s*.096,.287,-.073, s*.14,.30,-.056, s*.103,.281,-.073]);
-    }
-    patch(red, [-.032,.43,-.104, .003,.415,-.108, -.003,.384,-.113, -.024,.382,-.113]);
-    patch(red, [-.022,.39,-.114, -.002,.39,-.114, .039,.19,-.122, .009,.164,-.122]);
-    for (const t of [.24, .49, .74]) {
-      const y = .38 - .19 * t, x = -.018 + .034 * t, z = -.117 - t * .009;
-      patch(white, [x,y,z, x+.021,y+.008,z, x+.022,y+.004,z, x+.001,y-.004,z]);
-    }
-    const hands = pose.arms.map((arm, i) => {
-      bone(chest, 'upper', navy, arm.shoulder, arm.elbow, UPPER);
-      bone(chest, 'fore', navy, arm.elbow, arm.wrist, FORE);
-      const hand = mesh(chest, this.parts.hand.geometry, skin);
-      hand.position.copy(arm.wrist);
-      hand.rotation.x = i === 0 ? -2.68 : .25;
-      return hand;
-    });
-    const chip = mesh(hands[1], new THREE.CylinderGeometry(.027, .027, .008, 16), red);
-    chip.position.set(.009, -.095, -.014);
-    chip.rotation.z = 1.1;
-    const rim = mesh(chip, new THREE.TorusGeometry(.019, .002, 4, 16), white);
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.y = .0045;
-    const shadow = mesh(group, this.parts.blob.geometry, this.blob.material as THREE.Material);
+    const distant = cardPlayer(paint, portrait, false);
+    const shadow = new THREE.Mesh(this.parts.blob.geometry, this.blob.material);
+    group.add(distant.group, shadow);
     shadow.position.set(0, .018, -.06);
     shadow.scale.set(.76, 1, .64);
     shadow.layers.set(1);
     // 경계에서 한 걸음 오갈 때마다 모형이 바뀌지 않도록 10m에서 들어와 11m에서 나간다.
-    let detailed: ReturnType<typeof detailedCardPlayer> | undefined;
+    let detailed: ReturnType<typeof cardPlayer> | undefined;
+    let active = distant;
     return { group, head(out: THREE.Vector3, top = false) {
-      const anchor = detailed?.group.parent ? detailed.head : head;
-      return anchor.localToWorld(out.set(0, HEAD.cy + (top ? HEAD.ry + 0.04 : 0), 0));
+      return active.head.localToWorld(out.set(0, HEAD.cy + (top ? HEAD.ry + 0.04 : 0), 0));
     }, update(t: number, camera: THREE.Vector3) {
       const distance = group.position.distanceToSquared(camera);
-      if (distant.parent && distance < 10 * 10) {
-        if (!detailed) {
-          const paint = stylize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }), 'card-close', .27);
-          const face = stylize(new THREE.MeshStandardMaterial({ roughness: .85 }), 'card-face', .20);
-          detailed = detailedCardPlayer(paint, face);
-        }
-        group.remove(distant).add(detailed.group);
-      } else if (detailed?.group.parent && distance >= 11 * 11) {
-        group.remove(detailed.group).add(distant);
+      if (active === distant && distance < 10 * 10) {
+        detailed ??= cardPlayer(paint, portrait.clone(), true);
+        group.remove(active.group).add(detailed.group);
+        active = detailed;
+      } else if (active !== distant && distance >= 11 * 11) {
+        group.remove(active.group).add(distant.group);
+        active = distant;
       }
-      if (detailed?.group.parent) return detailed.update(t);
-
-      chest.rotation.x = -.48 + .014 * Math.sin(t * 1.8);
-      const rub = .019 * Math.max(0, Math.sin(t * .47)) ** 8 * Math.sin(t * 5);
-      hands[0].position.x = pose.arms[0].wrist.x + rub;
-      chip.rotation.x = .65 * Math.max(0, Math.sin(t * .38)) ** 6 * Math.sin(t * 4.2);
+      active.update(t);
     } };
   }
 
@@ -1600,8 +1545,11 @@ export class Crowd {
         }
       }
       if (this.inWedge(p.x, p.z) && this.focus && !this.entering(w)) {
-        ax += this.focus.nx * 1.8;
-        az += this.focus.nz * 1.8;
+        // 정면 옆으로 빠지는 길에서는 벽과 나란한 속도를 살려 포스터 앞을 빨리 비운다.
+        const { nx, nz } = this.focus;
+        const push = 1.8 - 0.9 * Math.abs(fx * nz - fz * nx);
+        ax += nx * push;
+        az += nz * push;
       }
     }
     let mx = fx + ax,
@@ -1621,14 +1569,8 @@ export class Crowd {
     }
     if (w.li === w.legs.length - 1 && w.goal?.kind === 'spot') want *= THREE.MathUtils.clamp(d / 1.2, 0.35, 1);
     const held = p.i === this.held;
-    if (held) {
-      want = 0;
-      waiting = true;
-    }
-    // 말을 거는 사람은 조금 더 빨리 멈춘다
-    w.v += (want - w.v) * Math.min(1, dt * (held ? 4 : 3));
-    if (held) p.yaw += wrap(yawToward(this.cam.x - p.x, this.cam.z - p.z) - p.yaw) * Math.min(1, dt * 3);
-    else if (w.v > 0.05) p.yaw += wrap(yawToward(mx, mz) - p.yaw) * Math.min(1, dt * 5);
+    if (held) waiting = true;
+    w.v = held ? 0 : w.v + (want - w.v) * Math.min(1, dt * 3);
     let nx = p.x + mx * w.v * dt,
       nz = p.z + mz * w.v * dt;
     if (!L.free && walkable(p.x, p.z)) {
@@ -1636,9 +1578,23 @@ export class Crowd {
       nx = s.x;
       nz = s.z;
     }
-    // 벽을 따라 미끄러지거나 막혔으면 실제로 옮긴 거리만큼만 걷는다. 길 찾기용 속도는 그대로 둔다.
+    // 벽을 따라갈 때도 실제 진행 방향으로 몸을 돌린다. 대화 중에는 제자리에서 상대를 본다.
+    // 크게 방향을 바꾸면 발을 모으고, 몸과 시선이 앞을 향할 때 다시 출발한다.
     if (dt > 0) {
-      const moved = Math.hypot(nx - p.x, nz - p.z);
+      const tx = nx - p.x, tz = nz - p.z;
+      let moved = Math.hypot(tx, tz);
+      if (held || moved > 1e-6) {
+        const target = held ? yawToward(this.cam.x - p.x, this.cam.z - p.z) : yawToward(tx, tz);
+        const delta = wrap(target - p.yaw);
+        const turn = THREE.MathUtils.clamp(delta * Math.min(1, 12 * dt), -5 * dt, 5 * dt);
+        p.yaw += turn;
+        const travel = 1 - THREE.MathUtils.smoothstep(Math.abs(delta - turn), 0.1, 0.45);
+        if (travel < 1) {
+          nx = p.x + tx * travel;
+          nz = p.z + tz * travel;
+          moved *= travel;
+        }
+      }
       const stride = stepLen(Math.min(w.v, moved / dt));
       w.stride += THREE.MathUtils.clamp(stride - w.stride, -2 * dt, 2 * dt);
       w.phase = (w.phase + moved / (Math.max(0.16, w.stride) * p.look.s)) % 2;
@@ -1743,11 +1699,13 @@ export class Crowd {
       if (w) {
         // 걷는 자세와 머무는 자세를 섞는다(멈춰 서면 팔이 천천히 자리를 잡는다)
         const length = rig ? rig.legReach(p.look.bx) : THIGH + SHIN;
-        walkPose(this.qa, this.mode === 'still' ? 0 : w.stride, w.phase, length);
+        walkPose(this.qa, this.mode === 'still' ? 0 : w.stride, w.phase, length, rig ? rig.tpl.halfHipWidth : HIP_W * p.look.bx);
         const b = w.blend * w.blend * (3 - 2 * w.blend);
         if (b > 0.001) {
           actPose(this.qb, habit(w.act, p.look), t, p.k, sitH, 0);
           for (let j = 0; j < NQ; j++) p.q[j] = this.qa[j] + (this.qb[j] - this.qa[j]) * b;
+          // 출발할 때 둘러보던 고개는 팔보다 먼저 정면으로 돌아온다.
+          if (w.state === 'walk') p.q[HY] = THREE.MathUtils.lerp(this.qa[HY], p.q[HY], b * b);
         } else p.q.set(this.qa);
         p.act = b > 0.5 ? habit(w.act, p.look) : 'stand';
       } else {
@@ -1803,14 +1761,15 @@ export class Crowd {
     const seated = p.seat !== null;
     const hipH = seated ? sitH : legHeight(q);
     _R.makeRotationY(p.yaw).scale(_S.set(s, s, s)).setPosition(p.x, p.y, p.z);
-    link(_P, _R, 0, hipH, 0, 0, q[HYAW], q[ROLL]);
+    link(_P, _R, q[SHIFT], hipH, 0, 0, q[HYAW], q[ROLL]);
     link(_C, _P, 0, 0, 0, q[LEAN], q[TWIST] - q[HYAW], -q[ROLL] * 0.6);
     this.put('torso', i, _C, bx, 1, bx);
     const sl = p.slot;
     // 자락(코트·원피스·치마)은 두 넓적다리의 평균을 따라 앞뒤로, 걸음에 따라 좌우로 흔들린다(앉으면 무릎 위로 덮는다)
     if (L.coat) {
       const fl = bx * L.skirtFlare;
-      this.put('skirt', sl.skirt, link(_K, _P, 0, 0.02, 0, (q[TH] + q[TH + 1]) * 0.42, 0, -q[ROLL] * 1.6), fl, (seated ? 0.78 : 1) * L.skirtLen, fl);
+      const depth = fl + 0.58 * Math.abs(q[TH] - q[TH + 1]) * L.skirtLen;
+      this.put('skirt', sl.skirt, link(_K, _P, 0, 0.02, 0, (q[TH] + q[TH + 1]) * 0.5, 0, -q[ROLL] * 1.6), fl, (seated ? 0.78 : 1) * L.skirtLen, depth);
     }
     // 옷깃: 목폴라는 목에 붙고, 코트 깃은 크게 벌어진다. 후드는 등에 내려앉았다
     if (L.collar) this.put('collar', sl.collar, _C, L.collar === 2 ? bx * 1.18 : bx, L.collar === 2 ? 0.92 : 1, L.collar === 2 ? bx * 1.12 : bx);
@@ -1835,7 +1794,8 @@ export class Crowd {
       this.put('thigh', j, _A, bx, 1, bx);
       link(_B, _A, 0, -THIGH, 0, q[KN + k], 0, 0);
       this.put('shin', j, _B, bx, 1, bx);
-      this.put('shoe', j, link(_D, _B, 0, -SHIN, 0, q[FT + k], 0, 0));
+      _L.makeRotationFromEuler(_E.set(q[FT + k], -q[HYAW], -side * q[TO + k] - q[ROLL], 'XZY')).setPosition(0, -SHIN, 0);
+      this.put('shoe', j, _D.multiplyMatrices(_B, _L));
       this.put('sole', j, _D);
     }
     // 가방: 옆으로 멘 가방(골반 옆), 배낭(등)

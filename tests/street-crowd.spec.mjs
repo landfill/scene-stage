@@ -8,6 +8,7 @@ test('근접 인물 네 종류에 얼굴과 머리카락이 있고 기존 메시
   const file = await readFile(new URL('../public/street/npcs.glb', import.meta.url));
   expect(file.length).toBeLessThanOrEqual(620060);
   const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '');
+  scene.updateMatrixWorld(true);
   const limits = { suit: 6564, casual: 6206, dress: 6124, blouse: 6396 };
   const meshes = [];
   scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -18,6 +19,8 @@ test('근접 인물 네 종류에 얼굴과 머리카락이 있고 기존 메시
     expect(mesh.skeleton.bones, id).toHaveLength(20);
     expect(mesh.geometry.index.count / 3, id).toBeLessThanOrEqual(limit);
     expect(mesh.userData.headTop, id).toBeCloseTo(1.72, 3);
+    const hip = mesh.skeleton.bones[14].matrixWorld.elements[13];
+    expect(hip / mesh.userData.headTop, id).toBeGreaterThan(0.56);
     const { _role, uv } = mesh.geometry.attributes;
     const roles = mesh.userData.roles;
     const face = [], hair = [];

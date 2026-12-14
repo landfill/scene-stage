@@ -1,8 +1,7 @@
-// 52번가 카드룸 인물의 근접 모형. 정적인 천 주름·머리 가닥·솔기는 같이 움직이는 관절마다 한 메시로 묶는다.
+// 52번가 카드룸 인물. 두 거리에서 머리와 관절 위치를 공유하고 멀리서는 작은 장식을 뺀다. 정적인 천 주름·솔기는 같이 움직이는 관절마다 한 메시로 묶는다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { crouchedPose, headGeometry, shoeGeometries } from './figure';
-import { rng } from './layout';
+import { crouchedPose, shoeGeometries } from './figure';
 
 type Point = [number, number, number];
 const vec = (p: Point) => new THREE.Vector3(...p);
@@ -20,6 +19,8 @@ const ivory = '#f2e4cb',
 class PaintedParts {
   private pieces: THREE.BufferGeometry[] = [];
 
+  constructor(readonly detailed = true) {}
+
   add(color: string, geometry: THREE.BufferGeometry) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     g.deleteAttribute('uv');
@@ -34,7 +35,7 @@ class PaintedParts {
   oval(color: string, center: Point, radii: Point, tilt = 0) {
     this.add(
       color,
-      new THREE.SphereGeometry(1, 14, 10)
+      new THREE.SphereGeometry(1, this.detailed ? 14 : 6, this.detailed ? 10 : 4)
         .scale(...radii)
         .rotateZ(tilt)
         .translate(...center),
@@ -53,7 +54,7 @@ class PaintedParts {
 
   line(color: string, radius: number, ...points: Point[]) {
     const path = new THREE.CatmullRomCurve3(points.map(vec));
-    this.add(color, new THREE.TubeGeometry(path, points.length * 3, radius, 6, false));
+    this.add(color, new THREE.TubeGeometry(path, this.detailed ? points.length * 3 : 2, radius, this.detailed ? 6 : 4, false));
   }
 
   mount(parent: THREE.Object3D, material: THREE.Material) {
@@ -68,7 +69,10 @@ class PaintedParts {
 /** 비스듬히 잡힌 주름을 따라 반지름과 단의 높이가 달라지는 소매·바짓단. u는 관절 사이 거리의 비율이다. */
 function tailoredLimb(parts: PaintedParts, start: THREE.Vector3, end: THREE.Vector3, rings: [number, number][], color: string) {
   const length = start.distanceTo(end);
-  const geo = new THREE.LatheGeometry(rings.map(([u, r]) => new THREE.Vector2(r, -u * length)).reverse(), 18);
+  // 원거리에서는 소매와 바지의 끝단과 관절만 남긴다.
+  const profile: [number, number][] = parts.detailed || rings.length <= 4 ? rings :
+    [[rings[0][0], 0.005], rings[1], rings.at(-2)!, rings.at(-1)!];
+  const geo = new THREE.LatheGeometry(profile.map(([u, r]) => new THREE.Vector2(r, -u * length)).reverse(), parts.detailed ? 18 : 6);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
@@ -100,8 +104,8 @@ function jacket(parts: PaintedParts) {
     suit,
     new THREE.LatheGeometry(
       profile.map(([y, r]) => new THREE.Vector2(r, y)),
-      32,
-    ).scale(1, 1, 0.64),
+      parts.detailed ? 32 : 10,
+    ).scale(1, 1, parts.detailed ? 0.64 : 0.56),
   );
   // 평면 재단 조각을 몸통 단면에 맞춰 구부린다. 긴 라펠·셔츠가 볼록한 가슴 속으로 파묻히지 않게 나눈다.
   const front = (x: number, y: number) => {
@@ -121,7 +125,7 @@ function jacket(parts: PaintedParts) {
           y = a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v;
         return [x, y, front(x, y) - lift];
       };
-      const n = 6;
+      const n = parts.detailed ? 6 : 3;
       for (let row = 0; row < n; row++)
         for (let col = 0; col < n - row; col++) {
           vertices.push(...point(row / n, col / n), ...point((row + 1) / n, col / n), ...point(row / n, (col + 1) / n));
@@ -134,6 +138,8 @@ function jacket(parts: PaintedParts) {
     g.computeVertexNormals();
     parts.add(color, g);
   };
+  // 고개를 기울여도 셔츠 깃 안쪽이 비지 않게 한다.
+  parts.add(skin, new THREE.CylinderGeometry(0.045, 0.062, 0.059, 12).scale(1, 1, 0.84).translate(0, 0.515, -0.01));
   // 벌어진 셔츠 사이의 살갗, 접힌 깃의 안쪽 그늘.
   drape('#f1e5cb', 0.006, [-0.063, 0.516], [0.063, 0.516], [0.086, 0.485], [0.07, 0.359], [0.014, 0.17], [-0.067, 0.36]);
   drape(skin, 0.009, [-0.048, 0.516], [0.047, 0.516], [0.014, 0.417]);
@@ -142,13 +148,18 @@ function jacket(parts: PaintedParts) {
     const top = (x: number, y: number, lift: number): Point => [s * x, y, front(x, y) - lift];
     drape(lapel, 0.009, point(0.065, 0.512), point(0.154, 0.45), point(0.132, 0.434), point(0.096, 0.443), point(0.067, 0.4));
     drape('#627491', 0.01, point(0.093, 0.444), point(0.145, 0.423), point(0.013, 0.185), point(0.042, 0.353));
-    parts.line('#737f91', 0.0018, top(0.13, 0.402, 0.012), top(0.084, 0.325, 0.012), top(0.012, 0.185, 0.012));
+    if (parts.detailed) parts.line('#737f91', 0.0018, top(0.13, 0.402, 0.012), top(0.084, 0.325, 0.012), top(0.012, 0.185, 0.012));
     drape('#b7b0ac', 0.014, point(0.061, 0.5), point(0.084, 0.482), point(0.046, 0.4), point(0.015, 0.451));
     drape(ivory, 0.018, point(0.044, 0.507), point(0.073, 0.493), point(0.047, 0.409), point(0.014, 0.45));
+    if (!parts.detailed) continue;
     drape(fold, 0.008, point(0.082, 0.131), point(0.146, 0.143), point(0.14, 0.122), point(0.082, 0.111));
     parts.line(seam, 0.002, top(0.079, 0.11, 0.012), top(0.11, 0.112, 0.012), top(0.141, 0.12, 0.012));
     drape(fold, 0.008, point(0.164, 0.187), point(0.087, 0.162), point(0.158, 0.177));
     drape('#42506a', 0.004, point(0.149, 0.039), point(0.091, 0.06), point(0.139, 0.046));
+  }
+  if (!parts.detailed) {
+    parts.panel(red, [-0.029, 0.427, -0.14], [0.011, 0.427, -0.14], [0.061, 0.15, -0.167], [0.016, 0.15, -0.167]);
+    return;
   }
   parts.line('#8b91a2', 0.003, [0.09, 0.364, -0.105], [0.121, 0.367, -0.09], [0.155, 0.373, -0.067]);
   for (const y of [0.14, 0.067]) {
@@ -230,6 +241,13 @@ function trousersAndShoes(parts: PaintedParts, pose: ReturnType<typeof crouchedP
       ],
       '#34425a',
     );
+    if (!parts.detailed) {
+      parts.oval(suit, leg.knee.toArray(), [0.076, 0.075, 0.075]);
+      const shoe = shoeGeometries(0.08, false);
+      parts.add('#302f33', shoe.upper.translate(...leg.ankle.toArray()));
+      parts.add('#433a39', shoe.sole.translate(...leg.ankle.toArray()));
+      continue;
+    }
     const x = leg.knee.x,
       y = leg.knee.y,
       z = leg.knee.z;
@@ -267,202 +285,24 @@ function trousersAndShoes(parts: PaintedParts, pose: ReturnType<typeof crouchedP
   }
 }
 
-/** 얼굴의 정면 UV 한 칸에 번진 눈두덩·수염 그림자·붓끝으로 가늘어지는 표정선을 그린다. */
-function facePaint() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 384;
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(1.5, 1.5);
-  ctx.fillStyle = '#ce9f82';
-  ctx.fillRect(0, 0, 256, 256);
-  const wash = (x: number, y: number, rx: number, ry: number, ink: string) => {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(rx, ry);
-    const color = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
-    color.addColorStop(0, ink);
-    color.addColorStop(1, 'transparent');
-    ctx.fillStyle = color;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  };
-  // 턱의 푸른 그늘, 광대 아래 패인 곳, 인중의 짧은 수염을 서로 다른 방향의 붓질로 겹친다.
-  wash(126, 202, 96, 44, 'rgba(76,72,81,.60)');
-  wash(128, 166, 26, 9, 'rgba(87,72,71,.43)');
-  for (const x of [56, 200]) wash(x, 171, 36, 37, 'rgba(98,82,83,.47)');
-  const random = rng(5207);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 1250; i++) {
-    const x = 19 + random() * 218, y = 134 + random() * 96;
-    const u = (x - 128) / 105;
-    const upperLip = Math.abs(x - 128) < 27 && Math.abs(y - (165 + Math.abs(u) * 18)) < 4;
-    const cheekLine = 185 - 45 * Math.abs(u) ** 1.5;
-    if (!upperLip && y < cheekLine + random() * 9) continue;
-    if (Math.abs(x - 128) < 29 && y > 173 && y < 191) continue;
-    ctx.strokeStyle = random() < 0.55 ? '#5c555b' : '#847069';
-    ctx.lineWidth = upperLip ? 1.6 : 1.5 + random() * 1.2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x - 3.4 * u, y + 2.8 + random() * 2.6);
-    ctx.stroke();
-  }
-  const stroke = (ink: string, w: number, a: number[], b: number[], c: number[]) => {
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(a[0], a[1]);
-    ctx.quadraticCurveTo(b[0], b[1], c[0], c[1]);
-    ctx.stroke();
-  };
-  wash(128, 150, 10, 10, 'rgba(166,103,89,.38)');
-  for (const s of [-1, 1]) {
-    const x = (d: number) => 128 + s * d;
-    wash(x(61), 149, 29, 20, 'rgba(133,89,79,.42)');
-    wash(x(46), 127, 32, 14, 'rgba(104,77,81,.54)');
-    stroke('#9d766a', 2.1, [x(26), 138], [x(43), 143], [x(62), 131]);
-    stroke('#987063', 2.1, [x(19), 155], [x(30), 161], [x(31), 175]);
-    ctx.fillStyle = '#443235';
-    ctx.beginPath();
-    ctx.moveTo(x(17), 99);
-    ctx.quadraticCurveTo(x(32), 91, x(63), 104);
-    ctx.lineTo(x(70), 111);
-    ctx.quadraticCurveTo(x(40), 101, x(19), 108);
-    ctx.closePath();
-    ctx.fill();
-    stroke('#5b3b3b', 3.7, [x(21), 126], [x(40), 117], [x(66), 121]);
-    stroke('#795151', 2.4, [x(23), 125], [x(44), 121], [x(60), 117]);
-    stroke('#af8072', 1.8, [x(27), 133], [x(47), 129], [x(58), 126]);
-    stroke('#a67b67', 1.6, [x(10), 102], [x(12), 95], [x(9), 91]);
-  }
-  stroke('#b78072', 5, [103, 186], [126, 166], [151, 185]);
-  stroke('#603e40', 3, [101, 188], [126, 169], [153, 187]);
-  stroke('#d3a593', 1.8, [116, 186], [129, 180], [141, 186]);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** 머리선을 비스듬하게 나눈 모발 덩어리 위로 굵은 붓자국처럼 끝이 가늘어지는 타래를 겹친다. */
-function tousledHair(parts: PaintedParts) {
-  const hairline = (a: number) => 1.33 - 0.40 * Math.cos(a) + 0.21 * Math.sin(3 * a + 0.4) + 0.14 * Math.sin(7 * a);
-  const scalp = (a: number, t: number, lift = 0): Point => [
-    (0.104 + lift) * Math.sin(t) * Math.sin(a),
-    0.184 + (0.137 + lift) * Math.cos(t),
-    -(0.119 + lift) * Math.sin(t) * Math.cos(a),
-  ];
-  const cap = new THREE.SphereGeometry(1, 36, 16);
-  const pos = cap.attributes.position,
-    uv = cap.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const a = (1 - uv.getX(i)) * 2 * Math.PI;
-    pos.setXYZ(i, ...scalp(a, hairline(a) * (1 - uv.getY(i))));
-  }
-  cap.computeVertexNormals();
-  parts.add('#28232a', cap);
-  const shades = ['#342b32', '#453740', '#302b33', '#403741', '#50434b'];
-  const random = rng(2049);
-  for (let i = 0; i < 33; i++) {
-    const a = (i * 2 * Math.PI) / 33;
-    const end = hairline(a) + 0.06 + random() * 0.23;
-    const start = 0.18 + random() * 0.53;
-    const sweep = 0.13 + random() * 0.52;
-    const tip = scalp(a, end);
-    const flick = i % 5 === 0 ? 0.027 : 0.006;
-    tip[0] += flick * Math.sin(a - 0.7);
-    tip[1] += i % 5 === 0 ? 0.018 : -0.009;
-    tip[2] -= flick * Math.cos(a - 0.7);
-    const rows: Point[][] = [];
-    for (let j = 0; j < 6; j++) {
-      const u = j / 6,
-        t = start + (end - start) * u;
-      const angle = a + sweep * (1 - u),
-        w = 0.12 * (1 - u * 0.72);
-      const left = scalp(angle - w, t, 0.002),
-        ridge = scalp(angle, t, 0.003),
-        right = scalp(angle + w, t, 0.002);
-      ridge[0] += (0.007 + 0.008 * Math.sin(u * Math.PI)) * Math.sin(angle);
-      ridge[1] += 0.012 * Math.cos(t);
-      ridge[2] -= 0.013 * Math.cos(angle);
-      rows.push([left, ridge, right]);
-    }
-    const shade = shades[i % shades.length];
-    for (let j = 1; j < rows.length; j++) {
-      const [l, m, r] = rows[j - 1],
-        [ll, mm, rr] = rows[j];
-      parts.panel(shade, l, ll, mm, m);
-      parts.panel('#332d34', m, mm, rr, r);
-    }
-    const [l, m, r] = rows[rows.length - 1];
-    parts.panel(shade, l, tip, m);
-    parts.panel('#332d34', m, tip, r);
-  }
-
-  // 정수리의 가르마에서 솟아 꺾인 타래와, 관자놀이에서 귀 밖으로 삐져나온 가닥.
-  // 각 타래는 굵은 뿌리에서 얇은 끝으로 접히며 머리 외곽에 빈틈을 남긴다.
-  const flyaway = (a: number, t: number, width: number, bend: Point, end: Point, color: string) => {
-    const root = vec(scalp(a, t, 0.001));
-    const curve = new THREE.QuadraticBezierCurve3(root, root.clone().add(vec(bend)), root.clone().add(vec(end)));
-    const tangent = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-    const outward = new THREE.Vector3(Math.sin(a), 0.7, -Math.cos(a)).normalize();
-    const section = (u: number) => {
-      const p = curve.getPoint(u);
-      const w = width * (1 - u) * (1 + 0.4 * Math.sin(Math.PI * u));
-      return [
-        p.clone().addScaledVector(tangent, -w).toArray(),
-        p.clone().addScaledVector(outward, 0.36 * w).toArray(),
-        p.clone().addScaledVector(tangent, w).toArray(),
-      ];
-    };
-    let [left, ridge, right] = section(0);
-    for (const u of [0.30, 0.60, 0.82]) {
-      const [l, m, r] = section(u);
-      parts.panel(color, left, l, m, ridge);
-      parts.panel('#3d3139', ridge, m, r, right);
-      [left, ridge, right] = [l, m, r];
-    }
-    const tip = curve.v2.toArray();
-    parts.panel(color, left, tip, ridge);
-    parts.panel('#3d3139', ridge, tip, right);
-  };
-  flyaway(-0.82, 0.46, 0.018, [-0.012, 0.055, -0.010], [-0.058, 0.027, -0.020], '#594b51');
-  flyaway(-0.41, 0.30, 0.016, [-0.007, 0.065, 0.013], [-0.049, 0.065, 0.008], '#605057');
-  flyaway(0.64, 0.34, 0.020, [0.012, 0.047, -0.006], [0.056, 0.024, -0.018], '#604f55');
-  flyaway(0.88, 0.42, 0.011, [0.021, 0.029, -0.002], [0.045, 0.010, -0.028], '#54444b');
-  flyaway(1.38, 0.67, 0.020, [0.030, 0.054, 0.008], [0.070, 0.034, 0.022], '#65555b');
-  flyaway(1.70, 1.11, 0.019, [0.027, 0.009, 0.014], [0.067, 0.021, -0.004], '#605056');
-  flyaway(1.29, 1.29, 0.009, [0.010, -0.019, -0.016], [0.033, -0.022, -0.025], '#4a3e43');
-  flyaway(-1.58, 1.05, 0.019, [-0.033, 0.038, -0.008], [-0.064, 0.037, -0.018], '#635158');
-  flyaway(-1.85, 1.42, 0.015, [-0.020, -0.021, 0.009], [-0.048, -0.026, 0.019], '#5e5055');
-}
-
-function headAndHand(chest: THREE.Group, paint: THREE.MeshStandardMaterial, faceMaterial: THREE.MeshStandardMaterial) {
+// 가까이 가도 이마를 짚는 손과 머리, 말풍선의 기준점이 그대로 이어진다.
+function headAndHand(chest: THREE.Group, paint: THREE.MeshStandardMaterial, face: THREE.Mesh, detailed: boolean) {
+  face.updateMatrixWorld(true);
   const head = new THREE.Group();
   head.position.set(0, 0.469, -0.024);
-  head.rotation.set(0.37, 0.08, -0.09);
-  chest.add(head);
-  faceMaterial.map = facePaint();
-  // 숙인 얼굴을 위에서 볼 때도 턱과 목통이 포개져 뒤의 양복이 보이지 않게 한다.
-  const face = new THREE.Mesh(headGeometry(true, 0.13).scale(1.15, 1.1, 1.11), faceMaterial);
-  face.receiveShadow = true;
+  head.rotation.set(0.245, 0.08, -0.09);
+  head.updateMatrix();
   head.add(face);
-  const features = new PaintedParts();
-  tousledHair(features);
-
-  for (const side of [-1, 1]) {
-    features.oval('#c68c78', [side * 0.093, 0.175, 0.008], [0.016, 0.029, 0.017]);
-    features.oval('#95685f', [side * 0.105, 0.179, 0.005], [0.006, 0.015, 0.01]);
-  }
-  features.mount(head, paint);
+  chest.add(head);
 
   // 손가락마다 끝마디 중심을 이마 표면에서 손톱 쪽으로 4mm 띄워, 둥근 지문 면이 이마에 닿게 한다.
   const ray = new THREE.Raycaster();
   const skinAt = (x: number, y: number): Point => {
     ray.set(new THREE.Vector3(x, y, -0.27), new THREE.Vector3(0, 0, 1));
     const hit = ray.intersectObject(face, false)[0];
-    return [x, y, hit.point.z - 0.004];
+    return [x, y, (hit?.point.z ?? -0.085) - 0.004];
   };
-  const wrist: Point = [-0.104, 0.158, -0.064];
-  const hand = new PaintedParts();
+  const hand = new PaintedParts(detailed);
   hand.oval(fingers, [-0.093, 0.19, -0.078], [0.023, 0.048, 0.02], -0.33);
   hand.line(skin, 0.009, [-0.089, 0.185, -0.084], [-0.076, 0.174, -0.095], [-0.071, 0.166, -0.091]);
   for (let i = 0; i < 4; i++) {
@@ -472,12 +312,12 @@ function headAndHand(chest: THREE.Group, paint: THREE.MeshStandardMaterial, face
     const base: Point = [-0.077 - i * 0.005, 0.203 + i * 0.007, -0.09 + i * 0.009];
     const mid: Point = [(base[0] + x) / 2, (base[1] + y) / 2 + 0.012, tip[2] - 0.012];
     hand.line(fingers, 0.0069 - i * 0.0006, base, mid, tip);
+    if (!detailed) continue;
     hand.oval(fingers, tip, [0.007, 0.006, 0.0057]);
     hand.oval(nails, [tip[0] - 0.003, tip[1] + 0.001, tip[2] - 0.0045], [0.005, 0.004, 0.002], 0.45);
   }
   const rubbingHand = hand.mount(head, paint);
-  head.updateMatrix();
-  return { head, rubbingHand, wrist: vec(wrist).applyMatrix4(head.matrix) };
+  return { head, rubbingHand };
 }
 
 /** 손끝 바깥으로 나온 칩. 옆면의 상아색 조각이 앞뒷면의 띠까지 이어진다. */
@@ -512,12 +352,22 @@ function pokerChip(parent: THREE.Object3D, paint: THREE.Material) {
   return coin.mount(parent, paint);
 }
 
-function chipHand(parent: THREE.Group, wrist: THREE.Vector3, paint: THREE.Material) {
+function chipHand(parent: THREE.Group, wrist: THREE.Vector3, paint: THREE.Material, detailed: boolean) {
   const root = new THREE.Group();
   root.position.copy(wrist);
   root.rotation.set(0.15, -0.14, -0.1);
   parent.add(root);
-  const palm = new PaintedParts();
+  const palm = new PaintedParts(detailed);
+  if (!detailed) {
+    palm.oval(fingers, [0, -0.042, -0.008], [0.032, 0.059, 0.021]);
+    palm.mount(root, paint);
+    const coin = new PaintedParts(false);
+    coin.add(red, new THREE.CylinderGeometry(0.034, 0.034, 0.009, 10).rotateX(Math.PI / 2));
+    coin.add(ivory, new THREE.RingGeometry(0.021, 0.025, 10).translate(0, 0, -0.005));
+    const disc = coin.mount(root, paint);
+    disc.position.set(0.01, -0.108, -0.028);
+    return (roll: number) => disc.rotation.set(0.95 + 0.34 * roll, 0.14 + 0.35 * roll, 0.16 + 0.97 * roll);
+  }
   palm.oval(fingers, [0, -0.025, 0], [0.032, 0.039, 0.016]);
   const digits: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
@@ -546,27 +396,25 @@ function chipHand(parent: THREE.Group, wrist: THREE.Vector3, paint: THREE.Materi
   };
 }
 
-export function detailedCardPlayer(paint: THREE.MeshStandardMaterial, faceMaterial: THREE.MeshStandardMaterial) {
+export function cardPlayer(paint: THREE.MeshStandardMaterial, face: THREE.Mesh, detailed: boolean) {
   const group = new THREE.Group(),
     chest = new THREE.Group(),
     pose = crouchedPose();
-  group.name = 'card-player-close';
+  group.name = detailed ? 'card-player-close' : 'card-player-far';
   group.add(chest);
   chest.position.copy(pose.hip);
   // 골반과 구두는 땅에 두고, 얼굴과 손이 가슴을 따라 함께 숨 쉬도록 한다.
-  const legs = new PaintedParts();
+  const legs = new PaintedParts(detailed);
   trousersAndShoes(legs, pose);
   legs.mount(group, paint);
-  const body = new PaintedParts();
+  const body = new PaintedParts(detailed);
   jacket(body);
-  const { head, rubbingHand, wrist } = headAndHand(chest, paint, faceMaterial);
-  const chipWrist = new THREE.Vector3(0.16, 0.17, -0.34);
-  for (const [i, arm] of pose.arms.entries()) {
-    const end = i === 0 ? wrist : chipWrist;
-    const elbow = i === 0 ? new THREE.Vector3(-0.222, 0.3, -0.165) : arm.elbow;
+  const { head, rubbingHand } = headAndHand(chest, paint, face, detailed);
+  pose.arms[0].wrist.applyMatrix4(head.matrix);
+  for (const { shoulder, elbow, wrist } of pose.arms) {
     tailoredLimb(
       body,
-      arm.shoulder,
+      shoulder,
       elbow,
       [
         [-0.12, 0.017],
@@ -585,7 +433,7 @@ export function detailedCardPlayer(paint: THREE.MeshStandardMaterial, faceMateri
     tailoredLimb(
       body,
       elbow,
-      end,
+      wrist,
       [
         [-0.1, 0.015],
         [0, 0.054],
@@ -602,7 +450,7 @@ export function detailedCardPlayer(paint: THREE.MeshStandardMaterial, faceMateri
     tailoredLimb(
       body,
       elbow,
-      end,
+      wrist,
       [
         [0.966, 0.038],
         [0.99, 0.039],
@@ -612,7 +460,7 @@ export function detailedCardPlayer(paint: THREE.MeshStandardMaterial, faceMateri
     );
   }
   body.mount(chest, paint);
-  const rollChip = chipHand(chest, chipWrist, paint);
+  const rollChip = chipHand(chest, pose.arms[1].wrist, paint, detailed);
   return {
     group,
     head,
