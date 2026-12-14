@@ -12,9 +12,12 @@
 //     손(과 손가락)을 HAND_SCALE로 줄이고, 손가락을 손바닥 쪽으로 가볍게 말고(CURL) 벌어진 사이를 모은 자세로 굽는다.
 //     손가락 뼈(30여 개)와 Root의 가중치를 손·골반으로 합쳐 49~51개 뼈를 20개로 줄인다.
 //     남은 뼈는 회전 없이 자리만 가진다(쉬는 자세의 세계 회전 = 단위). 런타임 리타깃이 단순해진다.
-//  4. 부위·재질 슬롯마다 역할(웃옷·셔츠·장식·피부·아래옷·다리·신발·밑창·머리카락·눈썹·눈)을 정점 속성 _ROLE로 남긴다.
+//  4. 피아노홀 연주자의 두상과 머리카락을 거리 크기에 맞춰 단순화한다. 눈·눈썹·입술은 원거리와 같은 얼굴 그림을 쓴다.
+//  5. 부위·재질 슬롯마다 역할을 정점 속성 _ROLE로 남긴다.
 //     색은 런타임에 거리의 밤 팔레트(people.ts)로 칠한다. 같은 위치·법선·가중치·역할의 정점은 하나로 합친다.
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { runnerImport } from 'vite';
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,8 +29,8 @@ const BASE = 'https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/m
 const HEIGHT = 1.72;
 const SMOOTH_DEG = 62;
 
-/** 역할 순서(런타임 people.ts의 ROLES와 같다) */
-const ROLES = ['top', 'inner', 'accent', 'skin', 'bottom', 'legs', 'shoe', 'sole', 'hair', 'brow', 'eye'];
+/** 역할 순서(런타임 npc-close.ts의 uRole과 같은 순서, face는 skin 위에 그림을 얹는다) */
+const ROLES = ['top', 'inner', 'accent', 'skin', 'bottom', 'legs', 'shoe', 'sole', 'hair', 'face'];
 /** 원본: 이름, 주소, 부위(메시 이름 뒤쪽)·재질 → 역할. 원피스(LimeGreen)는 허리띠 위·아래로 웃옷·아래옷을 나눈다 */
 const MODELS = [
   {
@@ -156,6 +159,66 @@ function restHands(json) {
   }
 }
 
+// 연주자의 조형은 전처리 때만 읽는다. 거리 번들에 피아노홀의 표정·머리카락 모듈을 싣지 않는다.
+const sourceModule = async path => (await runnerImport(join(ROOT, 'src', path), { configFile: false })).module;
+const { buildPortrait } = await sourceModule('works/piano-recital/memory-face.ts');
+const { faceUV } = await sourceModule('street/figure.ts');
+await MeshoptSimplifier.ready;
+const portraits = { suit: 0, casual: 'letter', dress: 'window', blouse: 'lamp' };
+// 연주자의 가는 펜 획은 줄이면 머리에서 떨어져 보인다. 면이 이어진 다발 중 넓은 것만 남긴다.
+function hairLocks(geometry) {
+  const { position } = geometry.attributes;
+  const indices = geometry.index.array;
+  const parent = Uint32Array.from({ length: position.count }, (_, i) => i);
+  const root = (i) => parent[i] === i ? i : (parent[i] = root(parent[i]));
+  const tri = new THREE.Triangle();
+  const area = new Float32Array(position.count);
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = root(indices[i]);
+    parent[root(indices[i + 1])] = a;
+    parent[root(indices[i + 2])] = a;
+  }
+  for (let i = 0; i < indices.length; i += 3) {
+    tri.setFromAttributeAndIndices(position, indices[i], indices[i + 1], indices[i + 2]);
+    area[root(indices[i])] += tri.getArea();
+  }
+  return indices.filter((i) => area[root(i)] >= 0.0013); // 13cm²
+}
+
+function portraitParts(id, head) {
+  const group = new THREE.Group();
+  buildPortrait(group, false, [], [], portraits[id]);
+  const hair = group.getObjectByName('hair').geometry;
+  const face = group.getObjectByName('pianist-face').geometry;
+  face.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(face.attributes.position.count * 2), 2));
+  faceUV(face, undefined, 0);
+
+  const simplify = (g, indices, triangles) => MeshoptSimplifier.simplify(
+    Uint32Array.from(indices), g.attributes.position.array, 3, triangles * 3, 1,
+  )[0];
+  const locks = simplify(hair, hairLocks(hair), id === 'casual' ? 990 : 1400);
+  let crown = 0;
+  for (const i of locks) crown = Math.max(crown, hair.attributes.position.getY(i));
+  const scale = 1.12;
+  const origin = new THREE.Vector3(head.x, HEIGHT - crown * scale, head.z - 0.018);
+  const weight = new Float32Array(KEEP.length);
+  weight[KEEP.indexOf('Head')] = 1;
+  const part = (g, role, idx = g.index.array) => {
+    const { position, normal, color } = g.attributes;
+    g.scale(scale, scale, scale).translate(origin.x, origin.y, origin.z);
+    const uv = role === 'face' ? g.attributes.uv.array : new Float32Array(position.count * 2);
+    if (role === 'hair') {
+      // 다발의 밝기 차이를 보존하고 머리색은 런타임에 입힌다.
+      for (let i = 0; i < position.count; i++)
+        uv[2 * i] = Math.min(1, Math.sqrt(color.getX(i) + color.getY(i) + color.getZ(i)));
+    }
+    return { role, P: position.array, N: normal.array, W: Array(position.count).fill(weight), idx, uv };
+  };
+  const ears = [-1, 1].map((s) => part(new THREE.SphereGeometry(1, 8, 5)
+    .scale(0.009, 0.024, 0.014).rotateY(0.44 * s).translate(0.076 * s, -0.009, 0.006), 'skin'));
+  return [part(face, 'face', simplify(face, face.index.array, 590)), part(hair, 'hair', locks), ...ears];
+}
+
 function bake(model, glb) {
   const { json } = glb;
   restHands(json);
@@ -258,7 +321,7 @@ function bake(model, glb) {
   bonePos.forEach((b) => b.applyMatrix4(T));
   const at = (name) => extra(name).applyMatrix4(T);
 
-  // 원피스: 허리띠(장식) 높이에서 위는 웃옷, 아래는 아래옷(삼각형 단위로 나눠 경계 번짐 없음). 눈·눈썹은 높이 틈으로 나눈다
+  // 원피스: 허리띠(장식) 높이에서 위는 웃옷, 아래는 아래옷(삼각형 단위로 나눠 경계 번짐 없음)
   if (model.split) {
     let beltY = 0, nb = 0;
     for (const p of prims) if (p.role === 'accent') for (let i = 1; i < p.P.length; i += 3) (beltY += p.P[i]), nb++;
@@ -270,16 +333,6 @@ function bake(model, glb) {
         for (let t = 0; t < p.idx.length; t += 3) {
           const cy = (p.P[p.idx[t] * 3 + 1] + p.P[p.idx[t + 1] * 3 + 1] + p.P[p.idx[t + 2] * 3 + 1]) / 3;
           p.triRole[t / 3] = cy < beltY ? rBot : rTop;
-        }
-      } else if (p.part === 'Head' && p.role === 'brow') {
-        const ys = [];
-        for (let i = 1; i < p.P.length; i += 3) ys.push(p.P[i]);
-        ys.sort((a, b) => a - b);
-        let gap = 0, cut = 0;
-        for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] > gap) (gap = ys[i] - ys[i - 1]), (cut = (ys[i] + ys[i - 1]) / 2);
-        if (gap > 0.006) {
-          p.roleOf = new Uint8Array(p.P.length / 3);
-          for (let i = 0; i < p.roleOf.length; i++) p.roleOf[i] = ROLES.indexOf(p.P[i * 3 + 1] < cut ? 'eye' : 'brow');
         }
       }
     }
@@ -312,10 +365,27 @@ function bake(model, glb) {
     }
   }
 
-  // 4) 가중치 네 개로 줄이고 8비트로, 같은 정점은 합친다
-  const pos = [], nrm = [], joints = [], weights = [], roles = [], index = [];
+  // 4) 원본 Head 중 옷깃에 이어지는 목만 남긴다. 위 단면은 새 두상 안쪽까지 연장한다.
+  const hi = KEEP.indexOf('Head');
+  const neck = prims.find((p) => p.part === 'Head' && p.role === 'skin');
+  const ring = [];
+  for (let i = 0; i < neck.idx.length; i += 3) {
+    const tri = neck.idx.subarray(i, i + 3);
+    if (tri.every((v) => neck.W[v][hi] < 0.45)) ring.push(...tri);
+  }
+  neck.idx = ring;
+  for (const i of new Set(ring)) {
+    if (neck.W[i][hi] < 0.2) continue;
+    neck.P[3 * i + 1] = head.y + 0.077;
+    neck.W[i].fill(0);
+    neck.W[i][hi] = 1;
+  }
+  const parts = [...prims.filter((p) => p.part !== 'Head'), neck, ...portraitParts(model.id, head)];
+
+  // 5) 가중치 네 개로 줄이고 8비트로, 같은 정점은 합친다
+  const pos = [], nrm = [], joints = [], weights = [], roles = [], uv = [], index = [];
   const seen = new Map();
-  for (const p of prims) {
+  for (const p of parts) {
     const emit = (i, role) => {
       const w = p.W[i];
       const top = [...w.keys()].filter((k) => w[k] > 1e-4).sort((a, b) => w[b] - w[a]).slice(0, 4);
@@ -325,7 +395,8 @@ function bake(model, glb) {
       while (top.length < 4) top.push(0), q.push(0);
       for (let c = 0; c < 4; c++) if (!q[c]) top[c] = 0;
       const N8 = [0, 1, 2].map((c) => Math.round(p.N[i * 3 + c] * 127));
-      const key = [0, 1, 2].map((c) => Math.round(p.P[i * 3 + c] * 1e5)).join(',') + '|' + N8.join(',') + '|' + top.join(',') + '|' + q.join(',') + '|' + role;
+      const u = Math.round((p.uv?.[2 * i] ?? 0) * 65535), v = Math.round((p.uv?.[2 * i + 1] ?? 0) * 65535);
+      const key = [0, 1, 2].map((c) => Math.round(p.P[i * 3 + c] * 1e5)).join(',') + '|' + N8.join(',') + '|' + top.join(',') + '|' + q.join(',') + '|' + role + '|' + u + ',' + v;
       let id = seen.get(key);
       if (id === undefined) {
         id = pos.length / 3;
@@ -335,6 +406,7 @@ function bake(model, glb) {
         joints.push(...top);
         weights.push(...q);
         roles.push(role);
+        uv.push(u, v);
       }
       return id;
     };
@@ -347,7 +419,8 @@ function bake(model, glb) {
     } else {
       const n = p.P.length / 3;
       const remap = new Int32Array(n);
-      for (let i = 0; i < n; i++) remap[i] = emit(i, p.roleOf ? p.roleOf[i] : ROLES.indexOf(p.role));
+      const role = ROLES.indexOf(p.role);
+      for (const i of new Set(p.idx)) remap[i] = emit(i, role);
       for (let t = 0; t < p.idx.length; t += 3) {
         const a = remap[p.idx[t]], b = remap[p.idx[t + 1]], c = remap[p.idx[t + 2]];
         if (a !== b && b !== c && a !== c) index.push(a, b, c);
@@ -377,7 +450,6 @@ function bake(model, glb) {
     void hand;
   }
   let headTop = 0;
-  const hi = KEEP.indexOf('Head');
   for (let i = 0; i < roles.length; i++) if (joints[i * 4] === hi) headTop = Math.max(headTop, pos[i * 3 + 1]);
   ext.headTop = +headTop.toFixed(4);
   const parents = KEEP.map((name, k) => {
@@ -388,7 +460,7 @@ function bake(model, glb) {
     return k === 0 ? -1 : 0; // 여성 모델의 넓적다리는 Root에 달려 있다: 골반에 단다
   });
   console.log(`${model.id}: ${index.length / 3} tris, ${roles.length} verts (원래 ${prims.reduce((s, p) => s + p.P.length / 3, 0)}), 뼈 ${json.skins[0].joints.length}→${KEEP.length}, 돌림 ${flip}, 배율 ${scale.toFixed(5)}`);
-  return { id: model.id, pos: new Float32Array(pos), nrm: new Int8Array(nrm), joints: new Uint8Array(joints), weights: new Uint8Array(weights), roles: new Uint8Array(roles), index: new Uint16Array(index), bonePos, parents, ext };
+  return { id: model.id, pos: new Float32Array(pos), nrm: new Int8Array(nrm), joints: new Uint8Array(joints), weights: new Uint8Array(weights), roles: new Uint8Array(roles), uv: new Uint16Array(uv), index: new Uint16Array(index), bonePos, parents, ext };
 }
 
 // ── GLB 쓰기 ────────────────────────────────────────────────
@@ -451,6 +523,7 @@ function writeGlb(chars) {
     const attributes = {
       POSITION: accessor(q, 'VEC3', 5122, n, { vertex: true, target: 34962, normalized: true, min: qmin, max: qmax }),
       NORMAL,
+      TEXCOORD_0: accessor(c.uv, 'VEC2', 5123, n, { vertex: true, target: 34962, normalized: true }),
       JOINTS_0: accessor(c.joints, 'VEC4', 5121, n, { vertex: true, target: 34962 }),
       WEIGHTS_0: accessor(c.weights, 'VEC4', 5121, n, { vertex: true, target: 34962, normalized: true }),
       _ROLE,

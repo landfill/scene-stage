@@ -2,6 +2,7 @@
 // 반복 부재의 마모, 물 흐름). 가로등(깃발·공기 속 빛·그림자), 길 위 줄전구, 극장 차양 전구, 52번가 카드룸의 포커 칩 간판과
 // 입간판, 벤치·휴지통, 자전거 거치대, 맨홀·배수로, 주소 판, 그리고 벽·물건 밑동의 접지 그림자와 창 아래 빗물 자국.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
 import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, HILL_BARRICADE, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
 import type { UV } from './labels';
@@ -13,6 +14,58 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** 가로등 갓 바로 밑의 발광면 중심 */
 export const lampHead = ({ x, z, arm }: (typeof LAMPS)[number]) => V(x + arm * 0.95, 4.868, z);
+
+const HAZE_TOP = 0.12, HAZE_BASE = 1.9;
+
+/** 가로등 빛을 비스듬히 스치는 시선일수록 옅게 한다. 빛은 더해지므로 앞뒷면 순서는 무관하다. */
+export function lampHaze(map: THREE.Texture) {
+  const mat = new THREE.MeshBasicMaterial({
+    map,
+    color: new THREE.Color('#ffcf98').multiplyScalar(0.07),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
+    toneMapped: false,
+  });
+  mat.onBeforeCompile = (sh) => {
+    // 위아래 반지름 차이가 큰 빛기둥에서 삼각형 경계가 드러나지 않도록 반지름을 곱해 보간한다.
+    const varyings = 'varying vec3 vHazeNormal, vHazeView;\n';
+    sh.vertexShader = varyings + sh.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+  vHazeNormal = normalMatrix * normal * mix(${HAZE_BASE}, ${HAZE_TOP}, uv.y);
+  vHazeView = mvPosition.xyz;`,
+    );
+    sh.fragmentShader = varyings + sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+  float facing = dot(normalize(vHazeNormal), normalize(vHazeView));
+  diffuseColor.a *= facing * facing;`,
+    );
+  };
+  return mat;
+}
+
+/** 위아래는 막대에 고정하고 가운데만 살짝 부푼 천. 양면의 글자가 모두 바로 읽히도록 뒷면 UV를 뒤집는다. */
+function lampBanner(height: number) {
+  const front = new THREE.PlaneGeometry(0.52, height, 6, 4);
+  const back = front.clone().rotateY(Math.PI);
+  const g = mergeGeometries([front, back]);
+  const pos = g.attributes.position;
+  const tint = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / height;
+    const tension = 1 - 4 * y * y;
+    const fold = 16 * pos.getX(i) + 2 * y;
+    pos.setZ(i, tension * (0.038 + 0.014 * Math.sin(fold)));
+    const light = 0.62 + 0.08 * y + 0.06 * tension * Math.cos(fold);
+    tint.setXYZ(i, light, light, light);
+  }
+  g.setAttribute('color', tint);
+  return g;
+}
 
 export interface PropTex {
   banners: THREE.Texture[];
@@ -80,6 +133,8 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   const bulb = (x: number, y: number, z: number, s = 1) => bulbs.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z));
 
   // ── 가로등 ──────────────────────────────────────────────
+  const bottom = 3.06, top = 4.36;
+  const banner = lampBanner(top - bottom);
   for (const L of LAMPS) {
     const { x, z, arm } = L;
     const head = lampHead(L);
@@ -93,19 +148,15 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     b.put('lampHot', box(0.52, 0.012, 0.18), new THREE.Matrix4().setPosition(head));
     // 실제 빛을 쓰는 등(그림자 등, 높음)은 빛 무늬 없이 그 빛이 바닥을 밝힌다(둘이 겹치면 바닥이 하얗게 뜨고 그림자가 묻힌다)
     if (!(L.shadow && high)) b.put('pool', glowQuad(5.4, 5.4, WARM, 0.5, true), new THREE.Matrix4().setPosition(hx, 0.011, z));
-    b.put('haze', new THREE.CylinderGeometry(0.12, 1.9, 4.75, 24, 1, true), new THREE.Matrix4().setPosition(hx, 4.86 - 2.375, z));
+    b.put('haze', new THREE.CylinderGeometry(HAZE_TOP, HAZE_BASE, 4.75, 24, 1, true), new THREE.Matrix4().setPosition(hx, 4.86 - 2.375, z));
     b.put('aoBlob', groundBlob(x, z, 1.0));
     plantLights.push({ x: hx, y: 1.5, z, k: 2.2 });
     if (L.banner !== undefined) {
-      // 길 쪽으로 깃발 하나(앞뒤 두 면), 위아래 받침대
-      for (const y of [3.06, 4.36]) b.put('steel', rod(V(x, y, z), V(x + arm * 0.64, y, z), 0.016));
+      for (const y of [bottom, top]) b.put('steel', rod(V(x, y, z), V(x + arm * 0.64, y, z), 0.016));
       const t = tex.banners[L.banner % tex.banners.length];
-      for (const s of [1, -1]) {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 1.18), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.62, 0.62, 0.62) }));
-        m.position.set(x + arm * 0.36, 3.71, z + s * 0.004);
-        m.rotation.y = s > 0 ? 0 : Math.PI;
-        scene.add(m);
-      }
+      const m = new THREE.Mesh(banner, new THREE.MeshBasicMaterial({ map: t, vertexColors: true }));
+      m.position.set(x + arm * 0.36, (bottom + top) / 2, z);
+      scene.add(m);
     }
     if (L.shadow && high) {
       const s = new THREE.SpotLight('#ffd9a6', 120, 18, 1.05, 0.6, 1.8);

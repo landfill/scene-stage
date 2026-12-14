@@ -12,6 +12,7 @@ import { buildCabinet, finishCabinets } from './cabinet';
 import { CABINETS } from './layout';
 import { Mirror, wetGround, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
+import { lampHaze } from './props';
 import { Crowd } from './people';
 import { loadCloseAssets } from './npc-close';
 import { SPEECH_KEEP_DISTANCE, type SpeechPoint, type SpeechVisitor } from './speech';
@@ -39,6 +40,7 @@ export interface ScreenRect {
 }
 
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+
 /** 거리에서 쓰는 작품 표지: 원본 JPG 옆에 둔 같은 이름의 WebP(scripts/covers-webp.mjs가 만든다). 비디오 가게·공유 그림은 원본을 쓴다 */
 export const streetCover = (cover: string) => cover.replace(/\.(jpe?g|png)$/i, '.webp');
 /** 안내판의 화살표: 앞에서 오른쪽으로 잰 각(도). 곧장 앞·뒤는 좁게(±15°), 비스듬한 쪽은 넓게 */
@@ -266,7 +268,7 @@ export class StreetWorld {
       aoBlob: shade(TX.aoBlob(), '#000000', 0.55),
       streak: shade(TX.streaks(), '#000000', 0.42),
       stain: shade(TX.aoLine(), '#4a2510', 0.5),
-      haze: new THREE.MeshBasicMaterial({ map: TX.haze(), color: new THREE.Color('#ffcf98').multiplyScalar(0.07), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
+      haze: lampHaze(TX.haze()),
       iron: new THREE.MeshStandardMaterial({ map: TX.manhole(), metalness: 0.55, roughness: 0.42, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
       grate: new THREE.MeshStandardMaterial({ map: TX.grate(), metalness: 0.5, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
       rubber: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.8 }),

@@ -90,7 +90,8 @@ async function bundle() {
         contents: [
           "export * as THREE from 'three';",
           "export { Crowd } from './src/street/people.ts';",
-          "export { VENUES, EYE, START, overviewPose, walkable } from './src/street/layout.ts';",
+          "export { loadCloseAssets } from './src/street/npc-close.ts';",
+          "export { VENUES, EYE, START, SCULPTURE, overviewPose, walkable } from './src/street/layout.ts';",
         ].join('\n'),
         resolveDir: root,
         loader: 'ts',
@@ -104,6 +105,78 @@ async function bundle() {
   ).outputFiles[0].text;
   return lab;
 }
+
+test('보행자는 딛는 발을 바닥에 두고 반대쪽 발만 넘긴다. 조각에 막히면 걸음을 멈춘다', async ({ page, isMobile }) => {
+  // GLB만 실제 주소에서 받고 거리 전체를 그리지 않는다.
+  await page.route('**/walk-lab', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.goto('/walk-lab');
+  await page.addScriptTag({ content: await bundle() });
+  const results = await page.evaluate(async (high) => {
+    const { THREE, Crowd, EYE, SCULPTURE, loadCloseAssets } = Lab;
+    const assets = await loadCloseAssets();
+    if (!assets) throw Error('근접 인물 모델을 읽지 못했다');
+    const cam = new THREE.PerspectiveCamera(50, 1.6, 0.08, 1400);
+    cam.position.set(0, EYE, 22);
+    cam.updateMatrixWorld();
+    const out = [];
+    for (const close of [null, assets]) {
+      const crowd = new Crowd({ high, close, blob: new THREE.MeshBasicMaterial() });
+      const dt = high ? 1 / 30 : 1 / 20;
+      const tick = () => crowd.update(dt, 0, cam, null, () => 1);
+      tick();
+      const [w, ...others] = crowd.walkers;
+      for (const other of others) other.p.on = false;
+      crowd.walkers = [w];
+      Object.assign(w.p, { x: 0, y: 0, z: 17, yaw: 0, on: true });
+      Object.assign(w, { state: 'walk', legs: [{ x: 0, z: 2 }], li: 0, v: w.speed, best: Infinity });
+      const m = new THREE.Matrix4();
+      const heel = (side) => {
+        if (close) {
+          const rig = crowd.closePool.getRig(w.p.i);
+          const foot = rig.bones[side ? 19 : 16]; // Foot.R / Foot.L
+          return (side ? rig.tpl.heelR : rig.tpl.heelL).clone().applyMatrix4(foot.matrixWorld);
+        }
+        crowd.parts.sole.getMatrixAt(2 * w.p.i + side, m);
+        return new THREE.Vector3(0, -0.08, 0.04).applyMatrix4(m);
+      };
+      let previous = -1, start = 0, slip = 0, lift = 0, steps = 0;
+      for (let t = 0; t < 3; t += dt) {
+        tick();
+        const feet = [heel(0), heel(1)];
+        const side = feet[0].y < feet[1].y ? 0 : 1;
+        if (side !== previous) {
+          previous = side;
+          start = feet[side].z;
+          steps++;
+        }
+        slip = Math.max(slip, Math.abs(feet[side].z - start));
+        lift = Math.max(lift, feet[1 - side].y);
+      }
+      // 광장 조각 받침 바로 앞에서 받침 안쪽을 향해 걸으려 한다.
+      const edge = SCULPTURE.z + SCULPTURE.plinth + 0.35 + 0.01;
+      w.p.x = SCULPTURE.x;
+      w.p.z = edge;
+      w.legs = [SCULPTURE];
+      const phase = w.phase;
+      for (let t = 0; t < 1; t += dt) tick();
+      const stopped = w.p.z === edge && w.phase === phase && w.stride === 0;
+      w.legs = [{ x: w.p.x, z: 2 }];
+      for (let t = 0; t < 1; t += dt) tick();
+      const resumed = w.p.z > edge && w.phase !== phase && w.stride > 0;
+      out.push({ close: !!close, slip, lift, steps, stopped, resumed });
+    }
+    return out;
+  }, !isMobile);
+  for (const r of results) {
+    const label = r.close ? '근거리' : '원거리';
+    expect(r.steps, label).toBeGreaterThanOrEqual(5);
+    expect(r.slip, label).toBeLessThan(0.035);
+    expect(r.lift, label).toBeGreaterThan(0.035);
+    expect(r.lift, label).toBeLessThan(0.14);
+    expect(r.stopped, label).toBe(true);
+    expect(r.resumed, label).toBe(true);
+  }
+});
 
 /** 걷는 사람이 걸을 수 없는 곳(건물 안·데크 위·장애물 안)에 있는가. 문으로 드나드는 토막(free)은 뺀다 */
 function inside({ high, dt }) {

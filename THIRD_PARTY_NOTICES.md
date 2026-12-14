@@ -56,7 +56,7 @@ SOFTWARE.
 
 ## Quaternius — Ultimate Modular Men & Women
 
-Quaternius가 제작한 `Ultimate Modular Men & Women` 팩의 네 리깅 모델(`modular_men/Suit.glb`, `modular_men/Casual.glb`, `modular_women/Formal.glb`, `modular_women/Casual.glb`)을 `scripts/bake-street-npcs.mjs`로 전처리(62° 기준 법선 스무딩, 손가락 뼈 병합 20본 축소, 키 1.72m·발바닥 y=0 정규화, 정점 역할 속성 부여 및 양자화)해 `public/street/npcs.glb`에 담았다. [Quaternius](https://quaternius.com/) · [원본 미러(quaternius-showcase)](https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb)
+Quaternius가 제작한 `Ultimate Modular Men & Women` 팩의 네 리깅 모델(`modular_men/Suit.glb`, `modular_men/Casual.glb`, `modular_women/Formal.glb`, `modular_women/Casual.glb`)에서 몸과 의상, 골격을 사용했다. `scripts/bake-street-npcs.mjs`로 법선을 다듬고 뼈를 20개로 줄인 뒤, 이 프로젝트의 피아노홀 연주자 두상과 머리카락을 단순화해 연결했다. 키 1.72m·발바닥 y=0에 맞추고 정점 속성을 양자화해 `public/street/npcs.glb`에 담았다. [Quaternius](https://quaternius.com/) · [원본 미러(quaternius-showcase)](https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb)
 
 Creative Commons Zero v1.0 Universal (CC0 1.0) — Public Domain Dedication.
 https://creativecommons.org/publicdomain/zero/1.0/

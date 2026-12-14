@@ -1,14 +1,17 @@
 // 가까운 거리의 사람(0~14m 진입 / 16m 해제, 동시 최대 6~8명): 전처리된 Quaternius 리깅 GLB(public/street/npcs.glb).
 // · 사람마다 메시 하나·재질 하나(그리기 호출 1), 62° 기준 스무스 법선, 20본 스켈레톤.
-// · 11개 정점 역할(_role.w)을 밤거리 팔레트 유니폼(uRole[11])으로 칠한다. 셰이더 프로그램은 하나를 나눠 쓴다.
+// · 부위(_role.w)마다 팔레트 색을 입히고 얼굴에는 원거리와 같은 그림 한 칸을 겹친다. 셰이더 프로그램은 하나를 나눠 쓴다.
 // · 쉬는 자세(T자)의 뼈 회전이 단위이므로 팔 내리기·관절 리타깃·발바닥 접지를 정확히 계산한다.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { FACE_INK, faceCell } from './figure';
 
 export type CloseModelId = 'suit' | 'casual' | 'dress' | 'blouse';
 const MODEL_IDS: CloseModelId[] = ['suit', 'casual', 'dress', 'blouse'];
-const NUM_ROLES = 11;
+// bake-street-npcs.mjs의 ROLES에서 face는 skin 색과 얼굴 그림을 함께 사용한다.
+const NUM_ROLES = 9;
+const widthScale = (bx: number) => THREE.MathUtils.lerp(1, bx, 0.45);
 
 /** people.ts의 관절 배열 인덱스(NQ=22)와 동일 */
 const LEAN = 0,
@@ -58,8 +61,7 @@ export interface ClosePalette {
   shoe: THREE.Color;
   sole: THREE.Color;
   hair: THREE.Color;
-  brow: THREE.Color;
-  eye: THREE.Color;
+  face: number;
 }
 
 export interface ClosePoseInput {
@@ -98,7 +100,7 @@ export interface CloseAssets {
   templates: Record<CloseModelId, ModelTemplate>;
 }
 
-const NPCS_URL = '/street/npcs.glb';
+const NPCS_URL = '/street/npcs.glb?v=2';
 let sharedLoad: Promise<CloseAssets | null> | null = null;
 
 /** public/street/npcs.glb를 한 번만 불러와 4종 템플릿을 준비한다 */
@@ -116,7 +118,7 @@ export function loadCloseAssets(): Promise<CloseAssets | null> {
           for (const id of MODEL_IDS) {
             const root = gltf.scene.getObjectByName(id);
             const mesh = gltf.scene.getObjectByName(`${id}-mesh`) as THREE.SkinnedMesh | undefined;
-            if (!root || !mesh || !mesh.isSkinnedMesh) throw new Error(`missing ${id}`);
+            if (!root || !mesh?.isSkinnedMesh || !mesh.geometry.hasAttribute('uv')) throw new Error(`missing ${id}`);
             const bones = mesh.skeleton.bones;
             const worldPos = bones.map((b) => v.setFromMatrixPosition(b.matrixWorld).clone());
             const u = mesh.userData as {
@@ -174,10 +176,10 @@ export function loadCloseAssets(): Promise<CloseAssets | null> {
 }
 
 /** 스타일 B(스무스 셰이딩): 62° 법선, roughness 0.72, metalness 0.02, 역할별 밤거리 색 유니폼 */
-function createNpcMaterial() {
+function createNpcMaterial(faces: THREE.Texture, cell: THREE.Vector2) {
   const roleColors = Array.from({ length: NUM_ROLES }, () => new THREE.Color('#ffffff'));
   const mat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
+    map: faces,
     roughness: 0.72,
     metalness: 0.02,
     envMapIntensity: 0.55,
@@ -185,50 +187,41 @@ function createNpcMaterial() {
   });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uRole = { value: roleColors };
+    sh.uniforms.uFace = { value: cell };
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 attribute vec4 _role;
 uniform vec3 uRole[${NUM_ROLES}];
-varying vec3 vRoleColor;
-vec3 npcRoleColor(int idx) {
-  if (idx == 0) return uRole[0];
-  if (idx == 1) return uRole[1];
-  if (idx == 2) return uRole[2];
-  if (idx == 3) return uRole[3];
-  if (idx == 4) return uRole[4];
-  if (idx == 5) return uRole[5];
-  if (idx == 6) return uRole[6];
-  if (idx == 7) return uRole[7];
-  if (idx == 8) return uRole[8];
-  if (idx == 9) return uRole[9];
-  return uRole[10];
-}`,
+uniform vec2 uFace;
+varying vec4 vRoleColor;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-  vRoleColor = npcRoleColor(int(_role.w + 0.5));`,
+  int role = int(_role.w + 0.5);
+  bool face = role == 9;
+  vec3 tint = uRole[face ? 3 : role];
+  if (role == 8) tint = tint * (0.38 + 1.65 * uv.x) + vec3(0.13, 0.095, 0.11) * uv.x * uv.x;
+  vRoleColor = vec4(tint, face ? 0.29 : (role == 3 || role == 8 ? 0.18 : 0.085));
+  vMapUv = face ? uFace + uv * 0.25 : vec2(-1.0);`,
       );
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRoleColor;')
       .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vRoleColor;`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-  diffuseColor.rgb *= vRoleColor;`,
+        '#include <map_fragment>',
+        `diffuseColor.rgb *= vRoleColor.rgb;
+  if (vMapUv.x >= 0.0) { ${FACE_INK} }`,
       )
       .replace(
         '#include <opaque_fragment>',
-        `outgoingLight += diffuseColor.rgb * 0.065;
+        `float edge = smoothstep(0.04, 0.35, abs(dot(normal, normalize(vViewPosition))));
+  outgoingLight = (outgoingLight + diffuseColor.rgb * vRoleColor.a) * mix(0.32, 1.0, edge);
 #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'street-npc-smooth-v1';
+  mat.customProgramCacheKey = () => 'street-npc-portrait-v2';
   return { mat, roleColors };
 }
 
@@ -269,12 +262,14 @@ export class CloseRig {
   /** 이번 프레임에 자세가 갱신됐는가 */
   posed = false;
 
-  constructor(tpl: ModelTemplate, high: boolean) {
+  private cell = new THREE.Vector2();
+
+  constructor(tpl: ModelTemplate, high: boolean, faces: THREE.Texture) {
     this.modelId = tpl.id;
     this.tpl = tpl;
     const cloned = cloneSkinned(tpl.holder) as THREE.Group;
     const mesh = cloned.getObjectByName(`${tpl.id}-mesh`) as THREE.SkinnedMesh;
-    const { mat, roleColors } = createNpcMaterial();
+    const { mat, roleColors } = createNpcMaterial(faces, this.cell);
     mesh.material = mat;
     mesh.name = `people-close-${tpl.id}`;
     // 양자화 정점이 [-1,1]이라 자동 바운딩 대신 Crowd의 시야 절두체 판정을 쓴다
@@ -299,8 +294,12 @@ export class CloseRig {
     c[6].copy(p.shoe);
     c[7].copy(p.sole);
     c[8].copy(p.hair);
-    c[9].copy(p.brow);
-    c[10].copy(p.eye);
+    this.cell.set(...faceCell(p.face));
+  }
+
+  // 전후 방향 배율을 포함한 다리 길이. 골반과 발 사이 거리로 보행 각도를 정할 때 쓴다.
+  legReach(bx: number) {
+    return (this.tpl.thighLen + this.tpl.shinLen) * widthScale(bx);
   }
 
   /** people.ts의 관절 값(q)을 20본 스켈레톤으로 리타깃하고 발바닥을 정확히 y=0에 맞춘다 */
@@ -308,7 +307,7 @@ export class CloseRig {
     const { bones, tpl } = this;
     const q = inp.q;
     const s = inp.s;
-    const bx = THREE.MathUtils.lerp(1, inp.bx, 0.45);
+    const bx = widthScale(inp.bx);
     const seated = inp.seat !== null;
 
     this.group.position.set(inp.x, inp.y, inp.z);
@@ -492,7 +491,7 @@ export class ClosePool {
   /** person.i → 현재 할당된 리그 */
   private byOwner = new Map<number, CloseRig>();
 
-  constructor(assets: CloseAssets, high: boolean) {
+  constructor(assets: CloseAssets, high: boolean, private faces: THREE.Texture) {
     this.assets = assets;
     this.high = high;
     this.maxActive = high ? 8 : 6;
@@ -527,7 +526,7 @@ export class ClosePool {
     const list = this.buckets[modelId];
     let rig = list.find((r) => r.owner < 0);
     if (!rig) {
-      rig = new CloseRig(this.assets.templates[modelId], this.high);
+      rig = new CloseRig(this.assets.templates[modelId], this.high, this.faces);
       list.push(rig);
       this.group.add(rig.group);
     }

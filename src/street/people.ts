@@ -1,4 +1,4 @@
-// 거리의 사람들(NPC). 모델 파일 없이 코드로 짓는 사람: 깎은 머리에 흐릿한 얼굴, 머리 모양 여덟과 모자 둘, 무광 옷, 관절은 코드로 움직인다.
+// 거리의 사람들(NPC). 가까운 사람은 리깅 모델로, 나머지는 부위별 인스턴스로 그린다. 표정은 같은 그림을 쓴다.
 // · 생김새(머리·얼굴·머리카락·옷·손)는 figure.ts. 여기서는 부위마다 InstancedMesh 하나로 그린다(사람이 몇이든 그리기 호출 수는 같다).
 //   머리 모양·모자·코트 자락·옷깃·후드·가방은 그것을 가진 사람만큼만 그린다. 작은 부위(손·밑창·옷깃·후드·가방·휴대폰)는 바닥 반사에서 뺀다.
 //   젖은 포장에 비치고, 가로등 그림자를 받는다.
@@ -6,14 +6,13 @@ import * as THREE from 'three';
 import { hillY } from './district';
 import { detailedCardPlayer } from './card-player';
 import { crouchedPose, tiredFace } from './figure';
-import { FACES, FACE_GAIN, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
+import { FACES, FACE_INK, HAIR_STYLES, HEAD, beretGeometry, bucketGeometry, collarGeometry, faceAtlas, faceCell, flowerGeometry, hairGeometries, hairTexture, handGeometry, hatGeometries, headGeometry, hoodGeometry, limbGeometries, scarfGeometry, shoeGeometries, skirtGeometry, toteGeometry } from './figure';
 import { AFRAME, BAR, BENCHES, DECK_STOOL, SCULPTURE, STAND, TREES, VENUES, findRoute, onFacade, rng, slide, standsOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { ClosePool, type CloseAssets, type CloseModelId, type ClosePalette } from './npc-close';
 import { SPEECH_STAYS, type Speaker } from './speech';
 
 // ── 몸의 치수(키 1.72m 기준, 사람마다 키·체격 배율) ─────────────────
 const HIP = 0.93; // 엉덩관절 높이(바로 섰을 때)
-const SWING = 0.34; // 걸을 때 넓적다리가 앞뒤로 흔들리는 크기(라디안)
 const THIGH = 0.43,
   SHIN = 0.42,
   ANKLE = 0.08,
@@ -67,10 +66,9 @@ const LEATHER = hex(['#121212', '#2e2219', '#4a3a2c']);
 const SOLE_LIGHT = new THREE.Color('#cdc6b9'),
   SOLE_DARK = new THREE.Color('#15110e');
 const BAGS = hex(['#6a4126', '#161616', '#c9b896', '#2b3a4a', '#8a3a2e']);
-// 근접 리깅 모델용 셔츠·포인트(넥타이/벨트)·눈동자(밤거리 팔레트에 맞춘 채도)
+// 근접 리깅 모델용 셔츠·포인트(넥타이/벨트)(밤거리 팔레트에 맞춘 채도)
 const SHIRTS = hex(['#d8d2c6', '#cfd6e0', '#e0d5c2', '#c8ccd4', '#dfd8cc']);
 const ACCENTS = hex(['#8a2c32', '#b88b3a', '#2c6068', '#9c7a48', '#485872', '#6e3a52']);
-const EYE_DARK = new THREE.Color('#181414');
 const CLOSE_ENTER2 = 14 * 14;
 const CLOSE_EXIT2 = 16 * 16;
 
@@ -206,7 +204,6 @@ function closeModelFor(L: Look): CloseModelId {
 }
 const _closeInner = new THREE.Color();
 const _closeAccent = new THREE.Color();
-const _closeBrow = new THREE.Color();
 const _closePal: ClosePalette = {
   top: new THREE.Color(),
   inner: _closeInner,
@@ -217,8 +214,7 @@ const _closePal: ClosePalette = {
   shoe: new THREE.Color(),
   sole: new THREE.Color(),
   hair: new THREE.Color(),
-  brow: _closeBrow,
-  eye: EYE_DARK,
+  face: 0,
 };
 function closePaletteFor(p: Person, model: CloseModelId): ClosePalette {
   const L = p.look;
@@ -231,7 +227,7 @@ function closePaletteFor(p: Person, model: CloseModelId): ClosePalette {
     _closeInner.copy(SHIRTS[idx % SHIRTS.length]);
     _closeAccent.copy(L.scarf ?? ACCENTS[idx % ACCENTS.length]);
   }
-  _closeBrow.copy(L.hair).multiplyScalar(0.55);
+  _closePal.face = L.face;
   _closePal.top = L.top;
   _closePal.skin = L.skin;
   _closePal.bottom = L.topKind === 'dress' ? L.top : L.pants;
@@ -305,19 +301,30 @@ function legHeight(q: Float32Array) {
   }
   return h;
 }
-/** 걷기: 다리는 엇갈려 흔들고(앞으로 나가는 다리의 무릎이 굽는다), 팔은 반대로, 어깨와 골반은 서로 비튼다 */
-function walkPose(q: Float32Array, A: number, ph: number) {
+// 한 걸음의 길이(m, 키 배율 적용 전). 빨리 걸을수록 보폭과 분당 걸음 수를 함께 늘린다.
+const stepLen = (speed: number) => speed / (1.52 + 0.4 * speed);
+
+/** 무릎을 굽힌 채 발목을 골반 앞뒤의 d에 놓는다. 허벅지와 종아리 길이는 절반씩으로 근사한다. */
+function walkLeg(q: Float32Array, side: number, length: number, d: number, bend: number, pitch: number) {
+  const angle = Math.asin(d / (length * Math.cos(bend)));
+  q[TH + side] = angle + bend;
+  q[KN + side] = -2 * bend;
+  q[FT + side] = pitch - angle + bend;
+}
+
+/** phase 0~1은 왼발, 1~2는 오른발로 몸을 받친다. 팔은 다리와 반대로, 어깨와 골반은 서로 엇갈리게. */
+function walkPose(q: Float32Array, stride: number, phase: number, length: number) {
   q.fill(0);
-  const s = Math.sin(ph),
-    c = Math.cos(ph - 0.2);
-  const sw = SWING * A;
-  q[TH] = sw * s;
-  q[TH + 1] = -sw * s;
-  // 무릎은 다리가 앞으로 나가는 동안(넓적다리가 수직을 지날 무렵) 가장 굽는다
-  q[KN] = -(0.05 + 0.8 * A * Math.max(0, c) ** 1.5);
-  q[KN + 1] = -(0.05 + 0.8 * A * Math.max(0, -c) ** 1.5);
-  q[FT] = -(q[TH] + q[KN]) * 0.8;
-  q[FT + 1] = -(q[TH + 1] + q[KN + 1]) * 0.8;
+  const planted = Math.floor(phase);
+  const u = phase - planted;
+  const A = stride / 0.65;
+  const s = Math.cos(phase * Math.PI);
+  const lift = 4 * u * (1 - u);
+  const bend = 0.04 + A * (0.04 + 0.12 * lift);
+  // 지지하는 발은 몸이 나아간 만큼 뒤로, 드는 발은 지면에 닿는 순간 속도가 이어지게 두 보 앞으로.
+  walkLeg(q, planted, length, stride * (0.5 - u), bend, 0);
+  const swing = 2 * u * u * (3 - 2 * u) - 0.5 - u;
+  walkLeg(q, 1 - planted, length, stride * swing, bend + A * lift * (0.32 - 0.16 * u), -0.18 * A * lift * (1 - u));
   q[TO] = q[TO + 1] = 0.02;
   q[UP] = -0.34 * A * s;
   q[UP + 1] = 0.34 * A * s;
@@ -329,19 +336,19 @@ function walkPose(q: Float32Array, A: number, ph: number) {
   q[UY] = q[UY + 1] = 0.12;
   q[TWIST] = 0.1 * A * s;
   q[HYAW] = -0.08 * A * s;
-  q[ROLL] = 0.035 * A * Math.cos(ph);
+  q[ROLL] = 0.035 * A * Math.sin(phase * Math.PI);
   q[LEAN] = 0.05 * A;
   q[HY] = -q[TWIST] * 0.9;
 }
-const stepLen = (A: number) => 2 * (THIGH + SHIN) * Math.sin(SWING * A);
 
 /** 서 있기: 무게를 한쪽 다리에 싣고 천천히 옮긴다, 가끔 둘레를 본다 */
 function idle(q: Float32Array, t: number, k: number, look: number) {
   q.fill(0);
   const s = Math.sin(t * 0.37 + k * 6.3);
   q[ROLL] = 0.03 * s;
-  q[TH] = 0.025;
-  q[TH + 1] = -0.02;
+  // 무게를 옮겨 무릎을 굽혀도 발목은 앞뒤로 끌리지 않게 한다.
+  q[TH] = 0.025 + 0.05 * Math.max(0, s);
+  q[TH + 1] = -0.02 + 0.05 * Math.max(0, -s);
   q[KN] = -0.04 - 0.1 * Math.max(0, s);
   q[KN + 1] = -0.04 - 0.1 * Math.max(0, -s);
   q[FT] = -(q[TH] + q[KN]);
@@ -418,20 +425,35 @@ function actPose(q: Float32Array, act: Act, t: number, k: number, hipH: number, 
       q[HP] = 0.06;
       q[HY] = 0;
       break;
-    case 'talk':
+    case 'sit':
+      q[LEAN] += 0.012 * Math.sin(t * 1.35 + k * 3);
+      q[HP] = 0.06 + 0.04 * Math.sin(t * 0.63 + k);
+      break;
     case 'sitTalk': {
+      // 한 벤치의 두 사람. 번갈아 상대 쪽 손으로 이야기하고, 듣는 쪽은 가끔 고개를 끄덕인다.
+      const arm = look < 0 ? 1 : 0;
+      const turn = (arm ? 1 : -1) * Math.sin(0.92 * t + 0.65 * Math.sin(0.37 * t) + 0.8);
+      const g = Math.max(0, turn) ** 2;
+      q[TWIST] = look * (0.46 + 0.14 * g);
+      q[LEAN] = 0.03 + 0.06 * g;
+      q[HY] = look + 0.09 * Math.sin(0.7 * t + k * 5);
+      q[HP] = 0.025 + 0.11 * Math.max(0, -turn) * Math.max(0, Math.sin(4.1 * t + k));
+      q[UP + arm] += 0.36 * g;
+      q[EL + arm] += 0.52 * g;
+      q[UY + arm] -= 0.28 * g;
+      break;
+    }
+    case 'talk': {
       // 말하며 한 손을 든다(가끔), 고개를 끄덕인다
       const g = gest(t, k);
-      q[UP + 1] = (act === 'talk' ? 0.2 : 0.45) + 0.25 * g;
-      q[EL + 1] = (act === 'talk' ? 0.4 : 0.6) + 0.8 * g + 0.15 * g * Math.sin(t * 4.2);
+      q[UP + 1] = 0.2 + 0.25 * g;
+      q[EL + 1] = 0.4 + 0.8 * g + 0.15 * g * Math.sin(t * 4.2);
       q[UY + 1] = 0.25 * g;
       q[HP] = 0.05 * Math.sin(t * 2.3 + k);
       q[HY] = look + 0.08 * Math.sin(t * 0.7 + k);
-      if (act === 'talk') {
-        q[UP] = -0.1;
-        q[UO] = 0.2;
-        q[EL] = 0.5;
-      }
+      q[UP] = -0.1;
+      q[UO] = 0.2;
+      q[EL] = 0.5;
       break;
     }
     case 'listen':
@@ -481,7 +503,7 @@ interface Stay {
 const CAFE = VENUES.find((v) => v.id === 'cafe')!;
 const BAR_V = VENUES.find((v) => v.id === 'bar')!;
 const CINEMA = VENUES.find((v) => v.id === 'cinema')!;
-function stays(): Stay[] {
+function stays(high: boolean): Stay[] {
   const [B0, B1] = BENCHES;
   const T0 = TREES[0];
   const tree = (a: number, act: Act, lo?: boolean): Stay => ({
@@ -515,8 +537,8 @@ function stays(): Stay[] {
     barB = { x: -13.7, z: -16.2 };
   return [
     // 광장 남쪽 벤치(북쪽을 본다): 둘이 앉아 이야기, 맞은편에는 휴대폰을 보는 사람
-    { ...SPEECH_STAYS.guide, yaw: 0, act: 'sitTalk', seat: 0.45, look: -0.55, lo: true, speech: 'guide' },
-    { x: B0.x + 0.45, z: B0.z + 0.08, yaw: 0, act: 'sitTalk', seat: 0.45, look: 0.6 },
+    { ...SPEECH_STAYS.guide, yaw: high ? -0.2 : 0, act: high ? 'sitTalk' : 'sit', seat: 0.45, look: -0.65, lo: true, speech: 'guide' },
+    { x: B0.x + 0.45, z: B0.z + 0.08, yaw: 0.2, act: 'sitTalk', seat: 0.45, look: 0.65 },
     { x: B1.x + 0.35, z: B1.z + 0.08, yaw: 0, act: 'sitPhone', seat: 0.45, lo: true },
     // 조각을 찍는 사람
     { ...SPEECH_STAYS.recommendation, yaw: yawToward(SCULPTURE.x + 3.1, SCULPTURE.z + 6.7), act: 'photo', lo: true, speech: 'recommendation' },
@@ -678,6 +700,7 @@ interface Walker {
   from: Portal | null;
   speed: number;
   v: number;
+  stride: number;
   phase: number;
   blend: number;
   timer: number;
@@ -714,7 +737,6 @@ const HAT_PART = ['', 'cap', 'beanie', 'beret', 'bucket'];
 const HEAD_K = 1.12,
   HAND_K = 1.08;
 const SMALL = new Set(['collar', 'hood', 'hand', 'sole', 'bag', 'tote', 'phone', 'flower', 'scarf']);
-const _skin = new THREE.Color();
 const WHITE = new THREE.Color('#ffffff');
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _E = new THREE.Euler(0, 0, 0, 'YZX');
@@ -761,6 +783,7 @@ export class Crowd {
   /** 거울(젖은 포장)에 그리지 않을 것: 접지 그림자 */
   readonly blob: THREE.InstancedMesh;
   private parts = {} as Record<Part, THREE.InstancedMesh>;
+  private faces: THREE.Texture;
   private faceAttr: THREE.InstancedBufferAttribute;
   /** 생김새가 바뀌었다: 가진 사람만 그리는 부위의 자리를 다시 나눈다 */
   private dirty = true;
@@ -798,7 +821,7 @@ export class Crowd {
   constructor(opts: { high: boolean; blob: THREE.Material; close?: CloseAssets | null }) {
     this.closeHigh = opts.high;
     const g = shapes(opts.high);
-    const list = stays().filter((s) => opts.high || s.lo);
+    const list = stays(opts.high).filter((s) => opts.high || s.lo);
     // 걷는 사람은 몇만: 거리가 붐비지 않게
     const nWalk = opts.high ? 5 : 3;
     const n = list.length + nWalk;
@@ -811,7 +834,9 @@ export class Crowd {
     const hairMat = stylize(std({ map: hairTexture(), roughness: 0.6, envMapIntensity: 0.6, side: THREE.DoubleSide }), 'hair', 0.06);
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d2e4ff').multiplyScalar(1.05), toneMapped: false });
     // 얼굴: 한 장에 모은 16가지 중 사람마다 한 칸(인스턴스 속성 aFace = 칸의 왼쪽 아래 UV)
-    const faceMat = stylize(std({ map: faceAtlas(opts.high), roughness: 0.65 }), 'face', 0.08, (sh) => {
+    this.faces = faceAtlas(opts.high);
+    const faceMat = stylize(std({ map: this.faces, roughness: 0.65 }), 'face', 0.16, (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', '#include <color_fragment>\n' + FACE_INK);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 aFace;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = aFace + clamp(vMapUv, 0.004, 0.996) * 0.25;');
@@ -873,7 +898,7 @@ export class Crowd {
     }
     for (let i = 0; i < nWalk; i++) {
       const p = this.person(newLook(r));
-      const w: Walker = { p, state: 'gone', goal: null, plan: [], legs: [], li: 0, from: null, speed: 1.15 + r() * 0.3, v: 0, phase: r() * 6, blend: 0, timer: 0, best: Infinity, stuck: 0, tries: 0, act: 'stand', face: 0, retry: false };
+      const w: Walker = { p, state: 'gone', goal: null, plan: [], legs: [], li: 0, from: null, speed: 1.15 + r() * 0.3, v: 0, stride: 0, phase: r() * 2, blend: 0, timer: 0, best: Infinity, stuck: 0, tries: 0, act: 'stand', face: 0, retry: false };
       p.walker = w;
       this.walkers.push(w);
       if (i < (opts.high ? 2 : 1)) this.speakers.push({ p, kind: 'walker' });
@@ -886,7 +911,7 @@ export class Crowd {
   /** 근접 리깅 GLB 에셋을 연결한다(준비 전·실패 시에는 기존 원거리 인스턴스만 유지) */
   setCloseAssets(assets: CloseAssets | null) {
     if (!assets || this.closePool) return;
-    this.closePool = new ClosePool(assets, this.closeHigh);
+    this.closePool = new ClosePool(assets, this.closeHigh, this.faces);
     this.group.add(this.closePool.group);
   }
 
@@ -1046,8 +1071,7 @@ export class Crowd {
       i = p.i,
       P = this.parts;
     P.torso.setColorAt(i, L.top);
-    // 얼굴 그림의 바탕(회색)에 곱해 피부색이 되도록 밝혀 넣는다
-    P.head.setColorAt(i, _skin.copy(L.skin).multiplyScalar(FACE_GAIN));
+    P.head.setColorAt(i, L.skin);
     for (let k = 0; k < 2; k++) {
       P.upper.setColorAt(i * 2 + k, L.top);
       P.fore.setColorAt(i * 2 + k, L.top);
@@ -1409,6 +1433,7 @@ export class Crowd {
     p.yaw = yawToward(b.x - a.x, b.z - a.z);
     p.on = true;
     w.v = w.speed;
+    w.stride = stepLen(w.v);
     this.paint(p);
     this.go(w, w.goal);
   }
@@ -1440,6 +1465,7 @@ export class Crowd {
     w.from = P;
     w.plan = this.makePlan(w);
     w.v = 0;
+    w.stride = 0;
     w.blend = 0;
     w.tries = 0;
     if (!this.go(w, w.plan.shift()!, [{ x: P.out.x, z: P.out.z, free: true, door: P.venue }])) {
@@ -1461,6 +1487,7 @@ export class Crowd {
     }
     if (w.state === 'linger' || w.state === 'exit') {
       w.v = Math.max(0, w.v - dt * 3);
+      w.stride = Math.min(w.stride, stepLen(w.v));
       w.blend = Math.min(1, w.blend + dt * 2);
       if (w.state === 'exit') {
         if (this.hidden(p.x, p.y, p.z)) {
@@ -1557,8 +1584,9 @@ export class Crowd {
       for (const o of this.people) {
         if (o === p || !o.on) continue;
         const ox = p.x - o.x,
-          oz = p.z - o.z,
-          od = Math.hypot(ox, oz);
+          oz = p.z - o.z;
+        if (Math.abs(ox) > 1.6 || Math.abs(oz) > 1.6) continue;
+        const od = Math.hypot(ox, oz);
         if (od > 1.6 || od < 1e-3) continue;
         if (od < 0.8) {
           ax += (ox / od) * (0.8 - od) * 2.2;
@@ -1608,10 +1636,16 @@ export class Crowd {
       nx = s.x;
       nz = s.z;
     }
+    // 벽을 따라 미끄러지거나 막혔으면 실제로 옮긴 거리만큼만 걷는다. 길 찾기용 속도는 그대로 둔다.
+    if (dt > 0) {
+      const moved = Math.hypot(nx - p.x, nz - p.z);
+      const stride = stepLen(Math.min(w.v, moved / dt));
+      w.stride += THREE.MathUtils.clamp(stride - w.stride, -2 * dt, 2 * dt);
+      w.phase = (w.phase + moved / (Math.max(0.16, w.stride) * p.look.s)) % 2;
+    }
     p.x = nx;
     p.z = nz;
     p.y += (groundAt(p.x, p.z) - p.y) * Math.min(1, dt * 12);
-    w.phase += ((Math.PI * w.v) / Math.max(0.1, stepLen(THREE.MathUtils.clamp(w.v / 1.35, 0.2, 1.15)) * p.look.s)) * dt;
     // 막혔으면 길을 다시 찾고, 그래도 안 되면 다른 데로
     if (d < w.best - 0.15) {
       w.best = d;
@@ -1708,8 +1742,8 @@ export class Crowd {
       const sitH = p.seat !== null ? (p.seat + 0.075 - p.y) / p.look.s : HIP;
       if (w) {
         // 걷는 자세와 머무는 자세를 섞는다(멈춰 서면 팔이 천천히 자리를 잡는다)
-        const A = this.mode === 'still' ? 0 : THREE.MathUtils.clamp(w.v / 1.35, 0, 1.15);
-        walkPose(this.qa, A, w.phase);
+        const length = rig ? rig.legReach(p.look.bx) : THIGH + SHIN;
+        walkPose(this.qa, this.mode === 'still' ? 0 : w.stride, w.phase, length);
         const b = w.blend * w.blend * (3 - 2 * w.blend);
         if (b > 0.001) {
           actPose(this.qb, habit(w.act, p.look), t, p.k, sitH, 0);
