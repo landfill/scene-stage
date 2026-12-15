@@ -53,6 +53,19 @@ test('촬영용 양손의 모든 면을 검사해 소리 나는 네 건반 외�
   const frame = await snapshot(68.1);
   const original = JSON.stringify([frame.hands, frame.bones, frame.held]);
   const { scene } = geometry(frame);
+  // Each layer stays within a quarter millimetre of the heel contour.
+  // A spline crossing the front corners used to leave strands in midair.
+  const { Vector3 } = await import('three');
+  for (const side of ['L', 'R']) {
+    const width = scene.getObjectByName('heel' + side).geometry.attributes.position.count;
+    const ring = scene.getObjectByName('heel wall ' + side).geometry.attributes.position;
+    assert.ok(ring.count > 2 * width && ring.count % width === 0);
+    const point = i => new Vector3().fromBufferAttribute(ring, i);
+    const axis = point(ring.count - width).sub(point(0)).normalize();
+    for (let i = width; i < ring.count; i++) {
+      assert.ok(point(i).sub(point(i % width)).cross(axis).length() < .00025);
+    }
+  }
   const hand = scene.getObjectByName('playing hands');
   const measure = compareSurfaces(hand);
   const gaps = new Map(frame.keys.map(k => [k.midi, measure(scene.getObjectByName('key' + k.midi))]));

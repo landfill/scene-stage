@@ -333,11 +333,17 @@ function shoe(side) {
   }
   const rim = out.filter(([a]) => a[1] < .024);
   const edge = rim.map(pair => pair[0]).concat(rim.map(pair => pair[1]).reverse());
-  surface([-.06624, -.037].map(h => edge.map(pair => at(...pair, h))), sole, true);
-  surface(rim.map(([a, b]) => [at(...a, -.06624), at(...b, -.06624)]), sole).name = 'heel' + side;
+  // The stacked leather courses are part of the heel wall. Interpolating a
+  // separate spline across its straight breast would bow it into empty space.
+  const courses = [[-.06624, 0], [-.06598, .00013], [-.06563, 0]];
   for (const h of [-.063, -.06, -.056, -.052, -.05, -.047]) {
-    path(edge.map(pair => at(...pair, h)), .00022, sole);
+    courses.push([h - .00021, 0], [h - .00007, -.00013], [h + .00014, .00009], [h + .00028, 0]);
   }
+  courses.push([-.037, 0]);
+  const wall = courses.map(([z, swell]) => edge.map(([x, y]) =>
+    at(x + Math.sign(x) * swell, y + (y + .004) * swell / .027, z)));
+  surface(wall, sole, true).name = 'heel wall ' + side;
+  surface(rim.map(([a, b]) => [at(...a, -.06624), at(...b, -.06624)]), sole).name = 'heel' + side;
   for (let k = 0; k < 5; k++) {
     const r = rows[23 + k * 3];
     path([r[12], r[16].clone().add(V(0, 0, .0014)), r[20].clone().add(V(0, 0, .002)),
