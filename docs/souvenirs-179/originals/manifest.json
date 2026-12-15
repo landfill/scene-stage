@@ -1,0 +1,178 @@
+{
+  "piece": "la-rue-des-souvenirs",
+  "bar": 24,
+  "scoreTime": 68.1,
+  "playerTime": 71.3,
+  "notes": 794,
+  "lifts": 53,
+  "duration": 161.055,
+  "contact": {
+    "held": [
+      {
+        "midi": 80,
+        "hand": "R",
+        "finger": 5,
+        "gapMM": -0.00000868394148636261
+      },
+      {
+        "midi": 71,
+        "hand": "R",
+        "finger": 1,
+        "gapMM": 0.000005800547247874436
+      },
+      {
+        "midi": 59,
+        "hand": "L",
+        "finger": 4,
+        "gapMM": -0.00002515839900719529
+      },
+      {
+        "midi": 62,
+        "hand": "L",
+        "finger": 3,
+        "gapMM": -0.000006438681835526511
+      }
+    ],
+    "nearestUnplayed": {
+      "midi": 72,
+      "gapMM": 1.1835219939047015
+    },
+    "damperGapMM": 0.000011052837560144579,
+    "supportMM": {
+      "leftHeel": 4.0657581468206416e-17,
+      "rightHeel": 0,
+      "leftSole": -0.0000370584442452521
+    },
+    "pedal": 1
+  },
+  "sceneSHA256": "1846b2b66f55a8cb39d4af150a36d1519192aa9abbcb9b58f214254188c3f4dc",
+  "rendererSHA256": "ec39b39ca7e43df67f1a167730a304cf1637cfe37f21b023b02b40c47c2bf328",
+  "textures": {
+    "hands": "2d4c5125f3c89605fe02efc442a4927e6d685360053a2146e5fcfdd15400fbff",
+    "over": "832137c7a0b81464fa6e7dfcbda0e58e2b787bef3dcfcbc7869fe116c78630b9",
+    "pedal": "6a0da64298495d79acb145b9698d38a08793e9e60025196c820f0e052f9f5c52",
+    "room": "f0f50b6f1d4d9255f7a1cc0d0c83fa9c6ac5b5fa48a1cb3eccc8e27bdb892cf6",
+    "face": "bfe06fe9652ebb5067cd7f14a9ba2f8e6021126dbe0c8780b645cd8c0aaf7b6b",
+    "bust": "9c037e7a1774e9294258fb11bedde938da8145f6e93977ba376bc47f3021279f",
+    "profile": "4321f9fab63ce170e674fe760d827fbf49fb5be0e23964da82b9e6bdd33332e7",
+    "parquet": "ce1d275040da6166cd86172e647d307336071661029d6c5640fd0b56319d1571",
+    "recital": "103bac5fa123b304f9f278fe78d7165a44e5ca4b83773b8668e0da5ef35b0fb7"
+  },
+  "frames": [
+    {
+      "view": "face",
+      "file": "01-face.png",
+      "width": 1920,
+      "height": 1080,
+      "samples": 256,
+      "lens": [
+        [
+          1.086995612524081,
+          0.6823725502452714,
+          1.2404412410005528
+        ],
+        [
+          0.014216610654119688,
+          -0.27048192857127695,
+          1.1444283904047592
+        ],
+        13.94,
+        0.0105
+      ],
+      "seconds": 348.923,
+      "sha256": "507d41638c38bb6b4861ce165a15ec6576873b3894ff5c48b62a17f24c68966e"
+    },
+    {
+      "view": "wide",
+      "file": "02-wide.png",
+      "width": 1920,
+      "height": 1080,
+      "samples": 256,
+      "lens": [
+        [
+          4.84,
+          -1.222,
+          1.346
+        ],
+        [
+          0,
+          0.595,
+          0.753
+        ],
+        23.93,
+        0.0136
+      ],
+      "seconds": 841.367,
+      "sha256": "5f80615d780fac873c12d3a400cb6b2aa273a24c6d6e92553f2d8a31b1a82d47"
+    },
+    {
+      "view": "hands",
+      "file": "03-hands.png",
+      "width": 1920,
+      "height": 1080,
+      "samples": 256,
+      "lens": [
+        [
+          0.344,
+          -0.526,
+          1.15
+        ],
+        [
+          0.065,
+          0.038,
+          0.741
+        ],
+        21.67,
+        0.0053
+      ],
+      "seconds": 625.771,
+      "sha256": "ab37a7923020b4df25666efd0e9030aa1a514793244403f91727e59ee9a95dcd"
+    },
+    {
+      "view": "over",
+      "file": "04-over.png",
+      "width": 1920,
+      "height": 1080,
+      "samples": 256,
+      "lens": [
+        [
+          0.354,
+          -0.485,
+          1.602
+        ],
+        [
+          0.061,
+          0.096,
+          0.716
+        ],
+        33.3,
+        0.0084
+      ],
+      "seconds": 1535.35,
+      "sha256": "94851688fea5694e48c1c30db2515481402ccdc222c0250c7deeee17d8fce360"
+    },
+    {
+      "view": "pedal",
+      "file": "05-pedal.png",
+      "width": 1920,
+      "height": 1080,
+      "samples": 256,
+      "lens": [
+        [
+          0.549,
+          0.11,
+          0.083
+        ],
+        [
+          0.044,
+          0.24,
+          0.078
+        ],
+        29.6,
+        0.0054
+      ],
+      "seconds": 677.426,
+      "sha256": "8f8c671de3b2cd1bee8cc9ec1599b3ff79115ea4257279ff95e0a640e440ffd2"
+    }
+  ]
+}

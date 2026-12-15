@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>기억의 거리 · 24마디 원본 검토</title>
+  <style>
+    :root {
+      --ink: #f5f1e7;
+      --quiet: #b4b0a8;
+      --line: #393934;
+      --gold: #e4ba79;
+      --serif: "Noto Serif CJK KR", "AppleMyungjo", "Batang", serif;
+      background: #111211;
+      color: var(--ink);
+      font: 15px/1.6 "Apple SD Gothic Neo", "Noto Sans CJK KR", "Malgun Gothic", sans-serif;
+      word-break: keep-all;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    a, button { color: inherit; }
+    a { text-decoration-color: var(--line); text-underline-offset: .3em; }
+    button {
+      border: 0;
+      font: inherit;
+      cursor: pointer;
+      background: none;
+      padding: 0;
+    }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+    :is(a, button):hover { color: var(--gold); }
+    main {
+      max-width: min(1560px, max(980px, calc(177.7778svh - 236px)));
+      width: 92%;
+      margin: auto;
+      padding: clamp(24px, 5vh, 68px) 0 32px;
+    }
+    .mast, header, .bar, .tools, .zoom-head, .viewer, .catalog a, .stats, footer {
+      display: flex;
+      align-items: center;
+    }
+    .mast, header, .bar, .zoom-head, footer { justify-content: space-between; }
+    .mast {
+      color: var(--quiet);
+      font-size: .83rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: .95rem;
+    }
+    .house { color: var(--gold); letter-spacing: .12em; }
+    header { padding: 1.2rem 0 1.35rem; gap: 1rem; align-items: baseline; }
+    h1 { margin: 0; font: 500 clamp(26px, 2.7vw, 42px)/1.4 var(--serif); letter-spacing: -.06em; }
+    h1 i {
+      margin-left: .65rem;
+      font: italic 400 .56em Georgia, serif;
+      color: var(--quiet);
+      letter-spacing: -.018em;
+    }
+    .stats { gap: .8rem; font-size: .94rem; }
+    .time, .number { font-variant-numeric: tabular-nums; font-family: "SFMono-Regular", Consolas, monospace; }
+    .time { color: var(--gold); }
+    .viewer { display: grid; grid-template-columns: minmax(0, 1fr) clamp(214px, 18vw, 280px); gap: 2.4vw; }
+    .stage { display: block; position: relative; width: 100%; cursor: zoom-in; }
+    .stage img { display: block; width: 100%; height: auto; background: #080807; }
+    .catalog {
+      display: grid;
+      grid-template-rows: repeat(5,1fr);
+      height: 100%;
+      min-height: 0;
+      gap: clamp(6px, 1vh, 14px);
+    }
+    .catalog a {
+      position: relative;
+      gap: clamp(11px, 1.2vw, 22px);
+      color: var(--quiet);
+      text-decoration: none;
+    }
+    .catalog img {
+      width: 52%;
+      height: auto;
+      outline: 1px solid transparent;
+      outline-offset: 3px;
+      opacity: .67;
+    }
+    .catalog a:is(:hover,[aria-current]) img { opacity: 1; }
+    .catalog a:is(:hover,[aria-current]) { color: var(--ink); }
+    .catalog a[aria-current] img { outline-color: var(--gold); }
+    .catalog .number { display: block; font-size: .76rem; margin-bottom: .15rem; color: #96968e; }
+    .catalog a[aria-current] .number { color: var(--gold); }
+    .bar { padding: 1.1rem 0 1.4rem; gap: 1rem; }
+    .bar > span { color: var(--quiet); font-size: .94rem; }
+    .tools, .control { gap: 1.4rem; }
+    .control { display: inline-flex; align-items: center; text-decoration: none; gap: .5rem; font-size: .9rem; }
+    svg { stroke: currentColor; stroke-width: 1.55; fill: none; height: 18px; width: 18px; }
+    footer {
+      border-top: 1px solid var(--line);
+      color: var(--quiet);
+      font-size: .82rem;
+      padding-top: 1.1rem;
+      gap: .8rem;
+    }
+    dialog {
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      color: var(--ink);
+      background: #080807;
+      border: none;
+      padding: 0;
+    }
+    dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    body:has(dialog[open]) { overflow: hidden; }
+    .zoom-head { background: #141413; padding: .4rem 1.2rem; }
+    .switcher { display: flex; align-items: center; }
+    .switcher button { justify-content: center; width: 44px; }
+    .zoom-head button { min-height: 44px; }
+    #zoom-title { min-width: 9.2em; text-align: center; font-variant-numeric: tabular-nums; }
+    .viewport { width: 100%; overflow: auto; overscroll-behavior: contain; }
+    .viewport img { display: block; margin: auto; max-width: none; cursor: zoom-out; }
+    @media (min-width: 921px) and (max-height: 900px) {
+      main { padding: 18px 0 14px; max-width: min(1560px, max(960px, calc(177.7778svh - 158px))); }
+      .mast { padding-bottom: .64rem; }
+      header { padding: .75rem 0 .94rem; }
+      .bar { padding: .85rem 0 1rem; }
+      footer { padding-top: .8rem; }
+    }
+    @media (max-width: 920px) {
+      main { width: 92%; max-width: none; padding-top: 1.5rem; }
+      .viewer { grid-template-columns: 100%; gap: 1rem; }
+      .catalog { grid-template-rows: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+      .catalog a { display: block; text-align: center; font-size: .87rem; }
+      .catalog img { display: block; margin: 0 0 .5rem; width: 100%; }
+      .catalog .number { display: none; }
+      .bar, footer { flex-wrap: wrap; }
+    }
+    @media (min-width: 581px) and (max-width: 920px) and (max-height: 800px) {
+      main { max-width: max(530px, calc(151svh - 368px)); padding: 1rem 0; }
+      .mast { padding-bottom: .5rem; }
+      header, .bar { padding: .7rem 0; }
+      footer { padding-top: .65rem; }
+    }
+    @media (max-width: 580px) {
+      .mast, footer { font-size: .74rem; }
+      h1 i { display: block; margin: .25rem 0 0; }
+      .stats { flex-direction: column; gap: .1rem; align-items: flex-end; }
+      .catalog a { font-size: .8rem; }
+      .catalog { gap: 9px; }
+      .bar > span { width: 100%; font-size: .88rem; }
+      .tools { width: 100%; justify-content: space-between; }
+      .tools .control { min-height: 44px; }
+      .bar { padding: 1.4rem 0 1.1rem; gap: .85rem; }
+      footer { row-gap: 1rem; }
+      .zoom-head { padding: .35rem .85rem .35rem .2rem; font-size: .88rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mast">
+      <span class="house">88번가 피아노홀</span>
+      <span>렌더 원본 검토 · 1920 × 1080</span>
+    </div>
+    <header>
+      <h1>기억의 거리 <i lang="fr">La rue des souvenirs</i></h1>
+      <div class="stats"><span>24마디</span><span class="time">01:11.300</span></div>
+    </header>
+    <div class="viewer">
+      <button type="button" class="stage" aria-label="선택한 부분을 원본 크기로 확대" aria-describedby="caption" aria-haspopup="dialog">
+        <img src="originals/01-face.png" width="1920" height="1080" alt="건반으로 시선을 내린 연주자의 얼굴">
+      </button>
+      <nav class="catalog" aria-label="촬영 시점" aria-keyshortcuts="ArrowLeft ArrowRight 1 2 3 4 5">
+        <a href="originals/01-face.png" aria-current="true" data-label="얼굴" data-focus=".46 .51" data-caption="건반으로 시선을 내린 연주자의 얼굴">
+          <img src="originals/01-face.png" width="1920" height="1080" alt="">
+          <span><span class="number">01</span>얼굴</span>
+        </a>
+        <a href="originals/02-wide.png" data-label="전경" data-focus=".29 .47" data-caption="창가의 연주자와 뚜껑을 연 그랜드 피아노">
+          <img src="originals/02-wide.png" width="1920" height="1080" alt="">
+          <span><span class="number">02</span>전경</span>
+        </a>
+        <a href="originals/03-hands.png" data-label="양손" data-focus=".5 .57" data-caption="왼손 약지와 중지, 오른손 엄지와 새끼손가락으로 누른 네 음">
+          <img src="originals/03-hands.png" width="1920" height="1080" alt="">
+          <span><span class="number">03</span>양손</span>
+        </a>
+        <a href="originals/04-over.png" data-label="어깨 너머" data-focus=".5 .56" data-caption="어깨 너머로 보이는 양손과 건반, 피아노 안쪽의 현">
+          <img src="originals/04-over.png" width="1920" height="1080" alt="">
+          <span><span class="number">04</span>어깨 너머</span>
+        </a>
+        <a href="originals/05-pedal.png" data-label="페달" data-focus=".635 .58" data-caption="뒤꿈치를 바닥에 댄 채 댐퍼 페달을 밟는 오른발">
+          <img src="originals/05-pedal.png" width="1920" height="1080" alt="">
+          <span><span class="number">05</span>페달</span>
+        </a>
+      </nav>
+    </div>
+    <div class="bar">
+      <span id="caption" aria-live="polite">건반으로 시선을 내린 연주자의 얼굴</span>
+      <div class="tools">
+        <button class="control" id="zoom" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg>
+          원본 크기
+        </button>
+        <a class="control" id="save" href="originals/01-face.png" download>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          PNG 저장
+        </a>
+      </div>
+    </div>
+    <footer>
+      <span>악보 68.100초 · 왼손 B3 D4 · 오른손 B4 G♯5 · 댐퍼 페달 유지</span>
+      <a href="originals/manifest.json">촬영 정보와 검증값</a>
+    </footer>
+  </main>
+  <dialog aria-labelledby="zoom-title">
+    <div class="zoom-head">
+      <div class="switcher">
+        <button class="control" id="previous" aria-label="이전 원본">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <span id="zoom-title" aria-live="polite"></span>
+        <button class="control" id="next" aria-label="다음 원본">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </button>
+      </div>
+      <button class="control" id="close" autofocus>
+        닫기 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+      </button>
+    </div>
+    <div class="viewport" tabindex="0" role="region" aria-label="원본 이미지 스크롤 영역">
+      <img width="1920" height="1080" alt="">
+    </div>
+  </dialog>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    const items = Array.from(document.querySelectorAll('.catalog a'));
+    const dialog = $('dialog');
+    const frame = $('.stage img');
+    const viewport = $('.viewport');
+    let current = 0;
+
+    function select(index) {
+      current = (index + items.length) % items.length;
+      const link = items[current];
+      for (const item of items) item.removeAttribute('aria-current');
+      link.setAttribute('aria-current', 'true');
+      frame.src = link.href;
+      frame.alt = link.dataset.caption;
+      $('#caption').textContent = frame.alt;
+      $('#save').href = link.href;
+      if (dialog.open) zoom();
+    }
+    items.forEach((link, index) => link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      select(index);
+    }));
+    document.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      // Preserve arrow-key scrolling when viewing the full-size PNG.
+      if (!dialog.open && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        select(current + (event.key === 'ArrowLeft' ? -1 : 1));
+      } else if (/^[1-5]$/.test(event.key)) {
+        select(Number(event.key) - 1);
+      } else {
+        return;
+      }
+      if (document.activeElement?.closest('.catalog')) items[current].focus();
+    });
+    function zoom(x, y) {
+      const link = items[current];
+      if (x === undefined) [x, y] = link.dataset.focus.split(' ').map(Number);
+      const original = $('.viewport img');
+      original.src = frame.src;
+      original.alt = frame.alt;
+      $('#zoom-title').textContent = (current + 1) + ' / ' + items.length + ' · ' + link.dataset.label;
+      if (!dialog.open) dialog.showModal();
+      viewport.scrollTo(original.width * x - viewport.clientWidth / 2, original.height * y - viewport.clientHeight / 2);
+    }
+    $('.stage').addEventListener('click', event => {
+      const bounds = frame.getBoundingClientRect();
+      if (event.detail === 0) zoom();
+      else zoom((event.clientX - bounds.x) / bounds.width, (event.clientY - bounds.y) / bounds.height);
+    });
+    $('#zoom').addEventListener('click', () => zoom());
+    $('#previous').addEventListener('click', () => select(current - 1));
+    $('#next').addEventListener('click', () => select(current + 1));
+    $('#close').addEventListener('click', () => dialog.close());
+    $('.viewport img').addEventListener('click', () => dialog.close());
+  </script>
+</body>
+</html>
