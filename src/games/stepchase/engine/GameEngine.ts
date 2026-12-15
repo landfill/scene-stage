@@ -18,6 +18,7 @@ import {
   WeaponType,
 } from '../types/game';
 import { StairBuilder, MIN_STAIR_INDEX } from '../world/StairBuilder';
+import { localizeRemoteSummary, onlineMatchRewards } from './onlineRewards';
 import { SkyAndClouds } from '../world/SkyAndClouds';
 import { ProceduralCharacter, P1_PALETTE, P2_PALETTE } from '../entities/ProceduralCharacter';
 import { ChaserMob, DescenderMob } from '../entities/MobEntities';
@@ -402,16 +403,11 @@ export class GameEngine {
     this.running = false;
     this.paused = false;
 
-    const won = summary.winner === this.onlineCtx.localRole;
-    if (won) this.sound.playVictory();
+    // 방장이 보낸 역할별 보상 중 내 역할의 값을 쓴다. 원본 StepChase와 같은 규칙이다.
+    const localized = localizeRemoteSummary(summary, this.onlineCtx.localRole);
+    if (localized.won) this.sound.playVictory();
     else this.sound.playDefeat();
 
-    // 공유 로비의 원본 클라이언트와 같이 방장이 보낸 지급액을 사용한다.
-    const localized: MatchSummary = {
-      ...summary,
-      won,
-      mode: 'online_p2p',
-    };
     this.callbacks.onMatchEnd(localized);
   }
 
@@ -1858,6 +1854,7 @@ export class GameEngine {
     let distanceBonusGold = 0;
     let killBonusGold = 0;
     let timeBonusGold = 0;
+    let rewardsByRole: MatchSummary['rewardsByRole'];
 
     if (won && this.mode !== 'online_p2p') {
       distanceBonusGold = winner === 'p2' ? gapSteps * 8 : Math.max(0, targetSteps - this.p2.step) * 5;
@@ -1866,9 +1863,9 @@ export class GameEngine {
       goldEarned = rewards.baseGold + distanceBonusGold + killBonusGold + timeBonusGold;
       stonesEarned = rewards.baseStone + Math.floor(this.kills / 3);
     } else if (this.mode === 'online_p2p') {
-      killBonusGold = this.kills * rewards.perKillGold;
-      goldEarned = Math.round(rewards.baseGold * (won ? 1.15 : 0.45)) + killBonusGold;
-      stonesEarned = won ? Math.max(2, rewards.baseStone) : 1;
+      // 참가자가 자기 역할의 보상을 저장하도록 두 역할의 보상을 함께 보낸다.
+      rewardsByRole = onlineMatchRewards(rewards, winner, this.kills);
+      ({ goldEarned, stonesEarned, killBonusGold } = rewardsByRole[userRole]);
     } else {
       // Consolation reward on defeat so upgrade loop always progresses
       killBonusGold = this.kills * Math.round(rewards.perKillGold * 0.5);
@@ -1895,6 +1892,7 @@ export class GameEngine {
       killBonusGold,
       timeBonusGold,
       newlyUnlockedStage: null,
+      ...(rewardsByRole ? { rewardsByRole } : {}),
     };
 
     this.emitHud();

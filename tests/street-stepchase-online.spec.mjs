@@ -70,7 +70,7 @@ async function trackConnections(context) {
   });
 }
 
-test('STUN 대전에서 원본 보상 메시지를 쓰고 나가면 연결을 정리한다', async ({ browser, baseURL, isMobile }) => {
+for (const hostRole of ['p1', 'p2']) test(`STUN 대전(방장 ${hostRole})에서 각자 보상을 저장하고 나가면 연결을 정리한다`, async ({ browser, baseURL, isMobile }) => {
   test.skip(isMobile, '독립 브라우저 컨텍스트 두 개로 검증');
   test.setTimeout(120_000);
   const relay = localRelay();
@@ -107,7 +107,7 @@ test('STUN 대전에서 원본 보상 메시지를 쓰고 나가면 연결을 �
       expect(page.locator('#online-status-dot')).toContainText('2명', { timeout: 45_000 }),
     ));
     await host.locator('#online-nick-input').fill('로컬 검수 방');
-    await host.locator('[data-host-role="p1"]').click();
+    await host.locator(`[data-host-role="${hostRole}"]`).click();
     await host.locator('[data-action="create-online-room"]').click();
     await expect(host.locator('[data-action="cancel-online-room"]')).toBeVisible();
     const room = guest.locator('.room-item').filter({ hasText: '로컬 검수 방님의 방' });
@@ -124,21 +124,24 @@ test('STUN 대전에서 원본 보상 메시지를 쓰고 나가면 연결을 �
     await guest.keyboard.press(direction === 'straight' ? 'ArrowRight' : 'ArrowLeft');
     await expect(altitude).not.toHaveText(before);
 
-    // 방장의 P1을 하단 몹이 따라잡으면 참가한 P2가 이긴다.
-    await expect(host.locator('.result-status')).toHaveText(/대전 패배/, { timeout: 20_000 });
-    await expect(guest.locator('.result-status')).toHaveText(/대전 승리/, { timeout: 20_000 });
-    const { baseGold } = stages.find(({ id }) => id === 1).rewards;
+    // P1을 하단 몹이 따라잡으면 P2가 이긴다. 방장이 P1이면 방장이 지고, P2이면 방장이 이긴다.
+    const hostWon = hostRole === 'p2';
+    const hostStatus = hostWon ? /대전 승리/ : /대전 패배/;
+    await expect(host.locator('.result-status')).toHaveText(hostStatus, { timeout: 20_000 });
+    await expect(guest.locator('.result-status')).toHaveText(hostWon ? /대전 패배/ : /대전 승리/, { timeout: 20_000 });
+    const { baseGold, baseStone } = stages.find(({ id }) => id === 1).rewards;
     const money = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('stepchase_save_v1')));
-    // 원본 참가자는 자신의 승리 표시와 별개로 방장이 전송한 패배 보상을 저장한다.
-    const hostReward = { gold: 150 + Math.round(baseGold * 0.45), stones: 4 };
-    expect(await money(host)).toMatchObject(hostReward);
-    expect(await money(guest)).toMatchObject(hostReward);
+    // 방장이 두 역할의 보상을 함께 보내고, 각자 자기 승패에 맞는 보상을 저장한다(#72).
+    const winReward = { gold: 150 + Math.round(baseGold * 1.15), stones: 3 + Math.max(2, baseStone) };
+    const lossReward = { gold: 150 + Math.round(baseGold * 0.45), stones: 3 + 1 };
+    expect(await money(host)).toMatchObject(hostWon ? winReward : lossReward);
+    expect(await money(guest)).toMatchObject(hostWon ? lossReward : winReward);
 
     await guest.getByRole('button', { name: '거리로 나가기' }).click();
     await expect(guest.locator('#street')).toHaveAttribute('data-render', 'on');
     await expect.poll(() => trace(guest)).toMatchObject({ pending: 0, openChannels: 0 });
     await expect.poll(() => trace(host)).toMatchObject({ connected: 0, openChannels: 0 });
-    await expect(host.locator('.result-status')).toHaveText(/대전 패배/);
+    await expect(host.locator('.result-status')).toHaveText(hostStatus);
     await host.getByRole('button', { name: '공개 로비로 돌아가기' }).click();
     await expect(host.locator('.lobby-notice')).toHaveText('상대 플레이어의 연결이 끊어졌습니다.');
     await host.getByRole('button', { name: '거리로 나가기' }).click();
