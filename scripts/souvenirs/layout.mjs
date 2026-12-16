@@ -107,6 +107,7 @@ function keyboard() {
       const stem = box(V(k.x, .10986, k.front - .026 + d.length * .73 * Math.tan(tilt)),
         [d.black - .0006, .1082, .019], ebony, .00072);
       stem.rotation.x = tilt;
+      stem.name = 'stem' + k.midi;
     } else {
       const prev = pose.keys[k.midi - 22], next = pose.keys[k.midi - 20];
       const half = d.white / 2 - .00024;
@@ -126,7 +127,7 @@ function keyboard() {
           for (let j = 0; j < p.count; j++) if (p.getY(j) < .001) p.setY(j, p.getY(j) - .0014);
         }
         const part = mesh(geo, ivory);
-        if (from === 0) part.name = 'key' + k.midi;
+        part.name = (from === 0 ? 'key' : 'stem') + k.midi;
         part.position.z = k.front - (from + h - b) / Math.cos(tilt);
         part.rotation.x = tilt;
       }
@@ -170,6 +171,7 @@ function hands() {
   const { geometry, tips } = handGeometry(pose);
   mesh(geometry, skin).name = 'playing hands';
   for (const side of ['L', 'R']) {
+    const first = scene.children.length;
     const elbow = pos('fore' + side), wrist = pos('hand' + side);
     const along = wrist.clone().sub(elbow).normalize();
     const offset = x => wrist.clone().addScaledVector(along, x);
@@ -224,9 +226,12 @@ function hands() {
         const nail = surface(rows, horn);
         const coordinates = rows.flatMap((row, j) => row.flatMap((point, k) =>
           [2 * k / (row.length - 1) - 1, j / (rows.length - 1)]));
+        nail.name = 'nail' + bone;
+        nail.userData.tip = frame;
         nail.geometry.setAttribute('lateral', new T.Float32BufferAttribute(coordinates, 2));
       }
     }
+    for (const part of scene.children.slice(first)) part.userData.wrist = side;
   }
 }
 
@@ -414,6 +419,9 @@ function shoe(side) {
   const turnUp = trouser[0].map(p => p.clone().addScaledVector(axis, -.0021));
   const inner = turnUp.map(p => p.clone().lerp(ankle.clone().lerp(knee, .16), .07));
   surface([trouser[0], turnUp, inner], wool);
+  for (const part of scene.children.slice(start)) {
+    part.traverse(o => { if (o.isMesh) o.userData.shoe = side; });
+  }
 }
 
 // Rolled edge and tapered shank of a cast brass pedal, in its pivot frame.
@@ -784,12 +792,16 @@ function bench() {
 }
 
 // Sample the physical playing surface of each brass lever under the shoe.
-export function checkPedal(sample) {
+export function pedalScene(sample) {
   pose = sample;
   scene = new T.Scene();
   pedals();
   scene.updateMatrixWorld(true);
-  return measurePedals(scene);
+  return scene;
+}
+
+export function checkPedal(sample) {
+  return measurePedals(pedalScene(sample));
 }
 
 export function measurePedals(scene) {

@@ -25,7 +25,7 @@ export const takes = {
   over: [[.354, -.485, 1.602], [.061, .096, .716], 33.3, .0084],
   pedal: [[.549, .11, .083], [.044, .24, .078], 29.6, .0054],
 };
-const materials = ['hands', 'over', 'pedal', 'room', 'face', 'bust', 'profile', 'parquet', 'recital'];
+export const materials = ['hands', 'over', 'pedal', 'room', 'face', 'bust', 'profile', 'parquet', 'recital'];
 const sha = buffer => createHash('sha256').update(buffer).digest('hex');
 
 function launch(cmd, args, stdio = 'inherit') {
@@ -37,7 +37,7 @@ function launch(cmd, args, stdio = 'inherit') {
   return { child, done };
 }
 
-function encodeScene(scene, palette, textures) {
+export function encodeScene(scene, palette, textures) {
   const chunks = [];
   const u32 = (...v) => chunks.push(Buffer.from(new Uint32Array(v).buffer));
   const f32 = (...v) => chunks.push(Buffer.from(new Float32Array(v).buffer));

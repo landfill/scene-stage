@@ -320,7 +320,7 @@ function flyaway() {
   return g;
 }
 
-function fitCostume(actor, material, group) {
+export function fitCostume(actor, material, group, moving = false) {
   const pos = key => V(...actor.bones[key].p);
   const X = V(1, 0, 0), c = pos('chest');
   function tailor(rows, n, measure) {
@@ -339,7 +339,10 @@ function fitCostume(actor, material, group) {
         if (p.z > .766) {
           const [x, y] = project(p);
           const collar = x < 706 ? 766 + (x - 706) * 3.63 : 766 + (x - 706) * .84;
-          const move = max(0, collar - y) * smooth((x - 579) / 103) / scale;
+          // The lapel easement is for the shoulder only. A moving left
+          // wrist may rise in front of the collar in the portrait view.
+          const shoulderFit = moving ? (1 - smooth((sleeve - .115) / .215)) * smooth((p.z - .766) / .125) : 1;
+          const move = max(0, collar - y) * smooth((x - 579) / 103) * shoulderFit / scale;
           p.z -= .852 * move;
           p.y -= .405 * move;
         }

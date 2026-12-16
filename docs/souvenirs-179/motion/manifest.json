@@ -1,0 +1,103 @@
+{
+  "file": "la-rue-des-souvenirs.mp4",
+  "sha256": "08462fae2ea61124b86e44af9b72d4bd59c2a0fbf917f1cb1765a1784fed13db",
+  "poster": "4f2b291a1e5de51d00447248cb527a668b6f82dff13d4efa4752d1f22d736e50",
+  "posterFrame": 243,
+  "media": {
+    "bytes": 29856301,
+    "width": 1920,
+    "height": 1080,
+    "frames": 450,
+    "codec": "h264",
+    "fps": "30/1",
+    "duration": 15,
+    "audio": "aac",
+    "rate": 48000,
+    "channels": 2,
+    "audioDuration": 15
+  },
+  "exposure": {
+    "width": 1920,
+    "shutter": 165,
+    "samples": [
+      [
+        0,
+        96
+      ],
+      [
+        169,
+        64
+      ],
+      [
+        296,
+        96
+      ]
+    ]
+  },
+  "timeline": {
+    "sha256": "bd199b5101dcffc5a5d8e7409f1b591a137be23a3ecb2074b5b5b9dba525f43f",
+    "scoreStart": 65.3,
+    "playerStart": 68.5,
+    "playerEnd": 83.5,
+    "notes": 81,
+    "carried": [
+      76
+    ],
+    "pedalLifts": [
+      65.423,
+      67.445,
+      68.666,
+      71.569,
+      74.472,
+      77.375
+    ],
+    "frameTimes": [
+      {
+        "frame": 0,
+        "view": "profile",
+        "scoreTime": 65.3
+      },
+      {
+        "frame": 50,
+        "view": "hands",
+        "scoreTime": 66.96666666666667
+      },
+      {
+        "frame": 92,
+        "view": "over",
+        "scoreTime": 68.36666666666666
+      },
+      {
+        "frame": 169,
+        "view": "pedal",
+        "scoreTime": 70.93333333333334
+      },
+      {
+        "frame": 207,
+        "view": "face",
+        "scoreTime": 72.2
+      },
+      {
+        "frame": 296,
+        "view": "descant",
+        "scoreTime": 75.16666666666667
+      },
+      {
+        "frame": 359,
+        "view": "wide",
+        "scoreTime": 77.26666666666667
+      }
+    ]
+  },
+  "verification": {
+    "fingertipContacts": 1072,
+    "largestContactErrorMM": 0.000029589258213752467,
+    "smallestUnplayedClearanceMM": 0.6500173407792964,
+    "betweenFrames": 1347,
+    "smallestIntermediateClearanceMM": 0.7711216263164289,
+    "largestIntermediatePenetrationMM": 0.0003083358824757204,
+    "largestPedalErrorMM": 0.00027212273192526467,
+    "distinctFrames": 450,
+    "originalAudioCorrelation": 0.999964
+  }
+}

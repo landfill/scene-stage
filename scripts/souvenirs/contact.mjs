@@ -72,11 +72,11 @@ function refine(source) {
 }
 
 const sumSquares = v => v.reduce((s, x) => s + x * x, 0);
-function leastSquares(error) {
+function leastSquares(error, prior) {
   // 엄지 벌림, 세 관절의 굽힘과 무지구의 회전. 엄지 끝에 굽힘이 몰리지 않게 한다.
-  let a = [0, 0, 0, 0, 0], loss = error(a), lambda = .01;
+  let a = prior ?? [0, 0, 0, 0, 0], loss = error(a), lambda = .01;
   const dot = (v, w) => v.reduce((s, e, i) => s + e * w[i], 0);
-  for (let loop = 0; loop < 36; loop++) {
+  for (let loop = 0; loop < (prior ? 14 : 36); loop++) {
     const j = a.map((_, i) => {
       const b = a.slice();
       b[i] += .0001;
@@ -103,7 +103,7 @@ function leastSquares(error) {
   return a;
 }
 
-function fitThumb(pose, note, points, weights) {
+function fitThumb(pose, note, points, weights, prior, free = false) {
   const side = note.hand ? 'R' : 'L', key = pose.keys[note.midi - 21];
   const phalanges = [0, 1, 2].map(i => pose.bones['t' + i + side]);
   const pivots = phalanges.map(b => vec(b.p));
@@ -153,21 +153,29 @@ function fitThumb(pose, note, points, weights) {
     }
     return [
       ...errors, contact * 15000, stable * 1000,
+      ...(prior ? angles.map((a, i) => (a - prior[i]) * 14) : []),
       ...angles.map((a, i) => a * (i === 3 ? 8 : 1.3)),
       ...move.multiplyScalar(23 / Math.max(1, count)).toArray(),
     ];
   }
-  return apply(leastSquares(apply), true);
+  return apply(free ? prior : leastSquares(apply, prior), true);
 }
 
-export function handGeometry(pose) {
+export function handGeometry(pose, guides) {
   const { p, index, pads, weights } = refine(pose.hands);
   const rest = new Float32BufferAttribute(p.flatMap(v => v.toArray()), 3);
   const tips = {};
   for (const note of pose.held) {
     if (note.finger === 0) {
       const side = note.hand ? 'R' : 'L';
-      tips['t2' + side] = fitThumb(pose, note, p, weights[side]);
+      tips['t2' + side] = fitThumb(pose, note, p, weights[side], guides?.[side]);
+    }
+  }
+  // Let the thumb open before an attack and ease back after a release.
+  for (const side of ['L', 'R']) {
+    if (guides?.[side] && !tips['t2' + side]) {
+      const hand = Number(side === 'R');
+      tips['t2' + side] = fitThumb(pose, { hand, midi: 60 }, p, weights[side], guides[side], true);
     }
   }
   // 손끝의 압축 범위 안에서만 접촉면을 평평하게 한다.

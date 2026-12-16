@@ -12,9 +12,14 @@ const base = '/src/works/piano-recital/';
 // Three.js Y-up → 카메라 무대 Z-up. 두 좌표계 모두 +X가 높은 음 쪽이다.
 const xyz = ({ x, y, z }) => [x, -z, y];
 
-export async function snapshot(t) {
+export function snapshot(t) {
+  return withPerformance(sample => sample(t));
+}
+
+// A single rig and decoded score drive both instantaneous and timed exposures.
+export async function withPerformance(run) {
   const server = await createServer({
-    root, configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
+    root, configFile: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     appType: 'custom', optimizeDeps: { noDiscovery: true },
   });
   let player, materials;
@@ -24,12 +29,9 @@ export async function snapshot(t) {
         .map(name => server.ssrLoadModule(base + name + '.ts')));
     const raw = JSON.parse(await readFile(root + base + 'data/' + slug + '.json', 'utf8'));
     const piece = music.readPiece(raw);
-    if (!Number.isFinite(t) || t < -LEAD || t > piece.length + TAIL) throw Error('Invalid score time');
     const stage = STAGING[slug];
     const { expression } = direction.compileDirection(piece, stage);
     const release = Math.max(...piece.notes.map(n => n.t + n.d));
-    const pedal = music.visualPedalAt(piece, t, release);
-    const rest = direction.restAt(t, release, expression);
     materials = new Materials();
     player = new Pianist(stage.look, materials, piece, true, undefined, undefined, expression, stage.comic);
     player.root.position.set(-0.03, 0, 0.44);
@@ -40,11 +42,6 @@ export async function snapshot(t) {
       face = { blink, effort, release, breath, look, focus, eyes };
       setExpression(blink, effort, release, breath, look, focus, eyes);
     };
-    player.update(t, 1 / 60, rest, pedal, {
-      directed: true, ceremony: true, memoryEnding: true, reducedMotion: false, plain: false,
-    });
-    player.root.updateMatrixWorld(true);
-
     const hands = player.root.children.find(o => o.isSkinnedMesh && o.geometry.hasAttribute('uv1'));
     const { position, uv, skinWeight, skinIndex } = hands.geometry.attributes;
     const thumbs = {};
@@ -66,34 +63,47 @@ export async function snapshot(t) {
         return weights;
       });
     }
-    const vertices = Array.from({ length: position.count }, (_, i) =>
-      xyz(hands.getVertexPosition(i, new Vector3()).applyMatrix4(hands.matrixWorld)));
-    const keys = Array.from({ length: 88 }, (_, index) => {
-      const midi = index + 21;
-      const pressure = piece.reviewed ? music.keyPressure : piano.autoKeyPressure;
-      const depth = Math.max(0, ...piece.notes.filter(n => n.midi === midi).map(n => pressure(n, t)));
+    const coords = [...uv.array], indices = [...hands.geometry.index.array];
+    const notesByKey = Array.from({ length: 88 }, (_, i) => piece.notes.filter(n => n.midi === i + 21));
+    function sample(t) {
+      if (!Number.isFinite(t) || t < -LEAD || t > piece.length + TAIL) throw Error('Invalid score time');
+      const pedal = music.visualPedalAt(piece, t, release);
+      const rest = direction.restAt(t, release, expression);
+      player.update(t, 1 / 60, rest, pedal, {
+        directed: true, ceremony: true, memoryEnding: true, reducedMotion: false, plain: false,
+      });
+      player.root.updateMatrixWorld(true);
+
+      const vertices = Array.from({ length: position.count }, (_, i) =>
+        xyz(hands.getVertexPosition(i, new Vector3()).applyMatrix4(hands.matrixWorld)));
+      const keys = Array.from({ length: 88 }, (_, index) => {
+        const midi = index + 21;
+        const pressure = piece.reviewed ? music.keyPressure : piano.autoKeyPressure;
+        const depth = Math.max(0, ...notesByKey[index].map(n => pressure(n, t)));
+        return {
+          midi, x: piano.keyX(midi), black: piano.isBlack(midi), depth,
+          front: piano.keySurface(midi, 0, depth),
+          back: piano.keySurface(midi, -piano.WL, depth),
+        };
+      });
+      const bones = Object.fromEntries(hands.skeleton.bones.map(b => {
+        const basis = [0, 1, 2].map(i => xyz(new Vector3().setFromMatrixColumn(b.matrixWorld, i)));
+        return [b.name, { p: xyz(b.getWorldPosition(new Vector3())), basis }];
+      }));
       return {
-        midi, x: piano.keyX(midi), black: piano.isBlack(midi), depth,
-        front: piano.keySurface(midi, 0, depth),
-        back: piano.keySurface(midi, -piano.WL, depth),
+        slug, scoreTime: t, playerTime: t + LEAD, bar: piece.barAt(t) + 1,
+        length: piece.length, duration: LEAD + piece.length + TAIL, release,
+        notes: piece.notes.length, lifts: piece.lifts.length, pedal, damper: xyz(piano.damperTip(pedal)),
+        held: piece.notes.filter(n => n.t <= t && t < n.up), keys,
+        keyboard: {
+          white: piano.WHITE_TOP_WIDTH, length: piano.WL, black: piano.BW,
+          blackFront: -piano.BLACK_TOP_FRONT, blackTop: piano.BLACK_TOP_WIDTH,
+          blackLength: piano.BL, height: piano.KEY_TOP,
+        },
+        bones, face, hands: { vertices, thumbs, fingertip, uv: coords, indices },
       };
-    });
-    const bones = Object.fromEntries(hands.skeleton.bones.map(b => {
-      const basis = [0, 1, 2].map(i => xyz(new Vector3().setFromMatrixColumn(b.matrixWorld, i)));
-      return [b.name, { p: xyz(b.getWorldPosition(new Vector3())), basis }];
-    }));
-    return {
-      slug, scoreTime: t, playerTime: t + LEAD, bar: piece.barAt(t) + 1,
-      length: piece.length, duration: LEAD + piece.length + TAIL, release,
-      notes: piece.notes.length, lifts: piece.lifts.length, pedal, damper: xyz(piano.damperTip(pedal)),
-      held: piece.notes.filter(n => n.t <= t && t < n.up), keys,
-      keyboard: {
-        white: piano.WHITE_TOP_WIDTH, length: piano.WL, black: piano.BW,
-        blackFront: -piano.BLACK_TOP_FRONT, blackTop: piano.BLACK_TOP_WIDTH,
-        blackLength: piano.BL, height: piano.KEY_TOP,
-      },
-      bones, face, hands: { vertices, thumbs, fingertip, uv: [...uv.array], indices: [...hands.geometry.index.array] },
-    };
+    }
+    return await run(sample, piece, hands);
   } finally {
     player?.dispose();
     materials?.dispose();
