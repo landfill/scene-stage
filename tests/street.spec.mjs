@@ -584,13 +584,12 @@ async function expectEndedBar(page, label) {
   const venue = page.locator('#venue');
   const bar = venue.locator('.v-bar');
   await expect(bar).toBeVisible();
-  // 크기가 바뀐 뒤 조작 줄 높이가 글줄 자리에 반영될 때까지
-  await expect
-    .poll(async () => {
-      const [b, l] = await Promise.all([bar.boundingBox(), venue.locator('.v-over-line').boundingBox()]);
-      return !!b && !!l && l.y + l.height <= b.y;
-    }, { message: `${label} 끝 화면 글줄이 조작 줄 위에` })
-    .toBe(true);
+  // 화면 회전 중에는 같은 프레임의 두 위치를 비교한다. 소프트웨어 렌더링에서도 크기 변경을 기다린다.
+  await expect.poll(() => venue.evaluate(el => {
+    const bar = el.querySelector('.v-bar').getBoundingClientRect();
+    const line = el.querySelector('.v-over-line').getBoundingClientRect();
+    return bar.height > 0 && line.height > 0 && line.bottom <= bar.top;
+  }), { message: `${label} 끝 화면 글줄이 조작 줄 위에`, timeout: 25_000 }).toBe(true);
   await expect(venue.getByRole('button', { name: '나가기', exact: true })).toHaveCount(1);
   await expect(venue.getByRole('button', { name: '다시 보기', exact: true })).toHaveCount(1);
   await expect(venue.getByRole('button', { name: '재생', exact: true })).toHaveCount(0);

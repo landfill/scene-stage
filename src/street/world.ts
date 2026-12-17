@@ -1050,12 +1050,13 @@ export class StreetWorld {
     // 앞 프레임이 끝나지 않았으면 이번 그리기만 건너뛴다. 이동과 소리는 계속 갱신한다.
     const gl = this.autoSoftware ? this.renderer.getContext() as WebGL2RenderingContext : null;
     if (gl && this.frameFence) {
-      if (gl.clientWaitSync(this.frameFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+      if (gl.clientWaitSync(this.frameFence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
       gl.deleteSync(this.frameFence);
       this.frameFence = null;
     }
     if (this.mirror && !this.room) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
     this.composer.render();
     if (gl) this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    return true;
   }
 }

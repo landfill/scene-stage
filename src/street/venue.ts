@@ -212,6 +212,8 @@ export class VenueRoom {
   private probe: CanvasRenderingContext2D | null = null;
   /** 작품 화면의 평균색(0..1). 읽을 캔버스가 없거나 비었으면 null */
   sample() {
+    // 끝 화면에서는 작품이 가려진다. 마지막 조명 색을 두고 캔버스를 다시 읽지 않는다.
+    if (this.phase === 'ended') return null;
     const c = this.el.querySelector<HTMLCanvasElement>('.v-host canvas');
     if (!c || !c.width || !c.height) return null;
     this.probe ??= Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true });

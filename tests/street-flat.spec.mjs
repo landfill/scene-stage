@@ -76,3 +76,31 @@ test('빠르게 준비되는 2D 거리에서도 불이 켜지고 도중에 작�
   await page.keyboard.press('Escape');
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'front');
 });
+
+test('다음 곡까지 감상한 뒤 나가기 한 번으로 두 곡의 기록을 남기고 거리로 돌아온다', async ({ page }) => {
+  test.setTimeout(100_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/works/after-the-rain-corridor');
+  await page.locator('#enter').click();
+  const room = page.locator('#venue');
+  const finish = async () => {
+    await expect(room).toHaveAttribute('data-phase', 'playing', { timeout: 35_000 });
+    await room.locator('.v-seek').evaluate(slider => {
+      slider.value = String(Number(slider.max) - 1);
+      slider.dispatchEvent(new Event('input'));
+      slider.dispatchEvent(new Event('change'));
+    });
+    await expect(room).toHaveAttribute('data-phase', 'ended', { timeout: 10_000 });
+  };
+  await finish();
+  await room.locator('.v-next').click();
+  await expect(page).toHaveURL('/works/la-rue-des-souvenirs/play');
+  await finish();
+  await room.locator('.v-exit').click();
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('#back')).toBeHidden();
+  const records = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-rental') || '{}'));
+  expect(records['after-the-rain-corridor']).toHaveLength(1);
+  expect(records['la-rue-des-souvenirs']).toHaveLength(1);
+});

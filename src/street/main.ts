@@ -206,6 +206,7 @@ const room = new VenueRoom($('#venue'), {
   reduced,
   onExit: destination => destination === 'street' ? exitToStreet() : leaveVenue('front'),
   onPhase: (p) => {
+    roomStill = false;
     world?.room?.setPhase(p);
     if (p === 'error') stopRoomHush(enterToken);
   },
@@ -459,7 +460,7 @@ function frame(now: number) {
   last = now;
   if (mode === 'venue') {
     // 방의 움직임(걸어 들어감, 조명, 막)은 실제 시간을 따른다: 느린 기기에서도 같은 길이로 끝난다
-    if (world.inRoom) roomFrame(now, Math.min(0.25, raw));
+    if (world.inRoom && !roomStill) roomFrame(now, room.endedSlug ? raw : Math.min(0.25, raw));
     return;
   }
   if (mode === 'street' || mode === 'front') walk(dt);
@@ -514,6 +515,7 @@ function frame(now: number) {
 // 작품 화면의 색과 소리 크기를 0.2초마다 읽어 스크린 빛으로 넘기고, 작품 화면을 방 스크린 자리에 맞춘다.
 let roomDrawAt = 0;
 let roomSampleAt = 0;
+let roomStill = false;
 function roomFrame(now: number, dt: number) {
   const r = world.room!;
   if (now - roomSampleAt > 200) {
@@ -521,9 +523,11 @@ function roomFrame(now: number, dt: number) {
     r.setScreen(room.sample(), room.level());
   }
   const busy = r.update(dt);
-  if (busy || now - roomDrawAt >= (world.high ? 50 : 100)) {
+  // 마지막 조명과 막까지 그린 뒤에는 다시 재생하거나 화면 크기를 바꿀 때까지 그대로 둔다.
+  const finalFrame = !!room.endedSlug && !busy;
+  if (busy || finalFrame || now - roomDrawAt >= (world.high ? 50 : 100)) {
     roomDrawAt = now;
-    world.render();
+    roomStill = world.render() && finalFrame;
   }
   room.placeFrame(world.roomRect(innerWidth, innerHeight));
 }
@@ -1907,6 +1911,7 @@ let hintTimer = 0;
 function resize() {
   if (!world) return;
   world.resize(innerWidth, innerHeight);
+  roomStill = false;
   redraw = true; // 프로그램을 연 상태에서도 캔버스 크기가 바뀌면 다시 그린다
   if (mode === 'front' && at && chosen && !travel) standAt(inspect(at, chosen));
   place();
