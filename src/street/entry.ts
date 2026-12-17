@@ -13,7 +13,13 @@ import './fonts';
 import { loading } from './loading';
 
 perf.start('bundle');
-import('./main').catch((err) => {
+// 실제 거리에서 쓸 캔버스로 한 번만 확인한다. WebGL을 쓸 수 없으면 Three.js 없이 시작한다.
+export const streetCanvas = document.createElement('canvas');
+streetCanvas.id = 'view';
+streetCanvas.className = 'view';
+streetCanvas.setAttribute('aria-hidden', 'true');
+const accelerated = streetCanvas.getContext('webgl2', { powerPreference: 'high-performance', alpha: true, stencil: false });
+(accelerated ? import('./main') : import('./flat')).catch((err) => {
   console.error(err);
   loading.fail('거리를 불러오지 못했습니다. 새로고침해 주세요.');
 });

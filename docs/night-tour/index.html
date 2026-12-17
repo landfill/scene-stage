@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>아트스트리트 · 다섯 장면의 전과 후</title>
+<style>
+*{box-sizing:border-box} :root{background:#101017;color:#fff5e6;--gold:#ffdc9e;font:16px/1.6 system-ui,sans-serif;color-scheme:dark} body{margin:0;background:radial-gradient(ellipse at 24% 2%,#34273877,transparent 65%);min-height:100svh} main{width:min(94%,1780px);margin:auto;padding:clamp(18px,4vh,48px) 0} header,footer,.bar,.brand,nav{display:flex;align-items:center} header,footer,.bar{justify-content:space-between;gap:14px}
+header{padding-bottom:clamp(14px,3vh,32px);border-bottom:1px solid #fff2}
+.brand{font:italic 28px Georgia,serif;gap:12px}.brand svg{height:39px;color:var(--gold)}
+a,button{color:inherit;cursor:pointer;font:inherit;text-decoration:none;border:none;background:none}
+a{color:var(--gold);font-size:15px;border:1px solid #ffdc9e66;padding:9px 20px;border-radius:30px}a:hover{background:#ffdc9e22}button:hover{color:white}
+h1{font:500 clamp(24px,2.3vw,39px)/1.3 serif;margin:0;letter-spacing:-.04em}p{margin:.8em 0;color:#c1bbca;word-break:keep-all}
+.grid{display:grid;grid-template-columns:1fr clamp(240px,22vw,365px);gap:4vw;align-items:center;margin-top:clamp(20px,3.5vh,55px)}
+figure{margin:0;min-width:0} .plate{position:relative;margin:auto;background:#0a0a11;--pos:0%;max-width:106vh;aspect-ratio:16/9;isolation:isolate;box-shadow:0 16px 80px #0005;border:1px solid #fff2;overflow:hidden}
+.plate img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+.plate #before{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+.plate i{position:absolute;top:0;left:var(--pos);height:100%;width:2px;background:#ffe1ae;pointer-events:none}
+.plate i:after{content:'‹  ›';font:24px/40px system-ui;white-space:pre;text-align:center;color:#281f22;background:var(--gold);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%}
+.plate input{cursor:ew-resize;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
+.plate:focus-within{outline:2px solid var(--gold);outline-offset:4px}
+.bar{max-width:106vh;margin:15px auto 0}.bar button{font-size:15px;line-height:42px;padding:0 14px;border-radius:24px;border:1px solid #fff2}.bar button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}.bar .slide{padding:0;color:#c1bbca;border:0;font-size:14px}
+.plate.both{display:flex;justify-content:space-evenly;align-items:center;gap:12px;aspect-ratio:auto;background:none;box-shadow:none;border:0}
+.both img,.both #before{clip-path:none;position:static;height:min(62vh,844px);max-width:46%;width:auto;object-fit:contain}
+.both #before{order:-1}.both input,.both i,.both+.bar .slide{display:none}
+.both+.bar{justify-content:space-around}.both+.bar button{border:0;color:#fff5e6;cursor:default}
+nav{flex-direction:column;align-items:stretch;margin-top:clamp(14px,3vh,40px)}
+nav button{display:flex;align-items:center;gap:20px;padding:clamp(9px,1.85vh,24px) 6px;border-top:1px solid #fff2;text-align:left;color:#ada7b5;font-size:clamp(16px,1.3vw,22px)}
+nav button small{font:italic 18px Georgia,serif}nav [aria-current=true]{color:var(--gold)}nav [aria-current=true]:after{content:'✦';margin-left:auto;font-size:.8em}
+footer{border-top:1px solid #fff2;margin-top:clamp(18px,3vh,55px);padding-top:18px;color:#e9dfce;font-size:15px;word-break:keep-all}
+footer span{font:italic 16px Georgia,serif;color:#c0b8c9;white-space:nowrap}
+@media(max-width:920px){.grid{display:flex;flex-direction:column-reverse;gap:16px;align-items:stretch;margin-top:20px}nav{flex-direction:row;flex-wrap:wrap;margin:14px 0 0;gap:4px}nav button{border:0;flex-shrink:0;font-size:15px;padding:6px 10px;border-radius:18px}nav [aria-current=true]{background:#ffda9b19}nav small,nav [aria-current=true]:after,footer span{display:none}p{font-size:14px;margin:.5em 0}a{font-size:14px;padding:7px 12px}.bar button{font-size:13px;padding:0 12px}.bar .slide{font-size:12px}.brand{font-size:22px;gap:8px}.brand svg{height:32px}.bar{gap:4px}.both img,.both #before{height:auto;max-height:65vh}.plate{max-width:100%}footer{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 39V21a18 18 0 0 1 36 0v18zM8 39V21a14 14 0 0 1 28 0v18M12 39V21a10 10 0 0 1 7-10M1 42h42M17 36h14v-5H17z"/><path d="m25 8 1.8 6.2L33 16l-6.2 1.8L25 24l-1.8-6.2L17 16l6.2-1.8z" fill="currentColor"/></svg>Scene Stage</div>
+<a href="/" id="live" hidden>거리로 들어가기 &nbsp; ↗</a>
+</header>
+<div class="grid">
+<figure>
+  <div class="plate">
+    <img id="after" alt=""><img id="before" alt=""><i hidden></i>
+    <input type="range" min="0" max="100" value="0" aria-label="이전 화면이 차지하는 비율">
+  </div>
+  <figcaption class="bar"><button id="old">이전 화면</button><button class="slide">← &nbsp; 밀어서 비교하기 &nbsp; →</button><button id="fresh">새 화면</button></figcaption>
+</figure>
+<section>
+  <h1>다섯 장면의 전과 후</h1>
+  <p>거리에서 시작해 공연장과 가게를 거쳐 두 게임을 둘러보세요.</p>
+  <nav aria-label="비교할 장면"></nav>
+</section>
+</div>
+<footer><div role="status"></div><span>Scene Stage &nbsp; / &nbsp; Night Tour</span></footer>
+</main>
+<script>
+const chapters=[
+  ['street','아트스트리트','달빛 아래 피아노홀이 정면에 보입니다. 거리 풍경을 불러오는 동안에도 다섯 건물에서 작품을 골라 둘 수 있습니다.'],
+  ['piano','88번가 피아노홀','〈비가 그친 복도〉 19.7초. 피아노 뚜껑에 비친 연주자와 창문 빛이 닿은 나무 바닥을 살펴보세요.'],
+  ['video','비디오 가게','TV 아래에서 채널을 돌리고 바로 재생해 보세요. 검색하거나 정렬해도 해당 테이프의 표지가 앞에 나옵니다.'],
+  ['holdem','52번가 카드룸','같은 크기의 휴대폰입니다. 패와 팟을 보면서 곧장 행동을 고를 수 있도록 배치하고 복기 노트를 아래에 접어 두었습니다.'],
+  ['stairs','StepChase','플레이어의 발과 다음 계단을 한눈에 볼 수 있습니다. 첫 연습에서는 불이 들어오는 버튼을 따라 여섯 칸을 올라 보세요.']
+];
+const get=s=>document.querySelector(s);
+const nav=get('nav'), plate=get('.plate'), slide=get('input'), line=get('i'), old=get('#old'), fresh=get('#fresh');
+function move(v){
+  slide.value=v;
+  plate.style.setProperty('--pos',v+'%');
+  line.hidden=v===0||v===100;
+  old.setAttribute('aria-pressed',v===100);
+  fresh.setAttribute('aria-pressed',v===0);
+  slide.setAttribute('aria-valuetext','이전 화면 '+v+'%, 새 화면 '+(100-v)+'%');
+}
+function show(index){
+  const [key,name,note]=chapters[index];
+  const pair=key==='holdem';
+  plate.classList.toggle('both',pair);
+  plate.style.aspectRatio=pair?'auto':key==='stairs'?'16 / 10':'16 / 9';
+  old.disabled=fresh.disabled=pair;
+  get('#after').src=key+'-b.webp';get('#after').alt=name+' 새 화면';
+  get('#before').src=key+'-a.webp';get('#before').alt=name+' 이전 화면';
+  get('[role=status]').textContent=note;
+  [...nav.children].forEach((button,n)=>button.setAttribute('aria-current',n===index));
+  move(0);
+}
+chapters.forEach(([,name],i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<small>0'+(i+1)+'</small>'+name;
+  b.onclick=()=>show(i); nav.append(b);
+});
+slide.oninput=()=>move(+slide.value);
+old.onclick=()=>move(100); fresh.onclick=()=>move(0);
+get('.slide').onclick=()=>{move(50);slide.focus()};
+if(location.pathname.startsWith('/tour/'))get('#live').hidden=false;
+show(0);
+</script>
+</body>
+</html>

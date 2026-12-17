@@ -10,6 +10,7 @@
    · 낭독 순서·자동 넘김·입력·렌더 루프는 아카이브 재생기(../index.ts)의 시간표가 맡는다. 여기서는
      넘기기(go), 한 장면으로 바로 놓기(snap), 한 줄 읽기(say), 한 프레임 진행(tick)만 내준다. */
 import * as THREE from 'three-r128';
+import { drawBook } from './canvas.js';
 import { W, H, TAU, REDUCED, clamp, ease, easeBack, rng, mk, grainCv, D, finishPaper } from './paper.js';
 import { SC } from './scenes.js';
 import { EN, UI } from './i18n.js';
@@ -29,16 +30,18 @@ export function createBook(root, opt) {
      Three.js 무대
      ========================================================= */
   const canvas = $('.wai-gl');
-  let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' }); }
-  catch(e){ throw new Error('이 브라우저에서는 입체 장면을 그릴 수 없어요 (WebGL 필요)'); }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
+  const context = canvas.getContext('webgl2', { antialias:true, powerPreference:'high-performance' });
+  const renderer = context ? new THREE.WebGLRenderer({ canvas, context, antialias:true, powerPreference:'high-performance' }) : null;
+  if(renderer){
+    renderer.setPixelRatio(ratio);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+  const ANISO = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   const MOBILE = Math.min(innerWidth, innerHeight) < 600;
 
   const scene = new THREE.Scene();
@@ -131,7 +134,7 @@ export function createBook(root, opt) {
     for(let i = 0; i < NP; i++){ pp[i * 3] = (r() - .5) * 11.5; pp[i * 3 + 1] = r() * 7; pp[i * 3 + 2] = -3.6 + r() * 6.8; sd[i * 3] = r(); sd[i * 3 + 1] = r(); sd[i * 3 + 2] = r(); }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pGeo.setAttribute('seed', new THREE.BufferAttribute(sd, 3)); }
   const pMat = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-    uniforms:{ uTime:{ value:0 }, uOff:{ value:0 }, uColor:{ value:new THREE.Color('#ffe8c0') }, uSize:{ value:4 }, uWob:{ value:.4 }, uOp:{ value:.4 }, uPR:{ value:renderer.getPixelRatio() } },
+    uniforms:{ uTime:{ value:0 }, uOff:{ value:0 }, uColor:{ value:new THREE.Color('#ffe8c0') }, uSize:{ value:4 }, uWob:{ value:.4 }, uOp:{ value:.4 }, uPR:{ value:ratio } },
     vertexShader:`attribute vec3 seed; uniform float uTime,uOff,uSize,uWob,uOp,uPR; varying float vA;
       void main(){ vec3 p=position; float hh=7.0; p.y=mod(position.y+uOff*(0.6+seed.x*0.8),hh);
         p.x+=sin(uTime*0.3*(0.5+seed.y)+seed.z*6.283)*uWob; p.z+=cos(uTime*0.25*(0.5+seed.x)+seed.z*6.283)*uWob;
@@ -346,7 +349,9 @@ export function createBook(root, opt) {
     cam.lookAt(camTgt);
     scene.fog.near = camDist - 2 + 4 * LK.fog; scene.fog.far = camDist + 30 * LK.fog;
   }
-  function resize(){ const w = vw(), h = vh(); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); pMat.uniforms.uPR.value = renderer.getPixelRatio(); }
+  function resize(){ const w = vw(), h = vh(); if(renderer) renderer.setSize(w, h, false);
+    else { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
+    cam.aspect = w / h; cam.updateProjectionMatrix(); pMat.uniforms.uPR.value = ratio; }
   const onMove = e => { if(e.pointerType === 'mouse'){ const r = root.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / Math.max(1, r.width) * 2 - 1; mouse.y = (e.clientY - r.top) / Math.max(1, r.height) * 2 - 1; } };
   root.addEventListener('pointermove', onMove);
 
@@ -599,6 +604,10 @@ export function createBook(root, opt) {
     updateLook(dt); updateCamera(dt, T, false);
     pMat.uniforms.uTime.value = T;
   }
+  function render(){
+    if(renderer) renderer.render(scene, cam);
+    else drawBook(canvas, cam, { book, pageL, pageR, coverBoard, coverHinge, coverTex, leafF, leafB, objs, LK, T });
+  }
   async function boot(){
     applyTexts();
     const sample = SC.map(s => s.title + s.line).join('') + '제장끝사랑을배운아이입체그림책열네개의장면영화에바치는헌정「」()·—0123456789';
@@ -616,7 +625,7 @@ export function createBook(root, opt) {
     setMap(coverTopMat, coverTex); setMap(pageMatR, spreadOf(0).R);
     setLeaf(0, 0); showLeaf(false); setCover(0);
     updateLook(1); updateCamera(0, 0, true);
-    renderer.render(scene, cam);
+    render();
     ui.loading.classList.add('gone');
     later(() => ensure(1), 600);
   }
@@ -624,7 +633,7 @@ export function createBook(root, opt) {
   return {
     ready: boot(),
     tick(dt, silent){ quiet = !!silent; tick(dt); quiet = false; },
-    render(){ if(!disposed) renderer.render(scene, cam); },
+    render(){ if(!disposed) render(); },
     resize(){ if(!disposed && coverTex){ resize(); updateCamera(0, T, true); } },
     go, snap,
     busy: () => ST.busy,
@@ -663,8 +672,8 @@ export function createBook(root, opt) {
         const ms = Array.isArray(n.material) ? n.material : n.material ? [n.material] : [];
         ms.forEach(m => { if(m.map) m.map.dispose(); m.dispose(); }); });
       glowTex.dispose(); beamTex.dispose(); endpaperTex.dispose(); leafBackGeo.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
+      renderer?.dispose();
+      renderer?.forceContextLoss();
     }
   };
 }

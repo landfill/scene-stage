@@ -6,7 +6,7 @@
 import { clock, escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, PYLON, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
 import { ScenePicker } from './scene-picker';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
@@ -17,6 +17,9 @@ import { wake } from '../room/sound';
 import { lastStamp, watchedMap, watchedText } from '../room/rental';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
+import { streetCanvas as view } from './entry';
+import { program, type Choice } from './program';
+import { icon } from './marquees';
 import { perf } from './perf';
 import { StreetSpeech, speechLines, speechPreview } from './speech';
 import type { Quad } from './district';
@@ -63,7 +66,6 @@ const watchedNote = (slug: string) => {
 // ── 화면 뼈대 ─────────────────────────────────────────────────
 document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" data-mode="loading" data-render="off" inert aria-labelledby="street-title" aria-describedby="street-desc">
-  <canvas class="view" id="view" aria-hidden="true"></canvas>
   <h1 class="sr" id="street-title">아트스트리트 — 피아노홀·재즈바·극장·카드룸·갤러리</h1>
   <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다. 건물 앞에서는 대괄호 키나 이전·다음 작품 버튼으로 다른 작품을 고릅니다.</p>
   <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
@@ -71,7 +73,6 @@ document.querySelector('#app')!.innerHTML = `
   <div class="spots" id="venues">
     ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
-  <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
   <!-- 휴대폰에서 판의 글자·지도 자리를 눌러도 크게 펼친다(줄 버튼이 위에 겹친다). 키보드·화면 낭독기는 아래 표지판 줄로 다닌다 -->
   <div class="spots"><button class="spot sign-open" id="sign-open" tabindex="-1" aria-hidden="true" hidden></button></div>
   <nav class="spots" id="sign" aria-label="표지판">
@@ -90,6 +91,8 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
+  <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
+  <aside class="sign-caption" hidden aria-hidden="true"></aside>
   <section class="front" id="front" aria-labelledby="front-title">
     <h2 class="sr" id="front-title"></h2>
     <div class="spots" id="poster-spots" role="group" aria-label="포스터">
@@ -120,14 +123,10 @@ document.querySelector('#app')!.innerHTML = `
       <button class="poster-step" id="poster-next" aria-keyshortcuts="]" hidden><span class="sr">다음 작품</span><span aria-hidden="true">›</span></button>
     </div>
     <article class="sr" id="bill" aria-live="polite"></article>
-    <button class="back" id="back">거리로 돌아가기</button>
+    <button class="back" id="back">${icon('back')}거리로 돌아가기</button>
   </section>
   <div class="street-speech" id="street-speech" hidden><p></p></div>
   <p class="sr" id="speech-live" aria-live="polite" aria-atomic="true"></p>
-  <div class="hud">
-    <span class="mark">아트스트리트 <i>·</i> 88번가의 밤</span>
-    <button class="sound" id="sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span class="sr">소리</span></button>
-  </div>
   <p class="hint" id="hint" aria-hidden="true"></p>
   <div class="curtain" id="curtain" aria-hidden="true"></div>
   <p class="sr" id="announce" aria-live="polite" aria-atomic="true"></p>
@@ -145,7 +144,7 @@ for (const el of [root, $('#venue')])
   el.addEventListener('scroll', () => {
     if (el.scrollLeft || el.scrollTop) el.scrollTo(0, 0);
   });
-const view = $<HTMLCanvasElement>('#view');
+root.prepend(view);
 const curtain = $('#curtain');
 const hint = $('#hint');
 const bill = $('#bill');
@@ -173,7 +172,10 @@ let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
   if (m !== 'front') frontScenes.close();
-  if (root.dataset.ready) root.dataset.mode = m;
+  if (root.dataset.ready) {
+    root.dataset.mode = m;
+    program.mode(m, m === 'travel' && !!travel && !travel.free && !stepping());
+  }
   if (m === 'venue' || m === 'arcade') world.clearAfterglow();
   if (m === 'front' || m === 'venue' || m === 'arcade') speech?.clear(performance.now() / 1000);
 };
@@ -272,9 +274,10 @@ let chosen: Work | null = null; // 고른 포스터
 /** 장면 시각 링크(/works/{slug}/play?t=95)로 들어왔을 때: 그 작품에 처음 들어갈 때 이 시각부터 튼다(#123) */
 let sceneLink: { slug: string; t: number } | null = null;
 const startPose = () => {
-  // 세로 화면은 안내판이 시야에 들도록 그쪽으로 고개를 돌린다
-  const narrow = innerWidth / innerHeight < 0.8;
-  return { x: START.x, z: START.z, yaw: narrow ? yawToward(PYLON.x - START.x, PYLON.z - START.z) * 0.85 : START.yaw, pitch: START.pitch };
+  // 차양 아래에서 극장과 공연장을 함께 본다. 좁은 화면은 왼쪽으로 한 걸음 옮겨 안내판까지 담는다.
+  return innerWidth / innerHeight <= 0.8
+    ? { x: -0.95, z: 16.4, yaw: 0.026, pitch: 0.06 }
+    : { x: 0.25, z: 16.4, yaw: 0, pitch: 0.09 };
 };
 
 // ── 시작 ─────────────────────────────────────────────────────
@@ -352,7 +355,6 @@ async function boot() {
         });
       })
     : null;
-  start();
   // 기준 화면은 작품 표지가 모두 온 뒤에 찍는다(거리는 표지를 기다리지 않고 지어진다, #99)
   if (shot) void world.coversReady.then(() => requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.shot = 'ready'))));
   else showHint(at ? (at.game ? 'cafe' : 'front') : 'street');
@@ -368,16 +370,21 @@ async function boot() {
   root.inert = false;
   root.dataset.mode = mode;
   root.dataset.ready = '1';
+  if (!document.hidden) start();
+  program.mode(mode);
+  if (atCabinet || speechKind || forcedGhost) program.compact();
+  program.ready(openChoice, skipTravel, () => { sound.wake(); sound.toggle(); });
+
 }
 
 /** 기준 화면(?shot=이름): 고친 전후를 같은 크롭으로 비교한다 */
 const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }> = {
   'jazz-front':
-    innerWidth / innerHeight < 0.8
+    innerWidth / innerHeight <= 0.8
       ? { x: -0.6, z: -13.6, yaw: yawToward(-17.6, 1.6), pitch: 0.12 }
       : { x: -7.8, z: -12, yaw: Math.PI / 2, pitch: 0.15 },
   'jazz-yard':
-    innerWidth / innerHeight < 0.8
+    innerWidth / innerHeight <= 0.8
       ? { x: 2, z: -16.7, yaw: yawToward(-17.8, 4.7), pitch: 0.015 }
       : { x: -7.8, z: -14.8, yaw: yawToward(-8, 2.8), pitch: 0.015 },
   'jazz-list': BAR_BOARD_POSE,
@@ -392,15 +399,15 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
   stands: { x: 4.2, z: -16.8, yaw: yawToward(-1.6, -6), pitch: -0.04 },
   // 입간판 판을 바로 앞에서 읽는 자리: 88번가 피아노홀 둘을 함께, 12번가 재즈바는 하나씩(HALL_STANDS·BAR_STANDS 앞)
   'stand-hall':
-    innerWidth / innerHeight < 0.8
+    innerWidth / innerHeight <= 0.8
       ? { x: 1.66, z: -20.03, yaw: yawToward(0.252, -0.968), pitch: -0.137 }
       : { x: 1.835, z: -20.71, yaw: yawToward(0.252, -0.968), pitch: -0.17 },
   'stand-bar-0':
-    innerWidth / innerHeight < 0.8
+    innerWidth / innerHeight <= 0.8
       ? { x: -13.44, z: -8.62, yaw: yawToward(-0.984, 0.177), pitch: -0.19 }
       : { x: -13.83, z: -8.55, yaw: yawToward(-0.984, 0.177), pitch: -0.228 },
   'stand-bar-1':
-    innerWidth / innerHeight < 0.8
+    innerWidth / innerHeight <= 0.8
       ? { x: -13.44, z: -15.38, yaw: yawToward(-0.984, -0.177), pitch: -0.19 }
       : { x: -13.83, z: -15.45, yaw: yawToward(-0.984, -0.177), pitch: -0.228 },
   cinema: { x: -2.5, z: 14, yaw: yawToward(7.9, -7), pitch: 0.05 },
@@ -437,8 +444,13 @@ function stop() {
 }
 document.addEventListener('visibilitychange', () => (document.hidden ? stop() : ((mode !== 'venue' || world?.inRoom) && mode !== 'loading' && start())));
 
+let redraw = false;
 function frame(now: number) {
-  if (mode === 'arcade') return;
+  if (mode === 'arcade' || ((program.open || !sheet.hidden) && root.dataset.ready && !redraw)) {
+    last = now;
+    return;
+  }
+  redraw = false;
   // rAF 시각은 그 프레임이 시작한 때라, 무거운 첫 프레임(셰이더 미리 컴파일) 뒤에 오면 앞서 잰 시각보다 이를 수 있다.
   // 음수를 그대로 두면 걷는 사람이 한 프레임에 몇 초 거꾸로 걸어 건물 앞 시야 안으로 들어선다(#125)
   const raw = Math.max(0, (now - last) / 1000) || 0;
@@ -450,7 +462,15 @@ function frame(now: number) {
     return;
   }
   if (mode === 'street' || mode === 'front') walk(dt);
-  if (mode === 'travel') travelStep(dt);
+  // 느린 기기에서도 목적지까지 걸리는 시간을 일정하게 유지하고 모서리를 건너뛰지 않는다.
+  if (mode === 'travel') {
+    let left = Math.min(raw, 0.5);
+    while (left > 0 && travel) {
+      const step = Math.min(left, 0.05);
+      travelStep(step);
+      left -= step;
+    }
+  }
   // 옮겨 서다 멈춘 속도는 곧바로 이어 가는 다음 포스터 고르기에만 쓴다
   else if (glideVel.x || glideVel.z || glideVel.yaw) Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
   const cam = world.camera;
@@ -567,7 +587,7 @@ function stepSound(v: number, dt: number) {
 let wheelV = 0;
 let yawFling = 0;
 addEventListener('keydown', (ev) => {
-  if (root.inert || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
+  if (program.open || root.inert || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
   sound.wake();
   const k = ev.key;
   const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'W', 'A', 'S', 'D', 'Q', 'E', 'Shift'];
@@ -581,6 +601,7 @@ addEventListener('keydown', (ev) => {
     return;
   }
   if (moveKeys.includes(k) && (mode === 'street' || mode === 'front')) {
+    if (mode === 'street') program.compact();
     keys.add(k);
     if (k.startsWith('Arrow')) ev.preventDefault();
   }
@@ -596,6 +617,7 @@ view.addEventListener(
   (ev) => {
     if (mode !== 'street' && mode !== 'front') return;
     ev.preventDefault();
+    if (mode === 'street') program.compact();
     const d = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
     wheelV = clamp(wheelV - d * 0.0016, -0.5, 0.5);
   },
@@ -621,6 +643,7 @@ root.addEventListener('pointermove', (ev) => {
     if (!drag.moved && Math.hypot(dx, dy) > (ev.pointerType === 'touch' ? 9 : 5)) {
       drag.moved = true;
       dragging = true;
+      if (mode === 'street') program.compact();
       root.classList.add('dragging');
       try {
         root.setPointerCapture(ev.pointerId);
@@ -808,6 +831,14 @@ function goTo(to: Pose, done: () => void, free = false, sameFront = false) {
   rig.vx = rig.vz = 0;
   setMode('travel');
 }
+function skipTravel() {
+  const tr = travel;
+  if (!tr || mode !== 'travel' || tr.free) return;
+  travel = null;
+  standAt(tr.to);
+  rig.vx = rig.vz = rig.bob = 0;
+  tr.done();
+}
 function cancelTravel() {
   // 미끄러지던 속도(glideVel)는 남긴다: 곧바로 다음 포스터로 이어 가면 그 속도에서 출발한다
   if (!travel?.glide) Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
@@ -893,6 +924,29 @@ function selectAt(v: Venue, w: Work | null) {
   root.dataset.at = v.id;
   $('#front-title').textContent = `${v.name} 앞`;
   select(w, false);
+}
+
+// 프로그램에서 작품을 고른 경우에는 긴 이동 없이 입장한다. 나올 때는 그 포스터 앞이다.
+function openChoice(choice: Choice) {
+  if (mode !== 'street' && mode !== 'front') return;
+  keys.clear();
+  rig.vx = rig.vz = rig.turn = wheelV = yawFling = 0;
+  if (choice.walk) return pick(choice.venue);
+  if (choice.slug === 'stepchase') {
+    activeCabinet = at?.id ?? 'cinema';
+    if (!at) standAt(CABINET_POSES[activeCabinet]);
+    enterArcade();
+    return;
+  }
+  const v = venueById(choice.venue)!;
+  const w = bySlug(choice.slug) ?? null;
+  if (!w && !v.game) return;
+  if (at) history.replaceState(history.state, '', frontUrl(v, w));
+  else history.pushState({ street: 'front' }, '', frontUrl(v, w));
+  selectAt(v, w);
+  standAt(w ? inspect(v, w) : overview(v));
+  setMode('front');
+  enter();
 }
 
 /**
@@ -1157,6 +1211,7 @@ function leaveFront(back: boolean, keep = false) {
   world.setSelected(null);
   if (mode === 'travel') travel = null;
   setMode('street');
+  program.compact();
   if (back) {
     const p = onFacade(v, 0, v.stand + 3);
     goTo({ x: p.x, z: p.z, yaw: facingYaw(v), pitch: 0.04 }, () => {
@@ -1440,10 +1495,12 @@ function leaveArcade(fromHistory = false) {
   arcade.replaceChildren();
   root.inert = false;
   sound.pause(false);
-  setMode('street');
+  setMode(at ? 'front' : 'street');
+  program.compact();
   if (!document.hidden) start();
   frame(performance.now());
-  cabinets.find((b) => b.dataset.at === activeCabinet)?.focus({ preventScroll: true });
+  if (at) focusSelection();
+  else cabinets.find((b) => b.dataset.at === activeCabinet)?.focus({ preventScroll: true });
   if (!fromHistory) history.back();
 }
 
@@ -1645,6 +1702,25 @@ root.addEventListener('click', (ev) => {
   if (mode === 'front') leaveFront(false);
   go(b.dataset.go as VenueId, b.dataset.work);
 });
+// 먼 안내판 위의 작은 글씨도 읽을 수 있도록 짚은 줄의 이름을 크게 보여 준다.
+const signCaption = $('.sign-caption');
+const directory = $('#sign');
+function caption(ev: Event) {
+  const row = (ev.target as Element).closest<HTMLButtonElement>('button');
+  if (!row || row.hidden || (mode !== 'street' && mode !== 'front')) return;
+  if (ev instanceof PointerEvent && ev.pointerType !== 'mouse') return;
+  if (ev.type === 'focusin' && !row.matches(':focus-visible')) return;
+  const box = row.getBoundingClientRect();
+  signCaption.textContent = row.textContent;
+  signCaption.hidden = false;
+  const w = signCaption.offsetWidth, h = signCaption.offsetHeight;
+  const x = box.right + w + 24 < innerWidth ? box.right + 12 : box.left - w - 12;
+  signCaption.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px';
+  signCaption.style.top = Math.max(8, Math.min(innerHeight - h - 8, box.top + (box.height - h) / 2)) + 'px';
+}
+directory.addEventListener('focusin', caption);
+directory.addEventListener('pointerover', caption);
+for (const t of ['focusout', 'pointerout', 'click']) directory.addEventListener(t, () => { signCaption.hidden = true; });
 // 키보드로 안내판 버튼에 초점이 가면: 가까이 마주 선 안내판이 없을 때만 들머리 안내판 앞으로 옮겨 선다
 root.addEventListener('focusin', (ev) => {
   const b = (ev.target as Element).closest<HTMLElement>('#sign button');
@@ -1684,7 +1760,7 @@ function openSheet(from: HTMLElement | null) {
         <div class="sheet-title">
           <p class="sheet-kicker" aria-hidden="true">Art Street</p>
           <h2 id="sign-sheet-title">아트스트리트<span class="sr"> 안내판</span></h2>
-          <p class="sheet-here"><b>지금 여기</b> · ${e(info.here)}</p>
+          <p class="sheet-here"><b>지금 여기</b> · ${rig.z >= 15 && !at && SIGNS[signAt].id === 'gallery' ? '남쪽 들머리 · 갤러리 쪽' : e(info.here)}</p>
         </div>
         <canvas class="sheet-map" aria-hidden="true" style="aspect-ratio: ${SIGN_MAP_ASPECT.toFixed(4)}"></canvas>
         <button class="sheet-close" type="button"><span aria-hidden="true">×</span><span class="sr">안내판 닫기</span></button>
@@ -1717,6 +1793,7 @@ function openSheet(from: HTMLElement | null) {
   wheelV = yawFling = 0;
   sheetFrom = from;
   sheet.hidden = false;
+  document.getElementById('night-guide')!.inert = true;
   root.inert = true;
   // 같은 주소에 기록 하나: 뒤로 가기는 안내판만 닫는다
   history.pushState({ street: 'sign' }, '', location.pathname + location.search);
@@ -1736,6 +1813,7 @@ function openSheet(from: HTMLElement | null) {
 function closeSheet(back = true, refocus = true, then?: () => void) {
   if (sheet.hidden) return;
   sheet.hidden = true;
+  document.getElementById('night-guide')!.inert = false;
   sheet.replaceChildren();
   root.inert = false;
   if (refocus && sheetFrom && !sheetFrom.hidden) sheetFrom.focus({ preventScroll: true });
@@ -1806,24 +1884,11 @@ function showHint(kind: 'street' | 'front' | 'cafe') {
 }
 let hintTimer = 0;
 
-// ── 소리 스위치 ──────────────────────────────────────────────
-const soundBtn = $<HTMLButtonElement>('#sound');
-const syncSound = () => {
-  soundBtn.setAttribute('aria-pressed', String(sound.enabled));
-  soundBtn.querySelector('.sr')!.textContent = sound.enabled ? '소리 켜짐' : '소리 꺼짐';
-};
-soundBtn.onclick = () => {
-  if (root.inert) return;
-  sound.wake();
-  sound.toggle();
-  syncSound();
-};
-syncSound();
-
 // ── 크기 ─────────────────────────────────────────────────────
 function resize() {
   if (!world) return;
   world.resize(innerWidth, innerHeight);
+  redraw = true; // 프로그램을 연 상태에서도 캔버스 크기가 바뀌면 다시 그린다
   if (mode === 'front' && at && chosen && !travel) standAt(inspect(at, chosen));
   place();
 }

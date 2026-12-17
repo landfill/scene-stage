@@ -16,15 +16,18 @@ export class TV {
   private img = this.g.createImageData(192, 108);
   private noise = 0; // 0…1
   private noiseTarget = 0;
+  private lastDraw = 0;
   private raf = 0;
   private osdTimers = new Map<string, number>();
   private previewSlug = '';
+  private stateVersion = 0;
   constructor(private reduced: () => boolean) {}
 
   get state() {
     return this.screen.dataset.state as ScreenState;
   }
   set(state: ScreenState) {
+    this.stateVersion++;
     this.screen.dataset.state = state;
     document.getElementById('tv-led')!.classList.toggle('on', state !== 'off');
   }
@@ -32,33 +35,47 @@ export class TV {
   /** 노이즈 세기. 서서히 목표로 다가간다. burst는 잠깐 치솟았다 가라앉는다. */
   static(level: number, burst = false) {
     if (this.reduced()) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
       this.noise = this.noiseTarget = 0;
       this.canvas.style.opacity = '0';
       return;
     }
     if (burst) this.noise = Math.max(this.noise, level);
     else this.noiseTarget = level;
-    if (!this.raf) this.raf = requestAnimationFrame(this.draw);
+    if (!this.raf) {
+      this.lastDraw = performance.now() - 33;
+      this.raf = requestAnimationFrame(this.draw);
+    }
   }
-  private draw = () => {
+  private draw = (now: number) => {
+    // 저사양 화면에서도 채널을 돌린 뒤 같은 시간 안에 잡음이 걷히게 한다.
+    const dt = now - this.lastDraw;
+    if (dt < 32) {
+      this.raf = requestAnimationFrame(this.draw);
+      return;
+    }
+    this.lastDraw = now;
     this.raf = 0;
-    this.noise += (this.noiseTarget - this.noise) * 0.12;
+    this.noise += (this.noiseTarget - this.noise) * (1 - Math.exp(-dt / 90));
     if (this.noise < 0.01 && this.noiseTarget === 0) {
       this.noise = 0;
       this.canvas.style.opacity = '0';
       return;
     }
     const d = this.img.data,
-      t = performance.now() / 1000;
+      t = now / 1000;
     // 굵은 가로 띠(트래킹)가 천천히 내려간다
     const band = ((t * 0.35) % 1.4) * 108 - 20;
     for (let y = 0; y < 108; y++) {
       const inBand = Math.abs(y - band) < 7;
-      const row = inBand ? 1.4 : 1;
+      const row = inBand ? 1.5 : .85;
       for (let x = 0; x < 192; x++) {
         const v = Math.random() * 255 * row;
         const i = (y * 192 + x) * 4;
-        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i] = v;
+        d[i + 1] = inBand ? v * 1.2 : v;
+        d[i + 2] = inBand ? v * 1.4 : v;
         d[i + 3] = 255;
       }
     }
@@ -86,19 +103,21 @@ export class TV {
     const next = document.createElement('div');
     next.className = 'pv';
     next.innerHTML = previewCard(w);
+    const old = this.preview.lastElementChild;
+    // 빠르게 선반을 훑어도 현재 채널과 다음 채널의 화면만 겹친다.
+    if (this.preview.childElementCount > 1) this.preview.firstElementChild?.remove();
     this.preview.append(next);
     requestAnimationFrame(() => next.classList.add('in'));
-    const old = [...this.preview.children].slice(0, -1);
-    setTimeout(() => old.forEach((o) => o.remove()), 600);
+    if (old) setTimeout(() => old.remove(), this.reduced() ? 0 : 300);
     if (this.state === 'preview' && !quiet) {
-      this.static(0.85, true);
+      this.static(.55, true);
       sfx.channel();
-      this.osd('tr', 'CH ' + w.id.slice(-2), 1800);
     }
   }
 
   /** 전원: 가로줄이 펼쳐지며 켜지고, 한 점으로 모이며 꺼진다 */
   async power(on: boolean) {
+    const version = this.stateVersion;
     sfx.power(on);
     if (this.reduced()) {
       if (!on) this.set('off');
@@ -118,10 +137,10 @@ export class TV {
             { transform: 'scale(.002, .006)', filter: 'brightness(5)', offset: 0.9 },
             { transform: 'scale(0, 0)', filter: 'brightness(5)' },
           ],
-      { duration: on ? 620 : 420, easing: 'cubic-bezier(.2,.7,.2,1)' },
+      { duration: on ? 450 : 330, easing: 'cubic-bezier(.2,.7,.2,1)' },
     );
-    if (on) this.static(1, true);
+    if (on) this.static(.73, true);
     await anim.finished.catch(() => {});
-    if (!on) this.set('off');
+    if (!on && version === this.stateVersion) this.set('off');
   }
 }

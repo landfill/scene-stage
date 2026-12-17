@@ -1,0 +1,24 @@
+main.still { background:#101021 url('/street/opening.webp') center center / cover no-repeat; }
+@media(max-aspect-ratio:4/5) { main.still { background-image:url('/street/opening-tall.webp'); } }
+.still-scene,.still-front { position:absolute; inset:0; }
+.still-scene { background-position:center; background-size:cover; }
+.still-front { background:linear-gradient(0deg,#060714f7,rgba(8,8,18,.66) 24%,transparent 61%); }
+.still-front .back { z-index:3; }
+.still-info { position:absolute; left:max(5vw,22px,env(safe-area-inset-left)); right:18px; bottom:max(7vh,calc(env(safe-area-inset-bottom) + 14px)); text-shadow:0 2px 9px #050615; }
+.still-info h1 { margin:.3em 0 .1em; font:700 clamp(28px,4.1vw,70px)/1.2 var(--display); letter-spacing:-.04em; }
+.still-place { color:#ffd693; font:bold 17px/1.2 var(--display); letter-spacing:.12em; }
+.still-info p { margin:8px 0 24px; font:clamp(15px,1.25vw,21px)/1.4 var(--text); color:#ede2da; }
+.still-controls { display:flex; gap:10px; }
+.still-controls button { min-height:48px; padding:0 22px; display:flex; align-items:center; gap:8px; border-radius:28px; font-size:16px; }
+.still-controls #enter { background:#ffde9e; color:#271b18; border:1px solid #ffe2ab; }
+.still-controls #enter:hover { background:#ffedc7; }
+.still-controls .still-list { background:#12111be8; border:1px solid #fce5c370; }
+.still-controls .still-list:hover { background:#352937; }
+@media(max-height:500px) {
+  .still-info p { margin:3px 0 10px; }
+  .still-info h1 { font-size:26px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .still-info { animation:still-enter .45s var(--ease); }
+  @keyframes still-enter { from { opacity:0; transform:translateY(14px); } }
+}

@@ -3,6 +3,7 @@
 // 마지막에 간판(88번가 피아노홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
 // 큰 번들(three.js와 거리)을 받기 전에 뜨는 작은 모듈이다(entry.ts). three.js를 쓰지 않고 SVG와 CSS로만 그린다.
 import { perf } from './perf';
+import { program } from './program';
 
 export interface Loading {
   /** 거리 짓기의 진행(0..1) */
@@ -269,7 +270,9 @@ function mount(): Loading {
   el.className = 'loading';
   el.id = 'loading';
   el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="ld-sky" aria-hidden="true">${stars()}<span class="ld-moon"></span></div><div class="ld-glow" aria-hidden="true"></div>
+  // 첫 방문은 실제 거리에서 찍어 둔 한 장 위에서 곧장 프로그램을 연다.
+  if (program.opening) el.classList.add('ld-street');
+  el.innerHTML = program.opening ? `<div class="ld-meter"><span class="ld-text">거리에 불을 켜는 중</span><i class="ld-thread" aria-hidden="true"><b></b></i></div>` : `<div class="ld-sky" aria-hidden="true">${stars()}<span class="ld-moon"></span></div><div class="ld-glow" aria-hidden="true"></div>
   <div class="ld-copy">
     <p class="ld-mark">아트스트리트 <i>·</i> 88번가의&nbsp;밤</p>
     <p class="ld-text">거리에 불을 켜는 중</p>
@@ -290,6 +293,7 @@ function mount(): Loading {
   const show = (p: number) => {
     while (next < lights.length && lights[next].at <= p) lights[next++].g.classList.add('on');
     el.style.setProperty('--p', p.toFixed(3));
+    if (program.opening) program.progress(p);
     thread.style.transform = `scaleX(${p.toFixed(3)})`;
   };
   // 진행이 한꺼번에 뛰어도(거리를 짓는 동안은 프레임이 드문드문 온다) 불은 차례로 켜진다
@@ -318,13 +322,15 @@ function mount(): Loading {
       }
       show(1);
       el.classList.add('done');
-      await new Promise<void>((resolve) => setTimeout(resolve, 1200));
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        await new Promise<void>((resolve) => setTimeout(resolve, program.opening ? 400 : 900));
       el.remove();
       perf.end('loading-done');
     },
     fail(t) {
       cancelAnimationFrame(raf);
       el.classList.add('fail');
+      program.fail();
       text.textContent = t;
     },
   };

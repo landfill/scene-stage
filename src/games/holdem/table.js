@@ -1,7 +1,4 @@
-// 홀덤 복기 테이블 — 원본 <script>를 그대로 옮기고 함수 하나로 감쌌다.
-// 바꾼 곳(아래 표시한 줄만): 문서 전체 대신 뿌리(root) 안에서 찾고 듣는다, 자체 AudioContext 대신 거리가 넘겨준
-// 공유 컨텍스트와 공통 출력단으로 소리를 낸다, Artifact의 hot 저장 대신 상태를 돌려주고(snapshot) 받아서(saved) 이어 한다,
-// 나갈 때 타이머·듣기·오디오 노드를 모두 놓는다(dispose).
+// 홀덤 복기 테이블. 거리와 Web Audio를 공유하고 퇴장할 때 snapshot()으로 판을 저장한다.
 export function createHoldem(root, opts) {
 let gone = false;
 const offs = [];
@@ -128,7 +125,7 @@ function step(){
   if(i<0)return nextStreet();
   G.toAct=i;const p=G.players[i];
   if(p.human){G.analysis=analyze();G.waiting=true;UI.render();UI.sfx?.('turn')}
-  else{UI.render();UI.later(()=>{botAct(p);G.lastActor=i;G.toAct=-1;UI.render();step()},me().folded?170:520)}
+  else{UI.render();UI.later(()=>{botAct(p);G.lastActor=i;G.toAct=-1;UI.render();step()},me().folded?125:380)}
 }
 function nextStreet(){
   if(G.street===3)return finishHand();
@@ -255,7 +252,7 @@ function grade(a,choice){
 function humanAct(type,to){
   if(!G.waiting)return;const a=G.analysis;
   if(type==='raise'&&!a.canRaise)return;
-  const fb=grade(a,type);G.feedback=fb;G.stats.n++;G.stats[fb.g]++;
+  const fb=grade(a,type);fb.handNo=G.handNo;G.feedback=fb;G.stats.n++;G.stats[fb.g]++;
   G.log.unshift({g:fb.g,street:a.street,cards:a.cards,choice:type,best:fb.best,bet:a.toCall>0});if(G.log.length>40)G.log.pop();
   G.waiting=false;act(me(),type,to);G.lastActor=0;G.toAct=-1;UI.render();UI.later(step,450);
 }
@@ -312,9 +309,9 @@ const T=s=>s.replace(/\{([^}]+)\}/g,(m,t)=>TERMS.has(t)?`<button type="button" c
 const termBtn=(t,label=t)=>`<button type="button" class="term" data-term="${t}">${label}</button>`;
 const parse=s=>s.split(' ').map(x=>RANK_CH.indexOf(x[0])*4+'shdc'.indexOf(x[1]));
 const actName=(t,bet)=>t==='call'?(bet?'콜':'체크'):t==='raise'?(bet?'레이즈':'벳'):'폴드';
-const ui={frac:0.75,timer:null,handNo:-1,boardShown:0,game:0};
+const ui={frac:0.75,timer:null,handNo:-1,boardShown:0,feedback:undefined};
 const calm=()=>opts.reducedMotion||matchMedia('(prefers-reduced-motion:reduce)').matches;
-const portrait=()=>matchMedia('(max-width:640px)').matches;
+const compact=matchMedia('(max-width:960px)');
 
 /* 실제 카드처럼: 모서리 인덱스 + 숫자만큼의 무늬 배치, J·Q·K는 액자 */
 const PL=21,PR=39,PT=20,PB=64,PM=42,Q1=34.7,Q2=49.3;
@@ -392,7 +389,7 @@ function hiss(t0,dur,vol,f1,f2,q=1.2){
   src.connect(bp).connect(g).connect(snd.out);src.start(t);src.stop(t+dur+0.02);
 }
 function sfx(name){
-  if(!snd.on||!snd.ctx||snd.ctx.state!=='running')return;
+  if(gone||!snd.on||!snd.ctx||snd.ctx.state!=='running')return;
   try{
     const r=()=>0.94+Math.random()*0.12;
     if(name==='card'){hiss(0,0.09,0.22,5200*r(),1700,0.9);tone(190*r(),0.07,0.04,0.05,'triangle')}
@@ -419,16 +416,26 @@ const UI={
     if(calm())return 450;
     return kind==='deal'?alive().length*2*60+330+340:me().folded?750:1050;
   },
-  render(){renderHud();renderRing();renderCenter();renderActions();renderCoach();animate()}
+  render(){
+    if(ui.handNo!==G.handNo||G.handOver)renderHud();
+    renderRing();renderCenter();renderActions();
+    // 봇 차례마다 169칸 표와 설명을 다시 그리면 읽고 있는 칸의 초점이 사라진다.
+    if(ui.feedback!==G.feedback){ui.feedback=G.feedback;renderCoach()}
+    animate();
+  }
 };
-function seatPos(i,rad=1,off=0){
-  const th=(90+i*360/G.players.length+off)*Math.PI/180,[rx,ry]=portrait()?[40,43.5]:[44,41.5];
-  return `left:${(50+rx*rad*Math.cos(th)).toFixed(2)}%;top:${(50+ry*rad*Math.sin(th)).toFixed(2)}%`;
+function seatPos(i){
+  const theta=(90+i*360/G.players.length)*Math.PI/180;
+  return `--seat-x:${Math.cos(theta).toFixed(4)};--seat-y:${Math.sin(theta).toFixed(4)}`;
 }
 function renderHud(){
   const left=G.PER-((G.handNo-1)%G.PER),max=G.level===LEVELS.length-1;
-  $('hud').innerHTML=`<span>${termBtn('블라인드 레벨','레벨')} <b>${G.level+1}</b></span><span>${termBtn('블라인드')} <b>${fmt(G.sb)}/${fmt(G.bb)}</b></span>
-    <span>${max?'최고 레벨':`다음 인상까지 <b>${left}</b>판`}</span><span>남은 인원 <b>${alive().length}/${G.players.length}</b></span><span>시작 칩 <b>${fmt(G.START)}</b></span>`;
+  $('hud').innerHTML=`<span class="hand-no"><b>${G.handNo}</b>판</span>
+    <span>${termBtn('블라인드 레벨','레벨')} <b>${G.level+1}</b></span>
+    <span>${termBtn('블라인드')} <b>${fmt(G.sb)}/${fmt(G.bb)}</b></span>
+    <span class="level-up">${max?'최고 레벨':`인상까지 <b>${left}</b>판`}</span>
+    <span>생존 <b>${alive().length}/${G.players.length}</b></span>
+    <span class="initial">시작 칩 <b>${fmt(G.START)}</b></span>`;
 }
 function renderRing(){
   const dealing=ui.handNo!==G.handNo&&!calm();let h='';
@@ -441,13 +448,15 @@ function renderRing(){
     }
     const win=G.handOver&&p.won>0;
     const last=p.out?'탈락':win?`+${fmt(p.won)}`:p.last;
+    const commitment=p.bet>0&&!G.handOver?(p.folded?'':`이번 라운드 ${fmt(p.bet)}칩`):'';
     const tag=i===G.sbI?'SB':i===G.bbI?'BB':'';
+    const dealer=i===G.dealer?'<span class="dbtn" title="딜러 버튼">D</span>':'';
+    const bet=p.bet>0&&!G.handOver?`<span class="bet">${fmt(p.bet)}</span>`:'';
+
     h+=`<div class="seat ${p.human?'me':''} ${p.out?'out':p.folded?'folded':''} ${G.toAct===i?'turn':''} ${win?'win':''}" data-i="${i}" style="${seatPos(i)}">
       <div class="hole">${hole}${chipViz(p.stack)}</div>
-      <div class="plate"><div class="name">${p.name}${tag&&!p.out?`<span class="tag">${tag}</span>`:''}</div><div class="stack num">${fmt(p.stack)}</div>${last?`<div class="last">${last}</div>`:''}</div></div>`;
-    if(p.bet>0&&!G.handOver)h+=`<div class="bet" style="${seatPos(i,p.human?.5:.62)}">${chipViz(p.bet)}${fmt(p.bet)}</div>`;
+      <div class="plate" title="${commitment}">${dealer}<div class="name">${p.name}${tag&&!p.out?`<span class="tag">${tag}</span>`:''}</div><div class="stack num">${fmt(p.stack)}</div>${last||bet?`<div class="last">${last||bet}</div>`:''}</div></div>`;
   });
-  h+=`<div class="dbtn" style="${seatPos(G.dealer,G.dealer===0?.56:.7,G.dealer===0?-16:-11)}" title="딜러 버튼">D</div>`;
   $('ring').innerHTML=h;
 }
 function renderCenter(){
@@ -493,27 +502,36 @@ function renderActions(){
     if(G.over==='won'){big=`우승! ${G.players.length}명 중 1위`;btn='새 토너먼트'}
     el.innerHTML=`<div class="result"><p class="big">${big}</p><p class="ask">${G.over?w+' 승리 · ':''}이번 판 내 결과 <strong class="num">${mine}</strong>${extra}</p>
       <button class="next" id="next" type="button">${btn}<small>Enter</small></button></div>`;
+    $('announce').textContent=big+' · '+mine;
     $('next').onclick=nextHand;return;
   }
   const hh=p.cards.length?holeName(p.cards):null;
-  const hn=!hh?'':`<strong class="num">${hh.code}</strong> ${termBtn(hh.term)}`+(G.board.length?` · <strong>${handName([...p.cards,...G.board])}</strong>`:'');
+  const hand=hh?`<strong class="num">${hh.code}</strong> ${G.board.length?handName([...p.cards,...G.board]):termBtn(hh.term)}`:'';
   if(!G.waiting){
     const t=G.toAct>0?`${G.players[G.toAct].name} 차례`:G.street===0&&!G.players.some(q=>q.acted)?'카드를 돌리는 중':'진행 중';
-    el.innerHTML=`<p class="ask">${p.folded?'폴드했습니다. 남은 진행을 지켜봅니다.':p.allin?'올인 상태입니다.':t}</p>`;return;
+    const status=p.folded?'폴드':p.allin?'올인':'';
+    el.innerHTML=`<div class="waiting"><span class="wait-dot"></span>${t}</div>
+      <p class="ask">${hand}${status?' · '+status:''} · 상대 ${live().filter(q=>!q.human).length}명</p>`;
+    return;
   }
   const a=G.analysis,to=a.canRaise?raiseTo():0;
-  const q=a.toCall>0?`<strong class="num">${fmt(a.toCall)}</strong>을 받아야 합니다.`:'앞에 베팅이 없습니다.';
   const sizes=[[0.5,'½ 팟'],[0.75,'¾ 팟'],[1,'팟'],[Infinity,'올인']];
-  el.innerHTML=`<p class="ask">내 패 ${hn} · ${q} 팟 <strong class="num">${fmt(a.pot)}</strong> · 남은 상대 <strong class="num">${a.field}</strong>명</p>
+  const checking=a.toCall===0,call=checking?'체크':a.toCall===p.stack?'올인 콜':'콜';
+  const raise=G.currentBet>0?'레이즈':'벳';
+  const amount=a.canRaise?(to===p.bet+p.stack?'올인 ': '')+fmt(to):'불가';
+  $('announce').textContent=`내 차례. ${call} ${a.toCall}. 팟 ${fmt(a.pot)}.`;
+  el.innerHTML=`<p class="ask"><span class="my-turn">내 차례</span><span>${hand}</span>
+      <span>${checking?'체크 가능':`${termBtn('팟 오즈','필요 승률')} <strong class="num">${pct(a.odds)}</strong>`}</span>
+      <span class="field">상대 ${a.field}명</span></p>
     <div class="btns">
-      <button class="act fold" data-a="fold" type="button">폴드<small>F</small></button>
-      <button class="act" data-a="call" type="button">${a.toCall>0?'콜':'체크'}<small>${a.toCall>0?fmt(a.toCall)+' · ':''}C</small></button>
-      <button class="act raise" data-a="raise" type="button" ${a.canRaise?'':'disabled'}>${a.toCall>0?'레이즈':'벳'}<small>${a.canRaise?fmt(to)+'까지 · R':'불가'}</small></button>
+      <button class="act fold" data-a="fold" type="button">폴드<kbd>F</kbd><small>패 버리기</small></button>
+      <button class="act" data-a="call" type="button">${call}<kbd>C</kbd><small>${checking?'추가 칩 없음':fmt(a.toCall)+' 추가'}</small></button>
+      <button class="act raise" data-a="raise" type="button" ${a.canRaise?'':'disabled'}>${raise}<kbd>R</kbd><small>${a.canRaise?'총 ':''}${amount}</small></button>
     </div>
-    <div class="sizes"><span>레이즈 크기</span>${sizes.map(([f,l])=>`<button type="button" data-f="${f}" aria-pressed="${ui.frac===f}">${l}</button>`).join('')}</div>`;
+    <div class="sizes"><span>${raise} 크기</span>${sizes.map(([f,l])=>`<button type="button" data-f="${f}" ${a.canRaise?'':'disabled'} aria-pressed="${ui.frac===f}">${l}</button>`).join('')}
+      ${a.canRaise?`<span class="raise-cost">${fmt(to-p.bet)} 추가</span>`:''}</div>`;
 }
 /* 레인지 표: 지금 자리에서 169가지 패 각각의 확률상 최선 */
-const ACT3={raise:'레이즈',call:'콜',fold:'폴드'};
 function buildChart(f){
   const a=f.a,[mi,mj]=cellOf(a.cards),ch={cells:new Array(169).fill(undefined),done:false,mi,mj,sel:null};
   f.chart=ch;
@@ -522,7 +540,7 @@ function buildChart(f){
   const mine=()=>{ch.cells[mi*13+mj]={eq:a.eq,w:ch.cells[mi*13+mj]?.w||1,act:f.best}};
   if(!a.board.length){fill(0,169);mine();ch.done=true;return}
   let n=0;const tick=()=>{                       // 보드가 깔린 뒤에는 계산이 무거워 조금씩 나눠서
-    if(G.feedback!==f)return;
+    if(gone||G.feedback!==f)return;
     fill(n,Math.min(169,n+13));n+=13;
     if(n>=169){mine();ch.done=true}
     paintRange(f);if(n<169)setTimeout(tick,0);
@@ -530,19 +548,21 @@ function buildChart(f){
 }
 function rangeBody(f){
   const ch=f.chart,a=f.a,bet=a.toCall>0;let g='';const sum={raise:0,call:0,fold:0};let tot=0;
+  const name=k=>actName(k,bet),selected=ch.sel??ch.mi*13+ch.mj;
   for(let n=0;n<169;n++){
     const i=Math.floor(n/13),j=n%13,c=ch.cells[n],me_=i===ch.mi&&j===ch.mj;
     const cls=c===undefined?'wait':c===null?'none':c.act;
     if(c){sum[c.act]+=c.w;tot+=c.w}
-    g+=`<button type="button" class="${cls}${me_?' mine':''}${ch.sel===n?' sel':''}" data-cell="${n}" aria-label="${cellCode(i,j)}">${cellCode(i,j)}</button>`;
+    const result=c?`${name(c.act)} · ${pct(c.eq)}`:c===null?'나올 수 없는 패':'계산 중';
+    g+=`<button type="button" class="${cls}${me_?' mine':''}${ch.sel===n?' sel':''}" data-cell="${n}" tabindex="${selected===n?0:-1}"
+      aria-label="${me_?'내 패 ':''}${cellCode(i,j)} · ${result}" aria-pressed="${ch.sel===n}">${cellCode(i,j)}</button>`;
   }
   const sh=k=>tot?Math.round(sum[k]/tot*100)+'%':'–';
-  const name=k=>k==='raise'?(bet?'레이즈':'벳'):k==='call'?(bet?'콜':'체크'):'폴드';
-  const n=ch.sel??ch.mi*13+ch.mj,c=ch.cells[n],code=cellCode(Math.floor(n/13),n%13);
+  const n=selected,c=ch.cells[n],code=cellCode(Math.floor(n/13),n%13);
   const info=c===undefined?'계산 중…':c===null?`<b>${code}</b> · 이 보드에서는 나올 수 없는 패`:`${n===ch.mi*13+ch.mj?'내 패 ':''}<b>${code}</b> · 승률 <b>${pct(c.eq)}</b> · 확률상 최선 <b>${name(c.act)}</b>`;
-  return `<div class="grid">${g}</div>
-    <div class="rlegend"><span><i style="background:var(--brass)"></i>${name('raise')} ${sh('raise')}</span><span><i style="background:#3c8f89"></i>${name('call')} ${sh('call')}</span>${bet?`<span><i style="background:#17302f;outline:1px solid #2b4d52"></i>폴드 ${sh('fold')}</span>`:''}<span><i style="outline:2px solid #fff;outline-offset:-2px"></i>내 패</span></div>
-    <p class="rinfo">${info}</p>`;
+  return `<p class="rinfo">${info}</p>
+    <div class="grid">${g}</div>
+    <div class="rlegend"><span><i style="background:var(--brass)"></i>${name('raise')} ${sh('raise')}</span><span><i style="background:#236e69"></i>${name('call')} ${sh('call')}</span>${bet?`<span><i style="background:#17302f;outline:1px solid #2b4d52"></i>폴드 ${sh('fold')}</span>`:''}<span><i style="outline:2px solid #fff;outline-offset:-2px"></i>내 패</span></div>`;
 }
 function rangeHTML(f){
   if(!f.chart)buildChart(f);
@@ -552,15 +572,26 @@ function rangeHTML(f){
     <p class="cap">${where} 상대 ${a.opp}명, ${cond}일 때 169가지 패 각각의 확률상 최선입니다. 칸을 누르면 그 패의 승률이 나옵니다.</p>
     <div id="rangeBody">${rangeBody(f)}</div></div>`;
 }
-function paintRange(f){const el=$('rangeBody');if(el&&G.feedback===f)el.innerHTML=rangeBody(f)}
+function paintRange(f,focusCell=document.activeElement?.dataset.cell){
+  const el=$('rangeBody');
+  if(!el||G.feedback!==f)return;
+  el.innerHTML=rangeBody(f);
+  if(focusCell!=null)el.querySelector(`[data-cell="${focusCell}"]`)?.focus({preventScroll:true});
+}
 function renderCoach(){
   const f=G.feedback,s=G.stats;let v;
   if(f){
     const a=f.a,head={best:'확률상 최선의 선택',ok:'나쁘지 않은 선택',bad:'확률상 손해인 선택'}[f.g],lab={best:'정답',ok:'무난',bad:'실수'}[f.g];
     const bet=a.toCall>0,ev=Math.round(a.evCall);
-    v=`<h2>방금 선택 <span class="pill ${f.g}">${lab}</span></h2>
+    const field=a.field===a.opp
+      ? `남은 상대 ${a.field}명 모두를 무작위 패로 가정합니다.`
+      : `남은 상대 ${a.field}명 중 ${a.opp}명이 끝까지 참여한다고 봅니다. 자발적으로 칩을 냈거나 올인한 상대는 모두, 나머지는 4명당 1명꼴로 계산합니다.`;
+    $('reviewHint').textContent=`${f.handNo}판 · ${STREET_KO[a.street]} · ${lab}`;
+    $('reviewHint').className=f.g;
+    v=`<h2>${f.handNo}판 · ${STREET_KO[a.street]} 복기 <span class="pill ${f.g}">${lab}</span></h2>
       <div class="verdict ${f.g}"><div class="head">${head}</div>
-        <div class="cmp">내 선택 <b>${actName(f.choice,bet)}</b> · 확률상 최선 <b>${actName(f.best,bet)}</b> · ${STREET_KO[a.street]} · 상대 ${a.opp}명 기준</div></div>
+        <div class="cmp">내 선택 <b>${actName(f.choice,bet)}</b> · 확률상 최선 <b>${actName(f.best,bet)}</b></div>
+        <p class="assumption">${field}</p></div>
       <div class="meter" role="img" aria-label="내 승률 ${pct(a.eq)}">
         <div class="fill" style="width:${a.eq*100}%"></div>
         ${bet?`<div class="mark need" style="left:${a.odds*100}%"><span>필요 ${pct(a.odds)}</span></div>`:''}
@@ -571,45 +602,108 @@ function renderCoach(){
         <div class="fig"><div class="k">필요 승률</div><div class="v">${bet?pct(a.odds):'없음'}</div></div>
         <div class="fig"><div class="k">콜 EV</div><div class="v">${bet?(ev>0?'+':'')+fmt(ev):'0'}</div></div>
       </div>
-      ${rangeHTML(f)}
-      <p class="why">${T(f.lead)}</p><p class="why">${T(f.why)}</p>${f.note?`<p class="why">${T(f.note)}</p>`:''}${f.outs?`<p class="why sub">${T(f.outs)}</p>`:''}`;
+      <p class="why">${T(f.why)}</p>
+      ${f.note?`<p class="why">${T(f.note)}</p>`:''}${f.outs?`<p class="why sub">${T(f.outs)}</p>`:''}
+      <details><summary>계산 근거</summary><p class="why">${T(f.lead)}</p></details>
+      ${rangeHTML(f)}`;
   }else{
-    v=`<h2>채점 방식</h2><p class="why">폴드, 체크/콜, 레이즈 중 하나를 고르면 그 즉시 여기에 판정이 뜹니다.</p>
-      <p class="why">${T('기준은 세 가지입니다. 내 {승률}, {팟 오즈}로 구한 필요 승률, 그리고 판을 키워도 되는 레이즈 기준선.')}</p>`;
+    $('reviewHint').textContent='족보와 선택 기준';
+    $('reviewHint').className='';
+    v=`<h2>첫 선택 가이드</h2>
+      <p class="why">${T('내 {홀 카드} 2장과 {커뮤니티 카드} 5장 중 가장 강한 5장으로 승부합니다.')}</p>
+      <button type="button" class="ranks-link" data-term="족보 순위">족보 순위 보기 <span>↗</span></button>
+      <dl class="options">
+        <div><dt>${termBtn('폴드')}</dt><dd>지금 패를 버리고 이번 판을 마칩니다.</dd></div>
+        <div><dt>${termBtn('체크')} · ${termBtn('콜')}</dt><dd>추가 비용이 없으면 체크하고, 베팅이 있으면 그만큼 맞춥니다.</dd></div>
+        <div><dt>${termBtn('벳')} · ${termBtn('레이즈')}</dt><dd>직접 베팅하거나 남이 건 금액보다 더 높입니다.</dd></div>
+      </dl>
+      <p class="why">${T('선택하면 내 {승률}과 {팟 오즈}를 비교해 이곳에 복기를 남깁니다.')}</p>`;
   }
-  v+=`<p class="why sub">승률은 내 패와 깔린 카드만 보고, 상대 패는 전부 무작위로 가정해 6,000번 돌린 값입니다. 프리플랍에서는 아직 차례가 안 온 사람 4명 중 1명만 들어온다고 보고 상대 수를 잡습니다. 상대의 베팅 성향이나 자리는 반영하지 않습니다. 레인지 표도 같은 기준으로 칠한 것이라, 포지션별 GTO 차트와는 다릅니다.</p>`;
+  v+=`<details><summary>채점 방식과 한계</summary><p class="why sub">내 패와 공용 카드만 고정하고 상대 패를 무작위로 뽑아 6,000번 돌린 추정치입니다. 자리에 따른 차이와 상대의 베팅 성향은 반영하지 않습니다. 레인지 표는 같은 기준으로 계산한 참고 자료입니다.</p></details>`;
   const rate=s.n?Math.round(s.best/s.n*100)+'%':'–';
   const cardTxt=c=>`<span class="${(c&3)===1||(c&3)===2?'red':''}">${RANK_KO[c>>2]}${SUIT_CH[c&3]}︎</span>`;
   const log=G.log.length?`<ul class="log">${G.log.map(l=>`<li><span class="dot ${l.g}"></span><span><span class="num">${l.cards.map(cardTxt).join(' ')}</span> <span class="what num">${holeName(l.cards).code}</span> <span class="what">${STREET_KO[l.street]}</span></span><span class="what">${actName(l.choice,l.bet)}${l.g==='best'?'':' → '+actName(l.best,l.bet)}</span></li>`).join('')}</ul>`:'<p class="empty">아직 기록이 없습니다.</p>';
+  $('review').scrollTop=0;
   $('coach').innerHTML=`<section class="note">${v}</section>
     <section class="note"><h2>성적</h2><div class="score"><span class="rate">${rate}</span><span>정답 ${s.best} · 무난 ${s.ok} · 실수 ${s.bad} · 총 ${s.n}번</span></div></section>
     <section class="note"><h2>복기 기록</h2>${log}</section>`;
 }
 function nextHand(){if(!G.handOver)return;if(G.over)fresh(G.players.length);else startHand()}
-function fresh(n){clearTimeout(ui.timer);ui.handNo=-1;newGame(n)}
+function fresh(n){clearTimeout(ui.timer);ui.handNo=-1;ui.frac=.75;newGame(n)}
 
 /* 용어집 */
 function renderGloss(q=''){
   const hit=GLOSS.filter(g=>!q||g[0].includes(q)||g[1].includes(q));
   $('glossBody').innerHTML=`<dl>${hit.map(g=>`<div class="entry" data-key="${g[0]}"><dt>${g[0]}</dt><dd>${g[1]}</dd></div>`).join('')||'<p class="empty">찾는 용어가 없습니다.</p>'}</dl>
-    ${q?'':`<h3>칩 액면가</h3><div class="legend">${[5,25,100,500,1000,5000].map(d=>`<span><span class="chips"><i class="c${d}"><b></b><b></b><b></b></i></span>${fmt(d)}</span>`).join('')}</div><h3>족보 순위 (강한 순)</h3><ol class="ranks">${RANK_EX.map(r=>`<li><span>${r[0]}</span><span class="cards">${parse(r[1]).map(c=>cardHTML(c)).join('')}</span></li>`).join('')}</ol>`}`;
+    ${q?'':`<h3>칩 액면가</h3><div class="legend">${[5,25,100,500,1000,5000].map(d=>`<span><span class="chips"><i class="c${d}"><b></b><b></b><b></b></i></span>${fmt(d)}</span>`).join('')}</div><h3 class="entry" data-key="족보 순위">족보 순위 (강한 순)</h3><ol class="ranks">${RANK_EX.map(r=>`<li><span>${r[0]}</span><span class="cards">${parse(r[1]).map(c=>cardHTML(c)).join('')}</span></li>`).join('')}</ol>`}`;
 }
+let glossTrigger=null;
+const reviewOpen=()=>compact.matches&&$('review').classList.contains('open');
+const glossOpen=()=>$('drawer').classList.contains('open');
+function toggleReview(open){
+  $('review').classList.toggle('open',open);
+  $('reviewBtn').setAttribute('aria-expanded',String(open));
+  root.querySelector('.play').inert=open;
+  root.querySelector('header').inert=open;
+  if(compact.matches)$(open?'reviewClose':'reviewBtn').focus({preventScroll:true});
+}
+listen(compact,'change',()=>toggleReview(false));
+$('reviewBtn').onclick=()=>toggleReview(true);
+$('reviewClose').onclick=()=>toggleReview(false);
 function openGloss(term){
+  glossTrigger=document.activeElement;
+  root.querySelector('.app').inert=true;
   $('glossQ').value='';renderGloss();$('drawer').classList.add('open');
-  if(term){const e=[...root.querySelectorAll('.entry')].find(x=>x.dataset.key===term);if(e){e.classList.add('hit');e.scrollIntoView({block:'center'})}}
-  else $('glossQ').focus();
+  $('glossBody').scrollTop=0;
+  if(term){
+    $('glossClose').focus({preventScroll:true});
+    const e=[...root.querySelectorAll('.entry')].find(x=>x.dataset.key===term);
+    if(e){e.classList.add('hit');e.scrollIntoView({block:term==='족보 순위'?'start':'center'})}
+  }else $('glossQ').focus({preventScroll:true});
 }
-const closeGloss=()=>$('drawer').classList.remove('open');
-
+function closeGloss(){
+  if(!glossOpen())return;
+  $('drawer').classList.remove('open');
+  root.querySelector('.app').inert=false;
+  const fallback=reviewOpen()?$('reviewClose'):$('glossBtn');
+  (glossTrigger?.isConnected&&root.contains(glossTrigger)?glossTrigger:fallback).focus({preventScroll:true});
+}
 listen(root,'click',e=>{
   const t=e.target.closest('[data-term]');if(t)return openGloss(t.dataset.term);
   const a=e.target.closest('[data-a]');if(a&&!a.disabled)return humanAct(a.dataset.a,a.dataset.a==='raise'?raiseTo():0);
-  const f=e.target.closest('[data-f]');if(f){ui.frac=Number(f.dataset.f);renderActions()}
-  const c=e.target.closest('[data-cell]');if(c&&G.feedback?.chart){const n=Number(c.dataset.cell),ch=G.feedback.chart;ch.sel=ch.sel===n?null:n;paintRange(G.feedback)}
+  const f=e.target.closest('[data-f]');
+  if(f&&!f.disabled){
+    ui.frac=Number(f.dataset.f);renderActions();
+    root.querySelector(`[data-f="${ui.frac}"]`)?.focus({preventScroll:true});
+  }
+  const c=e.target.closest('[data-cell]');
+  if(c&&G.feedback?.chart){
+    const n=Number(c.dataset.cell),ch=G.feedback.chart;
+    ch.sel=ch.sel===n?null:n;
+    paintRange(G.feedback,ch.sel??ch.mi*13+ch.mj);
+  }
 });
 listen(document,'keydown',e=>{
-  if(e.key==='Escape')return closeGloss();
-  if(e.target.matches('input,select')||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==='Escape'){
+    if(glossOpen())closeGloss();
+    else if(reviewOpen())toggleReview(false);
+    return;
+  }
+  if(glossOpen()||e.target.matches('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;
+  const cell=e.target.closest('[data-cell]');
+  if(cell&&G.feedback?.chart){
+    const n=Number(cell.dataset.cell);
+    const move={ArrowLeft:n%13?-1:0,ArrowRight:n%13<12?1:0,ArrowUp:n>=13?-13:0,ArrowDown:n<156?13:0}[e.key];
+    if(move!==undefined){
+      e.preventDefault();
+      G.feedback.chart.sel=n+move;
+      paintRange(G.feedback,n+move);
+      document.activeElement.scrollIntoView({block:'nearest'});
+    }
+    return;
+  }
+  if(reviewOpen()||e.repeat)return;
+  if(e.key==='Enter'&&e.target.closest('button,summary,a'))return;
   const k=e.key.toLowerCase();
   if(G.handOver&&k==='enter'){e.preventDefault();return nextHand()}
   if(!G.waiting)return;
@@ -618,7 +712,10 @@ listen(document,'keydown',e=>{
 ['pointerdown','pointerup','touchend','click','keydown'].forEach(t=>listen(root,t,unlock,true));
 function paintSnd(){
   const live=snd.ctx&&snd.ctx.state==='running';
-  $('sndBtn').textContent=!snd.on?'🔇 소리 끔':live?'🔊 소리 켬':'🔈 눌러서 소리 켜기';
+  const label=!snd.on?'소리 켜기':live?'소리 끄기':'소리 켜기';
+  $('sndBtn').setAttribute('aria-label',label);
+  $('sndBtn').title=label;
+  $('sndBtn').innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="${snd.on&&live?'M16 9q3 3 0 6m3-9q6 6 0 12':'M16 9l6 6m0-6-6 6'}"/></svg>`;
   $('sndBtn').setAttribute('aria-pressed',snd.on);
 }
 $('sndBtn').onclick=()=>{if(snd.on&&performance.now()-(snd.unlockAt||-1e9)<1500)return;snd.on=!snd.on;try{localStorage.setItem('holdem-sound',snd.on?'on':'off')}catch{}paintSnd();if(snd.on){unlock();setTimeout(()=>sfx('chip'),60)}};
@@ -628,7 +725,7 @@ $('glossClose').onclick=closeGloss;
 $('glossQ').oninput=e=>renderGloss(e.target.value.trim());
 $('opp').onchange=e=>fresh(Number(e.target.value));
 $('reset').onclick=()=>fresh(G.players.length);
-let rz;listen(window,'resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(!gone)renderRing()},150)});
+
 
 function start(data){
   const n=data?.n===6?6:9;$('opp').value=String(n);
@@ -637,7 +734,7 @@ function start(data){
 start(opts.saved??{});
 return {
   snapshot:()=>({n:G.players.length,stacks:G.players.map(p=>G.handOver?p.stack:p.stack+p.total),dealer:G.dealer,handNo:G.handNo,stats:G.stats,log:G.log}),
-  glossOpen:()=>$('drawer').classList.contains('open'),
-  dispose(){gone=true;clearTimeout(ui.timer);clearTimeout(rz);for(const [t,ty,fn,c] of offs)t.removeEventListener(ty,fn,c);try{snd.out?.disconnect();snd.master?.disconnect()}catch{}}
+  glossOpen:()=>glossOpen()||reviewOpen(),
+  dispose(){gone=true;clearTimeout(ui.timer);for(const [t,ty,fn,c] of offs)t.removeEventListener(ty,fn,c);try{snd.out?.disconnect();snd.master?.disconnect()}catch{}}
 };
 }

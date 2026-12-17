@@ -1,0 +1,71 @@
+import { test, expect } from '@playwright/test';
+import works from '../src/data/works.json' with { type: 'json' };
+
+// 거리의 글꼴을 기다리는 동안에도 프로그램이 독립적으로 작동해야 한다.
+async function firstVisit(page) {
+  await page.addInitScript(() => {
+    const load = FontFaceSet.prototype.load;
+    const gate = new Promise(resolve => { window.openStreet = resolve; });
+    FontFaceSet.prototype.load = async function (...args) {
+      await gate;
+      return load.apply(this, args);
+    };
+    localStorage.setItem('ss-resume', JSON.stringify({ 'after-the-rain-corridor': 24 }));
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.st-dock button')).toHaveCount(5);
+  await expect(page.locator('.st-skip')).toBeHidden();
+}
+
+test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 볼 수 있다', async ({ page }) => {
+  await firstVisit(page);
+  const list = page.locator('.st-program');
+  await page.keyboard.press('/');
+  await expect(list).toBeVisible();
+  await expect(list.locator('[data-play]')).toHaveCount(works.length + 2);
+  const search = list.getByRole('searchbox');
+  await search.fill('없는 작품');
+  await expect(list.locator('[data-clear]')).toBeVisible();
+  await list.locator('[data-clear]').click();
+  await search.fill('비 가 그친복도');
+  await expect(list.locator('[data-play]')).toHaveCount(1);
+  await list.locator('[data-save]').click();
+  await expect(list.locator('[data-save]')).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await expect(list).toBeHidden();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('.st-find').click();
+  await list.locator('[data-filter=saved]').click();
+  await expect(list.locator('[data-play]')).toHaveAttribute('data-play', 'after-the-rain-corridor');
+  await list.locator('[data-save]').click();
+  await expect(list.locator('[data-play]')).toHaveCount(0);
+  await list.locator('[data-filter=resume]').click();
+  await expect(list.locator('.st-continue')).toContainText('0:24');
+  await list.locator('[data-play]').click();
+  await expect(page.locator('.st-wait')).toContainText('비가 그친 복도');
+  await page.locator('.st-wait button').click();
+  await expect(page.locator('.st-wait')).toBeHidden();
+  await page.locator('.st-dock [data-place=cafe]').click();
+  await expect(list.locator('[data-play]')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'loading');
+});
+
+test('미리 고른 작품에 입장하고 같은 작품 앞으로 돌아간다', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await firstVisit(page);
+  await page.locator('.st-dock [data-place=gallery]').click();
+  await page.locator('[data-play=parting-stone]').click();
+  await expect(page.locator('.st-wait')).toBeVisible();
+  await page.evaluate(() => window.openStreet());
+  await expect(page.locator('#venue')).toHaveAttribute('data-phase', 'playing', { timeout: 180_000 });
+  await expect(page).toHaveURL(/\/works\/parting-stone\/play/);
+  await expect(page.locator('#night-guide')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#back')).toBeVisible({ timeout: 25_000 });
+  await expect(page).toHaveURL(/\/works\/parting-stone$/);
+  await page.locator('#back').click({ timeout: 60_000 });
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street', { timeout: 25_000 });
+});

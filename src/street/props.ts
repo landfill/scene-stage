@@ -7,6 +7,7 @@ import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './k
 import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, HILL_BARRICADE, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
 import type { UV } from './labels';
 import type { Place, Quad } from './district';
+import type { StreetLight } from './wet';
 
 const WARM = new THREE.Color('#ffc078');
 const NEON_RED = new THREE.Color('#ff3355');
@@ -129,8 +130,29 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     b.put('aoBlob', groundBlob(x, z, 1.0, 0.8, face));
   };
   const plantLights: { x: number; y: number; z: number; k: number }[] = [];
+  const highlights: StreetLight[] = [];
+  const glow = (position: THREE.Vector3, reflection: number, halo: number, color = WARM) =>
+    highlights.push({ position, reflection, halo, color });
   const bulbs: THREE.Matrix4[] = [];
-  const bulb = (x: number, y: number, z: number, s = 1) => bulbs.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z));
+  const bulb = (x: number, y: number, z: number, s = 1) => {
+    bulbs.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z));
+    if (s === 1) glow(V(x, y, z), 0.27, 0.5);
+  };
+  for (const [x, z] of bollards) glow(V(x, 0.78, z), 0.41, 0.65);
+  const { hall, bar, cinema, gallery, cafe } = places;
+  const warmGlass = new THREE.Color('#ffb671'), coolGlass = new THREE.Color('#9cbcff');
+  for (const u of [-3.5, -1.8, 0, 1.8, 3.5]) glow(hall.p(u, 3.25, 0.3), 0.30, 0, warmGlass);
+  for (const u of [-3.2, 0, 3.2]) glow(hall.p(u, 9, 0.12), 0.46, 0, new THREE.Color('#ffda8f'));
+  for (const u of [-6.5, 0, 6.5]) {
+    glow(gallery.p(u, 2.8, -0.5), 0.27, 0, coolGlass);
+    glow(cinema.p(u, 3.1, 0.9), 0.44, 0, warmGlass);
+  }
+  glow(cinema.p(-8.55, 6, 0.8), 0.46, 0, warmGlass);
+  glow(cafe.p(0, 4.4, 0.1), 0.65, 0, NEON_RED);
+  glow(bar.p(-4.3, 5, 0.6), 0.76, 0, new THREE.Color('#6bc8ff'));
+  glow(bar.p(0, 4.5, 0.1), 0.57, 0);
+  for (const P of [bar, cafe])
+    for (const u of [-3, 0, 3]) glow(P.p(u, 1.6, 0), 0.27, 0, warmGlass);
 
   // ── 가로등 ──────────────────────────────────────────────
   const bottom = 3.06, top = 4.36;
@@ -138,6 +160,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   for (const L of LAMPS) {
     const { x, z, arm } = L;
     const head = lampHead(L);
+    glow(head, 0.72, 2.35);
     const hx = head.x;
     b.put('steel', new THREE.CylinderGeometry(0.17, 0.21, 0.5, 16), new THREE.Matrix4().setPosition(x, 0.25, z));
     b.put('steel', new THREE.CylinderGeometry(0.055, 0.075, 4.6, 12), new THREE.Matrix4().setPosition(x, 2.8, z));
@@ -175,8 +198,8 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
 
   // ── 길 위 줄전구(갤러리 위층 벽 ↔ 극장 벽돌 벽) ─────────────
   for (const [za, zb, ya, yb] of [
-    [4.0, 5.6, 4.45, 4.3],
-    [9.6, 10.6, 4.5, 4.32],
+    [4.0, 5.6, 6.1, 5.85],
+    [9.6, 10.6, 4.76, 4.61],
     [15.0, 15.6, 4.45, 4.3],
   ]) {
     const a = V(-5.27, ya, za),
@@ -215,6 +238,12 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
         const p = P.p(u, y, w);
         bulb(p.x, p.y, p.z, 0.55);
       }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const p = P.p(side * (MARQUEE.w / 2 + 0.028), y0 + 0.55, (i + 0.5) * MARQUEE.d / 6);
+        bulb(p.x, p.y, p.z, 0.72);
+      }
+    }
     // 세로 간판을 벽에 잡아 매는 받침
     for (const y of [8.0, 4.8]) b.put('steel', box(0.05, 0.05, 0.16), P.m(-8.55, y, 0.07));
   }
@@ -405,7 +434,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     b.put('aoBlob', groundBlob(x + 0.2, z, 1.6, 2.4));
   }
 
-  // ── 바닥: 맨홀, 길 가운데 배수로 ───────────────────────────
+  // ── 바닥: 맨홀, 길 양쪽의 배수로 ───────────────────────────
   for (const [mx, mz, ry] of [
     [-1.6, 19.5, 0.3],
     [1.9, 4.5, 1.1],
@@ -413,11 +442,11 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
     [5.4, -6.8, 0.7],
   ])
     b.put('iron', new THREE.CircleGeometry(0.36, 32).rotateX(-Math.PI / 2).applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(mx, 0.004, mz)));
-  {
-    const g = new THREE.PlaneGeometry(0.2, 28.5).rotateX(-Math.PI / 2);
+  for (const x of [-3.30, 2.92]) {
+    const g = new THREE.PlaneGeometry(0.13, 28.5).rotateX(-Math.PI / 2);
     const uv = g.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * (28.5 / 0.25));
-    b.put('grate', g.applyMatrix4(new THREE.Matrix4().setPosition(-0.35, 0.004, 15.6)));
+    b.put('grate', g.applyMatrix4(new THREE.Matrix4().setPosition(x, 0.004, 15.6)));
   }
 
   // ── 주소 판(파란 법랑) ────────────────────────────────────
@@ -434,7 +463,6 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
 
   // ── 접지 그림자: 벽·단·화단 밑동, 물건 아래 ─────────────────
   {
-    const { hall, bar, cinema, gallery, cafe } = places;
     b.put('aoLine', facadeStrip(hall, -9, 9, 1.2, 0.6));
     b.put('aoLine', facadeStrip(bar, -4.4, 4.4, 0, 0.6));
     for (const s of [-1, 1]) {
@@ -471,7 +499,6 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
 
   // ── 창 아래·지붕 테두리 아래로 흘러내린 빗물 자국 ───────────
   {
-    const { hall, bar, cinema, gallery, cafe } = places;
     for (const u of [-6.9, 6.9]) b.put('streak', wallStrip(cinema, u - 1.45, u + 1.45, 2.9, 1.6));
     // 12번가 재즈바: 처마 띠 아래와 아치 창 둘레
     for (const [u0, u1] of [
@@ -492,13 +519,13 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   }
 
   // 전구들: 하나의 인스턴스(블룸으로 번진다)
-  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.036, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc884').multiplyScalar(2.4) }), bulbs.length);
+  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd398').multiplyScalar(2.25) }), bulbs.length);
   bulbs.forEach((m, i) => bm.setMatrixAt(i, m));
   bm.instanceMatrix.needsUpdate = true;
   bm.computeBoundingSphere();
   bm.name = 'bulbs';
   scene.add(bm);
-  return { lights, plantLights, chalkLines };
+  return { lights, plantLights, chalkLines, highlights };
 }
 
 /** 자전거: 바퀴 둘, 다이아몬드 뼈대, 핸들, 안장. (x,z)가 가운데, ry로 방향, lean만큼 거치대 쪽으로 기운다 */

@@ -1,11 +1,40 @@
 /* 피아노 독주회: 작품 화면(뿌리 .pr 안에만) */
 .pr { position: absolute; inset: 0; overflow: hidden; background: #0c0705; }
 .pr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.pr-title { position: absolute; left: 6%; bottom: 9%; color: #fbecd2; opacity: 0; pointer-events: none; font-family: 'Cormorant Garamond', 'Gowun Batang', serif; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6); }
+.pr-title {
+  position: absolute;
+  left: 6%;
+  bottom: 11%;
+  color: #fff6e7;
+  opacity: 0;
+  pointer-events: none;
+  font-family: 'Cormorant Garamond', 'Gowun Batang', serif;
+  text-shadow: 0 1px 4px #10090c, 0 2px 14px rgba(0, 0, 0, .92);
+  isolation: isolate;
+}
+.pr-title::before {
+  content: '';
+  position: absolute;
+  inset: -68% -70% -94% -75%;
+  background: radial-gradient(ellipse, rgba(8, 7, 15, .7), transparent 69%);
+  z-index: -1;
+}
 .pr-title p { margin: 0; }
-.pr-title .ko { font-family: 'Gowun Batang', serif; font-size: clamp(18px, 3.4vmin, 34px); letter-spacing: 0.04em; }
-.pr-title .en { font-size: clamp(13px, 2.2vmin, 22px); font-style: italic; opacity: 0.86; margin-top: 0.2em; }
-.pr-title .by { font-size: clamp(10px, 1.5vmin, 14px); letter-spacing: 0.12em; opacity: 0.7; margin-top: 0.8em; }
+.pr-title .ko { font-family: 'Gowun Batang', serif; font-size: clamp(19px, 4.35vmin, 42px); letter-spacing: .065em; }
+.pr-title .en { color: #fbe4bf; font-size: clamp(16px, 3.1vmin, 30px); font-style: italic; margin-top: .1em; }
+.pr-title .by { display: flex; align-items: center; gap: 1em; font-size: clamp(12px, 1.97vmin, 18px); letter-spacing: .13em; margin-top: .74em; }
+.pr-title .by::before { content: ''; width: 2.7em; height: 1px; background: #e9c083; }
 /* 따라 치기: 3D 건반 위를 덮는 음표 캔버스(건반 뒤끝 선 위쪽만 그린다) */
 .pr-roll { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .pr-roll[hidden] { display: none; }
+
+/* WebGL2가 없는 기기에서는 악보 위쪽에 곡명을 남긴다. */
+.pr[data-style="score"] .pr-title {
+  top: 9%;
+  bottom: auto;
+  max-width: 79%;
+  opacity: 1;
+}
+.pr[data-style="score"] .pr-title .ko { font-size: clamp(14px, 5vmin, 46px); }
+.pr[data-style="score"] .pr-title .en { font-size: clamp(12px, 3.7vmin, 36px); }
+.pr[data-style="score"] .pr-title .by { font-size: clamp(10px, 2.1vmin, 18px); }

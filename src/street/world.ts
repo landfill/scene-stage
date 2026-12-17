@@ -10,7 +10,7 @@ import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { buildCabinet, finishCabinets } from './cabinet';
 import { CABINETS } from './layout';
-import { Mirror, wetGround, type WetUniforms } from './wet';
+import { Mirror, wetGround, lightStreaks, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
 import { lampHaze } from './props';
 import { Crowd } from './people';
@@ -20,7 +20,7 @@ import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
-import { buildHills, buildMotes, buildNature, buildSky } from './nature';
+import { buildHalos, buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
 import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
@@ -131,6 +131,8 @@ export class StreetWorld {
   /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
   readonly high: boolean;
   private dpr: number;
+  private readonly requestedDpr: number;
+  private readonly autoSoftware: boolean;
   private qualityOption: 'auto' | 'high' | 'low';
   /** 거리의 사람들(?npc=0이면 없다) */
   private crowd: Crowd | null = null;
@@ -141,7 +143,7 @@ export class StreetWorld {
   private speakerHead = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, opts: { dpr: number; quality: 'auto' | 'high' | 'low'; small: boolean; people?: boolean; speech?: boolean }) {
-    this.dpr = opts.dpr;
+    this.dpr = this.requestedDpr = opts.dpr;
     this.qualityOption = opts.quality;
     this.peopleOn = opts.people !== false;
     this.speechVisibility = opts.speech ? new SpeechVisibility() : null;
@@ -151,12 +153,13 @@ export class StreetWorld {
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
     const software = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+    this.autoSoftware = software && opts.quality === 'auto';
     this.high = opts.quality === 'high' || (opts.quality === 'auto' && !opts.small && !software);
     this.renderer.setPixelRatio(opts.dpr);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.32;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.scene.fog = new THREE.FogExp2('#0a1130', 0.0034);
+    this.scene.fog = new THREE.FogExp2('#374474', 0.0083);
     // 레이어 1: 거리 카메라만 보는 작은 것(사람의 손·밑창·옷깃 등). 바닥 반사(거울 카메라)는 레이어 0만 그린다
     this.camera.layers.enable(1);
   }
@@ -212,7 +215,8 @@ export class StreetWorld {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -1;
     env.add(floor);
-    this.scene.environment = pmrem.fromScene(env, 0.03).texture;
+    // 큰 밝기 덩어리뿐인 반사 환경은 낮음에서 각 면의 한 변을 절반으로 줄인다.
+    this.scene.environment = pmrem.fromScene(env, 0.03, 0.1, 100, { size: this.high ? 256 : 128 }).texture;
     this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
     perf.end('pmrem');
@@ -240,6 +244,8 @@ export class StreetWorld {
         g.fillRect(x + 4, 0, 2, h);
       }
     }, 256, 256);
+    const office = TX.imageTex(TX.drawUpper('office'), 512, 512);
+    const booth = TX.imageTex(TX.drawUpper('booth'), 512, 512);
     const mats: Record<string, THREE.Material> = (this.mats = {
       pavers: std(pbr.pavers, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
       ring: std(pbr.ring, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
@@ -255,6 +261,7 @@ export class StreetWorld {
       glass: new THREE.MeshStandardMaterial({ color: '#9fb2c0', metalness: 0.3, roughness: 0.04, transparent: true, opacity: 0.14, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide }),
       lamp: lampCol(1.5),
       lampHot: lampCol(3.0),
+      inlay: new THREE.MeshBasicMaterial({ color: '#ca8348' }),
       lobbyBack: basic(lobbyTex, 0.95),
       lobbySide: basic(sideTex, 0.85),
       lobbyFloor: new THREE.MeshStandardMaterial({ color: '#4a3628', roughness: 0.22, envMapIntensity: 1.2 }),
@@ -277,8 +284,10 @@ export class StreetWorld {
       cardroom: basic(TX.imageTex(TX.drawCardRoom, 1024, 384), 0.9),
       jazzroom: basic(TX.imageTex(TX.drawJazzRoom, 2048, 626), 0.95),
       // 위층 방 안쪽 벽(극장 영사·필름 보관실과 사무실, 52번가 카드룸 서재와 주인의 방)
-      upperBooth: basic(TX.imageTex(TX.drawUpper('booth'), 512, 512), 0.8),
-      upperOffice: basic(TX.imageTex(TX.drawUpper('office'), 512, 512), 0.85),
+      upperBooth: basic(booth, 0.8),
+      upperOffice: basic(office, 0.85),
+      loft: basic(office, 0.45),
+      nightWindow: basic(booth, 0.11),
       upperLibrary: basic(TX.imageTex(TX.drawUpper('library'), 512, 512), 0.85),
       upperDen: basic(TX.imageTex(TX.drawUpper('den'), 512, 512), 0.85),
       pool: additive(TX.pool()),
@@ -483,6 +492,7 @@ export class StreetWorld {
       list,
       this.high,
     );
+    this.scene.add(lightStreaks(this.district.highlights, wet.tWet.value, pbr.pavers.normalMap, this.high));
     this.syncWatchedMarks();
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
@@ -537,15 +547,15 @@ export class StreetWorld {
     }
     perf.end('npc-build');
     perf.start('postfx');
-    const sky = buildSky(this.scene);
-    this.points.push(sky.stars);
+    const sky = buildSky(this.scene, wet.tWet.value);
+    this.points.push(sky.stars, buildHalos(this.scene, this.district.highlights));
     this.points.push(buildMotes(this.scene, this.time));
     progress(0.92);
     await nextFrame();
 
     // 빛: 남빛 하늘과 땅의 반사, 옅은 달빛
-    this.scene.add(new THREE.HemisphereLight('#3a4470', '#4a321e', 1.5));
-    const moon = new THREE.DirectionalLight('#9db0ff', 0.35);
+    this.scene.add(new THREE.HemisphereLight('#495e8d', '#54332a', 1.65));
+    const moon = new THREE.DirectionalLight('#93b7ff', 0.52);
     moon.position.set(-40, 70, 30);
     this.scene.add(moon);
     void ups;
@@ -564,7 +574,13 @@ export class StreetWorld {
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.5, 0.86);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.44, 0.55, 0.93);
+    // 세로·가로 번짐의 가장자리 가중치를 0에 가깝게 한다. 작은 줄전구도 네모난 테두리가 생기지 않는다.
+    for (const pass of this.bloom.separableBlurMaterials) {
+      const weights = pass.uniforms.gaussianCoefficients.value as number[];
+      const sigma = weights.length * 0.33;
+      for (let i = 0; i < weights.length; i++) weights[i] = Math.exp(-0.5 * (i / sigma) ** 2);
+    }
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     perf.end('postfx');
@@ -714,6 +730,19 @@ export class StreetWorld {
   }
 
   resize(w: number, h: number) {
+    if (this.frameFence) {
+      (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.frameFence);
+      this.frameFence = null;
+    }
+    // 자동 설정에서 CPU로 그릴 때만 약 100만 픽셀로 제한한다. 클릭 판정과 시야각은 CSS 크기 그대로다.
+    if (this.autoSoftware) {
+      const ratio = Math.min(this.requestedDpr, 1, Math.max(0.7, Math.sqrt(1_000_000 / (w * h))));
+      if (ratio !== this.dpr) {
+        this.dpr = ratio;
+        this.renderer.setPixelRatio(ratio);
+        this.composer?.setPixelRatio(ratio);
+      }
+    }
     this.renderer.setSize(w, h, false);
     this.composer?.setSize(w, h);
     this.bloom?.setSize(Math.round((w * this.dpr) / 2), Math.round((h * this.dpr) / 2));
@@ -723,7 +752,10 @@ export class StreetWorld {
     this.camera.updateProjectionMatrix();
     this.mirror?.setSize((w * this.dpr) / 2, (h * this.dpr) / 2);
     for (const r of this.rooms.values()) r.resize(w / h);
-    for (const p of this.points) if (p.uniforms.uPix) p.uniforms.uPix.value = this.dpr;
+    for (const p of this.points) {
+      if (p.uniforms.uPix) p.uniforms.uPix.value = this.dpr;
+      if (p.uniforms.uHeight) p.uniforms.uHeight.value = h * this.dpr;
+    }
   }
 
   // ── 상태 ─────────────────────────────────────────────────
@@ -1012,8 +1044,18 @@ export class StreetWorld {
     this.cursor.material.opacity = this.cursorOn * (0.55 + 0.25 * Math.sin(t * 4));
     this.cursor.visible = this.cursorOn > 0.01;
   }
+  private frameFence: WebGLSync | null = null;
   render() {
+    // CPU 렌더러에 프레임이 쌓이면 프로그램과 터치 응답까지 지연된다.
+    // 앞 프레임이 끝나지 않았으면 이번 그리기만 건너뛴다. 이동과 소리는 계속 갱신한다.
+    const gl = this.autoSoftware ? this.renderer.getContext() as WebGL2RenderingContext : null;
+    if (gl && this.frameFence) {
+      if (gl.clientWaitSync(this.frameFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+      gl.deleteSync(this.frameFence);
+      this.frameFence = null;
+    }
     if (this.mirror && !this.room) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
     this.composer.render();
+    if (gl) this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
 }
