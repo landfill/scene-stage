@@ -54,7 +54,7 @@ async function enter(page) {
 async function exitVenue(page) {
   const venue = page.locator('#venue');
   await venue.evaluate((v) => (v.dataset.ui = 'show'));
-  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
 }

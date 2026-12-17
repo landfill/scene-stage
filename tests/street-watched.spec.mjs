@@ -118,7 +118,7 @@ test('감상실 ended 기록·중복 방지·다시 보기·다음 작품 전환
   expect(card3['1917']).toHaveLength(1);
 
   // 새로고침 없이 거리로 복귀 → #bill·포스터·안내판 즉시 반영
-  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('#curtain')).not.toHaveClass(/on/);
@@ -243,7 +243,7 @@ test('localStorage가 차단된 환경에서도 오류 없이 표식만 생략�
   const venue = page.locator('#venue');
   await expectPlaying(page);
   await seekToEnd(page);
-  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(page.locator('#bill .bill-watched')).toHaveCount(0);
@@ -289,7 +289,7 @@ test('회귀(P2): 서울 자정 이후(UTC 전날) 관람 종료 시 UTC가 아�
     const card = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-rental') || '{}'));
     expect(card['parting-stone']).toEqual(['2026-12-10']);
 
-    await venue.getByRole('button', { name: '나가기', exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(venue).toBeHidden();
     await expect(page.locator('#bill .bill-watched')).toHaveText('12월 10일에 봄');
     await expect(page.locator('.poster[data-work="parting-stone"]')).toHaveAttribute('data-watched', '2026-12-10');
@@ -392,7 +392,7 @@ test('회귀(P3): 빈 기록 첫 로딩에서는 반쪽 입장권 텍스처 생�
   const venue = page.locator('#venue');
   await expectPlaying(page);
   await seekToEnd(page);
-  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(page.locator('#curtain')).not.toHaveClass(/on/);
   await waitFrames(page, 6);

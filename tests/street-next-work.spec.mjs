@@ -1,6 +1,6 @@
 // 감상실 다음 작품 넘어가기(#121): 한 편이 끝나면 같은 건물의 다음 작품으로 방을 나가지 않고 바로 넘어간다.
 // 자동 전환하지 않고 사용자가 버튼을 눌렀을 때만 넘어가며, 마지막 작품·갤러리에서는 버튼을 숨긴다.
-// 주소는 replaceState로 갱신하고, 나가면 마지막에 본 작품의 포스터 앞에 선다.
+// 주소는 replaceState로 갱신하고, Esc로 돌아가면 마지막에 본 작품의 포스터 앞에 선다.
 import { test, expect } from '@playwright/test';
 
 const HOME = /^https?:\/\/[^/]+\/$/;
@@ -41,7 +41,7 @@ async function seekToEnd(page) {
 
 test.describe.configure({ timeout: 300_000 });
 
-test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로 방을 유지한 채 넘어가며, 마지막 곡에서는 숨기고 나가면 마지막 본 작품 앞에 선다', async ({ page }) => {
+test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로 방을 유지한 채 넘어가며, 마지막 곡에서는 숨기고 Esc로 돌아가면 마지막 본 작품 앞에 선다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
@@ -88,8 +88,8 @@ test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로
   await expect(venue.locator('.v-next')).toHaveCount(0);
   await expect(venue.locator('.v-live')).toHaveText('끝났습니다. 다시 보거나 나갈 수 있습니다.');
 
-  // 나가면 마지막에 본 작품의 포스터 앞에 서고, 뒤로 가기 한 번으로 거리로 돌아간다
-  await venue.getByRole('button', { name: '나가기', exact: true }).click();
+  // Esc로 돌아가면 마지막에 본 작품의 포스터 앞에 서고, 뒤로 가기 한 번으로 거리로 돌아간다
+  await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'hall');
@@ -298,7 +298,8 @@ test('회귀(P2): 다음 작품 mount()가 동기 예외를 던져도 로딩에 
 
   await venue.getByRole('button', { name: '나가기', exact: true }).click();
   await expect(venue).toBeHidden();
-  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL('/');
 });
 
 test('회귀(P2): 일반 모션에서 다음 곡 전환 막간 중 Esc로 나갔다가 같은 방에 재입장해도 새 입장 대기음이 끊기지 않는다', async ({ page, isMobile }) => {

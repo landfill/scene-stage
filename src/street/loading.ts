@@ -270,9 +270,8 @@ function mount(): Loading {
   el.className = 'loading';
   el.id = 'loading';
   el.setAttribute('role', 'status');
-  // 첫 방문은 실제 거리에서 찍어 둔 한 장 위에서 곧장 프로그램을 연다.
   if (program.opening) el.classList.add('ld-street');
-  el.innerHTML = program.opening ? `<div class="ld-meter"><span class="ld-text">거리에 불을 켜는 중</span><i class="ld-thread" aria-hidden="true"><b></b></i></div>` : `<div class="ld-sky" aria-hidden="true">${stars()}<span class="ld-moon"></span></div><div class="ld-glow" aria-hidden="true"></div>
+  el.innerHTML = `<div class="ld-sky" aria-hidden="true">${stars()}<span class="ld-moon"></span></div><div class="ld-glow" aria-hidden="true"></div>
   <div class="ld-copy">
     <p class="ld-mark">아트스트리트 <i>·</i> 88번가의&nbsp;밤</p>
     <p class="ld-text">거리에 불을 켜는 중</p>
@@ -284,6 +283,20 @@ function mount(): Loading {
   const thread = el.querySelector<HTMLElement>('.ld-thread b')!;
   const text = el.querySelector<HTMLElement>('.ld-text')!;
   const t0 = performance.now();
+  const intro = program.opening && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lightUp = 1500;
+  // 거리가 바로 준비되어도 불은 차례로 켠다. 화면이나 키를 누르면 남은 연출만 건너뛴다.
+  const input = new AbortController();
+  if (intro) {
+    const skip = () => input.abort();
+    window.addEventListener('click', skip, { capture: true, signal: input.signal });
+    window.addEventListener('keydown', skip, { signal: input.signal });
+  }
+  const pause = (ms: number) => new Promise<void>(resolve => {
+    if (ms <= 0 || input.signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    input.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
   let target = 0,
     shown = 0,
     next = 0,
@@ -293,7 +306,6 @@ function mount(): Loading {
   const show = (p: number) => {
     while (next < lights.length && lights[next].at <= p) lights[next++].g.classList.add('on');
     el.style.setProperty('--p', p.toFixed(3));
-    if (program.opening) program.progress(p);
     thread.style.transform = `scaleX(${p.toFixed(3)})`;
   };
   // 진행이 한꺼번에 뛰어도(거리를 짓는 동안은 프레임이 드문드문 온다) 불은 차례로 켜진다
@@ -302,7 +314,7 @@ function mount(): Loading {
     last = now;
     const goal = building ? target : FETCH * (1 - Math.exp(-(now - t0) / 2600));
     if (goal > shown) shown = Math.min(goal, shown + Math.max((goal - shown) * dt * 4, dt * 0.1));
-    show(shown);
+    show(intro ? clamp((now - t0) / lightUp, 0, shown) : shown);
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
@@ -314,20 +326,24 @@ function mount(): Loading {
     },
     async done(now) {
       perf.start('loading-done');
-      cancelAnimationFrame(raf);
-      if (now) {
-        el.remove();
-        perf.end('loading-done');
-        return;
+      const animate = !now && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (animate && intro) {
+        building = true;
+        target = 1;
+        await pause(lightUp - (performance.now() - t0));
       }
-      show(1);
-      el.classList.add('done');
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        await new Promise<void>((resolve) => setTimeout(resolve, program.opening ? 400 : 900));
+      cancelAnimationFrame(raf);
+      if (animate) {
+        show(1);
+        el.classList.add('done');
+        await pause(900);
+      }
+      input.abort();
       el.remove();
       perf.end('loading-done');
     },
     fail(t) {
+      input.abort();
       cancelAnimationFrame(raf);
       el.classList.add('fail');
       program.fail();

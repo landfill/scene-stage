@@ -17,6 +17,7 @@ import { wake } from '../room/sound';
 import { lastStamp, watchedMap, watchedText } from '../room/rental';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
+import { arrivedAtStreet, exitToStreet, pushPlay } from './play-history';
 import { streetCanvas as view } from './entry';
 import { program, type Choice } from './program';
 import { icon } from './marquees';
@@ -203,7 +204,7 @@ const speech = speechAllowed ? new StreetSpeech(
 let speechStart = Infinity;
 const room = new VenueRoom($('#venue'), {
   reduced,
-  onExit: () => leaveVenue(),
+  onExit: destination => destination === 'street' ? exitToStreet() : leaveVenue('front'),
   onPhase: (p) => {
     world?.room?.setPhase(p);
     if (p === 'error') stopRoomHush(enterToken);
@@ -926,7 +927,7 @@ function selectAt(v: Venue, w: Work | null) {
   select(w, false);
 }
 
-// 프로그램에서 작품을 고른 경우에는 긴 이동 없이 입장한다. 나올 때는 그 포스터 앞이다.
+// 프로그램에서 작품을 고른 경우에는 긴 이동 없이 입장한다. 뒤로 가면 그 포스터 앞이다.
 function openChoice(choice: Choice) {
   if (mode !== 'street' && mode !== 'front') return;
   keys.clear();
@@ -1232,7 +1233,7 @@ function enter() {
   stopRoomHush();
   venueSwitched = false;
   venueBackUrl = null;
-  // 걷다가 바로 들어간 경우에도 나올 때는 고른 포스터 앞에 멈춰 선다.
+  // 걷다가 바로 들어간 경우에도 뒤로 가면 고른 포스터 앞에 멈춰 선다.
   keys.clear();
   rig.vx = rig.vz = rig.turn = 0;
   wheelV = yawFling = 0;
@@ -1240,7 +1241,7 @@ function enter() {
   sound.door();
   world.ghost?.suspend();
   setMode('venue');
-  history.pushState({ street: 'venue' }, '', frontUrl(v, w, true));
+  pushPlay({ street: 'venue' }, frontUrl(v, w, true));
   // 문이 열리고 한 걸음 들어선다. 감상실은 제스처 안에서 바로 연다(작품 소리·녹음 재생 잠금 해제)
   world.setDoorOpen(v.id);
   const d = world.doorInfo(v.id);
@@ -1248,6 +1249,7 @@ function enter() {
   const toward = onFacade(v, v.door.u, 1.2);
   const t0 = performance.now();
   const dolly = (now: number) => {
+    if (mode !== 'venue') return;
     const k = ease((now - t0) / 900);
     rig.x = from.x + (toward.x - from.x) * k * 0.55;
     rig.z = from.z + (toward.z - from.z) * k * 0.55;
@@ -1352,7 +1354,13 @@ function stopRoomHush(token?: number) {
   roomHush = null;
   stop();
 }
-function leaveVenue(fromHistory = false) {
+function returnToStreet() {
+  const place = at?.id;
+  leaveFront(false, true);
+  standAt(startPose());
+  program.home(place);
+}
+function leaveVenue(destination: 'street' | 'front' | 'history') {
   if (mode !== 'venue') return;
   enterToken++;
   stopRoomHush();
@@ -1373,18 +1381,21 @@ function leaveVenue(fromHistory = false) {
   sound.pause(false);
   root.classList.remove('inside');
   world.setDoorOpen(null);
-  if (at) standAt(chosen ? inspect(at, chosen) : overview(at));
-  setMode('front');
+  if (destination === 'street') returnToStreet();
+  else {
+    if (at) standAt(chosen ? inspect(at, chosen) : overview(at));
+    setMode('front');
+  }
   start();
   requestAnimationFrame(() => curtain.classList.remove('on'));
-  if (!fromHistory && history.state?.street === 'venue') {
+  if (destination === 'front' && history.state?.street === 'venue') {
     if (switched && at && chosen) venueBackUrl = frontUrl(at, chosen);
     history.back();
-  } else if (at && (switched || !fromHistory)) {
-    history.replaceState(history.state ?? { street: 'front' }, '', frontUrl(at, chosen));
+  } else if (at && (switched || destination === 'front')) {
+    history.replaceState(history.state, '', frontUrl(at, chosen));
   }
   frame(performance.now());
-  focusSelection();
+  if (at) focusSelection();
 }
 addEventListener('popstate', () => {
   if (sheetBack) {
@@ -1409,10 +1420,14 @@ addEventListener('popstate', () => {
     return;
   }
   if (mode === 'venue') {
-    leaveVenue(true);
+    leaveVenue(arrivedAtStreet(placeUrl(null) + options()) ? 'street' : 'history');
     return;
   }
-  if (mode === 'arcade') leaveArcade(true);
+  if (mode === 'arcade') {
+    const home = arrivedAtStreet(placeUrl(null) + options());
+    leaveArcade(true, home);
+    if (home) return;
+  }
   if (isCabinetPath(location.pathname)) {
     if (at) {
       at = null;
@@ -1459,7 +1474,7 @@ function enterArcade() {
   stop();
   setMode('arcade');
   root.inert = true;
-  history.pushState({ street: 'arcade', at: activeCabinet }, '', cabinetUrl(activeCabinet, true));
+  pushPlay({ street: 'arcade', at: activeCabinet }, cabinetUrl(activeCabinet, true));
   arcade.hidden = false;
   arcade.innerHTML = `
     <header class="arcade-top"><button type="button">거리로 나가기</button></header>
@@ -1467,7 +1482,7 @@ function enterArcade() {
   const session = (arcadeSession = new AbortController());
   const { signal } = session;
   const screen = arcade.querySelector<HTMLElement>('.arcade-screen')!;
-  arcade.querySelector('button')!.addEventListener('click', () => leaveArcade(), { signal });
+  arcade.querySelector('button')!.addEventListener('click', () => at ? exitToStreet() : leaveArcade(), { signal });
   arcade.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     ev.preventDefault();
@@ -1485,7 +1500,7 @@ function enterArcade() {
   });
 }
 
-function leaveArcade(fromHistory = false) {
+function leaveArcade(fromHistory = false, home = false) {
   if (mode !== 'arcade') return;
   arcadeSession?.abort();
   arcadeSession = null;
@@ -1495,10 +1510,14 @@ function leaveArcade(fromHistory = false) {
   arcade.replaceChildren();
   root.inert = false;
   sound.pause(false);
-  setMode(at ? 'front' : 'street');
-  program.compact();
+  if (home) returnToStreet();
+  else {
+    setMode(at ? 'front' : 'street');
+    program.compact();
+  }
   if (!document.hidden) start();
   frame(performance.now());
+  if (home) return;
   if (at) focusSelection();
   else cabinets.find((b) => b.dataset.at === activeCabinet)?.focus({ preventScroll: true });
   if (!fromHistory) history.back();

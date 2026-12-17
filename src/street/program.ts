@@ -230,8 +230,11 @@ export const program = {
     panel.querySelector('.st-help')!.textContent = '2D 거리 · 다섯 장소를 눌러 둘러보세요';
   },
   get opening() { return opening; },
-  progress(p: number) { panel.style.setProperty('--progress', (p * 100).toFixed(1) + '%'); },
   compact() { panel.classList.add('st-compact'); },
+  home(place?: VenueId) {
+    panel.classList.remove('st-compact');
+    panel.querySelector<HTMLButtonElement>(`[data-place="${place}"]`)?.focus({ preventScroll: true });
+  },
   mode(mode: string, walking = false) {
     panel.dataset.mode = mode;
     panel.hidden = params.has('shot') || mode === 'venue' || mode === 'arcade';

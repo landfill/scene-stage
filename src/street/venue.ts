@@ -106,12 +106,12 @@ export class VenueRoom {
     ev.preventDefault();
     // 거리의 Esc(건물 앞에서 물러서기)까지 이어지지 않게
     ev.stopPropagation();
-    this.hooks.onExit();
+    this.hooks.onExit('front');
   };
 
   constructor(
     private el: HTMLElement,
-    private hooks: { reduced(): boolean; onExit(): void; onPhase?(p: Phase): void; onNext?(work: Work): void; onStamped?(work: Work, iso: string): void },
+    private hooks: { reduced(): boolean; onExit(destination: 'street' | 'front'): void; onPhase?(p: Phase): void; onNext?(work: Work): void; onStamped?(work: Work, iso: string): void },
   ) {
     // 위임: 안의 내용은 열 때마다 새로 그리지만 듣는 곳은 하나
     el.addEventListener('click', (ev) => {
@@ -126,7 +126,7 @@ export class VenueRoom {
       else if (act === 'fwd') this.skip(10);
       else if (act === 'mute') this.toggleMute();
       else if (act === 'full') this.fullscreen();
-      else if (act === 'exit') this.hooks.onExit();
+      else if (act === 'exit') this.hooks.onExit('street');
     });
     const show = () => this.showBar();
     // 마우스는 움직이면 조작 줄이 보인다. 터치는 화면을 누를 때마다 보이기·숨기기를 번갈아(조작 줄 안을 누르면 보이는 채로)
@@ -384,7 +384,7 @@ export class VenueRoom {
     <div class="v-top">
       <h2 class="v-title" tabindex="-1"><small>${e(venue.en)} · ${e(venue.name)}</small><span class="sr">${e(HOLDEM.title)}</span></h2>
       <a class="v-btn v-origin" href="${e(HOLDEM.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 ↗</a>
-      <button class="v-btn v-exit" data-act="exit">나가기</button>
+      <button class="v-btn v-exit" data-act="exit" title="거리로 나가기">나가기</button>
     </div>
     <p class="v-over-line v-fail" hidden>테이블을 펴지 못했습니다</p>
     <p class="sr v-live" aria-live="polite"></p>`;
@@ -484,7 +484,7 @@ export class VenueRoom {
       <button class="v-btn v-icon v-full" data-act="full" aria-label="전체 화면" aria-pressed="false" title="전체 화면 (F)">${ICON.full}</button>
       <button class="v-btn v-icon v-link" data-act="link" aria-label="이 장면 링크 복사" title="이 장면 링크 복사" disabled>${ICON.link}</button>
       <div class="v-ctrls" role="group" aria-label="작품 조작"></div>
-      <button class="v-btn v-exit" data-act="exit">나가기</button>
+      <button class="v-btn v-exit" data-act="exit" title="거리로 나가기">나가기</button>
     </div>
     <p class="v-status" aria-hidden="true"></p>
     <!-- 끝 화면은 글줄만 띄운다. 다시 보기(재생 자리)·다음 곡·나가기는 조작 줄에 -->
@@ -533,7 +533,7 @@ export class VenueRoom {
     else if (ev.key === 'f' || ev.key === 'F') this.fullscreen();
     else if (ev.key === 'Escape' && !document.fullscreenElement) {
       ev.preventDefault();
-      this.hooks.onExit();
+      this.hooks.onExit('front');
       return;
     }
     this.showBar();

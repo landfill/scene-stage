@@ -71,7 +71,7 @@ test('피아노홀 장면 선택은 입장 전과 연주 중에 같은 시각을
   await expect(venue.locator('.v-restart')).toHaveAttribute('title', /0:13 장면부터/);
   expect(new Set(pictures).size).toBe(3);
   // 곡을 바꾸고 바로 열어도 새 포스터 앞에 도착할 때 닫히지 않는다.
-  await venue.locator('.v-exit').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'front');
   await front.evaluate(bar => {
     bar.querySelector('#poster-next').click();

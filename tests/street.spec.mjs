@@ -656,7 +656,10 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   await seekToEnd(page);
   await venue.getByRole('button', { name: '나가기', exact: true }).click();
   await expect(venue).toBeHidden();
-  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL(HOME);
+  await expect(page.locator('#back')).toBeHidden();
+  await expect(page.locator('.st-dock [data-place=hall]')).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -758,12 +761,18 @@ test('감상 주소와 옛 주소로 들어와도 작품이 걸린 건물 앞에
 test('같은 건물에 세 번 들어갔다 나와도 남는 것이 없다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/cinema');
+  await open(page, '/works/love-affair');
   for (let i = 0; i < 3; i++) {
-    await page.locator('#enter').click();
+    if (i === 0) await page.locator('#enter').click();
+    else {
+      await page.locator('.st-dock [data-place=cinema]').click();
+      await page.locator('[data-play=love-affair]').click();
+    }
     await expect(page.locator('#venue')).toHaveAttribute('data-phase', /loading|playing/, { timeout: 60_000 });
     await page.locator('#venue [data-act="exit"]').first().click();
     await expect(page.locator('#venue')).toBeHidden();
+    await expect(street(page)).toHaveAttribute('data-mode', 'street');
+    await expect(page).toHaveURL(HOME);
     await expect(street(page)).toHaveAttribute('data-render', 'on');
   }
   await expect(page.locator('#venue *')).toHaveCount(0);

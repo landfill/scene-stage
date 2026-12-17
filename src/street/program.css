@@ -168,20 +168,46 @@
   .st-welcome, .street-icon { transition:none; }
 }
 
+/* 거리의 불과 젖은 길에 비친 마을 아래에 장소 버튼을 둔다. */
 .loading.ld-street {
-  background:#101021 url('/street/opening.webp') center center / cover no-repeat;
-  transition:opacity .38s ease;
+  --floor:max(calc(106px + clamp(32px,6vh,88px)),calc(128px + env(safe-area-inset-bottom)));
+  transition:opacity .65s ease .25s;
 }
-@media (max-aspect-ratio:4/5) {
-  .loading.ld-street { background-image:url('/street/opening-tall.webp'); }
+.ld-street::after { content:''; position:relative; flex:none; height:var(--floor); background:#04050b; box-shadow:0 -1px #04050b; }
+.ld-street .ld-glow { bottom:var(--floor); }
+.ld-street .ld-town {
+  --height:49vh;
+  align-self:center; min-height:0; height:clamp(200px,max(27.5vw,32vh),var(--height));
+  max-width:calc(var(--height) * 1600 / 440);
 }
-.loading.ld-street .ld-meter { position:absolute; left:0; bottom:0; width:100%; }
-.loading.ld-street .ld-thread { width:100%; margin:0; height:3px; }
-.loading.ld-street:not(.fail) .ld-text { position:absolute; clip-path:inset(50%); }
-.loading.ld-street.fail .ld-text { display:block; text-align:center; margin:0 auto 35vh; font-size:16px; padding:18px; background:#0b0c1bdb; }
-.night-guide[data-mode=loading] .st-help :is(span,svg) { display:none; }
-.night-guide[data-mode=loading] .st-help::after { content:'장소를 골라 작품을 먼저 둘러보세요'; }
-.night-guide[data-mode=loading]::after { content:''; position:absolute; left:0; bottom:0; height:3px; width:var(--progress,0%); background:linear-gradient(90deg,#ffca7630,#ffdb91); box-shadow:0 0 12px #ffca7666; }
+@media (min-aspect-ratio: 178/100) {
+  .ld-street .ld-town { mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent); }
+}
+.ld-street .ld-copy { padding-bottom:clamp(12px,4vh,64px); }
+.ld-street .ld-mark { font-size:clamp(20px,5vw,34px); }
+.night-guide[data-mode=loading]::before { display:none; }
+.night-guide[data-mode=loading] .st-welcome { opacity:0; }
+@media (min-width:891px) and (min-height:501px) {
+  .st-dock { right:0; transform:translateX(0); transition:transform .6s var(--ease),right .6s var(--ease); }
+  .night-guide[data-mode=loading] .st-dock { right:50%; transform:translateX(50%); }
+}
+@media (max-width:650px) {
+  .loading.ld-street { --floor:max(102px,calc(94px + env(safe-area-inset-bottom))); }
+  .ld-street .ld-mark { letter-spacing:.12em; text-indent:.12em; }
+}
+@media (max-height:680px) {
+  .ld-street .ld-copy { gap:6px; padding:44px 8px 0; }
+  .ld-street .ld-mark { font-size:21px; }
+  .ld-street .ld-moon { top:22%; }
+}
+@media (max-height:500px) {
+  .loading.ld-street { --floor:max(56px,calc(46px + env(safe-area-inset-bottom))); }
+  .ld-street .ld-town { --height:58vh; height:min(27.5vw,var(--height)); }
+  .ld-street .ld-copy { padding:0 8px; gap:4px; }
+  .ld-street .ld-mark { font-size:clamp(16px,2.6vw,19px); letter-spacing:.12em; text-indent:.12em; }
+  .ld-street .ld-text { font-size:13px; }
+}
+@media (prefers-reduced-motion:reduce) { .st-dock { transition:none; } }
 
 .sign-caption {
   position:absolute; z-index:5; max-width:min(360px,90vw); padding:10px 14px; pointer-events:none;

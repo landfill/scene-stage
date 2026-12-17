@@ -19,6 +19,8 @@ async function firstVisit(page) {
 
 test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 볼 수 있다', async ({ page }) => {
   await firstVisit(page);
+  await expect(page.locator('#loading .ld-town')).toBeVisible();
+  await expect(page.locator('#loading .ld-mark')).toContainText('아트스트리트');
   const list = page.locator('.st-program');
   await page.keyboard.press('/');
   await expect(list).toBeVisible();
@@ -66,6 +68,10 @@ test('미리 고른 작품에 입장하고 같은 작품 앞으로 돌아간다'
   await page.keyboard.press('Escape');
   await expect(page.locator('#back')).toBeVisible({ timeout: 25_000 });
   await expect(page).toHaveURL(/\/works\/parting-stone$/);
-  await page.locator('#back').click({ timeout: 60_000 });
+  await page.locator('#enter').click({ timeout: 60_000 });
+  await page.locator('.v-exit').click({ timeout: 60_000 });
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('#back')).toBeHidden();
+  await expect(page.locator('.st-dock [data-place=gallery]')).toBeFocused();
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street', { timeout: 25_000 });
 });

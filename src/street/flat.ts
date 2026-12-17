@@ -6,6 +6,7 @@ import { parseSceneTime, sceneStart, resumeAt } from '../player/resume';
 import { wake, setSfx, sfxEnabled } from '../room/sound';
 import { CABINET_PATH, CABINET_PLAY_PATH, isCabinetPath, readPlace, placeUrl, venueById, venueOf, type Venue } from './layout';
 import { loading } from './loading';
+import { arrivedAtStreet, exitToStreet, pushPlay } from './play-history';
 import { icon } from './marquees';
 import { perf } from './perf';
 import { program, type Choice } from './program';
@@ -38,7 +39,7 @@ const arcade = app.querySelector<HTMLElement>('#arcade')!;
 const enter = front.querySelector<HTMLButtonElement>('#enter')!;
 const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const room = new VenueRoom(app.querySelector('#venue')!, {
-  reduced, onExit: exit,
+  reduced, onExit: destination => destination === 'street' ? exitToStreet() : exit(),
   onNext(w) {
     history.replaceState(history.state, '', placeUrl(venue, w.slug, true));
     selected = w.slug;
@@ -97,7 +98,7 @@ function play() {
   const bus = wake();
   const stairs = selected === 'stepchase';
   const mode = stairs ? 'arcade' : 'venue';
-  history.pushState({ street: mode }, '', address(true));
+  pushPlay({ street: mode }, address(true));
   inside = true;
   street.inert = true;
   street.dataset.mode = mode;
@@ -107,7 +108,7 @@ function play() {
     arcade.hidden = false;
     arcade.innerHTML = '<header class="arcade-top"><button type="button">거리로 나가기</button></header><div class="arcade-screen">오락기를 켜는 중</div>';
     const screen = arcade.querySelector<HTMLElement>('.arcade-screen')!;
-    arcade.querySelector('button')!.onclick = exit;
+    arcade.querySelector('button')!.onclick = exitToStreet;
     arcade.focus({ preventScroll: true });
     void import('../games/stepchase').then(({ mountStepChase }) => {
       if (token !== session) return;
@@ -162,13 +163,20 @@ addEventListener('popstate', () => {
     arcade.replaceChildren();
     arcade.hidden = true;
   }
+  if (arrivedAtStreet('/')) {
+    const place = venue?.id;
+    show(null);
+    program.home(place);
+    return;
+  }
   history.replaceState(history.state, '', address());
   show(venue, selected);
   enter.focus({ preventScroll: true });
 });
 
 program.useStillView();
-route();
-void loading.done(true);
-street.dataset.ready = '1';
-program.ready(choose, () => {}, () => setSfx(!sfxEnabled()));
+void loading.done(!program.opening).then(() => {
+  route();
+  street.dataset.ready = '1';
+  program.ready(choose, () => {}, () => setSfx(!sfxEnabled()));
+});
