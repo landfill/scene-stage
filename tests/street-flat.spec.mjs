@@ -174,8 +174,9 @@ test('들머리에서 직접 걸어 들어가고, 나간 자리에서 끌어 이
   await expect(street).toHaveAttribute('data-at', 'bar');
   await page.keyboard.press('ArrowRight');
   await expect(street).toHaveAttribute('data-at', 'hall');
-  await expect(page.locator('.still-images img')).toHaveCount(1);
-  await expect(page.locator('.still-images img')).toHaveAttribute('data-view', 'hall');
+  // 새 사진이 도착하기 전에도 이전 사진 한 장만 남아 있다. 전환이 끝났는지 한 번에 검사한다.
+  const photos = page.locator('.still-images img');
+  await expect.poll(() => photos.evaluateAll(images => images.map(img => img.dataset.view))).toEqual(['hall']);
 });
 
 test('극장 앞 오락기 주소와 벽 포스터는 실제 위치로 돌아온다', async ({ page }) => {
