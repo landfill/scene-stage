@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Batch, box, panel, quadGeo, rod, shapeWall, wall, glowQuad, type Tile } from './kit';
 import { BAR, BAR_STANDS, BEDS, DECK_STOOL, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Slot, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
+import type { StreetLight } from './wet';
 
 export const TILE: Record<string, Tile> = {
   brick: [0.9, 0.9],
@@ -97,6 +98,7 @@ export interface DistrictOut {
   signHighlight: THREE.Mesh;
   plantLights: { x: number; y: number; z: number; k: number }[];
   lamps: THREE.Light[];
+  highlights: StreetLight[];
   /** 그림자를 드리우는 가로등(높음에서만) */
   shadowLights: THREE.SpotLight[];
 }
@@ -144,6 +146,31 @@ function hall(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('corten', box(gw * 2, gh, D - 10, TILE.corten), P.m(0, gh / 2, -10 - (D - 10) / 2));
   // 지붕 테두리
   b.put('steel', box(28.2, 0.18, 0.3), P.m(0, H + 0.09, 0.05));
+  // 건반을 닮은 청동 차양과 두 겹의 처마. 포스터 두 줄과 양 끝의 현수막 자리를 비운다.
+  for (const side of [-1, 1]) {
+    for (const u of [4.52, 10.67, 11.10, 13.62]) {
+      b.put('bronze', box(0.13, H - 0.25, 0.24), P.m(side * u, H * 0.5, 0.12));
+      b.put('inlay', box(0.038, H - 0.42, 0.012), P.m(side * u, H * 0.5, 0.248));
+    }
+    b.put('steel', box(6.05, 0.20, 0.54), P.m(side * 7.57, 6.24, 0.22));
+    b.put('inlay', box(6.02, 0.065, 0.02), P.m(side * 7.57, 6.27, 0.50));
+    for (let i = 0; i < 16; i++) {
+      const u = side * (4.86 + i * 0.36);
+      const h = 0.68 + 3.48 * Math.pow(i / 15, 1.6);
+      b.put('bronze', box(0.17, h, 0.33), P.m(u, 6.35 + h / 2, 0.15));
+      b.put('inlay', box(0.035, h, 0.018), P.m(u + side * 0.051, 6.35 + h / 2, 0.32));
+      if (i % 4 === 1) b.put('lamp', box(0.11, 0.044, 0.06), P.m(u, 6.35 + h, 0.30));
+    }
+    upwash(b, P, side * 7.5, 7.2, 4.2, 0.30, 6.16, AMBER);
+    b.put('down', glowQuad(6.7, 5.8, AMBER, 0.15, false), P.m(side * 7.52, 3.28, 0.03));
+    // 간판 양옆 가는 가로줄
+    for (let i = 0; i < 3; i++)
+      b.put('inlay', box(1.28 - i * 0.24, 0.032, 0.02), P.m(side * (5.45 - i * 0.12), 9.18 - i * 0.16, 0.09));
+  }
+  b.put('bronze', box(28.50, 0.19, 0.54), P.m(0, H - 0.25, 0.19));
+  b.put('inlay', box(28.40, 0.07, 0.022), P.m(0, H - 0.18, 0.47));
+  b.put('steel', box(14.40, 0.34, 0.43), P.m(0, H + 0.23, 0.06));
+  b.put('inlay', box(14.24, 0.043, 0.02), P.m(0, H + 0.31, 0.29));
   // 로비 안
   b.put('lobbyBack', panel(gw * 2, gh), P.m(0, gh / 2, -9.98));
   b.put('lobbySide', panel(10, gh), P.m(-gw + 0.01, gh / 2, -5, Math.PI / 2));
@@ -155,6 +182,19 @@ function hall(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('glass', box(gw * 2, 1.0, 0.03), P.m(0, 4.25, -5.6));
   b.put('lamp', box(gw * 2, 0.04, 0.04), P.m(0, 3.45, -5.58));
   for (let k = -3; k <= 3; k++) b.put('lamp', new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12), P.m(k * 1.2, gh - 0.02, -3));
+  // 로비에 매단 유리관 조명. 줄마다 길이를 달리해서 문과 간판 사이에 리듬을 준다.
+  for (let i = -8; i <= 8; i++) {
+    const u = i * 0.41, length = 0.64 + 1.85 * Math.pow(Math.cos(i * 0.34), 2);
+    const w = -1.42 - Math.abs(i) * 0.14;
+    b.put('bronze', box(0.082, length, 0.065), P.m(u, gh - length / 2, w));
+    b.put('lamp', box(0.056, length * 0.64, 0.055), P.m(u, gh - length * 0.67, w + 0.05));
+  }
+  // 정면에서 윗줄 첫 포스터의 안쪽 모서리까지 보이도록 차양 양끝을 로비 너비 안에 둔다.
+  b.put('steel', box(8.45, 0.25, 1.66), P.m(0, 3.98, 0.76));
+  b.put('bronze', box(8.52, 0.11, 1.67), P.m(0, 4.13, 0.76));
+  b.put('lamp', box(8.42, 0.044, 0.044), P.m(0, 3.88, 1.60));
+  for (let i = -6; i <= 6; i++)
+    b.put('lampHot', new THREE.CylinderGeometry(0.069, 0.069, 0.028, 8), P.m(i * 0.66, 3.85, 1.12));
   const lobby = new THREE.PointLight('#ffc48a', 60, 16, 2);
   lobby.position.copy(P.p(0, 4.8, -3.5));
   scene.add(lobby);
@@ -163,7 +203,7 @@ function hall(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   for (const u of [-gw, -2.9, -1.45, 1.45, 2.9, gw]) b.put('steel', box(0.09, gh, 0.14), P.m(u, gh / 2, 0.02));
   b.put('steel', box(gw * 2, 0.1, 0.14), P.m(0, 3.02, 0.02));
   b.put('steel', box(gw * 2, 0.12, 0.16), P.m(0, gh - 0.06, 0.02));
-  b.put('glass', panel(gw * 2 - 2.9, gh - 3.07), P.m(0, 3.07 + (gh - 3.07) / 2, 0.01));
+  b.put('glass', panel(gw * 2, gh - 3.07), P.m(0, 3.07 + (gh - 3.07) / 2, 0.01));
   b.put('glass', panel(gw - 1.45, 2.97), P.m(-(gw + 1.45) / 2, 1.485, 0.01));
   b.put('glass', panel(gw - 1.45, 2.97), P.m((gw + 1.45) / 2, 1.485, 0.01));
   // 이름: 뒤에서 빛나는 오려 낸 글자(장면 쪽에서 따로 붙인다) 아래 띠
@@ -249,6 +289,8 @@ function cinema(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   upperRoom(b, P, rooms[0], -1.05, 'upperBooth');
   upperRoom(b, P, rooms[1], -1.05, 'upperOffice');
   b.put('concrete', box(W + 0.3, 0.22, 0.5, TILE.concrete), P.m(0, H + 0.11, -0.1));
+  for (const side of [-1, 1])
+    b.put('brick', box(0.18, H, 1.05, TILE.brick), P.m(side * (W / 2 - 0.09), H / 2, -0.53));
   // 창 너머 실내(1m 안쪽)
   for (const o of store) {
     const u = o.x - W / 2 + o.w / 2;
@@ -279,7 +321,12 @@ function cinema(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   // 차양: 흰 글판(장면 쪽에서 글자를 붙인다)과 아래 다운라이트. 문 양옆 포스터보다 높이 건다(MARQUEE)
   b.put('steel', box(MARQUEE.w, MARQUEE.h, MARQUEE.d), P.m(0, MARQUEE.y + MARQUEE.h / 2, MARQUEE.d / 2));
   b.put('lamp', box(3.8, 0.03, 0.05), P.m(0, MARQUEE.y - 0.015, MARQUEE.d - 0.1));
-  b.put('pool', glowQuad(4.2, 3.2, SOFT, 0.85, true), P.m(0, 0.018, 1.7));
+  for (const h of [0.02, 0.19, 0.91]) {
+    b.put('inlay', box(MARQUEE.w + 0.06, 0.036, 0.04), P.m(0, MARQUEE.y + h, MARQUEE.d));
+    for (const side of [-1, 1])
+      b.put('inlay', box(0.04, 0.036, MARQUEE.d), P.m(side * MARQUEE.w / 2, MARQUEE.y + h, MARQUEE.d / 2));
+  }
+  b.put('pool', glowQuad(4.2, 3.2, SOFT, 0.50, true), P.m(0, 0.018, 1.7));
   // 벽 원통등(위아래로 빛) — 위층 창 사이(가운데는 차양이 차지한다)
   for (const u of [-8.85, -4.6, 4.6, 8.85]) {
     b.put('steel', new THREE.CylinderGeometry(0.075, 0.075, 0.3, 12), P.m(u, 4.05, 0.12));
@@ -343,6 +390,13 @@ function gallery(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   b.put('concrete', box(1.0, 4.3, D, TILE.concrete), P.m(-W / 2 + 0.5, 2.15, -D / 2));
   b.put('concrete', box(1.0, 4.3, D, TILE.concrete), P.m(W / 2 - 0.5, 2.15, -D / 2));
   b.put('concrete', box(W, 0.3, 1.2, TILE.concrete), P.m(0, 4.15, -0.6));
+  // 처마 끝 청동 물끊기와 유리벽 조명
+  b.put('bronze', box(W, 0.13, 0.14), P.m(0, 4.04, 0.05));
+  b.put('inlay', box(W, 0.025, 0.02), P.m(0, 4.09, 0.13));
+  for (const u of [-7.95, -5.9, -3.5, 3.5, 5.9, 7.95]) {
+    b.put('bronze', box(0.066, 3.54, 0.10), P.m(u, 2.23, -1.15));
+    b.put('inlay', box(0.022, 3.54, 0.019), P.m(u, 2.23, -1.09));
+  }
   const gw = W - 2;
   b.put('gallery', panel(gw, 3.6), P.m(0, 0.45 + 1.8, -6));
   b.put('lobbySide', panel(4.8, 3.85), P.m(-gw / 2 + 0.01, 0.45 + 1.92, -3.6, Math.PI / 2));
@@ -640,6 +694,32 @@ function bar(b: Batch, v: Venue, scene: THREE.Scene, lamps: THREE.Light[]) {
   return P;
 }
 
+// 광장 쪽에서 보이는 극장과 갤러리의 옆벽. 창 너머에는 불 켜진 작업실이 드문드문 보인다.
+function sideWindows(b: Batch) {
+  for (const [x, z, nz, gallery] of [
+    [12.2, -2, -1, false], [12.2, 16, 1, false],
+    [-12.3, 2, -1, true], [-12.3, 20, 1, true],
+  ] as const) {
+    const P = new Place({ x, z, nx: 0, nz });
+    b.put('steel', box(13.65, 0.18, 0.23), P.m(0, gallery ? 9.78 : 9.5, 0.07));
+    for (const u of [-4.15, 0, 4.15]) {
+      const w = gallery ? 1.24 : 2.16;
+      const h = gallery ? 3.65 : 2.72;
+      const y = gallery ? 5.27 : 4.92;
+      b.put('steel', box(w + 0.26, h + 0.26, 0.12), P.m(u, y + h / 2, 0.05));
+      b.put(u === 0 ? 'loft' : 'nightWindow', panel(w, h), P.m(u, y + h / 2, 0.115));
+      b.put('concrete', box(w + 0.42, 0.12, 0.28, TILE.concrete), P.m(u, y - 0.14, 0.125));
+      for (const k of [-0.25, 0, 0.25])
+        b.put('steel', box(w, 0.048, 0.06), P.m(u, y + h * (0.5 + k), 0.134));
+      for (const k of gallery ? [0] : [-1, 0, 1])
+        b.put('steel', box(0.042, h, 0.06), P.m(u + k * w * 0.25, y + h / 2, 0.14));
+      b.put('steel', box(0.23, 0.38, 0.24), P.m(u, 3.28, 0.12));
+      b.put('lamp', box(0.19, 0.036, 0.14), P.m(u, 3.075, 0.13));
+      downwash(b, P, u, 3.08, 3.24, 3.1, 0.40);
+    }
+  }
+}
+
 // ── 뒤편 건물(광장 동쪽, 남쪽 들머리 뒤) ─────────────────────
 function backdrop(b: Batch) {
   const r = rng(91);
@@ -721,8 +801,9 @@ function hillPath(b: Batch) {
 // ── 볼라드 ───────────────────────────────────────────────────
 export function bollard(b: Batch, x: number, z: number, y = 0, k = 1, hillEntrance = false) {
   b.put('steel', new THREE.CylinderGeometry(0.07, 0.075, 0.95, 10), new THREE.Matrix4().setPosition(x, y + 0.475, z));
-  b.put(hillEntrance ? 'hillLampHot' : 'lampHot', new THREE.CylinderGeometry(0.068, 0.068, 0.14, 10, 1, true), new THREE.Matrix4().setPosition(x, y + 0.78, z));
-  b.put(hillEntrance ? 'hillPool' : 'pool', glowQuad(3.2, 3.2, WARM, 0.85 * k, true), new THREE.Matrix4().setPosition(x, y + 0.02, z));
+  b.put(hillEntrance ? 'hillLampHot' : 'lampHot', new THREE.CylinderGeometry(0.073, 0.073, 0.14, 10, 1, true), new THREE.Matrix4().setPosition(x, y + 0.78, z));
+  b.put('bronze', new THREE.CylinderGeometry(0.082, 0.078, 0.024, 10), new THREE.Matrix4().setPosition(x, y + 0.86, z));
+  b.put(hillEntrance ? 'hillPool' : 'pool', glowQuad(3.2, 3.2, WARM, 0.50 * k, true), new THREE.Matrix4().setPosition(x, y + 0.02, z));
 }
 
 // ── 화단(쌓은 돌 벽, 흙): 자리는 평면도(layout.ts의 BEDS) ─────────────
@@ -741,6 +822,8 @@ function sculpture(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   const { x, z } = SCULPTURE;
   const plinthH = 0.42;
   b.put('concrete', new THREE.CylinderGeometry(SCULPTURE.plinth, SCULPTURE.plinth + 0.04, plinthH, 64), new THREE.Matrix4().setPosition(x, plinthH / 2, z));
+  b.put('steel', new THREE.CylinderGeometry(SCULPTURE.plinth + 0.014, SCULPTURE.plinth + 0.044, plinthH - 0.105, 64, 1, true), new THREE.Matrix4().setPosition(x, plinthH / 2, z));
+  b.put('bronze', new THREE.TorusGeometry(SCULPTURE.plinth - 0.02, 0.042, 6, 72).rotateX(Math.PI / 2), new THREE.Matrix4().setPosition(x, plinthH - 0.013, z));
   b.put('lamp', new THREE.TorusGeometry(SCULPTURE.plinth + 0.02, 0.018, 6, 96).rotateX(Math.PI / 2), new THREE.Matrix4().setPosition(x, 0.05, z));
   b.put('pool', glowQuad(6.2, 6.2, AMBER, 0.45, true), new THREE.Matrix4().setPosition(x, 0.012, z));
   const R = 1.32,
@@ -768,14 +851,14 @@ function sculpture(b: Batch, scene: THREE.Scene, lamps: THREE.Light[]) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a8743e', metalness: 1, roughness: 0.3, side: THREE.DoubleSide, envMapIntensity: 1.35 }));
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#d1944b', metalness: 0.92, roughness: 0.34, side: THREE.DoubleSide, envMapIntensity: 1.8 }));
   m.position.set(x, 0, z);
   m.rotation.y = 0.42;
   m.name = 'sculpture';
   scene.add(m);
   // 받침에 묻은 두 등
   for (const a of [0.42 + 0.6, 0.42 + Math.PI + 0.6]) {
-    const s = new THREE.SpotLight('#ffcf8f', 70, 7, 0.62, 0.6, 2);
+    const s = new THREE.SpotLight('#ffcf8f', 45, 7, 0.62, 0.6, 2);
     s.position.set(x + Math.cos(a) * 1.5, plinthH + 0.08, z + Math.sin(a) * 1.5);
     s.target.position.set(x, plinthH + R + 0.4, z);
     scene.add(s, s.target);
@@ -990,6 +1073,7 @@ export function buildDistrict(
   const G = gallery(b, scene, lamps);
   places.set('gallery', new Place(VENUES.find((v) => v.id === 'gallery')!));
   places.set('cafe', cafe(b, VENUES.find((v) => v.id === 'cafe')!, scene, lamps));
+  sideWindows(b);
   backdrop(b);
   hillPath(b);
   beds(b);
@@ -1023,7 +1107,7 @@ export function buildDistrict(
   // 이름들
   const hp = places.get('hall')!;
   b.put('pool', glowQuad(14.6, 3.2, WARM, 0.2, false), hp.m(0, 9.0, 0.04)); // 오려 낸 글자 뒤로 번지는 빛
-  const name = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 2.6), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 2.6), new THREE.MeshBasicMaterial({ map: tex.hallName, transparent: true, toneMapped: false, color: new THREE.Color(1.10, 1.1, 1.1) }));
   name.applyMatrix4(hp.m(0, 9.0, 0.08));
   scene.add(name);
   const plaqueW = 1.32, plaqueH = 0.44, u = 2.18, y = 2.55;
@@ -1145,5 +1229,5 @@ export function buildDistrict(
   ];
   const props = buildProps(b, scene, { hall: hp, bar: bp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
   plantLights.push(...props.plantLights);
-  return { channel: channelQuad, chalkLines: props.chalkLines, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
+  return { channel: channelQuad, highlights: props.highlights, chalkLines: props.chalkLines, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
 }

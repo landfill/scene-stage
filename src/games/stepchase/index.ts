@@ -3,6 +3,7 @@ import '@fontsource/orbitron/latin-800.css';
 import '@fontsource/orbitron/latin-900.css';
 import './styles/main.css';
 import stages from './data/stages.json';
+import { mountSkyRun } from './skyRun';
 import { GameEngine } from './engine/GameEngine';
 import { SaveManager } from './systems/SaveManager';
 import { SoundManager } from './systems/SoundManager';
@@ -14,7 +15,7 @@ const STAGES: StageConfig[] = stages as StageConfig[];
 const LAST_STAGE = Math.max(...STAGES.map((stage) => stage.id));
 let networkClosed = Promise.resolve();
 
-export function mountStepChase(host: HTMLElement, options: { audio: AudioContext; output: AudioNode; high: boolean }) {
+export function mountStepChase(host: HTMLElement, options: { audio: AudioContext; output: AudioNode; high: boolean; flat?: boolean }) {
   const root = document.createElement('div');
   root.className = 'stepchase';
   root.tabIndex = -1;
@@ -22,6 +23,12 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
   root.innerHTML = '<canvas id="sc-canvas" aria-hidden="true"></canvas><div id="sc-ui"></div>';
   host.append(root);
   const canvas = root.querySelector('canvas')!;
+  // Reuse the game canvas for the capability check so a successful probe does
+  // not occupy a second WebGL context. Canvas2D runs independently of WebRTC.
+  if (options.flat || typeof WebGL2RenderingContext === 'undefined' ||
+      !canvas.getContext('webgl2', { alpha: true, antialias: options.high, powerPreference: 'high-performance' })) {
+    return mountSkyRun(root, options);
+  }
   const save = new SaveManager();
   const sound = new SoundManager(options.audio, options.output);
   sound.setMuted(save.getData().muted);
@@ -38,7 +45,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
     network = null;
   };
   const showMenu = () => {
-    engine?.startShowcase(ui.getSelectedStage());
+    engine?.startShowcase(ui.getSelectedStage(), ui.getSelectedMode());
     ui.showMenu();
   };
   const openNetwork = async () => {
@@ -110,7 +117,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
   };
 
   const ui = new UIManager(root.querySelector<HTMLElement>('#sc-ui')!, STAGES, save, {
-    onSelectStage: () => engine?.startShowcase(ui.getSelectedStage()),
+    onSelectStage: () => engine?.startShowcase(ui.getSelectedStage(), ui.getSelectedMode()),
     onSelectMode: (mode) => {
       if (mode === 'online_p2p') void openNetwork();
       else {
@@ -156,7 +163,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
       sound.setMuted(false);
       const stage = ui.getSelectedMode() === 'online_p2p' ? STAGES[1] : STAGES[0];
       ui.showMenu(stage.id);
-      engine?.startShowcase(stage);
+      engine?.startShowcase(stage, ui.getSelectedMode());
     },
   }, signal, root);
 
@@ -175,7 +182,7 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
       },
     }, options.high);
     resize();
-    engine.startShowcase(ui.getSelectedStage());
+    engine.startShowcase(ui.getSelectedStage(), ui.getSelectedMode());
     observer.observe(root);
     touch.addEventListener('change', resize, { signal });
   } catch (error) {
@@ -184,7 +191,13 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
   }
 
   root.addEventListener('keydown', (event) => {
-    if (event.repeat || !engine?.isRunning() || engine.isPaused() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.repeat || !engine?.isRunning() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'KeyP' && !engine.getOnlineContext()) {
+      event.preventDefault();
+      engine.setPaused(!engine.isPaused());
+      return;
+    }
+    if (engine.isPaused()) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     // 스페이스는 버튼에 초점이 있으면 그 버튼을 누른다. Tab은 게임 안의 버튼을 순회한다.
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
@@ -216,6 +229,10 @@ export function mountStepChase(host: HTMLElement, options: { audio: AudioContext
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) play(action);
+  }, { signal });
+  // 캠페인만 탭을 떠날 때 멈춘다. 온라인에서는 방장의 게임 시계를 유지한다.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && engine?.isRunning() && !engine.getOnlineContext()) engine.setPaused(true);
   }, { signal });
   canvas.addEventListener('mousedown', (event) => {
     if (!engine?.isRunning() || engine.isPaused()) return;

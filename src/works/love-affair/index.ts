@@ -15,6 +15,7 @@ import { sunShafts, dust, noteEmitter } from './fx';
 import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
 import './style.css';
+import { VoxelCanvas } from './canvas';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const ease = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k));
@@ -49,18 +50,22 @@ export const mount: Mount = (host, ctx) => {
   host.append(canvas, vignette, caption);
 
   // ───────── 렌더러 / 씬
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  const context = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x120a07);
-  const pm = new THREE.PMREMGenerator(renderer);
-  const envRT = pm.fromScene(new RoomEnvironment(), 0.04);
-  pm.dispose();
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.28;
+  const renderer = context ? new THREE.WebGLRenderer({ canvas, context, antialias: true, powerPreference: 'high-performance' }) : new VoxelCanvas(canvas);
+  let envRT: THREE.WebGLRenderTarget | undefined;
+  if (renderer instanceof THREE.WebGLRenderer) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    const pm = new THREE.PMREMGenerator(renderer);
+    envRT = pm.fromScene(new RoomEnvironment(), 0.04);
+    pm.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.28;
+  }
   const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
 
   let pixelScale = 1;
@@ -314,7 +319,8 @@ export const mount: Mount = (host, ctx) => {
   const loop = () => {
     if (disposed) return;
     raf = requestAnimationFrame(loop);
-    const dt = Math.min(0.05, clock.getDelta());
+    if (renderer instanceof VoxelCanvas && !renderer.due()) return;
+    const dt = Math.min(renderer instanceof VoxelCanvas ? 0.15 : 0.05, clock.getDelta());
     acc += dt;
     if (!song) return;
     animate(acc, dt);
@@ -398,9 +404,11 @@ export const mount: Mount = (host, ctx) => {
       ro.disconnect();
       player?.dispose();
       disposeScene(scene);
-      envRT.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
+      envRT?.dispose();
+      if (renderer instanceof THREE.WebGLRenderer) {
+        renderer.dispose();
+        renderer.forceContextLoss();
+      }
       host.replaceChildren();
       host.classList.remove('la-host');
     },

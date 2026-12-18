@@ -584,13 +584,12 @@ async function expectEndedBar(page, label) {
   const venue = page.locator('#venue');
   const bar = venue.locator('.v-bar');
   await expect(bar).toBeVisible();
-  // 크기가 바뀐 뒤 조작 줄 높이가 글줄 자리에 반영될 때까지
-  await expect
-    .poll(async () => {
-      const [b, l] = await Promise.all([bar.boundingBox(), venue.locator('.v-over-line').boundingBox()]);
-      return !!b && !!l && l.y + l.height <= b.y;
-    }, { message: `${label} 끝 화면 글줄이 조작 줄 위에` })
-    .toBe(true);
+  // 화면 회전 중에는 같은 프레임의 두 위치를 비교한다. 소프트웨어 렌더링에서도 크기 변경을 기다린다.
+  await expect.poll(() => venue.evaluate(el => {
+    const bar = el.querySelector('.v-bar').getBoundingClientRect();
+    const line = el.querySelector('.v-over-line').getBoundingClientRect();
+    return bar.height > 0 && line.height > 0 && line.bottom <= bar.top;
+  }), { message: `${label} 끝 화면 글줄이 조작 줄 위에`, timeout: 25_000 }).toBe(true);
   await expect(venue.getByRole('button', { name: '나가기', exact: true })).toHaveCount(1);
   await expect(venue.getByRole('button', { name: '다시 보기', exact: true })).toHaveCount(1);
   await expect(venue.getByRole('button', { name: '재생', exact: true })).toHaveCount(0);
@@ -615,6 +614,8 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/works/evening-chorale');
+  const position = () => street(page).evaluate(({ dataset }) => [dataset.x, dataset.z, dataset.yaw]);
+  const outside = await position();
   await page.locator('#enter').click();
   await expectPlaying(page);
   const venue = page.locator('#venue');
@@ -656,7 +657,11 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   await seekToEnd(page);
   await venue.getByRole('button', { name: '나가기', exact: true }).click();
   await expect(venue).toBeHidden();
-  await expect(street(page)).toHaveAttribute('data-mode', 'front');
+  await expect(street(page)).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL(HOME);
+  await expect(page.locator('#back')).toBeHidden();
+  await expect(street(page)).toBeFocused();
+  expect(await position()).toEqual(outside);
   expect(errors).toEqual([]);
 });
 
@@ -758,12 +763,19 @@ test('감상 주소와 옛 주소로 들어와도 작품이 걸린 건물 앞에
 test('같은 건물에 세 번 들어갔다 나와도 남는 것이 없다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, '/cinema');
+  await open(page, '/works/love-affair');
   for (let i = 0; i < 3; i++) {
-    await page.locator('#enter').click();
+    if (i === 0) await page.locator('#enter').click();
+    else {
+      await page.locator('.st-find').click();
+      await page.locator('.st-dock [data-place=cinema]').click();
+      await page.locator('[data-play=love-affair]').click();
+    }
     await expect(page.locator('#venue')).toHaveAttribute('data-phase', /loading|playing/, { timeout: 60_000 });
     await page.locator('#venue [data-act="exit"]').first().click();
     await expect(page.locator('#venue')).toBeHidden();
+    await expect(street(page)).toHaveAttribute('data-mode', 'street');
+    await expect(page).toHaveURL(HOME);
     await expect(street(page)).toHaveAttribute('data-render', 'on');
   }
   await expect(page.locator('#venue *')).toHaveCount(0);

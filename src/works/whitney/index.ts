@@ -17,6 +17,7 @@ import './style.css';
 import { Player } from './audio';
 import { PixelScenes } from './pixel';
 import { Stage } from './stage';
+import { LightStage } from './light-stage';
 import { BAR, BARS, DURATION, END, intensityAt, sectionAt, vocalAt } from './score';
 import { SEGS, SHOTS, segIndexAt, type Cap } from './timeline';
 import { CAPTIONS } from './captions';
@@ -98,7 +99,7 @@ export const mount: Mount = (host, ctx) => {
     }
   }
 
-  let stage: Stage | null = null;
+  let stage: Stage | LightStage | null = null;
   let pixel: PixelScenes | null = null;
   const player = new Player(ctx.audio, ctx.output);
 
@@ -127,7 +128,8 @@ export const mount: Mount = (host, ctx) => {
     pixelCanvas.style.opacity = String(pixelAlpha);
     if (pixelAlpha < 0.999) {
       const ss = SEGS[stageSeg];
-      stage.render({ t, shot: SHOTS[ss.id] ?? SHOTS.frontMed, u: stageU, vocal, inten, level, fade: 1 });
+      if (stage instanceof LightStage) stage.draw(t, level + vocal.env * .08 + inten * .05, vocal.pitch, stageSeg, stageU);
+      else stage.render({ t, shot: SHOTS[ss.id] ?? SHOTS.frontMed, u: stageU, vocal, inten, level, fade: 1 });
     }
 
     // 전체 페이드 (시작/끝). 대기 화면은 아카이브에서 검게 덮지 않고 어둡게만 둔다
@@ -162,7 +164,8 @@ export const mount: Mount = (host, ctx) => {
     setTimeout(() => {
       if (disposed) return resolve();
       try {
-        stage = new Stage(stageCanvas);
+        stage = stageCanvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'high-performance' })
+          ? new Stage(stageCanvas) : new LightStage(stageCanvas, false, ctx.reducedMotion);
         pixel = new PixelScenes(pixelCanvas);
         size();
         renderAt(IDLE_T, 0, true);
@@ -209,7 +212,7 @@ export const mount: Mount = (host, ctx) => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       player.dispose();
-      if (stage) {
+      if (stage instanceof Stage) {
         disposeScene(stage.scene);
         stage.composer.dispose();
         stage.renderer.dispose();

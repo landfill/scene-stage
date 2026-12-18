@@ -2,7 +2,7 @@
    문화예술 거리 — 해 진 뒤의 저녁
 
    원칙
-   · 화면을 채우는 것은 거리다. 머리·바닥글·메뉴를 두지 않는다
+   · 거리가 화면을 채운다. 그 위의 장소 선택과 작품 찾기는 program.css에서 다룬다
    · 누르는 것은 거리 속 물건(표지판, 포스터, 문) 위에 정확히 겹친다
    · 글자: 고운바탕(이름과 제목), 고운돋움(본문), Barlow Condensed(인쇄 레이블)
    ───────────────────────────────────────────────────────────── */
@@ -160,7 +160,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .spot.edge[data-edge='left'] .edge-label::before { content: '← '; color: var(--lamp); }
 
 .set-list-jump, .link.chalk-origin {
-  position: absolute; left: auto; right: 16px; top: 62px; width: auto; height: auto; padding: 9px 14px; pointer-events: auto; cursor: pointer;
+  position: absolute; left: auto; right: 16px; top: calc(max(clamp(14px, 3vh, 30px), env(safe-area-inset-top)) + 52px); width: auto; height: auto; padding: 9px 14px; pointer-events: auto; cursor: pointer;
   background: #202720; color: #f3dfb5; border: 1px solid #9c9279; border-radius: 4px; font: 14px var(--display); text-decoration: none;
 }
 .set-list-jump[hidden] { display: none; }
@@ -208,27 +208,8 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 
 /* ── 건물 앞: 글자는 장면 속 명판에 있다. 여기 있는 것은 화면 낭독기용 ── */
 .front { position: absolute; inset: 0; pointer-events: none; }
-.street .back {
-  position: absolute; left: 14px; top: 14px; pointer-events: auto; padding: 8px 14px; border: 0; border-radius: 18px;
-  background: rgba(10, 9, 16, 0.6); color: var(--fg); font-size: 13px;
-  clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
-}
-.street .back:focus-visible { clip-path: none; width: auto; height: auto; }
-.street:not([data-mode='front']) .back { display: none; }
+.street:not([data-mode='front']) .back { display:none; }
 
-/* ── 아주 작은 표식과 소리 아이콘 ─────────────────── */
-.street .hud { position: absolute; inset: 0 0 auto 0; display: flex; justify-content: space-between; align-items: center; padding: max(12px, env(safe-area-inset-top)) 16px 0; pointer-events: none; }
-.street .mark { font-family: var(--display); font-size: 13px; letter-spacing: 0.08em; color: rgba(241, 233, 216, 0.55); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
-.street .mark i { font-style: normal; color: rgba(255, 207, 143, 0.75); }
-/* 건물 안에서는 감상실이 위를 덮고 같은 모서리에 제 제목·상태를 둔다: 거리 표식은 숨긴다 */
-.street[data-mode='venue'] .hud { visibility: hidden; }
-.sound { pointer-events: auto; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: rgba(241, 233, 216, 0.6); }
-.sound svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.sound svg path:first-child { fill: currentColor; stroke: none; }
-.sound .x { display: none; }
-.sound[aria-pressed='false'] .w { display: none; }
-.sound[aria-pressed='false'] .x { display: inline; }
-.sound:hover { color: var(--lamp); }
 .hint {
   position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 32px);
   font-size: 13px; letter-spacing: 0.04em; color: rgba(246, 240, 228, 0.92); text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 0, 0, 0.8);
@@ -562,4 +543,25 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 @media (orientation: landscape) and (max-height: 480px) {
   .scene-panel { width: min(540px, 100vw - 24px); gap: 5px; padding: 4px 12px 8px; }
   .scene-card { font-size: 13px; gap: 5px; }
+}
+
+/* 다른 손으로 시선을 돌리면서 앞뒤와 양옆으로 걸을 수 있다. */
+.walk-stick { display:none; }
+@media (any-pointer:coarse) {
+  .street:not(.shot)[data-mode=street] .walk-stick {
+    position:absolute; left:max(22px,env(safe-area-inset-left)); bottom:max(26px,calc(env(safe-area-inset-bottom) + 14px));
+    display:grid; place-items:center; width:86px; height:86px; border:1px solid #fff0cf78; border-radius:50%;
+    touch-action:none; background:radial-gradient(circle,#0c091220,#0c091263); opacity:.72;
+    box-shadow:0 1px 8px #04041230; transition:opacity .18s; z-index:2;
+  }
+  .walk-stick::before {
+    content:''; position:absolute; width:4px; height:4px; border-radius:50%; color:#fff0cf;
+    box-shadow:0 -35px,0 35px,-35px 0,35px 0;
+  }
+  .walk-stick i {
+    width:32px; height:32px; background:#ffe3b764; border-radius:50%; border:1px solid #ffe7bcc9;
+    box-shadow:0 2px 12px #04041266;
+  }
+  .street:not(.shot)[data-mode=street] .walk-stick.held { opacity:1; }
+  .night-guide:not(.st-still) .st-help { bottom:max(124px,calc(env(safe-area-inset-bottom) + 112px)); }
 }

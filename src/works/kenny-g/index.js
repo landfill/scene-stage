@@ -3,6 +3,7 @@
 // 아카이브 이식: 시작·엔딩 화면, 재생 막대, 전역 키 입력, 개발용 패널을 걷어내고
 // 주어진 화면(host) 하나에 공연을 올린다. 샷 연출, 장면 빌드 순서, 룩, 자막은 원본 그대로다.
 import * as THREE from 'three';
+import { paperStage } from './gfx/paper-stage.js';
 import { Pipeline, makeEnv, FX_LAYER } from './gfx/pipeline.js';
 import { END, renderSong, Player } from './audio.js';
 import { SHOTS, shotIndexAt, occurrence, applyShot, setFov, IDLE_CAM } from './director.js';
@@ -31,10 +32,13 @@ export const mount = (host, ctx) => {
   host.append(canvas, caps);
 
   const captions = createCaptions(caps);
-  const pipe = new Pipeline(canvas, () => ({ w: host.clientWidth, h: host.clientHeight }));
-  const env = makeEnv(pipe.renderer);
+  // 거리와 공연을 모두 CPU로 그리면 홀을 준비하는 동안 조작도 멈춘다.
+  const gl = ctx.preferCanvas2D ? null : canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'high-performance' });
+  const paper = gl ? null : paperStage(canvas, host, ctx.reducedMotion);
+  const pipe = gl ? new Pipeline(canvas, () => ({ w: host.clientWidth, h: host.clientHeight })) : null;
+  const env = pipe && makeEnv(pipe.renderer);
   const player = new Player(ctx.audio, ctx.output);
-  const ro = new ResizeObserver(() => pipe.resize());
+  const ro = new ResizeObserver(() => (pipe || paper).resize());
   ro.observe(host);
 
   let disposed = false;
@@ -46,11 +50,11 @@ export const mount = (host, ctx) => {
     ['hall', createHall], ['drive', createDrive], ['house', createHouse], ['beach', createBeach], ['dance', createDance],
     ['pixelSunset', () => createPixel('sunset')], ['night', createNight], ['pixelDusk', () => createPixel('dusk')],
   ];
-  const rt = new THREE.WebGLRenderTarget(64, 36, { type: THREE.HalfFloatType });
+  const rt = pipe && new THREE.WebGLRenderTarget(64, 36, { type: THREE.HalfFloatType });
   const warm = (st) => {
     try { const r = pipe.renderer; r.setRenderTarget(rt); r.render(st.scene, st.camera); r.setRenderTarget(null); } catch (e) { /* noop */ }
   };
-  let built = 0;
+  let built = paper ? BUILD.length : 0;
   const progress = () => ctx.onProgress(Math.min(1, (audioOK ? 0.5 : 0) + (built / BUILD.length) * 0.5));
   function buildStage(name, fn) {
     const st = fn(env);
@@ -74,18 +78,19 @@ export const mount = (host, ctx) => {
   const ready = (async () => {
     await later(16);
     if (disposed) return;
-    buildStage(...BUILD[0]);
+    if (pipe) buildStage(...BUILD[0]);
     await audioReady;
   })();
   (async () => {
     await ready;
+    if (!pipe) return;
     for (const [name, fn] of BUILD.slice(1)) {
       await later(60);
       if (disposed) return;
       buildStage(name, fn);
     }
   })();
-  pipe.onResize = (a) => { for (const k in stages) stages[k].setAspect(a); };
+  if (pipe) pipe.onResize = (a) => { for (const k in stages) stages[k].setAspect(a); };
 
   // ── 상태: cover(홀이 천천히 돈다) → play → ended ──
   let mode = 'cover', paused = false, ended = false;
@@ -121,8 +126,8 @@ export const mount = (host, ctx) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000)); lastTs = ts;
     const hall = stages.hall;
-    if (!hall) return;
-    adapt(dt);
+    if (!hall && !paper) return;
+    if (pipe) adapt(dt);
     let T = 0;
     if (mode === 'play') {
       T = player.time();
@@ -132,6 +137,10 @@ export const mount = (host, ctx) => {
     } else idleT += ctx.reducedMotion ? 0 : dt;
     captions(mode === 'play' ? T : -1);
     const level = paused ? 0 : player.level();
+    if (paper) {
+      paper.draw(mode === 'play' ? T : 0, level, mode === 'play');
+      return;
+    }
 
     if (mode === 'play') {
       const idx = shotIndexAt(T);
@@ -214,9 +223,10 @@ export const mount = (host, ctx) => {
       rendering.cancel();
       player.dispose();
       for (const k in stages) disposeScene(stages[k].scene);
-      env.dispose();
-      rt.dispose();
-      pipe.dispose();
+      env?.dispose();
+      rt?.dispose();
+      pipe?.dispose();
+      paper?.dispose();
       host.replaceChildren();
       host.classList.remove('kg-host');
     },

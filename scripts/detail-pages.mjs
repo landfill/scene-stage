@@ -1,7 +1,7 @@
 // 경로별 정적 HTML: 공유 제목·소개·표지(og)와 정식 주소(canonical)를 첫 응답에 담는다.
 // 거리(첫 화면): /, 건물 앞 /{path}, 작품 /works/{slug}와 …/play, 옛 /street.
 // 비디오 가게: /video, /video/works/{slug}와 …/play
-import { readFile, mkdir, writeFile, access } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, access, cp } from 'node:fs/promises';
 import { streetChars, workChars } from './street-font-chars.mjs';
 // layout.ts는 다른 모듈을 가져오지 않아 Node가 타입만 지우고 바로 읽는다(Node 22.18 이상)
 import { BAR_CHALK_CAPACITY, CABINET_PATH, CABINET_PLAY_PATH, VENUES, assignVenueWorks, placeUrl, standWorks, venueOf } from '../src/street/layout.ts';
@@ -98,7 +98,10 @@ async function put(path, html) {
 // ── 거리 ──
 const site = streetTpl.match(/<title>(.*?)<\/title>/)[1].split(' · ')[0];
 const home = page(streetTpl, { url: abs('/') });
-await put('/', home);
+// 첫 화면만 거리 사진을 미리 받는다. 작품 링크를 열 때는 필요 없다.
+await put('/', home.replace('</head>', `<link rel="preload" as="image" media="(aspect-ratio > 4/5)" href="/street/opening.webp" fetchpriority="high">
+    <link rel="preload" as="image" media="(max-aspect-ratio:4/5)" href="/street/opening-tall.webp" fetchpriority="high">
+  </head>`));
 // 옛 주소(/street?at=&work=): 배포에서는 vercel.json이 영구 리다이렉트하고, 그 밖에서는 거리가 열려 주소를 고쳐 쓴다
 await put('/street', home);
 const cabinet = page(streetTpl, { title: `StepChase · ${site}`, desc: '광장 서쪽 오락기에서 하는 3D 계단 추격전.', url: abs(CABINET_PATH) });
@@ -144,4 +147,12 @@ for (const work of works) {
       page(videoTpl, { title: work.title + label + ' · 오늘의 장면과 오늘의 무대', desc: work.description, img: work.cover, url: abs(path) }),
     );
   }
+}
+
+// 비교 화면은 프리뷰에만 싣는다. 측정 코드와 검수 기록은 저장소에 둔다.
+if (process.env.VERCEL_ENV === 'preview') {
+  await cp('docs/night-tour', 'dist/tour', {
+    recursive: true,
+    filter: src => src === 'docs/night-tour' || /(?:index\.html|\.webp)$/.test(src),
+  });
 }

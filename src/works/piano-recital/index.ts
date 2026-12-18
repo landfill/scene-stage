@@ -23,9 +23,11 @@ import { concertCamera, memoryGlow, stageBeat, LEAD, TAIL } from './stage-score'
 import { compileDirection, handCenterAt, legacyShotPose, restAt } from './direction';
 import { autoKeyPressure, buildBench, buildPiano } from './piano';
 import { FollowView } from './follow';
+import { CanvasStage } from './canvas-stage';
 import { Pianist } from './pianist';
 import { dynName, HANDS_ONLY, keyPressure, visualPedalAt, readPiece, type Hands, type RawPiece } from './piece';
 import { STAGING } from './pieces';
+import { scoreBook } from './score-book';
 import { buildProp } from './props';
 import { buildHall, hallEnvironment } from './sets';
 import { Materials, makePost } from './styles';
@@ -74,26 +76,35 @@ export function recital(slug: string): Mount {
     let scale = 1,
       slow = 0;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = S.exposure;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 오디오와 재생 시계는 두 화면이 공유한다. WebGL2가 없으면 이 캔버스에
+    // 악보와 실제 타건을 바로 그려 샘플 피아노와 따라 치기를 그대로 쓸 수 있다.
+    const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+    const renderer = gl ? new THREE.WebGLRenderer({ canvas, context: gl, antialias: true, powerPreference: 'high-performance' }) : null;
+    if (renderer) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = S.exposure;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    } else {
+      root.dataset.style = 'score';
+      canvas.setAttribute('aria-label', S.title + ' · 연주에 맞춰 내려오는 음표와 건반');
+    }
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 80);
-    const envRT = hallEnvironment(renderer, S.mood);
-    scene.environment = envRT.texture;
+    const envRT = renderer && hallEnvironment(renderer, S.mood);
+    scene.environment = envRT?.texture ?? null;
     scene.environmentIntensity = 0.9;
     const mats = new Materials();
-    const post = makePost(renderer, scene, camera, S.tint, S.direction?.atmosphere);
+    const post = renderer && makePost(renderer, scene, camera, S.tint, S.direction?.atmosphere);
 
     const size = () => {
       const w = Math.max(2, root.clientWidth),
         h = Math.max(2, root.clientHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, high ? 1.75 : 1) * scale;
-      renderer.setPixelRatio(dpr);
-      renderer.setSize(w, h, false);
-      post.setSize(w, h, dpr);
+      renderer?.setPixelRatio(dpr);
+      renderer?.setSize(w, h, false);
+      post?.setSize(w, h, dpr);
+      world?.flat?.resize(w, h);
       if (comicUniforms) updateComicCellSize(comicUniforms, dpr);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -107,9 +118,18 @@ export function recital(slug: string): Mount {
     let world: ReturnType<typeof build> | null = null;
     function build(raw: RawPiece) {
       const P = readPiece(raw);
-      const dir = compileDirection(P, S);
       duration = LEAD + P.length + TAIL;
-      const pn = buildPiano(high, mats);
+      const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
+      const follow = new FollowView(P, ctx.reducedMotion);
+      follow.setHands(hands);
+      root.insertBefore(follow.canvas, titleEl);
+      if (!renderer) {
+        const flat = new CanvasStage(canvas, slug, P, ctx.reducedMotion, () => { dirty = true; });
+        return { flat, P, follow, lastNote };
+      }
+      const dir = compileDirection(P, S);
+      const book = scoreBook(P, S.en, S.by, raw.meter);
+      const pn = buildPiano(high, mats, S.mood, book);
       scene.add(pn.group);
       const bench = buildBench(mats);
       bench.position.set(PIANIST_AT.x, 0, PIANIST_AT.z + 0.04);
@@ -143,11 +163,7 @@ export function recital(slug: string): Mount {
       const prop = buildProp(scene, mats, S.prop, S.mood, high, P);
       const press = new Float32Array(88),
         glow = new Float32Array(88);
-      const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
-      const follow = new FollowView(P, ctx.reducedMotion);
-      follow.setHands(hands);
-      root.insertBefore(follow.canvas, titleEl);
-      return { P, dir, pn, man, set, prop, press, glow, lastNote, follow };
+      return { flat: null, P, dir, pn, man, set, prop, press, glow, lastNote, follow, book };
     }
 
     // ── 한 장면 ──────────────────────────────────
@@ -155,6 +171,17 @@ export function recital(slug: string): Mount {
       if (!world) return;
       const W = world;
       const m = t - LEAD; // 곡 시각
+      if (W.flat) {
+        const practice = camMode === 'follow';
+        root.dataset.shot = camMode;
+        titleEl.hidden = practice || camMode === 'hands';
+        W.follow.show(practice);
+        if (practice) W.follow.place(camera, m, dt);
+        W.flat.draw(m, camMode, hands, practice ? camera : null);
+        if (practice) W.follow.draw(m, camera, piano?.rate ?? rate);
+        return;
+      }
+      if (!renderer || !post) return;
       // 건반·줄빛
       W.press.fill(0);
       W.glow.fill(0);
@@ -184,10 +211,12 @@ export function recital(slug: string): Mount {
       const beat = stageBeat(W.P, m, W.lastNote, !ctx.reducedMotion && !follow && camMode !== 'cover');
       if (memoryEnding) beat.memoryGlow = memoryGlow(m - W.lastNote);
       if (butterfly) beat.butterfly = true;
+      W.book.show(beat.bar - 1);
       W.set.update(beat);
       W.prop.update(beat);
       // 카메라: 곡을 열 때 만들어 둔 큐 표를 현재 곡 시각으로 조회(추가 렌더 패스 없음, 탐색·순차 재생 동일)
       const hx = handCenterAt(W.P, m);
+      let focus = 0;
       if (follow) {
         W.follow.place(camera, m, dt);
         root.dataset.shot = 'follow';
@@ -219,6 +248,7 @@ export function recital(slug: string): Mount {
           root.dataset.cueBar = String(cue.bar);
         }
         camera.up.set(0, 1, 0);
+        focus = c.p.distanceTo(c.t);
         camera.position.copy(c.p);
         camera.lookAt(c.t);
         if (camera.fov !== c.fov) {
@@ -228,7 +258,7 @@ export function recital(slug: string): Mount {
       }
       W.follow.show(follow);
       // 위에서 내려다본 흰 건반이 스포트라이트에 하얗게 뜨지 않게 조금 어둡게, 번짐 없이
-      post.plain(follow);
+      post.lens(follow, focus);
       renderer.toneMappingExposure = S.exposure * (follow ? 0.72 : 1);
       // 제목: 처음 몇 초, 끝에 다시
       const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m - W.lastNote, memoryEnding ? 3.2 : 2.2, memoryEnding ? 4.4 : 3.4));
@@ -245,7 +275,7 @@ export function recital(slug: string): Mount {
       const dt = Math.min(0.1, gap);
       frameT = now;
       // 재생 중 한 장이 50ms를 넘는 일이 이어지면 해상도를 한 단계 낮춘다
-      if (piano?.playing && gap < 1) {
+      if (renderer && piano?.playing && gap < 1) {
         slow = gap > 0.05 ? slow + 1 : Math.max(0, slow - 1);
         if (slow > 20 && scale > 0.4) {
           scale = Math.max(0.4, scale * 0.8);
@@ -283,7 +313,7 @@ export function recital(slug: string): Mount {
       piano.setRate(rate);
       piano.setHands(hands);
       size();
-      renderer.compile(scene, camera);
+      renderer?.compile(scene, camera);
       await piano.ready;
       if (disposed) return;
       root.dataset.piano = piano.upright ? 'upright' : 'grand';
@@ -389,17 +419,20 @@ export function recital(slug: string): Mount {
         cancelAnimationFrame(raf);
         ro.disconnect();
         piano?.dispose();
-        world?.set.dispose();
-        world?.prop.dispose();
-        world?.pn.dispose();
-        world?.man.dispose();
+        if (world?.flat) world.flat.dispose();
+        else if (world) {
+          world.set.dispose();
+          world.prop.dispose();
+          world.pn.dispose();
+          world.man.dispose();
+        }
         world?.follow.dispose();
         disposeScene(scene);
         mats.dispose();
-        post.dispose();
-        envRT.dispose();
-        renderer.dispose();
-        renderer.forceContextLoss();
+        post?.dispose();
+        envRT?.dispose();
+        renderer?.dispose();
+        renderer?.forceContextLoss();
         root.remove();
       },
     };

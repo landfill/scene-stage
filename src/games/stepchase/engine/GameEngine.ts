@@ -62,6 +62,7 @@ interface TutorialRuntime {
   role: PlayerRole;
   stepIndex: number; // 0..4
   stepsClimbed: number;
+  missedStep: boolean;
   turnsDone: number;
   killsInStep: number;
   switchedWeapon: boolean;
@@ -132,6 +133,8 @@ export class GameEngine {
   private paused = false;
   private showcaseMode = true;
   private showcaseTime = 0;
+  private compactShowcase = false;
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private elapsedSec = 0;
   private kills = 0;
   private descenderSpawnTimer = 0;
@@ -151,6 +154,8 @@ export class GameEngine {
   private shake1 = 0;
 
   // Reusable vectors
+  private desiredPos = new THREE.Vector3();
+  private desiredLook = new THREE.Vector3();
   private tmpPos = new THREE.Vector3();
   private tmpPos2 = new THREE.Vector3();
 
@@ -177,16 +182,35 @@ export class GameEngine {
 
   resize(width: number, height: number): void {
     this.renderer.setSize(width, height, false);
-    this.camPrimary.aspect = width / height;
-    this.camPrimary.updateProjectionMatrix();
+    this.compactShowcase = this.renderer.domElement.parentElement?.classList.contains('is-mobile') ?? (width <= 820);
+    this.frameScene();
+  }
+
+  private frameScene(): void {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (!w || !h) return;
+    const camera = this.camPrimary;
+    camera.aspect = w / h;
+    // Keep the real 3D runner in the open area beside (or above) the stage selector.
+    if (this.showcaseMode) {
+      const sidePanel = !this.compactShowcase || w > h * 1.4;
+      camera.setViewOffset(w, h, sidePanel ? Math.min(282, w * 0.22) : 0, sidePanel ? 0 : Math.min(156, h * 0.24), w, h);
+    } else camera.clearViewOffset();
   }
 
   /**
    * Builds a live 3D scenic staircase background for the title screen.
    */
-  startShowcase(stage: StageConfig): void {
+  startShowcase(stage: StageConfig, mode: GameMode = 'campaign_p2'): void {
+    if (this.showcaseMode && this.stage?.id === stage.id && this.stairs) {
+      this.mode = mode;
+      this.updateShowcase(0);
+      return;
+    }
     this.clearScene();
     this.showcaseMode = true;
+    this.mode = mode;
+    this.frameScene();
     this.running = false;
     this.paused = false;
     this.stage = stage;
@@ -210,11 +234,13 @@ export class GameEngine {
     this.p1 = this.createPlayerRuntime('p1', p1Char, 7, true, 1);
     this.p2 = this.createPlayerRuntime('p2', p2Char, 14, true, 1);
     this.showcaseTime = 0;
+    this.updateShowcase(0);
   }
 
   startMatch(stage: StageConfig, mode: CampaignMode, stats: ComputedStats): void {
     this.clearScene();
     this.showcaseMode = false;
+    this.frameScene();
     this.stage = stage;
     this.mode = mode;
     this.stats = stats;
@@ -274,10 +300,7 @@ export class GameEngine {
 
     // Initialize low-angle cameras behind characters
     this.snapCameras();
-    if (isInteractiveTutorial) {
-      const roleTitle = mode === 'campaign_p1' ? '추격자(P1) 헌터 훈련장' : '선두(P2) 레인저 훈련장';
-      this.showBanner(`🎓 ${roleTitle} — 상단 미션을 순서대로 체험해 보세요!`, 'info', 3.4);
-    } else {
+    if (!isInteractiveTutorial) {
       this.showBanner(`${stage.phaseTag} — ${stage.name}`, 'info', 3.0);
     }
     this.emitHud();
@@ -911,6 +934,7 @@ export class GameEngine {
     const player = role === 'p1' ? this.p1 : this.p2;
     if (!player || !player.alive || player.isAI) return;
     this.executeStep(player, action);
+    if (this.running) this.emitHud();
   }
 
   handleAttackInput(role: PlayerRole): void {
@@ -950,6 +974,7 @@ export class GameEngine {
 
     const expected: 'straight' | 'turn' = nextNode.requiresTurn ? 'turn' : 'straight';
     if (action !== expected) {
+      if (this.tutorial?.role === player.role) this.tutorial.missedStep = true;
       // Stumble penalty!
       const penalty = this.stage.stumblePenalty * (player.isAI ? 0.9 : this.stats.stumbleMult);
       player.stunTimer = penalty;
@@ -1205,6 +1230,7 @@ export class GameEngine {
 
   private updateShowcase(dt: number): void {
     if (!this.stairs || !this.sky || !this.p1 || !this.p2) return;
+    if (this.reducedMotion.matches) dt = 0;
     this.showcaseTime += dt;
 
     // Periodically step scenic showcase characters upward along the cloud staircase
@@ -1230,25 +1256,23 @@ export class GameEngine {
     this.stairs.update(dt, this.p2.step);
     this.particles?.update(dt);
 
-    const anchor = this.p2.character.worldPos;
+    const runner = this.mode === 'campaign_p1' ? this.p1 : this.p2;
+    const anchor = runner.character.worldPos;
     this.sky.update(dt, anchor);
+    this.stairs.setViewStep(runner.step);
 
-    // Sweeping dramatic low-angle orbit looking up the winding stone staircase
-    const orbitAng = performance.now() * 0.00018;
-    const node = this.stairs.getNode(this.p2.step);
-    const yaw = (node?.yaw ?? 0) + Math.sin(orbitAng) * 0.45;
-    const targetCamPos = new THREE.Vector3(
-      anchor.x - Math.sin(yaw) * 6.8,
-      anchor.y + 0.6,
-      anchor.z + Math.cos(yaw) * 6.8
-    );
-    const targetLook = new THREE.Vector3(
-      anchor.x + Math.sin(yaw) * 5.2,
-      anchor.y + 4.4,
-      anchor.z - Math.cos(yaw) * 5.2
-    );
-    this.cam1Pos.lerp(targetCamPos, 1 - Math.exp(-dt * 3.5));
-    this.cam1Look.lerp(targetLook, 1 - Math.exp(-dt * 3.5));
+    // Average several treads so a single turn cannot whip the preview camera around.
+    this.stairs.samplePath(runner.step + 7, this.tmpPos);
+    this.stairs.samplePath(runner.step, this.tmpPos2);
+    const path = this.tmpPos.sub(this.tmpPos2);
+    const yaw = Math.atan2(path.x, -path.z) - 0.52;
+    const dist = this.compactShowcase ? 6.6 : 5.2;
+    this.desiredPos.set(anchor.x - Math.sin(yaw) * dist, anchor.y + 1.8, anchor.z + Math.cos(yaw) * dist);
+    this.desiredLook.set(anchor.x, anchor.y + 1.5, anchor.z);
+    const snap = dt === 0 || this.cam1Pos.distanceToSquared(this.desiredPos) > 144;
+    const follow = snap ? 1 : 1 - Math.exp(-dt * 5.2);
+    this.cam1Pos.lerp(this.desiredPos, follow);
+    this.cam1Look.lerp(this.desiredLook, follow);
     this.camPrimary.position.copy(this.cam1Pos);
     this.camPrimary.lookAt(this.cam1Look);
   }
@@ -1908,10 +1932,10 @@ export class GameEngine {
   ): void {
     if (!this.stairs) return;
     // Sample path slightly ahead so camera smoothly averages zigzags without jitter
-    const lookAhead = this.stairs.samplePath(player.step + 6.5, this.tmpPos2);
-    const curSample = this.stairs.samplePath(player.step, this.tmpPos);
-    const avgDir = new THREE.Vector3().subVectors(this.tmpPos2, this.tmpPos);
-    const horizYaw = Math.atan2(avgDir.x, -avgDir.z);
+    this.stairs.samplePath(player.step + 6.5, this.tmpPos2);
+    this.stairs.samplePath(player.step, this.tmpPos);
+    const horizYaw = Math.atan2(this.tmpPos2.x - this.tmpPos.x, this.tmpPos.z - this.tmpPos2.z);
+    this.stairs.setViewStep(player.step);
 
     // Dramatic vertigo camera when player is tumbling off the stairs into the clouds!
     if (player.character.isFalling()) {
@@ -1942,23 +1966,20 @@ export class GameEngine {
       }
     }
 
-    // Low-angle behind-the-back perspective:
-    // Camera sits behind and slightly below character's chest, tilting upward toward upper stairs & sky!
-    const distBack = 5.6;
-    const camX = player.character.worldPos.x - Math.sin(horizYaw) * distBack;
-    const camZ = player.character.worldPos.z + Math.cos(horizYaw) * distBack;
-    const camY = player.character.worldPos.y + 0.55; // low angle relative to ascending stairs!
-
-    outPos.set(camX, camY, camZ);
-
-    // Look ahead and upward so upcoming turns + descending mobs are clearly visible
-    outLook.set(
-      THREE.MathUtils.lerp(player.character.worldPos.x, this.tmpPos2.x, 0.72),
-      player.character.worldPos.y + 3.45,
-      THREE.MathUtils.lerp(player.character.worldPos.z, this.tmpPos2.z, 0.72)
+    // Leave room below the feet for touch controls and above the next turns for targets.
+    const portrait = this.camPrimary.aspect < 1;
+    const distance = portrait ? 7.1 : 6.25;
+    const anchor = player.character.worldPos;
+    outPos.set(
+      anchor.x - Math.sin(horizYaw) * distance,
+      anchor.y + 2.35,
+      anchor.z + Math.cos(horizYaw) * distance
     );
-    void curSample;
-    void lookAhead;
+    outLook.set(
+      THREE.MathUtils.lerp(anchor.x, this.tmpPos2.x, 0.72),
+      anchor.y + (portrait ? 1.32 : 2.12),
+      THREE.MathUtils.lerp(anchor.z, this.tmpPos2.z, 0.72)
+    );
   }
 
   private snapCameras(): void {
@@ -1973,12 +1994,11 @@ export class GameEngine {
     const target = this.getCameraTargetPlayer();
     if (!target) return;
     const smooth = 1 - Math.exp(-dt * 7.5);
-    const desiredPos = new THREE.Vector3();
-    const desiredLook = new THREE.Vector3();
+    const { desiredPos, desiredLook } = this;
     this.computeLowAngleCamera(target, desiredPos, desiredLook);
     this.cam1Pos.lerp(desiredPos, smooth);
     this.cam1Look.lerp(desiredLook, smooth);
-    this.applyShakeAndSet(this.camPrimary, this.cam1Pos, this.cam1Look, this.shake1);
+    this.applyShakeAndSet(this.camPrimary, this.cam1Pos, this.cam1Look, this.reducedMotion.matches ? 0 : this.shake1);
     this.shake1 = Math.max(0, this.shake1 - dt * 1.8);
   }
 
@@ -2066,6 +2086,8 @@ export class GameEngine {
           }
         : null,
       tutorial: this.buildTutorialHud(),
+      // The campaign route is already visible on the steps. Online keeps the one-step cue.
+      route: this.onlineCtx ? undefined : this.stairs.preview(this.getCameraTargetPlayer()?.step ?? 0),
       onlineInfo: this.onlineCtx && {
         localRole: this.onlineCtx.localRole,
         opponentName: this.onlineCtx.opponentName,
@@ -2123,6 +2145,7 @@ export class GameEngine {
       role,
       stepIndex: 0,
       stepsClimbed: 0,
+      missedStep: false,
       turnsDone: 0,
       killsInStep: 0,
       switchedWeapon: false,
@@ -2152,6 +2175,7 @@ export class GameEngine {
     const t = this.tutorial;
     t.stepIndex += 1;
     t.stepsClimbed = 0;
+    t.missedStep = false;
     t.turnsDone = 0;
     t.killsInStep = 0;
     t.switchedWeapon = false;
@@ -2219,6 +2243,7 @@ export class GameEngine {
   private onTutorialStep(player: PlayerRuntime, action: 'straight' | 'turn'): void {
     if (!this.tutorial || player.role !== this.tutorial.role) return;
     const t = this.tutorial;
+    t.missedStep = false;
     if (t.stepIndex === 0) {
       t.stepsClimbed += 1;
       if (action === 'turn') t.turnsDone += 1;
@@ -2362,6 +2387,7 @@ export class GameEngine {
     const t = this.tutorial;
 
     if (t.role === 'p2') {
+      const piercing = this.p2.weapon === 'piercing';
       const steps: {
         title: string;
         instruction: string;
@@ -2372,8 +2398,8 @@ export class GameEngine {
         highlight: TutorialHighlightTarget;
       }[] = [
         {
-          title: '기본 오르기 & 방향 전환',
-          instruction: '계단이 직진이면 [오르기], 꺾이면 [방향 전환]을 눌러 6계단 올라가세요.',
+          title: '불이 켜진 쪽으로 여섯 칸 오르기',
+          instruction: '같은 방향이면 오르기, 길이 꺾이면 방향 전환을 누르세요.',
           keyHint: 'D/→/Space (오르기) · A/←/Shift (방향 전환)',
           touchHint: '하단 [⬆ 오르기] · [↩ 방향 전환] 버튼 터치',
           progressText: `${Math.min(6, t.stepsClimbed)} / 6 계단`,
@@ -2381,7 +2407,7 @@ export class GameEngine {
         },
         {
           title: '원거리 요격 (돌팔매)',
-          instruction: '위에서 상단 하강 몹이 내려옵니다! 돌팔매를 발사해 전방 몹을 요격하세요.',
+          instruction: '잠시 멈춰 돌팔매로 내려오는 적을 맞히세요.',
           keyHint: 'F / E / 마우스 좌클릭 (요격 발사)',
           touchHint: '하단 [🎯 요격] 버튼 터치',
           progressText: `${t.killsInStep} / 1 처치`,
@@ -2389,20 +2415,20 @@ export class GameEngine {
         },
         {
           title: '무기 전환 (관통 화살)',
-          instruction: t.switchedWeapon
-            ? '관통 화살 장착 완료! 발사해 일렬로 내려오는 상단 몹을 관통 요격하세요.'
-            : '먼저 [Q] 또는 [Tab]을 눌러 ⚡ 관통 화살로 무기를 전환하세요!',
-          touchInstruction: t.switchedWeapon
-            ? '관통 화살 장착 완료! [🎯 요격]으로 일렬로 내려오는 상단 몹을 관통 요격하세요.'
-            : '먼저 하단 [⚡ 관통 화살] 버튼을 터치해 무기를 전환하세요!',
-          keyHint: t.switchedWeapon ? 'F / 좌클릭 (관통 화살 발사)' : 'Q / Tab (무기 전환)',
-          touchHint: t.switchedWeapon ? '하단 [🎯 요격] 버튼 터치' : '하단 [⚡ 관통 화살] 버튼 터치',
-          progressText: t.switchedWeapon ? '무기 전환 완료 · 1체 요격' : '관통 화살 전환 대기',
-          highlight: t.switchedWeapon ? 'fire' : 'weapon',
+          instruction: piercing
+            ? '관통 화살로 앞에서 내려오는 적을 맞히세요.'
+            : 'Q를 눌러 관통 화살로 바꾸세요.',
+          touchInstruction: piercing
+            ? '요격을 눌러 앞에서 내려오는 적을 맞히세요.'
+            : '아래에서 관통 화살을 고르세요.',
+          keyHint: piercing ? 'F / 좌클릭 (관통 화살 발사)' : 'Q (무기 전환)',
+          touchHint: piercing ? '하단 [🎯 요격] 버튼 터치' : '하단 [⚡ 관통 화살] 버튼 터치',
+          progressText: piercing ? '무기 전환 완료 · 1체 요격' : '관통 화살 전환 대기',
+          highlight: piercing ? 'fire' : 'weapon',
         },
         {
           title: '방해 아이템으로 추격자 견제',
-          instruction: '지급된 🪨 굴러가는 바위를 사용해 아래에서 쫓아오는 추격자와 몹을 넉백시키세요!',
+          instruction: '바위를 굴려 추격자와 뒤따르는 적을 밀어내세요.',
           keyHint: '1 / R / 마우스 우클릭 (방해 아이템 사용)',
           touchHint: '하단 [🪨 바위] 아이템 슬롯 터치',
           progressText: `${t.itemsUsedInStep} / 1 사용`,
@@ -2421,6 +2447,7 @@ export class GameEngine {
       return {
         role: 'p2',
         stepIndex: t.stepIndex,
+        missedStep: t.missedStep,
         totalSteps: 5,
         ...cur,
         justCompletedBanner: t.justCompletedBanner,
@@ -2438,8 +2465,8 @@ export class GameEngine {
       highlight: TutorialHighlightTarget;
     }[] = [
       {
-        title: '고속 등반 & 방향 전환 리듬',
-        instruction: '추격자는 멈추면 하단 몹에게 잡힙니다! 리듬에 맞춰 6계단 빠르게 올라가세요.',
+        title: '불이 켜진 쪽으로 여섯 칸 오르기',
+        instruction: '같은 방향이면 오르기, 길이 꺾이면 방향 전환을 누르세요.',
         keyHint: 'D/→/Space (오르기) · A/←/Shift (방향 전환)',
         touchHint: '하단 [⬆ 오르기] · [↩ 방향 전환] 버튼 터치',
         progressText: `${Math.min(6, t.stepsClimbed)} / 6 계단`,
@@ -2447,7 +2474,7 @@ export class GameEngine {
       },
       {
         title: '방해 아이템 ① 굴러가는 바위',
-        instruction: '아래에서 하단 몹이 바짝 쫓아옵니다! 🪨 바위를 굴려 하단 몹을 뒤로 밀어내세요.',
+        instruction: '바위를 굴려 뒤따르는 적을 밀어내세요.',
         keyHint: '1 / R / 마우스 우클릭 (바위 투척)',
         touchHint: '하단 [🪨 바위] 아이템 슬롯 터치',
         progressText: `${t.itemsUsedInStep} / 1 사용`,
@@ -2455,7 +2482,7 @@ export class GameEngine {
       },
       {
         title: '방해 아이템 ② 빙판 함정 설치',
-        instruction: '이번엔 계단에 ❄️ 빙판 함정을 설치해 뒤따라오는 하단 몹의 이동 속도를 늦추세요!',
+        instruction: '빙판을 깔아 뒤따르는 적을 느리게 만드세요.',
         keyHint: '1 / R / 마우스 우클릭 (빙판 설치)',
         touchHint: '하단 [❄️ 빙판] 아이템 슬롯 터치',
         progressText: `${t.itemsUsedInStep} / 1 설치`,
@@ -2464,11 +2491,11 @@ export class GameEngine {
       {
         title: '전방 위협 요격 (무기 활용)',
         instruction: '추격 경로에 상단 몹이 나타났습니다! 무기 전환(Q) 또는 원거리 공격(F/클릭)으로 요격하세요.',
-        touchInstruction: '추격 경로에 상단 몹이 나타났습니다! 하단 무기 전환 또는 [🎯 요격] 버튼으로 처치하세요.',
+        touchInstruction: '요격을 눌러 앞에서 내려오는 적을 맞히세요.',
         keyHint: 'Q (무기 전환) · F / 좌클릭 (요격 발사)',
         touchHint: '하단 [⚡ 관통 화살] · [🎯 요격] 버튼 터치',
         progressText: `${t.killsInStep} / 1 처치`,
-        highlight: t.switchedWeapon ? 'fire' : 'weapon',
+        highlight: 'fire',
       },
       {
         title: '실전 추격 — 선두(P2) 따라잡기!',
@@ -2483,6 +2510,7 @@ export class GameEngine {
     return {
       role: 'p1',
       stepIndex: t.stepIndex,
+      missedStep: t.missedStep,
       totalSteps: 5,
       ...cur,
       justCompletedBanner: t.justCompletedBanner,

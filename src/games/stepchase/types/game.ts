@@ -282,6 +282,7 @@ export type TutorialHighlightTarget = 'step' | 'fire' | 'weapon' | 'item' | 'non
 
 export interface TutorialHudState {
   role: PlayerRole;
+  missedStep: boolean;
   stepIndex: number; // 0..totalSteps-1
   totalSteps: number;
   title: string;
@@ -334,6 +335,7 @@ export interface HudSnapshot {
   nextTurnHintP2: 'straight' | 'turn';
   activeBoss: { name: string; hp: number; maxHp: number; shield: number; maxShield: number; charging: boolean } | null;
   tutorial?: TutorialHudState | null;
+  route?: ('straight' | 'turn')[];
   onlineInfo?: {
     localRole: PlayerRole;
     opponentName: string;

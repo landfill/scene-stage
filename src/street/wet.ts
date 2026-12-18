@@ -2,7 +2,7 @@
 // · 물웅덩이 지도(tWet, 23m마다 반복)로 마른 곳·축축한 곳·고인 곳을 나눈다. 젖을수록 어둡고 매끈해진다.
 // · 높음: 바닥(y=0)에 비친 장면을 반 해상도로 따로 그려(평면 거울) 프레넬로 섞는다.
 //   고인 곳은 또렷하게, 축축한 곳은 밉맵으로 흐리고 결(노멀)을 따라 번지게.
-// · 낮음: 거울 없이 젖은 색과 매끈함만(환경 맵이 비친다).
+// · 낮음: 거울 대신 광원별로 젖은 돌 위의 반사 지점을 계산한다.
 // 거울 계산은 three.js의 Reflector(MIT)와 같다: 반사 카메라, 텍스처 행렬, 비스듬한 근평면 자르기.
 import * as THREE from 'three';
 
@@ -145,4 +145,77 @@ export function wetGround(mat: THREE.MeshStandardMaterial, u: WetUniforms) {
   };
   mat.customProgramCacheKey = () => 'wet-ground';
   return mat;
+}
+
+// 한 점에서 번진 불빛의 실제 위치·색. 등갓, 줄전구, 창과 바닥 반사가 같은 위치를 쓴다.
+export interface StreetLight {
+  position: THREE.Vector3;
+  color: THREE.Color;
+  halo: number;
+  reflection: number;
+}
+
+/**
+ * 포장에 비친 작은 광원의 긴 광택. 시점에서 광원의 거울상까지 이은 선이 바닥과 만나는 데에 그린다.
+ * 모든 광원이 하나의 그리기 명령을 쓴다. 낮음에서도 장면을 다시 그리지 않고 시점과 돌의 결을 따라간다.
+ * 높음에서는 거울에 잡힌 또렷한 상에 은은한 잔광만 얹는다.
+ */
+export function lightStreaks(lights: StreetLight[], wet: THREE.Texture, stone: THREE.Texture, high: boolean) {
+  const points: number[] = [], rgb: number[] = [], uv: number[] = [], indices: number[] = [];
+  for (const { position: p, color: c, reflection: power } of lights) {
+    if (!power) continue;
+    const i = points.length / 3;
+    for (let j = 0; j < 4; j++) {
+      points.push(p.x, p.y, p.z);
+      rgb.push(c.r * power, c.g * power, c.b * power);
+    }
+    uv.push(-1, -1, 1, -1, 1, 1, -1, 1);
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geo.setAttribute('tint', new THREE.Float32BufferAttribute(rgb, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(indices);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { tWater: { value: wet }, tStone: { value: stone }, uPower: { value: high ? 0.30 : 1.0 } },
+    vertexShader: `attribute vec3 tint;
+      varying vec3 light;
+      varying vec2 ground, along;
+      void main(){
+        vec2 ray = position.xz - cameraPosition.xz;
+        float d = max(length(ray), 0.01);
+        vec2 dir = ray / d;
+        float t = cameraPosition.y / (cameraPosition.y + position.y);
+        float reach = t * d;
+        float width = 0.16 + 0.050 * reach;
+        float blur = min(7.0, 0.57 * reach);
+        along = uv;
+        ground = cameraPosition.xz + dir * (reach + uv.y * blur)
+                   + vec2(-dir.y, dir.x) * uv.x * width;
+        light = tint * smoothstep(0.6, 3.7, reach) / (1.0 + 0.0007 * d * d);
+        gl_Position = projectionMatrix * viewMatrix * vec4(ground.x, 0.009, ground.y, 1.0);
+      }`,
+    fragmentShader: `uniform sampler2D tWater, tStone;
+      uniform float uPower;
+      varying vec3 light;
+      varying vec2 ground, along;
+      void main(){
+        float wet = texture2D(tWater, ground / 23.0).r;
+        vec3 rock = texture2D(tStone, vec2(ground.x+39.0, 42.0-ground.y) / 2.4).rgb;
+        float rough = texture2D(tWater, ground * vec2(0.58, 2.1)).r;
+        float spec = smoothstep(0.24, 0.65, wet) * (0.14 + 1.4 * smoothstep(0.38, 0.70, rough));
+        float x = along.x + (rock.r - 0.5) * 0.57 + (rough - 0.5) * 0.24;
+        float rim = max(0.0, 1.0 - along.y * along.y);
+        float shape = rim * rim * max(0.0, 1.0 - along.x * along.x) / (1.0 + 34.0 * x * x);
+        gl_FragColor = vec4(light * shape * spec * rock.b * uPower, 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'pavement-light';
+  mesh.frustumCulled = false;
+  mesh.layers.set(1);
+  mesh.renderOrder = -1;
+  return mesh;
 }

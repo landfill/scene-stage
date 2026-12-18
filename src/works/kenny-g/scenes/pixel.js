@@ -116,5 +116,5 @@ export function createPixel(kind = 'sunset') {
     const k = Math.max(1, a / (W / H));
     plane.scale.set(k, k, 1);
   }
-  return { scene, camera, update, setAspect, look: { mem: 0.6, bloom: 0.7 }, anchor: new THREE.Vector3() };
+  return { scene, canvas: cv, camera, update, setAspect, look: { mem: 0.6, bloom: 0.7 }, anchor: new THREE.Vector3() };
 }

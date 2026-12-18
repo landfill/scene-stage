@@ -251,15 +251,62 @@ export const weld = (g: THREE.BufferGeometry) => {
   return m;
 };
 
+// 별도 렌더 없이 첫 색 버퍼의 깊이를 쓴다. 초점면 앞의 눈, 손, 소품을
+// 보존하도록 뒤쪽만 흐리고, 배경을 모을 때도 가까운 표본은 버린다.
+const LENS = /* glsl */ `
+uniform sampler2D tDiffuse, depth;
+uniform vec2 clipDistance, pixel;
+uniform float focus, aperture;
+varying vec2 vUv;
+float defocus(vec2 point) {
+  float z = texture2D(depth, point).r;
+  float invDistance = mix(1. / clipDistance.x, 1. / clipDistance.y, z);
+  return smoothstep(.16, .9, 1. - focus * invDistance);
+}
+vec3 cleanColor(vec2 point) {
+  vec3 rgb = texture2D(tDiffuse, point).rgb;
+  // 건반과 금속의 날카로운 반사점이 블룸으로 화면 전체에 번지지 않게 한다.
+  if (!all(equal(rgb, rgb))) return vec3(0.);
+  return clamp(rgb, 0., 5.);
+}
+void main() {
+  vec3 c = cleanColor(vUv);
+  if (aperture > 0.) {
+    float blur = defocus(vUv);
+    float radius = blur * aperture;
+    if (radius > .32) {
+      float sum = 1.;
+      vec2 offset = vec2(.23, .17);
+      for (int i = 0; i < 8; ++i) {
+        vec2 point = vUv + offset * radius * pixel;
+        float weight = smoothstep(blur * .1, blur * .55, defocus(point));
+        c += weight * cleanColor(point);
+        sum += weight;
+        offset = mat2(-.7374, .6755, -.6755, -.7374) * offset * 1.20;
+      }
+      c /= sum;
+    }
+  }
+  gl_FragColor = vec4(c, 1.);
+}`;
+
 // ── 후처리: 따뜻한 색 보정과 어두운 가장자리 ─────────────────────
 const GRADE = /* glsl */ `
 uniform sampler2D tDiffuse; uniform vec2 res; uniform vec3 tint; uniform float vignette; varying vec2 vUv;
 void main(){
   vec3 c = texture2D(tDiffuse, vUv).rgb;
+  // 다이아몬드 모양의 네 표본으로 고대비 윤곽에만 부드럽게 섞는다.
+  vec2 px = .55 / res;
+  vec3 edge = .25 * (texture2D(tDiffuse, vUv + vec2(px.x, 0.)).rgb
+                   + texture2D(tDiffuse, vUv - vec2(px.x, 0.)).rgb
+                   + texture2D(tDiffuse, vUv + vec2(0., px.y)).rgb
+                   + texture2D(tDiffuse, vUv - vec2(0., px.y)).rgb);
+  c = mix(c, edge, .77 * smoothstep(.025, .2, length(c - edge)));
   float l = dot(c, vec3(0.299,0.587,0.114));
   // 중간 톤을 곡의 빛 색으로, 채도는 조금 올린다
-  c = mix(c, c * tint, smoothstep(0.05, 0.7, l) * 0.4);
-  c = mix(vec3(l), c, 1.08);
+  c = mix(c, c * tint, smoothstep(0.05, 0.7, l) * 0.27);
+  c = mix(vec3(l), c, 1.04);
+  c += vec3(.012, .017, .032) * (1. - smoothstep(.025, .42, l));
   vec2 a = res.x > res.y ? vec2(res.x/res.y, 1.) : vec2(1., res.y/res.x);
   vec2 q = (vUv - 0.5) * a;
   c *= 1.0 - vignette * smoothstep(0.25, 1.0, length(q * vec2(0.85, 1.15)));
@@ -270,37 +317,46 @@ export interface Post {
   composer: EffectComposer;
   setSize(w: number, h: number, dpr: number): void;
   /** 따라 치기: 건반을 또렷하게(번짐과 어두운 가장자리를 줄인다) */
-  plain(on: boolean): void;
+  lens(plain: boolean, focus: number): void;
   dispose(): void;
 }
 
 export function makePost(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  camera: THREE.Camera,
+  camera: THREE.PerspectiveCamera,
   tint: string,
   atmosphere?: StageAtmosphere,
 ): Post {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  // 혹시 남은 NaN 화소가 블룸으로 번지지 않게 지운다
+  // 색과 깊이는 같은 패스에서 얻는다. 최종 화면을 제외한 두 번의
+  // 버퍼 교환 뒤에도 장면은 늘 첫 readBuffer에 그려진다.
+  const depth = new THREE.DepthTexture(1, 1);
+  composer.readBuffer.depthTexture = depth;
   const clean = new ShaderPass({
-    uniforms: { tDiffuse: { value: null } },
+    uniforms: {
+      tDiffuse: { value: null }, depth: { value: null }, pixel: { value: new THREE.Vector2() },
+      clipDistance: { value: new THREE.Vector2(camera.near, camera.far) }, focus: { value: 1 }, aperture: { value: 0 },
+    },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b)) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = c; }`,
+    fragmentShader: LENS,
   });
+  clean.uniforms.depth.value = depth;
   composer.addPass(clean);
-  const baseBloom = atmosphere?.bloom ?? 0.3;
-  const baseVignette = atmosphere?.vignette ?? 0.62;
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), baseBloom, 0.5, 0.88);
+  const baseBloom = (atmosphere?.bloom ?? .3) * .74;
+  const baseVignette = (atmosphere?.vignette ?? .62) * .83;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), baseBloom, .39, 1.15);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const output = new OutputPass();
+  composer.addPass(output);
   const c = new THREE.Color(tint);
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2(1, 1) }, tint: { value: new THREE.Vector3(c.r, c.g, c.b) }, vignette: { value: baseVignette } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: GRADE,
   });
+  grade.needsSwap = false;
   composer.addPass(grade);
   return {
     composer,
@@ -309,14 +365,19 @@ export function makePost(
       composer.setSize(w, h);
       bloom.setSize((w * dpr) / 2, (h * dpr) / 2);
       (grade.uniforms.res.value as THREE.Vector2).set(w * dpr, h * dpr);
+      (clean.uniforms.pixel.value as THREE.Vector2).set(1 / (w * dpr), 1 / (h * dpr));
     },
-    plain(on) {
+    lens(on, focus) {
+      clean.uniforms.focus.value = focus;
+      const height = (grade.uniforms.res.value as THREE.Vector2).y;
+      clean.uniforms.aperture.value = on ? 0 : .008 * height * (1 - THREE.MathUtils.smoothstep(focus, .68, 2.75));
       bloom.strength = on ? 0.08 : baseBloom;
       grade.uniforms.vignette.value = on ? 0.12 : baseVignette;
     },
     dispose() {
-      grade.material.dispose();
-      clean.material.dispose();
+      grade.dispose();
+      clean.dispose();
+      output.dispose();
       bloom.dispose();
       composer.dispose();
     },

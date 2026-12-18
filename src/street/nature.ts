@@ -5,6 +5,8 @@ import { BEDS, TREES, rng } from './layout';
 import { fbm, flowerCard, forestRidge, grassCard, leafCard } from './textures';
 import { sway, Batch } from './kit';
 import { hillY } from './district';
+import { buildSkyline } from './skyline';
+import type { StreetLight } from './wet';
 
 type Light = { x: number; y: number; z: number; k: number };
 const lightAt = (ls: Light[], x: number, y: number, z: number) => ls.reduce((s, l) => s + l.k * Math.exp(-((x - l.x) ** 2 + (y - l.y) ** 2 * 0.5 + (z - l.z) ** 2) / 5), 0);
@@ -95,8 +97,8 @@ function tree(b: Batch, cards: Card[], x: number, z: number, size: number, seed:
     maxR = Math.max(maxR, Math.hypot(t.x, t.z));
   }
   const dark = new THREE.Color('#0c160f'),
-    lit = new THREE.Color('#d8c869'),
-    mid = new THREE.Color('#3a5224');
+    lit = new THREE.Color('#f6bb58'),
+    mid = new THREE.Color('#6a5f27');
   for (const t of tips) {
     const count = 22 + Math.floor(r() * 10);
     for (let i = 0; i < count; i++) {
@@ -218,14 +220,16 @@ export function terrainY(x: number, z: number) {
   return out < 0.01 && z > -22 ? -0.06 : Math.max(-0.06, h);
 }
 export function buildHills(scene: THREE.Scene, dense: number) {
-  const g = new THREE.PlaneGeometry(520, 520, 150, 150);
+  const segments = dense < 1 ? 72 : 134;
+  const g = new THREE.PlaneGeometry(520, 520, segments, segments);
   g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, terrainY(pos.getX(i), pos.getZ(i)));
   g.computeVertexNormals();
-  const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#141c14', roughness: 1 }));
+  const ground = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#131d28' }));
   ground.position.y = -0.005;
   ground.name = 'terrain';
+  ground.renderOrder = 2;
   scene.add(ground);
   // 숲: 낮은 다면체 우듬지
   const r = rng(303);
@@ -242,15 +246,16 @@ export function buildHills(scene: THREE.Scene, dense: number) {
     if (z < -22 && Math.abs(x - (-15.6 - (-24 - z) * 0.1)) < 5) continue;
     const s = 2.2 + r() * 2.6;
     crowns.push(new THREE.Matrix4().compose(new THREE.Vector3(x, terrainY(x, z) + s * 0.55, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0)), new THREE.Vector3(s, s * (0.9 + r() * 0.5), s)));
-    tones.push(new THREE.Color().setHSL(0.3 + r() * 0.06, 0.35, 0.06 + r() * 0.05));
+    tones.push(new THREE.Color().setHSL(0.5 + r() * 0.07, 0.36, 0.006 + r() * 0.007));
   }
-  const cm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), crowns.length);
+  const cm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, dense < 1 ? 0 : 1), new THREE.MeshBasicMaterial(), crowns.length);
   crowns.forEach((m, i) => {
     cm.setMatrixAt(i, m);
     cm.setColorAt(i, tones[i]);
   });
   cm.instanceMatrix.needsUpdate = true;
   cm.name = 'crowns';
+  cm.renderOrder = 2;
   scene.add(cm);
   // 먼 능선 세 겹
   const rings: [number, number, number, number][] = [
@@ -277,27 +282,45 @@ export function buildHills(scene: THREE.Scene, dense: number) {
 }
 
 // ── 하늘 ─────────────────────────────────────────────────────
-export function buildSky(scene: THREE.Scene) {
+export function buildSky(scene: THREE.Scene, noise: THREE.Texture) {
+  buildSkyline(scene);
   const g = new THREE.SphereGeometry(900, 48, 24);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: {},
-    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `varying vec3 vDir;
+    uniforms: { tNoise: { value: noise } },
+    vertexShader: `varying vec3 vDir;
       void main(){
-        float h = clamp(vDir.y, -0.2, 1.0);
-        vec3 zen = vec3(0.006, 0.012, 0.055);
-        vec3 hor = vec3(0.03, 0.05, 0.13);
-        vec3 c = mix(hor, zen, pow(max(h, 0.0), 0.55));
-        // 지평선 아래쪽은 언덕 너머 마을 불빛이 아주 옅게
-        c += vec3(0.05, 0.03, 0.02) * exp(-abs(h) * 18.0);
+        vDir = position;
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+      }`,
+    fragmentShader: `varying vec3 vDir;
+      uniform sampler2D tNoise;
+      void main(){
+        vec3 dir = normalize(vDir);
+        float h = max(0.0, dir.y);
+        // 보랏빛 잔광은 도시 바로 뒤에만, 머리 위는 깊은 군청색으로 남긴다.
+        vec3 c = mix(vec3(0.046, 0.068, 0.225), vec3(0.005, 0.010, 0.045), smoothstep(0.12, 0.61, h));
+        float glow = 1.0 - smoothstep(0.12, 0.39, h);
+        c += vec3(0.33, 0.041, 0.010) * glow * (0.65 - 0.35 * dir.z);
+        // 가느다란 구름 두 겹. 같은 주기 잡음을 물웅덩이와 공유한다.
+        vec2 plane = dir.xz / max(h + 0.04, 0.1);
+        float a = texture2D(tNoise, plane * vec2(0.46, 0.40)).r;
+        float b = texture2D(tNoise, plane * vec2(0.83, 1.88) + a * 0.10).r;
+        float cloud = smoothstep(0.44, 0.72, 0.62 * a + 0.38 * b) * (1.0 - smoothstep(0.34, 0.74, h));
+        c = mix(c, c * 0.42 + vec3(0.013, 0.012, 0.050) + glow * vec3(0.082, 0.028, 0.021), cloud);
+        // 얇은 구름 뒤 달과 그 둘레의 번짐
+        vec3 moon = normalize(vec3(-0.145, 0.455, -1.0));
+        float d = length(dir - moon);
+        float halo = 0.064 / (1.0 + 69.0 * d * d) + 0.46 / (1.0 + 1500.0 * d * d);
+        float disk = 1.0 - smoothstep(0.020, 0.022, d);
+        c += (vec3(0.67, 0.85, 1.0) * halo + vec3(1.5, 1.51, 1.46) * disk) * (1.0 - cloud * 0.47);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
   const sky = new THREE.Mesh(g, m);
-  sky.renderOrder = -10;
+  sky.renderOrder = 5; // 건물 뒤에 가린 하늘은 픽셀 셰이더를 거치지 않게 한다.
   scene.add(sky);
   const r = rng(707);
   const N = 700;
@@ -361,4 +384,47 @@ export function buildMotes(scene: THREE.Scene, uTime: { value: number }) {
   const pts = new THREE.Points(g, m);
   scene.add(pts);
   return m;
+}
+
+// 작은 전구는 블룸의 축소 샘플 사이에서 밝기가 튀기 쉽다. 같은 등 위치에 원형 후광을 한 번에 그린다.
+export function buildHalos(scene: THREE.Scene, lights: StreetLight[]) {
+  const positions: number[] = [], colors: number[] = [], sizes: number[] = [];
+  for (const { position, color, halo } of lights) {
+    if (halo <= 0) continue;
+    positions.push(position.x, position.y, position.z);
+    colors.push(color.r, color.g, color.b);
+    sizes.push(halo);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('tint', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uHeight: { value: 1 } },
+    vertexShader: `attribute float size;
+      attribute vec3 tint;
+      uniform float uHeight;
+      varying vec3 light;
+      void main(){
+        vec4 p = modelViewMatrix * vec4(position, 1.0);
+        float z = max(-p.z, 0.1);
+        p.xyz -= normalize(p.xyz) * 0.10;
+        light = tint * smoothstep(0.25, 1.0, z) * (1.0 - smoothstep(23.0, 54.0, z));
+        gl_PointSize = clamp(size * uHeight * 0.5 * projectionMatrix[1][1] / z, 6.0, 240.0);
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `varying vec3 light;
+      void main(){
+        vec2 d = gl_PointCoord * 2.0 - 1.0;
+        float r = dot(d,d);
+        float k = max(1.0 - r, 0.0);
+        gl_FragColor = vec4(light * 0.82 * k * k / (1.0 + 42.0 * r), 1.0);
+      }`,
+  });
+  const points = new THREE.Points(geometry, mat);
+  points.name = 'lantern-glow';
+  points.layers.set(1);
+  scene.add(points);
+  return mat;
 }

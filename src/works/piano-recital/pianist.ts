@@ -1805,12 +1805,22 @@ export class Pianist {
     }
     const focus = ss(t, -2.05, -0.55) * (1 - ss(tail, 0.6, 3.5));
     const cx = center * (1 - rest);
+    // 연출 시점에서는 골반은 고정하고 악구를 타고 체중을 옮긴다. 첫 박에
+    // 가라앉힌 어깨를 한숨 늦게 열어, 같은 박에 양쪽 팔이 함께 솟지 않게 한다.
+    const playingArc = opts?.directed && !opts.plain && !opts.reducedMotion
+      ? (1 - rest) * ss(t, -.32, .84) * (1 - ss(tail, -.85, .30)) : 0;
+    const cycle = phrasePos * Math.PI * 2;
+    const settle = Math.cos(inBar * Math.PI * 2 - .38);
+    const carry = playingArc * Math.sin(cycle - .64) * exp.sway;
+    const rise = playingArc * (.006 * Math.cos(cycle + .44) - .003 * settle) * exp.breath;
     // 정면이 -Z이고 머리와 가슴 모두 뿌리의 직속 뼈다. 오른쪽을 향하려면 Y 회전은 음수다.
     pose.spine(
       lean + (greeting?.bend ?? 0),
       -cx * 0.32 * exp.sway + (greeting?.turn ?? 0),
       -cx * 0.16 * exp.sway + (greeting?.tilt ?? 0),
-      0.009 * inhale - 0.004 * listen,
+      .009 * inhale - .004 * listen + rise,
+      .014 * carry,
+      -.012 * playingArc * (Math.sin(cycle) + .42 * settle),
     );
     // 다음 첫 박을 미리 준비하고, 악구 첫머리를 제외한 약박은 작게 풀어 준다.
     const accent = (i: number) => i % phraseBars === 0 ? 1 : 0.64;
@@ -2039,6 +2049,10 @@ export class Pianist {
       const sweep = (poses[hand]?.armSweep ?? 0) * motion * (1 - rest);
       const yaw = this.elbowYaw[hand] - H.side * 0.046 * clamp(exp.sway, 0, 1.4) * sweep;
       const S = pose.shoulder(H.side);
+      // 쇄골 바깥쪽이 팔의 준비 동작에 따라 들리고, 체중이 실리는 쪽은
+      // 앞으로 나간다. 이후 IK는 원래 손목과 손끝을 목표로 팔꿈치만 다시 푼다.
+      S.y += playingArc * .006 * sweep - H.side * .005 * carry;
+      S.z += playingArc * .003 * sweep - H.side * .008 * carry;
       if (greeting?.stand) {
         S.add(greeting.shift);
         lowerArms(pose.t, H, greeting, S);
@@ -2663,7 +2677,7 @@ class Pose {
     return this.t.get(name)!;
   }
   /** 골반은 거의 그대로, 가슴이 숙이고(lean) 돌고(yaw) 기운다(roll) */
-  spine(lean: number, yaw: number, roll: number, lift = 0) {
+  spine(lean: number, yaw: number, roll: number, lift = 0, lateral = 0, depth = 0) {
     const hip = V(0, HIP_Y, 0);
     this.set('pelvis', hip, V(0, 1, 0), V(0, 0, -1));
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, yaw, roll, 'YXZ'));
@@ -2671,6 +2685,8 @@ class Pose {
       fwd = V(0, 0, -1).applyQuaternion(q);
     const lower = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean * 0.4, yaw * 0.3, roll * 0.4, 'YXZ'));
     const chest = hip.clone().add(V(0, CHEST_UP + lift, 0).applyQuaternion(lower));
+    chest.x += lateral;
+    chest.z += depth;
     this.set('chest', chest, up, fwd);
     // 가슴 좌표: x 옆, y 척추 위, z 앞(-z 세계 앞을 +z로)
     const xa = V().crossVectors(up, fwd).normalize();

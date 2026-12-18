@@ -3,6 +3,9 @@
 // 줄을 치면 해머가 닿는 자리(줄 앞쪽)에 따뜻한 빛이 잠깐 맺힌다(뚜껑 너머로 보인다).
 import * as THREE from 'three';
 import type { Note } from './piece';
+import type { Mood } from './sets';
+import type { scoreBook } from './score-book';
+import { concertLacquer } from './lacquer';
 import type { Materials } from './styles';
 
 export const KEY_TOP = 0.72;
@@ -175,6 +178,70 @@ function slab(shape: THREE.Shape, y0: number, h: number, bevel = 0) {
   return g;
 }
 
+/** 마루와 맞닿는 자리의 부드러운 그림자. 넓은 간접광 그늘과
+ * 바퀴·다리 끝의 좁은 그늘을 함께 굽고 한 장씩만 올린다. */
+function floorShadow(w: number, d: number, z: number, feet: number[][]) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 384;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.scale(c.width / w, c.height / d);
+  const shade = (x: number, y: number, rx: number, ry: number, alpha: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gradient.addColorStop(0, `rgba(6,3,10,${alpha})`);
+    gradient.addColorStop(.52, `rgba(6,3,10,${alpha * .48})`);
+    gradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  shade(0, 0, w / 2, d / 2, .56);
+  for (const [x, footZ] of feet) {
+    shade(x, footZ - z, .17, .17, .49);
+    shade(x, footZ - z, .059, .057, .91);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  mesh.position.set(0, .002, z);
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/** 검은 이름판의 금박. 무대 조명에 흔들리지 않도록 문자와 장식은 같은 판에 인쇄한다. */
+function hallMark() {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 144;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = ctx.strokeStyle = '#ebc37e';
+  ctx.font = 'bold 49px serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('88ᵀᴴ  ST.', 384, 69);
+  ctx.font = '26px serif';
+  ctx.fillText('P I A N O   H A L L', 384, 109);
+  for (const sign of [-1, 1]) {
+    ctx.save();
+    ctx.translate(384, 72);
+    ctx.scale(sign, 1);
+    ctx.lineWidth = 4;
+    ctx.stroke(new Path2D('M144 0 H320 M146 12 H260 M157 -12 H260'));
+    ctx.fill(new Path2D('M319 0 L336 -9 L354 0 L336 9 Z'));
+    ctx.restore();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(.35, .066),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  plate.position.set(0, .85, -FRONT + .001);
+  return plate;
+}
+
 export interface PianoParts {
   group: THREE.Group;
   /** 매 프레임: 건반이 눌린 깊이(0…1, midi별)와 줄에 맺힌 빛(0…1) */
@@ -186,81 +253,18 @@ export interface PianoParts {
   dispose(): void;
 }
 
-function scoreTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 360;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f2ead8';
-  g.fillRect(0, 0, 512, 360);
-  g.strokeStyle = 'rgba(40,32,24,0.75)';
-  g.fillStyle = 'rgba(40,32,24,0.85)';
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let sys = 0; sys < 4; sys++) {
-    for (const off of [0, 38]) {
-      const y0 = 30 + sys * 84 + off;
-      g.lineWidth = 1;
-      for (let l = 0; l < 5; l++) {
-        g.beginPath();
-        g.moveTo(24, y0 + l * 5);
-        g.lineTo(488, y0 + l * 5);
-        g.stroke();
-      }
-      for (let x = 44; x < 480; x += 13 + rnd() * 10) {
-        const y = y0 - 4 + Math.floor(rnd() * 12) * 2.5;
-        g.beginPath();
-        g.ellipse(x, y, 3.2, 2.4, -0.4, 0, Math.PI * 2);
-        g.fill();
-        g.beginPath();
-        g.moveTo(x + 3, y);
-        g.lineTo(x + 3, y - 14);
-        g.stroke();
-      }
-      for (let x = 24; x <= 488; x += 116) {
-        g.beginPath();
-        g.moveTo(x, y0);
-        g.lineTo(x, y0 + 20);
-        g.stroke();
-      }
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-export function buildPiano(high: boolean, mats: Materials): PianoParts {
+export function buildPiano(high: boolean, mats: Materials, mood: Mood, book: ReturnType<typeof scoreBook>): PianoParts {
   const group = new THREE.Group();
-  const lacquer = mats.get('#070708', 'lacquer');
   const plateMat = mats.get('#f2c25a', 'metal');
   const woodIn = mats.get('#3a200e', 'wood');
   const felt = mats.get('#b01828', 'velvet');
-  const ivory = mats.get('#f4efe4', 'plain');
+  const ivory = new THREE.MeshStandardMaterial({ color: '#e3dfd5', roughness: .41 });
   const ebony = mats.get('#0d0d0f', 'lacquer');
   const brass = mats.get('#c9a050', 'metal');
   const stringMat = new THREE.LineBasicMaterial({ color: '#8a7a5a', transparent: true, opacity: 0.35 });
   const pts = outline();
   const outer = shapeOf(pts);
 
-  // ── 케이스(림): 바깥 윤곽에 안쪽 구멍 ─────────
-  const rimShape = shapeOf(pts);
-  rimShape.holes.push(new THREE.Path(inset(pts, 0.05).map(([x, s]) => new THREE.Vector2(x, s)).reverse()));
-  const rim = new THREE.Mesh(slab(rimShape, RIM_LO, RIM_HI - RIM_LO), lacquer);
-  rim.castShadow = rim.receiveShadow = true;
-  rim.position.z = -FRONT;
-  group.add(rim);
-  // 바닥판
-  const bottom = new THREE.Mesh(slab(outer, RIM_LO, 0.03), lacquer);
-  bottom.position.z = -FRONT;
-  group.add(bottom);
-  // 안쪽: 울림판(나무)과 금빛 철골(둥근 구멍들)
-  const sound = new THREE.Mesh(slab(shapeOf(inset(pts, 0.05)), RIM_LO + 0.03, 0.12), woodIn);
-  sound.position.z = -FRONT;
-  group.add(sound);
-  const plateShape = shapeOf(inset(pts, 0.08));
-  // 철골의 큰 창(울림판이 어둡게 비친다)과 작은 둥근 구멍들
   const holes: [number, number, number, number][] = [
     [-0.32, 1.12, 0.26, 0.34],
     [0.16, 0.78, 0.2, 0.22],
@@ -270,38 +274,17 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     [-0.12, 0.62, 0.07, 0.07],
     [0.45, 0.85, 0.05, 0.05],
   ];
-  for (const [x, s, rx, ry] of holes) {
-    const h = new THREE.Path();
-    h.absellipse(x, s, rx, ry, 0, Math.PI * 2, true, 0);
-    plateShape.holes.push(h);
-  }
-  const plate = new THREE.Mesh(slab(plateShape, RIM_LO + 0.15, 0.025, 0.004), plateMat);
-  plate.position.z = -FRONT;
-  plate.receiveShadow = true;
-  group.add(plate);
-  // 철골의 버팀대: 앞 가로대에서 꼬리 쪽으로 부채꼴
-  const plateTop = RIM_LO + 0.15 + 0.025;
-  const brace = (x0: number, s0: number, x1: number, s1: number, w = 0.035) => {
-    const a = new THREE.Vector3(x0, plateTop + 0.012, -FRONT - s0),
-      b = new THREE.Vector3(x1, plateTop + 0.012, -FRONT - s1);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, a.distanceTo(b)), plateMat);
-    m.position.copy(a).lerp(b, 0.5);
-    m.lookAt(b);
-    m.castShadow = true;
-    group.add(m);
-  };
-  brace(-0.62, 0.22, 0.62, 0.22, 0.05); // 앞 가로대
-  brace(-0.55, 0.24, -0.5, 1.85);
-  brace(-0.25, 0.24, -0.36, 1.6);
-  brace(0.05, 0.24, -0.12, 1.25);
-  brace(0.35, 0.24, 0.1, 0.95);
-  brace(0.55, 0.24, 0.42, 0.62);
-  // 꼬리 쪽 둘레의 붉은 펠트
-  const feltShape = shapeOf(inset(pts, 0.05));
-  feltShape.holes.push(new THREE.Path(inset(pts, 0.1).map(([x, s]) => new THREE.Vector2(x, s)).reverse()));
-  const feltRing = new THREE.Mesh(slab(feltShape, plateTop - 0.004, 0.012), felt);
-  feltRing.position.z = -FRONT;
-  group.add(feltRing);
+  const braces = [
+    [-.62, .22, .62, .22, .05],
+    [-.55, .24, -.5, 1.85, .035],
+    [-.25, .24, -.36, 1.6, .035],
+    [.05, .24, -.12, 1.25, .035],
+    [.35, .24, .1, .95, .035],
+    [.55, .24, .42, .62, .035],
+  ];
+  const whites: number[] = [],
+    blacks: number[] = [];
+  for (let m = 21; m <= 108; m++) (isBlack(m) ? blacks : whites).push(m);
   // 줄: 건반마다 하나, 케이스 안쪽 끝까지(베이스가 길다)
   const inner = inset(pts, 0.1);
   const depthAt = (x: number) => {
@@ -325,6 +308,73 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     const end = -FRONT - depthAt(x) + 0.05;
     for (const dx of high ? [-0.0025, 0.0025] : [0]) sv.push(x + dx, stringY, strikeZ + 0.04, x + dx, stringY, end);
   }
+  const lacquer = concertLacquer({
+    outline: inset(pts, .05), holes, braces, strings: sv, blackKeys: blacks.map(keyX),
+    width: CW, length: CL, front: FRONT, keyTop: KEY_TOP, whiteWidth: WW, stringHeight: stringY,
+  }, mood);
+
+  // ── 케이스(림): 바깥 윤곽에 안쪽 구멍 ─────────
+  const rimShape = shapeOf(pts);
+  rimShape.holes.push(new THREE.Path(inset(pts, 0.05).map(([x, s]) => new THREE.Vector2(x, s)).reverse()));
+  const rim = new THREE.Mesh(slab(rimShape, RIM_LO, RIM_HI - RIM_LO), lacquer);
+  rim.castShadow = rim.receiveShadow = true;
+  rim.position.z = -FRONT;
+  group.add(rim);
+  // 얇은 황동 띠를 각진 벤트사이드 그대로 두른다. 위·아래를 한 번에 그린다.
+  const binding: number[] = [];
+  for (const [y, h] of [[RIM_LO + .018, .004], [RIM_HI - .012, .006]]) {
+    for (let i = 0; i < pts.length; ++i) {
+      const [x, s] = pts[i], [x1, s1] = pts[(i + 1) % pts.length];
+      const a = [x, y, -s - FRONT], b = [x1, y, -s1 - FRONT];
+      const c = [x1, y + h, -s1 - FRONT], d = [x, y + h, -s - FRONT];
+      binding.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+  }
+  const trim = new THREE.BufferGeometry();
+  trim.setAttribute('position', new THREE.Float32BufferAttribute(binding, 3));
+  trim.computeVertexNormals();
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#f7d8a0', metalness: .78, roughness: .29, emissive: '#6f4626',
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide,
+  });
+  group.add(new THREE.Mesh(trim, trimMat));
+  // 바닥판
+  const bottom = new THREE.Mesh(slab(outer, RIM_LO, 0.03), lacquer);
+  bottom.position.z = -FRONT;
+  group.add(bottom);
+  // 안쪽: 울림판(나무)과 금빛 철골(둥근 구멍들)
+  const sound = new THREE.Mesh(slab(shapeOf(inset(pts, 0.05)), RIM_LO + 0.03, 0.12), woodIn);
+  sound.position.z = -FRONT;
+  group.add(sound);
+  const plateShape = shapeOf(inset(pts, 0.08));
+  // 철골의 큰 창(울림판이 어둡게 비친다)과 작은 둥근 구멍들
+  for (const [x, s, rx, ry] of holes) {
+    const h = new THREE.Path();
+    h.absellipse(x, s, rx, ry, 0, Math.PI * 2, true, 0);
+    plateShape.holes.push(h);
+  }
+  const plate = new THREE.Mesh(slab(plateShape, RIM_LO + 0.15, 0.025, 0.004), plateMat);
+  plate.position.z = -FRONT;
+  plate.receiveShadow = true;
+  group.add(plate);
+  // 철골의 버팀대: 앞 가로대에서 꼬리 쪽으로 부채꼴
+  const plateTop = RIM_LO + 0.15 + 0.025;
+  const brace = (x0: number, s0: number, x1: number, s1: number, w = 0.035) => {
+    const a = new THREE.Vector3(x0, plateTop + 0.012, -FRONT - s0),
+      b = new THREE.Vector3(x1, plateTop + 0.012, -FRONT - s1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, a.distanceTo(b)), plateMat);
+    m.position.copy(a).lerp(b, 0.5);
+    m.lookAt(b);
+    m.castShadow = true;
+    group.add(m);
+  };
+  for (const [x, s, x1, s1, w] of braces) brace(x, s, x1, s1, w);
+  // 꼬리 쪽 둘레의 붉은 펠트
+  const feltShape = shapeOf(inset(pts, 0.05));
+  feltShape.holes.push(new THREE.Path(inset(pts, 0.1).map(([x, s]) => new THREE.Vector2(x, s)).reverse()));
+  const feltRing = new THREE.Mesh(slab(feltShape, plateTop - 0.004, 0.012), felt);
+  feltRing.position.z = -FRONT;
+  group.add(feltRing);
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
   group.add(new THREE.LineSegments(sg, stringMat));
@@ -348,7 +398,7 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
 
   // ── 뚜껑: 곧은 옆면(왼쪽)에 경첩, 앞 접이(건반 위)는 접혀 올라간 채 ─────────
   const lidPts = pts.map(([x, s]) => [x, Math.max(0.36, s)] as [number, number]);
-  const lidGeo = slab(shapeOf(lidPts), 0, 0.022);
+  const lidGeo = slab(shapeOf(lidPts), 0, 0.022, .0035);
   lidGeo.translate(CW / 2, 0, -FRONT);
   const lid = new THREE.Mesh(lidGeo, lacquer);
   lid.castShadow = true;
@@ -356,6 +406,9 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   hinge.position.set(-CW / 2, RIM_HI, 0);
   lid.position.x = 0;
   hinge.add(lid);
+  const hingeBar = new THREE.Mesh(new THREE.CylinderGeometry(.005, .005, CW, 8).rotateZ(Math.PI / 2), trimMat);
+  hingeBar.position.set(CW / 2, .01, -FRONT - .356);
+  hinge.add(hingeBar);
   const LID = 0.62;
   hinge.rotation.z = LID;
   group.add(hinge);
@@ -386,7 +439,10 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   const nameboard = new THREE.Mesh(new THREE.BoxGeometry(CW - 0.22, 0.07, 0.025), lacquer);
   nameboard.position.set(0, KEY_TOP + 0.03, -WL - 0.02);
   nameboard.rotation.x = -0.25;
-  group.add(nameboard);
+  group.add(nameboard, hallMark());
+  const keyRail = new THREE.Mesh(new THREE.BoxGeometry(CW - .22, .003, .002), trimMat);
+  keyRail.position.set(0, .03, .013);
+  nameboard.add(keyRail);
   const felt1 = new THREE.Mesh(new THREE.BoxGeometry(CW - 0.22, 0.006, 0.01), felt);
   felt1.position.set(0, KEY_TOP + 0.003, -WL - 0.003);
   group.add(felt1);
@@ -401,29 +457,26 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
   ledge.position.set(0, 0.006, 0.02);
   desk.add(ledge);
   // 펼친 악보책: 두 쪽이 가운데 접힌 곳에서 살짝 앞으로 꺾인다
-  const pageMat = new THREE.MeshStandardMaterial({ map: scoreTexture(), roughness: 0.9, side: THREE.DoubleSide, flatShading: true });
+  const pageMat = new THREE.MeshStandardMaterial({ map: book.map, roughness: .94, side: THREE.DoubleSide });
   for (const sx of [-1, 1]) {
-    const pg = new THREE.PlaneGeometry(0.24, 0.31, 3, 1);
+    const pg = new THREE.PlaneGeometry(0.24, 0.31, 10, 1);
     const uv = pg.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, sx < 0 ? uv.getX(i) * 0.5 : 0.5 + uv.getX(i) * 0.5);
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + sx * uv.getX(i) * 0.5);
     const pp = pg.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pp.count; i++) {
       const x = pp.getX(i) + 0.12; // 접힌 곳에서 바깥으로 0…0.24
-      pp.setXYZ(i, sx * x, pp.getY(i), 0.035 * Math.sin((x / 0.24) * Math.PI * 0.9));
+      pp.setXYZ(i, sx * x, pp.getY(i), 0.020 * Math.sin((x / 0.24) * Math.PI * 0.94));
     }
     pg.computeVertexNormals();
     const page = new THREE.Mesh(pg, pageMat);
     page.position.set(0, 0.17, 0.01);
-    page.rotation.y = sx * -0.12;
+    page.rotation.y = sx * -.078;
     page.castShadow = true;
     desk.add(page);
   }
   group.add(desk);
 
   // ── 건반(인스턴스): 뒤쪽 축을 중심으로 앞이 내려간다 ─────────
-  const whites: number[] = [],
-    blacks: number[] = [];
-  for (let m = 21; m <= 108; m++) (isBlack(m) ? blacks : whites).push(m);
   const wGeo = new THREE.BoxGeometry(WHITE_TOP_WIDTH, 0.022, WL).translate(0, -0.011, -WL / 2);
   const bGeo = buildBlackKeyGeometry();
   const wKeys = new THREE.InstancedMesh(wGeo, ivory, whites.length);
@@ -491,15 +544,16 @@ export function buildPiano(high: boolean, mats: Materials): PianoParts {
     [CW / 2 - 0.1, -FRONT - 0.18],
     [-CW / 2 + 0.45, -FRONT - CL + 0.32],
   ];
+  group.add(floorShadow(2.7, 3.3, -1.04, [...legAt, [0, LYRE_Z]]));
   for (const [x, z] of legAt) {
     const leg = new THREE.Mesh(legGeo, lacquer);
     leg.position.set(x, 0, z);
     leg.castShadow = true;
     group.add(leg);
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 4).rotateY(Math.PI / 4), brass);
-    cuff.position.set(x, 0.1, z);
+    cuff.position.set(x, 0.097, z);
     group.add(cuff);
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8).rotateZ(Math.PI / 2), brass);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .036, 12).rotateZ(Math.PI / 2), trimMat);
     wheel.position.set(x, 0.04, z);
     group.add(wheel);
   }
@@ -588,12 +642,15 @@ export function buildBench(mats: Materials) {
   frame.position.y = 0.365;
   frame.castShadow = true;
   g.add(frame);
+  const feet: number[][] = [];
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.33, 4).rotateY(Math.PI / 4), lac);
       leg.position.set(sx * 0.27, 0.165, sz * 0.15);
       leg.castShadow = true;
+      feet.push([leg.position.x, leg.position.z]);
       g.add(leg);
     }
+  g.add(floorShadow(1.1, .78, 0, feet));
   return g;
 }

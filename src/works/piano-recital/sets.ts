@@ -61,34 +61,73 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   t.anisotropy = 8;
   return t;
 }
-/** 아래가 밝고 위로 사라지는 빛(업라이트가 벽을 핥는 모양) */
+/** 네 개의 음향판 뒤에 한 묶음씩 이어지는 간접 조명. */
+function alcoveTex(mood: Mood) {
+  const c = (tint: string, k: number) => new THREE.Color(tint).multiplyScalar(k).getStyle();
+  return canvasTex(192, 768, (g) => {
+    const wall = g.createLinearGradient(0, 0, 0, 768);
+    wall.addColorStop(0, c(mood.wall, .05));
+    wall.addColorStop(.55, c(mood.wall, .14));
+    wall.addColorStop(.9, c(mood.up, .065));
+    wall.addColorStop(1, c(mood.up, .16));
+    g.fillStyle = wall;
+    g.fillRect(0, 0, 192, 768);
+    g.translate(48, 768);
+    g.scale(1, 5.8);
+    const cone = g.createRadialGradient(0, 0, 0, 0, 0, 96);
+    cone.addColorStop(0, c(mood.up, .64));
+    cone.addColorStop(.26, c(mood.up, .22));
+    cone.addColorStop(1, 'transparent');
+    g.fillStyle = cone;
+    g.fillRect(-48, -96, 144, 96);
+    g.translate(192, 0);
+    g.fillRect(-96, -96, 48, 96);
+  });
+}
+
+/** 업라이트 앞쪽 공기. 램프에서 퍼질수록 빛이 부드러워진다. */
 function washTex() {
-  return canvasTex(64, 256, (g) => {
-    for (let x = 0; x < 64; x++) {
-      const k = Math.pow(Math.sin((x / 63) * Math.PI), 1.6);
-      const gr = g.createLinearGradient(0, 256, 0, 0);
-      gr.addColorStop(0, `rgba(255,255,255,${k})`);
-      gr.addColorStop(0.25, `rgba(255,255,255,${0.45 * k})`);
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr;
-      g.fillRect(x, 0, 1, 256);
-    }
-  });
-}
-/** 빛기둥: 위가 밝고 아래로 옅어지는 원뿔 옆면 */
-function beamTex() {
   return canvasTex(128, 256, (g) => {
-    for (let x = 0; x < 128; x++) {
-      const k = Math.pow(Math.sin((x / 127) * Math.PI), 2);
-      const gr = g.createLinearGradient(0, 0, 0, 256);
-      gr.addColorStop(0, `rgba(255,255,255,${0.9 * k})`);
-      gr.addColorStop(0.7, `rgba(255,255,255,${0.25 * k})`);
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
+    for (let i = 0; i < 256; i++) {
+      const y = i / 255, w = 5 + y * 58;
+      const gr = g.createLinearGradient(64 - w, 0, 64 + w, 0);
+      gr.addColorStop(0, 'transparent');
+      gr.addColorStop(.5, `rgba(255,255,255,${(1 - y) ** 2.7})`);
+      gr.addColorStop(1, 'transparent');
       g.fillStyle = gr;
-      g.fillRect(x, 0, 1, 256);
+      g.fillRect(0, 255 - i, 128, 1);
     }
   });
 }
+
+/** 조명축에서 먼 원뿔의 경계와 카메라 가까이에서는 빛이 사라진다. */
+function stageBeam(color: string) {
+  return new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { beamColor: { value: new THREE.Color(color) }, power: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec3 vToEye, vNormal;
+      varying float vHeight;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.);
+        vToEye = -mv.xyz;
+        vNormal = normalMatrix * normal;
+        vHeight = uv.y;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vToEye, vNormal;
+      varying float vHeight;
+      uniform vec3 beamColor;
+      uniform float power;
+      void main() {
+        float crossSection = abs(dot(normalize(vToEye), normalize(vNormal)));
+        float haze = smoothstep(.03, .86, crossSection) * smoothstep(.25, 1.9, length(vToEye));
+        gl_FragColor = vec4(beamColor, power * haze * vHeight * smoothstep(0., .32, vHeight));
+      }`,
+  });
+}
+
 /** DOM 없이 만드는 흰색 먼지 스프라이트. 원 둘레에서 알파가 0이 된다. */
 function dustTex() {
   const size = 32;
@@ -206,17 +245,17 @@ export function buildHall(
       mirror!.getRenderTarget().dispose();
     });
   }
-  const pt = plankTex(mood.floor);
+  const pt = plankTex(new THREE.Color(mood.floor).lerp(new THREE.Color('#353450'), .16).getStyle());
   pt.wrapS = pt.wrapT = THREE.RepeatWrapping;
   pt.repeat.set(5, 5);
   pt.rotation = Math.PI / 2;
   const floorMat = new THREE.MeshPhysicalMaterial({
     map: pt,
-    roughness: 0.42,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.35,
+    roughness: .38,
+    clearcoat: .52,
+    clearcoatRoughness: .3,
     transparent: !!mirror,
-    opacity: mirror ? 0.8 : 1,
+    opacity: mirror ? .69 : 1,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), floorMat);
   floor.receiveShadow = true;
@@ -230,54 +269,64 @@ export function buildHall(
   const C = V(1.1, 0, 0.7),
     R = 5.4;
   const r = rnd(5);
-  const wallDark = mats.get(new THREE.Color(mood.wall).multiplyScalar(0.18), 'plain');
-  const slatMats = [0.85, 1, 1.15].map((k) => mats.get(new THREE.Color(mood.wall).multiplyScalar(k), 'wood'));
+  const wall = alcoveTex(mood);
+  const wallDark = new THREE.MeshBasicMaterial({ map: wall, side: THREE.BackSide });
   // 살 뒤의 어두운 벽
   const backG = new THREE.CylinderGeometry(R + 0.2, R + 0.2, 7, 48, 1, true, Math.PI * 0.62, Math.PI * 1.2);
   const back = new THREE.Mesh(backG, wallDark);
-  (back.material as THREE.Material).side = THREE.DoubleSide;
   back.position.set(C.x, 3.5, C.z);
   g.add(back);
   // 반대편을 처음 비추는 컷에서 같은 벽살과 조명 형상을 하나씩 다시 올리지 않는다.
-  const slatShapes = [new THREE.BoxGeometry(.14, 7, .18), new THREE.BoxGeometry(.11, 7, .11)];
   const ups: THREE.Vector3[] = [];
   const a0 = Math.PI * 0.62,
     a1 = Math.PI * 1.82;
   const step = 0.32 / R;
+  wall.wrapS = THREE.RepeatWrapping;
+  wall.repeat.x = (a1 - a0) / (4 * step);
+  const count = Math.ceil((a1 - a0) / step);
+  const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 7, 1), new THREE.MeshStandardMaterial({
+    color: mood.wall, roughness: .46, emissive: new THREE.Color(mood.wall).multiplyScalar(.125),
+  }), count);
+  fins.receiveShadow = true;
+  const placement = new THREE.Object3D();
   let n = 0;
   for (let a = a0; a < a1; a += step, n++) {
     // CylinderGeometry의 각(θ)과 같은 방향: x = sin θ, z = cos θ
     const x = C.x + Math.sin(a) * R,
       z = C.z + Math.cos(a) * R;
-    const s = new THREE.Mesh(slatShapes[n % 2], slatMats[Math.floor(r() * 3)]);
-    s.position.set(x, 3.5, z);
-    s.lookAt(C.x, 3.5, C.z);
-    s.receiveShadow = true;
-    g.add(s);
+    placement.position.set(x, 3.5, z);
+    placement.lookAt(C.x, 3.5, C.z);
+    placement.scale.set(n % 2 ? .11 : .14, 1, n % 2 ? .11 : .18);
+    placement.updateMatrix();
+    fins.setMatrixAt(n, placement.matrix);
+    fins.setColorAt(n, new THREE.Color().setScalar(.82 + r() * .36));
     if (n % 4 === 1) ups.push(V(x, 0, z));
   }
+  g.add(fins);
+  disposers.push(() => fins.dispose());
   // 업라이트: 밑동의 작은 등과 벽을 핥는 빛(더하기 합성), 몇 개는 실제 빛
   const wash = washTex();
   const washMat = new THREE.MeshBasicMaterial({ map: wash, color: new THREE.Color(mood.up), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const fixture = mats.get('#1a120c', 'metal');
   const bulb = mats.get(new THREE.Color(mood.up).multiplyScalar(3), 'glow');
-  const washShape = new THREE.PlaneGeometry(0.5, 3.0);
+  const washShape = new THREE.PlaneGeometry(1.15, 3.6);
   const fixtureShape = new THREE.CylinderGeometry(0.05, 0.06, 0.06, 6);
   const bulbShape = new THREE.CircleGeometry(0.04, 6).rotateX(-Math.PI / 2);
+  // 선반 조명과 등기구는 전부 같은 모양이다. 한 재질당 한 번만 그린다.
+  const washes = new THREE.InstancedMesh(washShape, washMat, ups.length);
+  const fixtures = new THREE.InstancedMesh(fixtureShape, fixture, ups.length);
+  const bulbs = new THREE.InstancedMesh(bulbShape, bulb, ups.length);
   const upLights: THREE.PointLight[] = [];
   ups.forEach((p, i) => {
     const dir = V(C.x - p.x, 0, C.z - p.z).normalize();
     const at = p.clone().addScaledVector(dir, 0.22);
-    const m = new THREE.Mesh(washShape, washMat);
-    m.position.set(at.x, 1.5, at.z);
-    m.lookAt(C.x, 1.8, C.z);
-    g.add(m);
-    const f = new THREE.Mesh(fixtureShape, fixture);
-    f.position.set(at.x, 0.03, at.z);
-    g.add(f);
-    const b = new THREE.Mesh(bulbShape, bulb);
-    b.position.set(at.x, 0.062, at.z);
-    g.add(b);
+    placement.position.set(at.x, 1.8, at.z);
+    placement.lookAt(C.x, 1.8, C.z);
+    placement.scale.setScalar(1);
+    placement.updateMatrix();
+    washes.setMatrixAt(i, placement.matrix);
+    fixtures.setMatrixAt(i, placement.matrix.makeTranslation(at.x, .03, at.z));
+    bulbs.setMatrixAt(i, placement.matrix.makeTranslation(at.x, .062, at.z));
     if (i % 2 === 0 && upLights.length < (high ? 5 : 3)) {
       const l = new THREE.PointLight(mood.up, 1.6, 3.2, 2);
       l.position.set(at.x, 0.4, at.z);
@@ -285,7 +334,11 @@ export function buildHall(
       upLights.push(l);
     }
   });
+  g.add(washes, fixtures, bulbs);
   disposers.push(() => {
+    washes.dispose();
+    fixtures.dispose();
+    bulbs.dispose();
     wash.dispose();
     washMat.dispose();
   });
@@ -297,7 +350,7 @@ export function buildHall(
   key.castShadow = true;
   key.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
   key.shadow.bias = -0.0003;
-  key.shadow.normalBias = 0.02;
+  key.shadow.normalBias = high ? .003 : .006;
   g.add(key, key.target);
   const fill = new THREE.DirectionalLight(mood.fill, mood.fillI * 1.12);
   fill.position.set(4, 2.6, -3.8);
@@ -308,8 +361,7 @@ export function buildHall(
   g.add(rim, rim.target);
   g.add(new THREE.HemisphereLight('#6a4a34', '#1a0c06', 0.5));
   // 빛기둥과 먼지
-  const bt = beamTex();
-  const beamMat = new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(mood.key), transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const beamMat = stageBeam(mood.key);
   const len = key.position.distanceTo(key.target.position) + 0.6;
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, len * Math.tan(0.38) * 0.95, len, 24, 1, true).translate(0, -len / 2, 0), beamMat);
   beam.position.copy(key.position);
@@ -347,7 +399,6 @@ export function buildHall(
   const dust = new THREE.Points(mg, moteMat);
   g.add(dust);
   disposers.push(() => {
-    bt.dispose();
     beamMat.dispose();
     mg.dispose();
     moteMat.dispose();
@@ -357,6 +408,7 @@ export function buildHall(
   return {
     update(b) {
       const on = 0.42 + 0.58 * b.stage;
+      wallDark.color.setScalar(.64 + .3 * b.stage + .25 * b.level);
       // 여덟 마디에 한 번, 실제 그림자와 빛기둥을 함께 옮긴다.
       const arc = b.motion ? Math.sin((b.bar - 1 + b.phase) * Math.PI / 4) : 0;
       key.position.x = 0.9 + 0.48 * arc;
@@ -366,8 +418,8 @@ export function buildHall(
       beam.quaternion.setFromUnitVectors(down, ray.normalize());
       key.intensity = mood.keyI * on * (0.9 + 0.13 * b.level + 0.04 * b.accent);
       rim.intensity = 14 + 7 * b.level + 2 * b.accent;
-      beamMat.opacity = 0.06 * on * (0.8 + 0.3 * b.level);
-      washMat.opacity = 0.45 * (0.68 + 0.35 * b.level);
+      beamMat.uniforms.power.value = .078 * on * (0.8 + 0.3 * b.level);
+      washMat.opacity = .8 * (.68 + .35 * b.level);
       for (const l of upLights) l.intensity = 1.6 * (0.7 + 0.32 * b.level);
       // 프레임 수와 무관하게 같은 곡 시각에는 먼지도 같은 자리에 놓인다.
       const time = b.motion ? b.t : 0;

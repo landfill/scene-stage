@@ -226,9 +226,10 @@ export class Deck {
     try {
       await inst.play();
     } catch {
-      this.cue();
+      if (this.inst === inst) this.cue();
       return;
     }
+    if (this.inst !== inst) return;
     this.setState('playing');
     this.tv.osd('tl', '▶ PLAY', 2200);
     this.hooks.announce(`${this.work?.title} 재생`);

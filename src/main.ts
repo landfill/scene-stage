@@ -50,6 +50,7 @@ const deck = new Deck(tv, {
   onStamped: (w) => {
     // 손에 들었을 때 보이는 대여 카드도 새 도장으로 바꿔 둔다
     if (current.name !== 'missing' && 'work' in current && current.work.slug === w.slug) inspectWork = null;
+    shelf.refreshStamps();
   },
 });
 
@@ -57,6 +58,8 @@ let current: Route = { name: 'room', category: 'all' };
 let selected: Work = works[0];
 let inspectWork: Work | null = null;
 let busy = false;
+let returnFocus: HTMLElement | null = null;
+let shelfScroll = 0;
 
 // ── 메타 ────────────────────────────────────────────────────
 function meta(r: Route) {
@@ -93,14 +96,16 @@ function choose(w: Work, opts: { focus?: boolean; url?: boolean; quiet?: boolean
   selected = w;
   if (shelf.current !== w || opts.focus) shelf.select(w, !!opts.focus);
   if (tv.state === 'preview') tv.showPreview(w);
+  $('preview-open').setAttribute('aria-label', `${w.title} 꺼내 보기`);
+  $('preview-play').setAttribute('aria-label', `${w.title} 바로 재생`);
+  $('vfd-channel').textContent = 'CH ' + w.id.slice(-2);
   if (opts.url && current.name === 'room') history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
   room.style.setProperty('--tint', w.ink);
 }
 /** 선반 상태(분류·찾기·정렬)를 바꾸고 주소에 남긴다 */
 function setQuery(patch: Partial<typeof shelf.query>, push: boolean) {
   shelf.query = { ...shelf.query, ...patch };
-  if (patch.sort) shelf.render();
-  const list = shelf.filter();
+  const list = patch.sort ? shelf.render() : shelf.filter();
   if (list.length && !list.includes(selected)) choose(list[0], { quiet: true });
   else if (list.length === 1) choose(list[0], { quiet: true });
   shelf.select(selected, false);
@@ -109,6 +114,19 @@ function setQuery(patch: Partial<typeof shelf.query>, push: boolean) {
   else history.replaceState(history.state, '', url);
   current = readRoute();
   return list;
+}
+
+function takeTape(w: Work, from: HTMLElement) {
+  if (busy || current.name !== 'room') return;
+  returnFocus = from;
+  choose(w, { quiet: true });
+  if (sfxEnabled()) wake();
+  sfx.slide();
+  history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
+  history.pushState({ from: 'room' }, '', detailUrl(w));
+  current = readRoute();
+  meta(current);
+  void openInspect(w, from);
 }
 
 // ── 손에 든 테이프(꺼내 보기) ─────────────────────────────────
@@ -186,7 +204,7 @@ async function openInspect(w: Work | null, from?: Element | null) {
   bindCase();
   $('ins-flip').onclick = () => setFlip(!flipped);
   $('ins-close').onclick = () => closeInspect();
-  $('ins-play').onclick = () => insertFromHand(w);
+  $('ins-play').onclick = () => insertTape(w);
   $('ins-title').focus({ preventScroll: true });
   if (reduced()) return;
   const orbit = $('case-orbit');
@@ -257,14 +275,16 @@ async function dismissInspect() {
 
 // ── 데크에 넣기 / 꺼내기 ──────────────────────────────────────
 async function flyCassette(w: Work, from: DOMRect, to: DOMRect, into: boolean) {
-  if (reduced()) return;
+  // 꺼낼 때도 얇은 테이프 옆면이 아니라 데크의 투입구 너비를 기준으로 한다.
+  const slot = into ? to : from;
+  if (reduced() || !slot.width) return;
   const el = document.createElement('div');
   el.className = 'cassette';
   el.style.setProperty('--ink', w.ink);
   el.style.setProperty('--paper', w.paper);
   el.innerHTML = cassette(w);
   document.body.append(el);
-  const width = Math.min(to.width * 0.92, 260);
+  const width = Math.max(96, Math.min(slot.width * 0.92, 260));
   el.style.width = width + 'px';
   const h = width * 0.6;
   const at = (r: DOMRect, dy = 0) => `translate(${r.left + r.width / 2 - width / 2}px, ${r.top + r.height / 2 - h / 2 + dy}px)`;
@@ -279,11 +299,13 @@ async function flyCassette(w: Work, from: DOMRect, to: DOMRect, into: boolean) {
         { transform: `${at(to, -to.height * 0.2)} scale(1, .9) rotateX(-58deg)`, opacity: 1, offset: 0.88 },
         { transform: `${at(to, to.height * 0.2)} scale(.96, .1) rotateX(-80deg)`, opacity: 0 },
       ],
-      { duration: 1080, easing: 'cubic-bezier(.45,0,.25,1)' },
+      { duration: 840, easing: 'cubic-bezier(.45,0,.25,1)' },
     );
-    setTimeout(() => flap.classList.add('open'), 700);
-    setTimeout(() => sfx.insert(), 850);
+    const open = setTimeout(() => flap.classList.add('open'), 530);
+    const motor = setTimeout(() => { if (deck.work === w) sfx.insert(); }, 660);
     await anim.finished.catch(() => {});
+    clearTimeout(open);
+    clearTimeout(motor);
     flap.classList.remove('open');
   } else {
     flap.classList.add('open');
@@ -291,9 +313,9 @@ async function flyCassette(w: Work, from: DOMRect, to: DOMRect, into: boolean) {
       [
         { transform: `${at(from, from.height * 0.2)} scale(.96, .2) rotateX(-70deg)`, opacity: 0 },
         { transform: `${at(from, -from.height * 0.6)} scale(1) rotateX(-20deg)`, opacity: 1, offset: 0.45 },
-        { transform: `${at(to)} scale(${Math.max(1, to.width / width)}) rotateX(0deg)`, opacity: 0 },
+        { transform: `${at(to)} scale(${Math.min(1, to.width / width)}) rotateX(0deg)`, opacity: 0 },
       ],
-      { duration: 820, easing: 'cubic-bezier(.3,.6,.2,1)' },
+      { duration: 620, easing: 'cubic-bezier(.3,.6,.2,1)' },
     );
     await anim.finished.catch(() => {});
     flap.classList.remove('open');
@@ -301,37 +323,47 @@ async function flyCassette(w: Work, from: DOMRect, to: DOMRect, into: boolean) {
   el.remove();
 }
 
-async function insertFromHand(w: Work) {
+async function insertTape(w: Work, quick = false) {
   if (busy) return;
   busy = true;
   wake(); // 사용자 제스처 안에서 오디오를 깨운다
-  const caseRect = $('case-orbit').getBoundingClientRect();
+  shelfScroll = window.scrollY;
+  const caseRect = $(quick ? 'screen' : 'case-orbit').getBoundingClientRect();
   // 감상 모듈을 제스처 안에서 화면에 올리고, TV는 카세트가 들어간 뒤 켠다
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   const playing = deck.insert(w, true, gate);
-  dialog.classList.add('leaving');
-  await wait(160);
-  inspectWork = null;
-  dialog.close();
-  dialog.classList.remove('leaving');
-  dialog.replaceChildren();
+  if (quick) {
+    returnFocus = $('preview-play');
+    history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
+  } else {
+    dialog.classList.add('leaving');
+    await wait(130);
+    if (deck.work !== w) {
+      release();
+      return;
+    }
+    inspectWork = null;
+    dialog.close();
+    dialog.classList.remove('leaving');
+    dialog.replaceChildren();
+  }
   // 감상 화면으로 바뀌는 것과 동시에 카세트가 데크로 날아간다
-  history.pushState({ from: 'inspect' }, '', playUrl(w));
+  history.pushState({ from: quick ? 'room' : 'inspect' }, '', playUrl(w));
   current = readRoute();
   meta(current);
   await setMode('play');
-  await flyCassette(w, caseRect, $('deck-slot').getBoundingClientRect(), true);
-  await tv.power(true);
+  if (deck.work === w) await flyCassette(w, caseRect, $('deck-slot').getBoundingClientRect(), true);
+  if (deck.work === w) await tv.power(true);
   release();
-  busy = false;
+  if (deck.work === w) busy = false;
   await playing;
 }
 
 async function ejectToHand() {
   if (busy || !deck.work) return;
   const w = deck.work;
-  if (history.state?.from === 'inspect') history.back();
+  if (history.state?.from === 'inspect' || history.state?.from === 'room') history.back();
   else {
     history.replaceState({}, '', detailUrl(w));
     await apply(readRoute(), true);
@@ -340,12 +372,19 @@ async function ejectToHand() {
 
 async function ejectSequence(w: Work) {
   busy = true;
-  tv.osd('tl', '⏏ EJECT');
   deck.eject();
+  tv.osd('tl', '⏏ EJECT', 330);
   await tv.power(false);
+  if (deck.work) {
+    busy = false;
+    return;
+  }
   const slot = $('deck-slot').getBoundingClientRect();
   await setMode('room');
-  const target = document.getElementById(`tape-${w.slug}`)?.getBoundingClientRect() ?? slot;
+  window.scrollTo(0, shelfScroll);
+  tv.set('preview');
+  tv.showPreview(selected, true);
+  const target = document.getElementById(`face-${w.slug}`)?.getBoundingClientRect() ?? shelf.spineOf(w.slug)?.getBoundingClientRect() ?? slot;
   await flyCassette(w, slot, target, false);
   busy = false;
 }
@@ -377,13 +416,17 @@ async function apply(r: Route, fromPop = false) {
     const q = readQuery();
     if (q.category !== shelf.query.category || q.q !== shelf.query.q || q.sort !== shelf.query.sort) drawShelf();
   }
-  void prev;
   const w = 'work' in r ? r.work : r.name === 'room' ? bySlug(r.slug) : undefined;
-  if (w) choose(w, { quiet: true });
+  if (r.name === 'room') {
+    const list = shelf.visible();
+    choose(w && list.includes(w) ? w : list[0] ?? selected, { quiet: true });
+  } else if (w) choose(w, { quiet: true });
 
   if (r.name === 'play') {
     if (dialog.open) await dismissInspect();
+    if (current !== r) return;
     await setMode('play');
+    if (current !== r) return;
     if (deck.work?.slug !== r.work.slug) {
       if (tv.state === 'off') void tv.power(true);
       void deck.insert(r.work, false);
@@ -393,15 +436,20 @@ async function apply(r: Route, fromPop = false) {
   // 감상 화면을 떠나면 테이프를 꺼낸다
   if (deck.work) await ejectSequence(deck.work);
   else await setMode('room');
-  if (tv.state !== 'preview' && tv.state !== 'off') tv.set('preview');
-  if (tv.state === 'preview') tv.showPreview(selected, true);
+  if (current !== r) return;
+  tv.set('preview');
+  tv.showPreview(selected, true);
 
   if (r.name === 'inspect') await openInspect(r.work, document.getElementById(`tape-${r.work.slug}`));
   else if (r.name === 'missing') await openInspect(null);
   else {
     const back = inspectWork;
     await dismissInspect();
-    if (fromPop && back) $(`tape-${back.slug}`)?.focus({ preventScroll: true });
+    if (fromPop && (back || prev.name === 'play')) {
+      const target = returnFocus?.isConnected ? returnFocus : shelf.spineOf(selected.slug);
+      target?.focus({ preventScroll: true });
+      returnFocus = null;
+    }
   }
 }
 
@@ -421,15 +469,7 @@ document.addEventListener('click', (ev) => {
   }
   const tape = t.closest<HTMLButtonElement>('.tape[data-tape]');
   if (tape) {
-    if (busy) return;
-    const w = bySlug(tape.dataset.tape)!;
-    choose(w, { quiet: true });
-    sfx.slide();
-    history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
-    history.pushState({ from: 'room' }, '', detailUrl(w));
-    current = readRoute();
-    meta(current);
-    void openInspect(w, tape);
+    takeTape(bySlug(tape.dataset.tape)!, tape);
     return;
   }
   const f = t.closest<HTMLButtonElement>('.filter');
@@ -474,16 +514,21 @@ const syncSfx = (on: boolean) => {
 onSfxChange(syncSfx);
 syncSfx(sfxEnabled());
 
+// 미리보기 채널은 정렬·검색한 표지와 같은 순서다. 바로 재생을 꺼내면 선반으로 돌아온다.
+$('preview-open').onclick = () => takeTape(selected, $('preview-open'));
+$('preview-play').onclick = () => void insertTape(selected, true);
+$('preview-prev').onclick = () => shelf.channel(-1);
+$('preview-next').onclick = () => shelf.channel(1);
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) shelf.refreshStamps(); });
+window.addEventListener('storage', (ev) => { if (!ev.key || ev.key === 'ss-rental') shelf.refreshStamps(); });
+
 // 찾기와 정렬
-let askTimer = 0;
 ask.addEventListener('input', () => {
-  clearTimeout(askTimer);
-  askTimer = window.setTimeout(() => {
-    const list = setQuery({ q: ask.value }, false);
-    announce(ask.value.trim() ? (list.length ? `테이프 ${list.length}개를 찾았습니다` : '찾는 테이프가 없습니다') : '선반 전체');
-  }, 140);
+  const list = setQuery({ q: ask.value }, false);
+  announce(ask.value.trim() ? (list.length ? `테이프 ${list.length}개를 찾았습니다` : '찾는 테이프가 없습니다') : '선반 전체');
 });
 ask.addEventListener('keydown', (ev) => {
+  if (ev.isComposing) return;
   if (ev.key === 'Enter' || ev.key === 'ArrowDown') {
     ev.preventDefault();
     const first = shelf.visible()[0];
@@ -512,7 +557,13 @@ guide.addEventListener('click', (ev) => {
 
 // 감상 중 단축키
 document.addEventListener('keydown', (ev) => {
-  if (current.name !== 'play' || dialog.open || guide.open || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  if (dialog.open || guide.open || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+  if (current.name === 'room' && ev.key === '/' && ev.target !== ask) {
+    ev.preventDefault();
+    ask.focus();
+    ask.select();
+  }
+  if (current.name !== 'play') return;
   const tag = (ev.target as HTMLElement).tagName;
   const onControl = tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'A';
   if ((ev.key === ' ' || ev.key === 'k') && !onControl) deck.toggle();
@@ -527,7 +578,7 @@ document.addEventListener('keydown', (ev) => {
 // 벽시계: 영업 중 표시
 function tickClock() {
   const d = new Date();
-  $('wall-clock').textContent = `OPEN · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('wall-clock').textContent = `OPEN   ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 tickClock();
 setInterval(tickClock, 20_000);
@@ -539,16 +590,19 @@ current = first;
 meta(first);
 drawShelf();
 if ('work' in first) selected = first.work;
-else if (first.name === 'room' && first.slug) selected = bySlug(first.slug)!;
+else if (first.name === 'room') {
+  const list = shelf.visible(), tape = bySlug(first.slug);
+  selected = tape && list.includes(tape) ? tape : list[0] ?? selected;
+}
 choose(selected, { quiet: true });
 room.classList.add('boot');
 if (first.name === 'play') {
   room.dataset.mode = 'play';
-  void tv.power(true).then(() => deck.insert(first.work, false));
+  void tv.power(true).then(() => { if (current === first) void deck.insert(first.work, false); });
 } else {
   tv.set('preview');
   tv.showPreview(selected, true);
-  void wait(380).then(() => tv.power(true));
+  if (first.name === 'room') void tv.power(true);
   if (first.name === 'inspect') void openInspect(first.work, $(`tape-${first.work.slug}`));
   else if (first.name === 'missing') void openInspect(null);
 }

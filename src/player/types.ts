@@ -8,6 +8,8 @@ export interface StageContext {
   /** 작품 소리의 입구. 음소거·레벨 측정은 이 뒤에서 일어난다. */
   output: AudioNode;
   reducedMotion: boolean;
+  /** 거리를 CPU로 그리는 경우 작품이 2D 연출을 고를 수 있다. */
+  preferCanvas2D?: boolean;
   /** 준비 진행률(0…1). */
   onProgress(p: number): void;
 }

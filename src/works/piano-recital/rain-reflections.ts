@@ -92,19 +92,18 @@ function duskWindow(high: boolean) {
   return tex;
 }
 
-// x는 객석 쪽 길이, y는 물웅덩이의 폭. 원은 실제 무대의 미터 단위로 퍼진다.
+// x는 객석 쪽 길이, y는 창빛의 폭. 빗방울의 원은 실제 무대의 미터 단위로 퍼진다.
 const waterFragment = /* glsl */ `
   varying vec2 vPoint;
   uniform sampler2D sky;
   uniform vec2 sizeM;
   uniform vec2 impact;
-  uniform float age, time, light, gold;
+  uniform float age, time, light, gold, reflection;
   float stripe(float a, float w) { return w*w / (w*w + a*a); }
   void main(){
     vec2 p = vPoint;
-    float bank = length(p) + .068*sin(p.x*12.+p.y*4.) + .055*sin(p.y*14.-p.x*7.)
-               + .018*sin(p.x*30.+p.y*17.);
-    float mask = 1. - smoothstep(.78, .96, bank);
+    // 젖은 마루의 반사는 길게 늘어지고 가장자리로 갈수록 나뭇결이 드러난다.
+    float mask = (1. - smoothstep(.18, .995, abs(p.x))) * (1. - smoothstep(.46, .99, abs(p.y)));
     if (mask < .001) discard;
     vec2 d = p*sizeM*.5-impact;
     float r = length(d);
@@ -113,17 +112,16 @@ const waterFragment = /* glsl */ `
     float width = max(.008, .5 * fwidth(r));
     float crest = (stripe(wave,width) + .53*stripe(wave+.079,width) + .20*stripe(wave+.14,width))*alive;
     float bend = alive*sin(wave*68.)*stripe(wave+.045,.105);
-    float small = sin(p.x*113.+p.y*7.+time) + .5*sin(p.x*193.-p.y*14.-time*1.4);
-    float line = p.y + .032*small + .08*bend + .018*sin(p.x*29.+time*.7);
-    vec3 clouds = texture2D(sky,vec2(.5+.44*line,.46+.41*p.x+.052*small+.11*bend)).rgb;
-    vec3 ink = vec3(.014,.036,.091) + clouds*vec3(.50,.74,.94);
-    ink += vec3(.09,.33,.65) * (stripe(line+.46,.031)+.48*stripe(line-.52,.021));
-    vec3 amber = vec3(1.,.43,.091);
-    float trail = stripe(line-.16,.045) + .42*stripe(line-.29,.016) + .21*stripe(line+.32,.02);
-    ink += amber * gold * trail * (.73+.34*small) * (1.-abs(p.x));
-    ink += mix(vec3(.27,.70,1.),amber, stripe(line-.18,.18)) * crest * (.67+.25*small);
-    ink += vec3(.08,.19,.31)*stripe(bank-.79,.015);
-    gl_FragColor = vec4(ink*light,mask*.79);
+    float small = sin(p.x*113. + p.y*7. + time) + .5*sin(p.x*193. - p.y*14. - time*1.4);
+    float line = p.y + .007*small + .052*bend + .008*sin(p.x*29. + time*.7);
+    vec4 glass = texture2D(sky, vec2(.5 - .5*line, .47 + .48*p.x + .012*small + .063*bend));
+    vec3 ink = glass.rgb * vec3(.64, .83, .97);
+    vec3 amber = vec3(1., .52, .19);
+    float trail = stripe(line - .16, .025) + .42*stripe(line - .29, .016) + .21*stripe(line + .32, .02);
+    ink += amber * gold * trail * (.31 + .13*small) * (1. - abs(p.x));
+    vec3 glint = mix(vec3(.53, .77, 1.), amber, stripe(line - .18, .18));
+    float sheen = mask * reflection * glass.a;
+    gl_FragColor = vec4((ink + glint * crest * .67) * light, min(.82, sheen + mask * crest * .51));
   }
 `;
 
@@ -143,12 +141,12 @@ export function buildRainReflections(scene: THREE.Scene, high: boolean, piece: P
   const patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const pools = [
     // 객석 왼쪽 창 아래, 피아노 뚜껑 너머, 뒤로 물러날 때 보이는 무대 앞쪽
-    [-1.64, 1.08, 4.22, 1.42, 0.08],
-    [0.93, -1.54, 2.81, 1.17, 0.92],
-    [0.84, 1.31, 1.88, 0.91, 0.31],
-  ].map(([x, z, w, h, angle]) => {
+    [-1.64, 1.08, 5.05, 2.26, .14, .62],
+    [.93, -1.54, 3.52, 1.95, .48, .18],
+    [.84, 1.31, 3.20, 1.78, .19, .24],
+  ].map(([x, z, w, h, angle, reflection]) => {
     const uniforms = {
-      sky: { value: sky }, sizeM: { value: new THREE.Vector2(w, h) },
+      sky: { value: sky }, reflection: { value: reflection }, sizeM: { value: new THREE.Vector2(w, h) },
       impact: { value: new THREE.Vector2() }, age: { value: 10 },
       time: { value: 0 }, light: { value: 1 }, gold: { value: 1 },
     };
