@@ -614,6 +614,8 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/works/evening-chorale');
+  const position = () => street(page).evaluate(({ dataset }) => [dataset.x, dataset.z, dataset.yaw]);
+  const outside = await position();
   await page.locator('#enter').click();
   await expectPlaying(page);
   const venue = page.locator('#venue');
@@ -658,7 +660,8 @@ test('감상이 끝나면 재생 자리가 다시 보기가 되고, 끝 화면�
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
   await expect(page).toHaveURL(HOME);
   await expect(page.locator('#back')).toBeHidden();
-  await expect(page.locator('.st-dock [data-place=hall]')).toBeFocused();
+  await expect(street(page)).toBeFocused();
+  expect(await position()).toEqual(outside);
   expect(errors).toEqual([]);
 });
 
@@ -764,6 +767,7 @@ test('같은 건물에 세 번 들어갔다 나와도 남는 것이 없다', asy
   for (let i = 0; i < 3; i++) {
     if (i === 0) await page.locator('#enter').click();
     else {
+      await page.locator('.st-find').click();
       await page.locator('.st-dock [data-place=cinema]').click();
       await page.locator('[data-play=love-affair]').click();
     }

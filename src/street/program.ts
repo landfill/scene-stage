@@ -36,25 +36,11 @@ panel.className = 'night-guide';
 panel.dataset.mode = 'loading';
 panel.hidden = !opening;
 panel.innerHTML = `
-  <div class="st-top">
-    <div class="st-brand">${identity}</div>
-    <div class="st-actions">
-      <button type="button" class="st-button st-find" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="작품 찾기">${icon('glass')}<span>작품 찾기</span></button>
-      <a href="/video" class="st-button st-shop" aria-label="비디오 가게" title="비디오 가게">${icon('tv')}<span>비디오 가게</span></a>
-      <button type="button" class="st-button st-sound" id="sound">${icon('sound')}</button>
-    </div>
+  <div class="st-actions">
+    <button type="button" class="st-button st-sound" id="sound">${icon('sound')}</button>
+    <button type="button" class="st-button st-find" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="거리 안내와 작품 찾기" title="거리 안내와 작품 찾기 (/)">${icon('compass')}</button>
   </div>
-  <div class="st-bottom">
-    <div class="st-welcome">
-      <div class="st-overline"><i></i>88번가의 밤</div>
-      <div class="st-name">아트스트리트</div>
-      <div class="st-help">${icon('move')}<span>끌어서 둘러보고, 바닥을 눌러 걸어보세요</span></div>
-    </div>
-    <nav class="st-dock" aria-label="거리 둘러보기">${VENUES.map(v =>
-      `<button type="button" data-place="${v.id}" aria-label="${v.name} 프로그램" aria-haspopup="dialog">
-        ${facade(v.id)}<span>${v.name.split(' ')[1]}</span>
-      </button>`).join('')}</nav>
-  </div>
+  <div class="st-help" aria-hidden="true"></div>
   <button class="st-skip st-button" type="button" hidden>${icon('jump')}바로 도착</button>
   <div class="st-wait" role="status" hidden><span></span><button type="button">취소</button></div>`;
 const dialog = document.createElement('dialog');
@@ -62,14 +48,18 @@ dialog.className = 'st-program';
 dialog.setAttribute('aria-labelledby', 'program-name');
 dialog.innerHTML = `<div class="st-panel">
   <div class="st-phead">
-    <div class="st-suptitle" lang="en">SCENE STAGE &nbsp; / &nbsp; PROGRAM</div>
-    <h2 id="program-name">작품 찾기</h2>
-    <button type="button" class="st-button st-close" aria-label="작품 찾기 닫기">${icon('close')}</button>
+    <div class="st-brand">${identity}</div>
+    <h2 class="sr" id="program-name">거리 안내와 작품 찾기</h2>
+    <button type="button" class="st-button st-close" aria-label="거리 안내 닫기">${icon('close')}</button>
+    <nav class="st-dock" aria-label="장소 선택">${VENUES.map(v =>
+      `<button type="button" data-place="${v.id}" data-filter="${v.id}" aria-label="${v.name} 프로그램">
+        ${facade(v.id)}<span>${v.name.split(' ')[1]}</span>
+      </button>`).join('')}</nav>
     <label class="st-input">${icon('glass')}<input type="search" autocomplete="off" placeholder="작품, 아티스트, 장소 검색" aria-label="작품, 아티스트, 장소 검색" maxlength="80"></label>
     <div class="st-filters">
-      <select aria-label="장소 선택"><option value="all">모든 장소</option>${VENUES.map(v => `<option value="${v.id}">${v.name}</option>`).join('')}</select>
       <button type="button" data-filter="resume">이어 보기</button>
       <button type="button" data-filter="saved">${icon('bookmark')}저장</button>
+      <a href="/video" class="st-shop">${icon('tv')}비디오 가게</a>
     </div>
   </div>
   <div class="st-summary"><span role="status"></span><button type="button" class="st-visit" hidden>건물 앞으로 ${icon('forward')}</button></div>
@@ -77,7 +67,11 @@ dialog.innerHTML = `<div class="st-panel">
 </div>`;
 document.body.append(panel, dialog);
 const input = dialog.querySelector('input')!;
-const where = dialog.querySelector('select')!;
+const needle = panel.querySelector<SVGGElement>('.needle')!;
+const help = panel.querySelector<HTMLElement>('.st-help')!;
+help.textContent = matchMedia('(pointer: coarse)').matches
+  ? '왼쪽 이동 패드로 걷고, 화면을 끌어 둘러보세요'
+  : '끌어서 둘러보고, 바닥을 눌러 걸어보세요';
 const list = dialog.querySelector<HTMLElement>('.st-results')!;
 const total = dialog.querySelector<HTMLElement>('[role="status"]')!;
 const visit = dialog.querySelector<HTMLButtonElement>('.st-visit')!;
@@ -107,7 +101,6 @@ function render() {
     return !find || fold([place.name, place.en, place.kind, i.title, i.caption].join(' ')).includes(find)
       || (i.work && matchesText(i.work, q));
   });
-  where.value = v?.id ?? 'all';
   dialog.querySelectorAll<HTMLElement>('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(group === b.dataset.filter)));
   visit.hidden = !v || failed;
   total.textContent = `${v?.name ?? (group === 'saved' ? '저장한 작품' : group === 'resume' ? '이어 볼 작품' : '전체')} · ${visible.length}`;
@@ -152,7 +145,8 @@ function open(place?: VenueId) {
   filter(place ?? 'all');
   history.pushState({ street: 'program' }, '', location.href);
   dialog.showModal();
-  if (place || matchMedia('(pointer: coarse)').matches) dialog.querySelector<HTMLButtonElement>('.st-close')!.focus();
+  if (place) dialog.querySelector<HTMLButtonElement>(`[data-filter="${place}"]`)?.focus();
+  else if (matchMedia('(pointer: coarse)').matches) dialog.querySelector<HTMLButtonElement>('.st-close')!.focus();
   else input.focus();
 }
 function close(choice?: Choice) {
@@ -177,13 +171,11 @@ sound.onclick = () => {
   syncSound();
 };
 panel.querySelector<HTMLButtonElement>('.st-find')!.onclick = () => open();
-panel.querySelectorAll<HTMLButtonElement>('[data-place]').forEach(b => b.onclick = () => open(b.dataset.place as VenueId));
 wait.querySelector('button')!.onclick = () => { pending = null; wait.hidden = true; };
 input.oninput = () => { render(); list.scrollTop = 0; };
 input.onkeydown = ev => {
   if (ev.key === 'Enter' && !ev.isComposing) list.querySelector<HTMLButtonElement>('[data-play]')?.click();
 };
-where.onchange = () => filter(where.value as Group);
 visit.onclick = () => close({ venue: group as VenueId, walk: true });
 dialog.oncancel = ev => { ev.preventDefault(); close(); };
 dialog.onclick = ev => {
@@ -192,7 +184,10 @@ dialog.onclick = ev => {
   const button = el.closest('button');
   if (!button) return;
   const { filter: f, save, play, clear } = button.dataset;
-  if (f) filter(group === f ? 'all' : f as Group);
+  if (f) {
+    input.value = '';
+    filter(group === f ? 'all' : f as Group);
+  }
   if (clear !== undefined) { input.value = ''; filter('all'); input.focus(); }
   if (save) {
     if (saved.has(save)) saved.delete(save);
@@ -227,25 +222,29 @@ export const program = {
   get open() { return dialog.open || syncing; },
   browse: open,
   useStillView() {
-    panel.querySelector('.st-help')!.textContent = '2D 거리 · 다섯 장소를 눌러 둘러보세요';
+    panel.classList.add('st-still');
+    help.textContent = matchMedia('(pointer: coarse)').matches
+      ? '옆으로 밀어 걷고, 건물을 눌러보세요'
+      : '좌우로 드래그해 걷고, 건물을 클릭하세요';
   },
   get opening() { return opening; },
   compact() { panel.classList.add('st-compact'); },
-  home(place?: VenueId) {
-    panel.classList.remove('st-compact');
-    panel.querySelector<HTMLButtonElement>(`[data-place="${place}"]`)?.focus({ preventScroll: true });
+  bearing(yaw: number) {
+    const rotation = `rotate(${(yaw * 180 / Math.PI).toFixed(1)}deg)`;
+    if (needle.style.transform !== rotation) needle.style.transform = rotation;
   },
   mode(mode: string, walking = false) {
     panel.dataset.mode = mode;
     panel.hidden = params.has('shot') || mode === 'venue' || mode === 'arcade';
     skip.hidden = !walking;
-    if (mode === 'travel') panel.classList.add('st-compact');
+    if (mode !== 'street') panel.classList.add('st-compact');
   },
   ready(pick: (c: Choice) => void, jump: () => void, toggle: () => void) {
     toggleSound = toggle;
     skip.onclick = jump;
     onPick = pick;
     wait.hidden = true;
+    window.setTimeout(() => panel.classList.add('st-compact'), 6500);
     if (pending) pick(pending);
     pending = null;
   },
@@ -255,8 +254,7 @@ export const program = {
     wait.hidden = true;
     panel.hidden = false;
     panel.dataset.mode = 'failed';
-    dialog.querySelector('h2')!.textContent = '비디오 가게에서 보기';
-    where.querySelector('option[value=cafe]')?.remove();
+    dialog.querySelector('[data-filter=cafe]')?.remove();
     if (group === 'cafe') group = 'all';
     if (dialog.open) render();
   },

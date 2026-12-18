@@ -13,7 +13,11 @@ async function firstVisit(page) {
     localStorage.setItem('ss-resume', JSON.stringify({ 'after-the-rain-corridor': 24 }));
   });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.st-find')).toBeVisible();
   await expect(page.locator('.st-dock button')).toHaveCount(5);
+  for (const selector of ['.st-dock', '.st-input', '.st-shop', '.st-welcome']) {
+    await expect(page.locator(selector)).toBeHidden();
+  }
   await expect(page.locator('.st-skip')).toBeHidden();
 }
 
@@ -47,6 +51,7 @@ test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 �
   await expect(page.locator('.st-wait')).toContainText('비가 그친 복도');
   await page.locator('.st-wait button').click();
   await expect(page.locator('.st-wait')).toBeHidden();
+  await page.locator('.st-find').click();
   await page.locator('.st-dock [data-place=cafe]').click();
   await expect(list.locator('[data-play]')).toHaveCount(2);
   await page.keyboard.press('Escape');
@@ -54,10 +59,11 @@ test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 �
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'loading');
 });
 
-test('미리 고른 작품에 입장하고 같은 작품 앞으로 돌아간다', async ({ page }) => {
+test('나가기 한 번으로 입장한 자리에 서서 곧바로 걷고 돌 수 있다', async ({ page, isMobile }) => {
   test.setTimeout(240_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await firstVisit(page);
+  await page.locator('.st-find').click();
   await page.locator('.st-dock [data-place=gallery]').click();
   await page.locator('[data-play=parting-stone]').click();
   await expect(page.locator('.st-wait')).toBeVisible();
@@ -68,10 +74,46 @@ test('미리 고른 작품에 입장하고 같은 작품 앞으로 돌아간다'
   await page.keyboard.press('Escape');
   await expect(page.locator('#back')).toBeVisible({ timeout: 25_000 });
   await expect(page).toHaveURL(/\/works\/parting-stone$/);
+  const root = page.locator('#street');
+  const pose = () => page.evaluate(() => {
+    const { x, z, yaw } = document.querySelector('#street').dataset;
+    return { x: +x, z: +z, yaw: +yaw };
+  });
+  const before = await pose();
   await page.locator('#enter').click({ timeout: 60_000 });
   await page.locator('.v-exit').click({ timeout: 60_000 });
   await expect(page).toHaveURL('/');
   await expect(page.locator('#back')).toBeHidden();
-  await expect(page.locator('.st-dock [data-place=gallery]')).toBeFocused();
-  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street', { timeout: 25_000 });
+  await expect(root).toHaveAttribute('data-mode', 'street', { timeout: 25_000 });
+  await expect(root).toBeFocused();
+  await expect(page.locator('.st-dock')).toBeHidden();
+  await expect(page.locator('#loading')).toBeHidden();
+  expect(await pose()).toEqual(before);
+
+  const moved = () => expect.poll(async () => {
+    const now = await pose();
+    return Math.hypot(now.x - before.x, now.z - before.z);
+  }, { timeout: 35_000 }).toBeGreaterThan(0.13);
+  if (isMobile) {
+    const stick = page.locator('.walk-stick');
+    await expect(stick).toBeVisible();
+    const box = await stick.boundingBox();
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', [{ x: box.x + box.width / 2, y: box.y + box.height * .83 }]);
+    await moved();
+    await touch('touchEnd', []);
+    await expect(stick).not.toHaveClass(/held/);
+    await touch('touchStart', [{ x: 160, y: 420 }]);
+    await touch('touchMove', [{ x: 300, y: 420 }]);
+    await touch('touchEnd', []);
+  } else {
+    await page.keyboard.down('ArrowDown');
+    await moved();
+    await page.keyboard.up('ArrowDown');
+    await page.keyboard.down('ArrowLeft');
+  }
+  await expect.poll(async () => Math.abs((await pose()).yaw - before.yaw), { timeout: 25_000 }).toBeGreaterThan(.04);
+  if (!isMobile) await page.keyboard.up('ArrowLeft');
+  await expect(root).toHaveAttribute('data-mode', 'street');
 });

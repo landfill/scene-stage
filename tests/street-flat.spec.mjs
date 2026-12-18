@@ -19,10 +19,18 @@ test('2D 거리에서 모든 작품과 두 게임의 나가기는 한 번에 거
   await page.goto('/');
   const root = page.locator('#street');
   await expect(root).toHaveAttribute('data-quality', '2d');
-  await page.locator('[data-place=hall]').first().click();
+  await expect(root).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('.st-dock')).toBeHidden();
+  await page.locator('.st-find').click();
+  await page.locator('.st-dock [data-place=hall]').click();
   await page.locator('.st-visit').click();
   await expect(root).toHaveAttribute('data-at', 'hall');
+  await expect(root).toHaveAttribute('data-mode', 'street');
+  await page.locator('[data-spot=door]').click();
+  await expect(root).toHaveAttribute('data-mode', 'front');
   await page.locator('#back').click();
+  await expect(root).toHaveAttribute('data-mode', 'street');
+  await expect(root).toHaveAttribute('data-at', 'hall');
   for (const slug of [...works.map(w => w.slug), 'holdem', 'stepchase']) {
     await test.step(slug, async () => {
       await page.locator('.st-find').click();
@@ -40,7 +48,13 @@ test('2D 거리에서 모든 작품과 두 게임의 나가기는 한 번에 거
       }
       await expect(page.locator('#back')).toBeHidden();
       await expect(root).toHaveAttribute('data-mode', 'street');
+      const place = works.find(w => w.slug === slug)?.venue ?? 'cafe';
+      await expect(root).toHaveAttribute('data-at', place);
       await expect(page).toHaveURL('/');
+      await expect(page.locator('.still-scene')).toBeFocused();
+      await expect(page.locator('.st-dock')).toBeHidden();
+      await page.keyboard.press('ArrowRight');
+      await expect(root).not.toHaveAttribute('data-at', place);
     });
   }
   expect(errors).toEqual([]);
@@ -58,7 +72,12 @@ test('작품 링크로 입장하면 뒤로가기는 포스터로, 나가기는 �
   await page.locator('.v-exit').click();
   await expect(street).toHaveAttribute('data-mode', 'street');
   await expect(page).toHaveURL('/');
-  await expect(page.locator('.st-dock [data-place=gallery]')).toBeFocused();
+  await expect(street).toHaveAttribute('data-at', 'gallery');
+  await expect(page.locator('.still-images [data-view=gallery]')).toBeVisible();
+  await expect(page.locator('.still-scene')).toBeFocused();
+  await page.locator('[data-step="1"]').click();
+  await expect(street).toHaveAttribute('data-at', 'bar');
+  await expect(street).toHaveAttribute('data-mode', 'street');
   await expect(page.locator('#loading')).toHaveCount(0);
 });
 
@@ -68,6 +87,7 @@ test('빠르게 준비되는 2D 거리에서도 불이 켜지고 도중에 작�
   await expect(page.locator('.ld-town')).toBeVisible();
   await expect(page.locator('.ld-lt.on').first()).toBeAttached();
   await expect(page.locator('.ld-lt:not(.on)').first()).toBeAttached();
+  await page.locator('.st-find').click();
   await page.locator('.st-dock [data-place=gallery]').click();
   await expect(page.locator('.st-program')).toBeVisible();
   await expect(page.locator('#loading')).toHaveCount(0);
@@ -100,7 +120,79 @@ test('다음 곡까지 감상한 뒤 나가기 한 번으로 두 곡의 기록�
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street');
   await expect(page).toHaveURL('/');
   await expect(page.locator('#back')).toBeHidden();
+  await expect(page.locator('#street')).toHaveAttribute('data-at', 'hall');
+  await page.locator('[data-spot=door]').click();
+  await expect(page).toHaveURL('/works/la-rue-des-souvenirs');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#street')).toHaveAttribute('data-at', 'bar');
   const records = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-rental') || '{}'));
   expect(records['after-the-rain-corridor']).toHaveLength(1);
   expect(records['la-rue-des-souvenirs']).toHaveLength(1);
+});
+
+test('들머리에서 직접 걸어 들어가고, 나간 자리에서 끌어 이동한 뒤 다시 입장한다', async ({ page, isMobile }) => {
+  await page.goto('/');
+  const street = page.locator('#street');
+  await expect(street).toHaveAttribute('data-ready', '1');
+  const tap = locator => isMobile ? locator.tap() : locator.click();
+  const door = page.locator('[data-spot=door]');
+  await tap(page.locator('[data-spot=hall]'));
+  await expect(street).toHaveAttribute('data-at', 'hall');
+  await expect(street).toHaveAttribute('data-mode', 'street');
+  for (const at of ['hall', 'cafe']) {
+    await tap(door);
+    await expect(street).toHaveAttribute('data-mode', 'front');
+    await tap(page.locator('#enter'));
+    await expect(street).toHaveAttribute('data-mode', 'venue');
+    await tap(page.locator('.v-exit'));
+    await expect(street).toHaveAttribute('data-mode', 'street');
+    await expect(street).toHaveAttribute('data-at', at);
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('.still-front')).toBeHidden();
+    const { width, height } = page.viewportSize();
+    if (isMobile) {
+      const touch = await page.context().newCDPSession(page);
+      for (const [type, x] of [['touchStart', .5], ['touchMove', .34], ['touchMove', .15], ['touchEnd', 0]]) {
+        const touchPoints = x ? [{ x: width * x, y: height * .5 }] : [];
+        await touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+      }
+      await touch.detach();
+    } else {
+      await page.mouse.move(width * .5, height * .5);
+      await page.mouse.down();
+      await page.mouse.move(width * .15, height * .5, { steps: 5 });
+      await page.mouse.up();
+    }
+    await expect(street).toHaveAttribute('data-at', at === 'hall' ? 'cafe' : 'cinema');
+    await expect(street).toHaveAttribute('data-mode', 'street');
+  }
+  await tap(page.locator('[data-step="1"]'));
+  await expect(street).toHaveAttribute('data-at', 'gallery');
+  await page.keyboard.press('ArrowRight');
+  await expect(street).toHaveAttribute('data-at', 'bar');
+  await page.keyboard.press('ArrowRight');
+  await expect(street).toHaveAttribute('data-at', 'hall');
+  await expect(page.locator('.still-images img')).toHaveCount(1);
+  await expect(page.locator('.still-images img')).toHaveAttribute('data-view', 'hall');
+});
+
+test('극장 앞 오락기 주소와 벽 포스터는 실제 위치로 돌아온다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/games/stepchase?at=cinema');
+  const street = page.locator('#street');
+  await page.locator('#enter').click();
+  await expect(page).toHaveURL('/games/stepchase/play?at=cinema');
+  await page.locator('.arcade-top button').click();
+  await expect(street).toHaveAttribute('data-mode', 'street');
+  await expect(street).toHaveAttribute('data-at', 'cinema');
+  await page.locator('[data-spot=love-affair]').click();
+  await expect(page).toHaveURL('/works/love-affair');
+  await page.goBack();
+  await expect(street).toHaveAttribute('data-mode', 'street');
+  await expect(street).toHaveAttribute('data-at', 'cinema');
+  const { width, height } = page.viewportSize();
+  await page.mouse.click(width * .25, height * .83);
+  await expect(street).toHaveAttribute('data-at', 'cafe');
 });

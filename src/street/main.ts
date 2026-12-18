@@ -66,7 +66,7 @@ const watchedNote = (slug: string) => {
 
 // ── 화면 뼈대 ─────────────────────────────────────────────────
 document.querySelector('#app')!.innerHTML = `
-<main class="street" id="street" data-mode="loading" data-render="off" inert aria-labelledby="street-title" aria-describedby="street-desc">
+<main class="street" id="street" tabindex="-1" data-mode="loading" data-render="off" inert aria-labelledby="street-title" aria-describedby="street-desc">
   <h1 class="sr" id="street-title">아트스트리트 — 피아노홀·재즈바·극장·카드룸·갤러리</h1>
   <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다. 건물 앞에서는 대괄호 키나 이전·다음 작품 버튼으로 다른 작품을 고릅니다.</p>
   <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
@@ -126,6 +126,7 @@ document.querySelector('#app')!.innerHTML = `
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">${icon('back')}거리로 돌아가기</button>
   </section>
+  <div class="walk-stick" aria-hidden="true"><i></i></div>
   <div class="street-speech" id="street-speech" hidden><p></p></div>
   <p class="sr" id="speech-live" aria-live="polite" aria-atomic="true"></p>
   <p class="hint" id="hint" aria-hidden="true"></p>
@@ -172,6 +173,7 @@ type Mode = 'loading' | 'street' | 'travel' | 'front' | 'venue' | 'arcade';
 let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
+  if (m !== 'street') releaseStick();
   if (m !== 'front') frontScenes.close();
   if (root.dataset.ready) {
     root.dataset.mode = m;
@@ -508,6 +510,7 @@ function frame(now: number) {
   root.dataset.x = rig.x.toFixed(2);
   root.dataset.z = rig.z.toFixed(2);
   root.dataset.yaw = rig.yaw.toFixed(3);
+  program.bearing(rig.yaw);
 }
 
 // ── 감상실(3D 방) ────────────────────────────────────────────
@@ -534,12 +537,51 @@ function roomFrame(now: number, dt: number) {
 
 // ── 걷기 ─────────────────────────────────────────────────────
 const keys = new Set<string>();
+const stick = $('.walk-stick');
+const knob = stick.querySelector('i')!;
+let stickPointer: number | null = null;
+let stickX = 0, stickY = 0;
+function releaseStick() {
+  stickPointer = null;
+  stickX = stickY = 0;
+  knob.style.transform = '';
+  stick.classList.remove('held');
+}
+function steer(ev: PointerEvent) {
+  if (ev.pointerId !== stickPointer) return;
+  const rect = stick.getBoundingClientRect();
+  const x = ev.clientX - (rect.left + rect.width / 2);
+  const y = ev.clientY - (rect.top + rect.height / 2);
+  const radius = rect.width * .33;
+  const dist = Math.hypot(x, y);
+  const factor = dist < 5 ? 0 : 1 / Math.max(radius, dist);
+  stickX = x * factor;
+  stickY = -y * factor;
+  knob.style.transform = `translate(${stickX * radius}px,${-stickY * radius}px)`;
+}
+stick.addEventListener('pointerdown', ev => {
+  if (stickPointer !== null || mode !== 'street') return;
+  stick.setPointerCapture(ev.pointerId);
+  stickPointer = ev.pointerId;
+  stick.classList.add('held');
+  program.compact();
+  steer(ev);
+});
+stick.addEventListener('pointermove', steer);
+function endSteering(ev: PointerEvent) {
+  if (ev.pointerId !== stickPointer) return;
+  releaseStick();
+  if (ev.type === 'pointerup') sound.wake();
+}
+stick.addEventListener('pointerup', endSteering);
+stick.addEventListener('pointercancel', endSteering);
+stick.addEventListener('lostpointercapture', endSteering);
 const has = (...k: string[]) => k.some((x) => keys.has(x));
 function walk(dt: number) {
-  const fwd = (has('ArrowUp', 'w', 'W') ? 1 : 0) - (has('ArrowDown', 's', 'S') ? 1 : 0);
-  const strafe = (has('d', 'D') ? 1 : 0) - (has('a', 'A') ? 1 : 0);
+  const fwd = clamp(stickY + Number(has('ArrowUp', 'w')) - Number(has('ArrowDown', 's')), -1, 1);
+  const strafe = clamp(stickX + Number(has('d')) - Number(has('a')), -1, 1);
   // 방향키는 거리에서도 건물 앞에서도 같은 뜻이다: ↑↓ 앞뒤로 걷기, ←→ 돌기(포스터 고르기는 [ ]와 화면 버튼)
-  const turning = (has('ArrowLeft', 'q', 'Q') ? 1 : 0) - (has('ArrowRight', 'e', 'E') ? 1 : 0);
+  const turning = (has('ArrowLeft', 'q') ? 1 : 0) - (has('ArrowRight', 'e') ? 1 : 0);
   rig.turn += (turning * 1.7 - rig.turn) * Math.min(1, dt * 8);
   rig.yaw += rig.turn * dt;
   if (!dragging) rig.yaw += yawFling * dt;
@@ -591,11 +633,19 @@ function stepSound(v: number, dt: number) {
 }
 let wheelV = 0;
 let yawFling = 0;
+// 한글 입력 중에도 같은 자리의 이동 키를 쓴다.
+const walkKey = (ev: KeyboardEvent) => /^Key[WASDQE]$/.test(ev.code) ? ev.code[3].toLowerCase() : ev.key;
+function stopWalking() {
+  keys.clear();
+  releaseStick();
+  rig.vx = rig.vz = rig.turn = rig.bob = wheelV = yawFling = 0;
+}
+
 addEventListener('keydown', (ev) => {
   if (program.open || root.inert || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
   sound.wake();
-  const k = ev.key;
-  const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'W', 'A', 'S', 'D', 'Q', 'E', 'Shift'];
+  const k = walkKey(ev);
+  const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'Shift'];
   // 건물 앞의 [ ]는 이전·다음 작품(한글 입력 중에도 같은 자리의 키로 읽는다)
   const bracket = k === '[' || ev.code === 'BracketLeft' ? -1 : k === ']' || ev.code === 'BracketRight' ? 1 : 0;
   if (bracket && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
@@ -605,7 +655,7 @@ addEventListener('keydown', (ev) => {
     }
     return;
   }
-  if (moveKeys.includes(k) && (mode === 'street' || mode === 'front')) {
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && moveKeys.includes(k) && (mode === 'street' || mode === 'front')) {
     if (mode === 'street') program.compact();
     keys.add(k);
     if (k.startsWith('Arrow')) ev.preventDefault();
@@ -615,12 +665,13 @@ addEventListener('keydown', (ev) => {
     leaveFront(true);
   }
 });
-addEventListener('keyup', (ev) => keys.delete(ev.key));
-addEventListener('blur', () => keys.clear());
-view.addEventListener(
+addEventListener('keyup', (ev) => keys.delete(walkKey(ev)));
+addEventListener('blur', stopWalking);
+root.addEventListener(
   'wheel',
   (ev) => {
-    if (mode !== 'street' && mode !== 'front') return;
+    if (root.inert || (mode !== 'street' && mode !== 'front') || ev.ctrlKey) return;
+    if (ev.target !== view && !(ev.target as Element).closest('.spot')) return;
     ev.preventDefault();
     if (mode === 'street') program.compact();
     const d = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
@@ -637,7 +688,7 @@ const fovH = () => 2 * Math.atan(Math.tan((world.camera.fov * Math.PI) / 360) * 
 root.addEventListener('pointerdown', (ev) => {
   if (root.inert || mode === 'venue' || mode === 'arcade' || ev.button > 0) return;
   if (ev.pointerType === 'mouse') sound.wake();
-  if ((ev.target as Element).closest('.hud, .back, .scene-picker, a')) return;
+  if ((ev.target as Element).closest('.hud, .walk-stick, .back, .scene-picker, a')) return;
   drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: rig.yaw, pitch: rig.pitch, moved: false, lx: ev.clientX, lt: performance.now(), vy: 0 };
   swallowClick = false;
 });
@@ -702,6 +753,7 @@ const endDrag = (ev: PointerEvent) => {
     }
     if (Math.hypot(t.x - rig.x, t.z - rig.z) < 0.6) return;
     if (mode === 'front') leaveFront(false);
+    else program.compact();
     const yaw = yawToward(t.x - rig.x, t.z - rig.z);
     goTo({ x: t.x, z: t.z, yaw, pitch: clamp(rig.pitch, -0.1, 0.15) }, () => setMode('street'), true);
   }
@@ -934,8 +986,7 @@ function selectAt(v: Venue, w: Work | null) {
 // 프로그램에서 작품을 고른 경우에는 긴 이동 없이 입장한다. 뒤로 가면 그 포스터 앞이다.
 function openChoice(choice: Choice) {
   if (mode !== 'street' && mode !== 'front') return;
-  keys.clear();
-  rig.vx = rig.vz = rig.turn = wheelV = yawFling = 0;
+  stopWalking();
   if (choice.walk) return pick(choice.venue);
   if (choice.slug === 'stepchase') {
     activeCabinet = at?.id ?? 'cinema';
@@ -948,8 +999,9 @@ function openChoice(choice: Choice) {
   if (!w && !v.game) return;
   if (at) history.replaceState(history.state, '', frontUrl(v, w));
   else history.pushState({ street: 'front' }, '', frontUrl(v, w));
+  // 이미 이 건물 앞에 서 있다면 나침반에서 작품을 고를 때도 걸어온 자리를 지킨다.
+  if (at !== v && doorNear !== v) standAt(overview(v));
   selectAt(v, w);
-  standAt(w ? inspect(v, w) : overview(v));
   setMode('front');
   enter();
 }
@@ -1141,7 +1193,7 @@ root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
   const v = venueById(b.dataset.venue)!;
   if (b.dataset.feature) {
     // 뒤로 가면 누른 작품 앞에 선다. 같은 건물에서 포스터를 바꿀 때는 현재 기록을 쓴다.
-    if (at === v) history.replaceState(history.state, '', frontUrl(v, w));
+    if (at) history.replaceState(history.state, '', frontUrl(v, w));
     else history.pushState({ street: 'front' }, '', frontUrl(v, w));
     selectAt(v, w);
     setMode('front');
@@ -1150,7 +1202,8 @@ root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
   }
   if (mode === 'street' || at !== v) {
     // 걷다가 가까이서 포스터를 누르면 그 건물 앞에 선 것으로
-    if (at !== v) history.pushState({ street: 'front' }, '', frontUrl(v, w));
+    if (at) history.replaceState(history.state, '', frontUrl(v, w));
+    else history.pushState({ street: 'front' }, '', frontUrl(v, w));
     selectAt(v, w);
     goTo(inspect(v, w), () => {
       setMode('front');
@@ -1213,7 +1266,8 @@ function leaveFront(back: boolean, keep = false) {
   } else history.replaceState({}, '', placeUrl(null) + options());
   at = null;
   delete root.dataset.at;
-  world.setSelected(null);
+  select(null, false);
+  renderBill();
   if (mode === 'travel') travel = null;
   setMode('street');
   program.compact();
@@ -1226,6 +1280,7 @@ function leaveFront(back: boolean, keep = false) {
   }
 }
 let leaving = false;
+let outside: Pose | null = null;
 
 // ── 입장과 감상 ──────────────────────────────────────────────
 function enter() {
@@ -1237,10 +1292,9 @@ function enter() {
   stopRoomHush();
   venueSwitched = false;
   venueBackUrl = null;
-  // 걷다가 바로 들어간 경우에도 뒤로 가면 고른 포스터 앞에 멈춰 선다.
-  keys.clear();
-  rig.vx = rig.vz = rig.turn = 0;
-  wheelV = yawFling = 0;
+  // 문 안으로 움직이기 전의 자리와 방향을 기억한다. 다음 작품으로 넘어가도 그대로 둔다.
+  outside = { x: rig.x, z: rig.z, yaw: rig.yaw, pitch: rig.pitch };
+  stopWalking();
   sound.wake();
   sound.door();
   world.ghost?.suspend();
@@ -1253,7 +1307,7 @@ function enter() {
   const toward = onFacade(v, v.door.u, 1.2);
   const t0 = performance.now();
   const dolly = (now: number) => {
-    if (mode !== 'venue') return;
+    if (mode !== 'venue' || token !== enterToken) return;
     const k = ease((now - t0) / 900);
     rig.x = from.x + (toward.x - from.x) * k * 0.55;
     rig.z = from.z + (toward.z - from.z) * k * 0.55;
@@ -1358,11 +1412,13 @@ function stopRoomHush(token?: number) {
   roomHush = null;
   stop();
 }
-function returnToStreet() {
-  const place = at?.id;
+function returnToStreet(pose?: Pose | null) {
+  const place = at;
   leaveFront(false, true);
-  standAt(startPose());
-  program.home(place);
+  stopWalking();
+  if (pose) standAt(pose);
+  root.focus({ preventScroll: true });
+  if (place) announce(`${place.name} 앞입니다. 자유롭게 걸어보세요.`);
 }
 function leaveVenue(destination: 'street' | 'front' | 'history') {
   if (mode !== 'venue') return;
@@ -1385,11 +1441,12 @@ function leaveVenue(destination: 'street' | 'front' | 'history') {
   sound.pause(false);
   root.classList.remove('inside');
   world.setDoorOpen(null);
-  if (destination === 'street') returnToStreet();
+  if (destination === 'street') returnToStreet(outside);
   else {
     if (at) standAt(chosen ? inspect(at, chosen) : overview(at));
     setMode('front');
   }
+  outside = null;
   start();
   requestAnimationFrame(() => curtain.classList.remove('on'));
   if (destination === 'front' && history.state?.street === 'venue') {
@@ -1470,9 +1527,7 @@ cabinets.forEach((button) => button.onclick = () => {
 function enterArcade() {
   clearTimeout(flashTimer);
   curtain.classList.remove('on');
-  keys.clear();
-  rig.vx = rig.vz = rig.turn = rig.bob = 0;
-  wheelV = yawFling = 0;
+  stopWalking();
   const bus = wake();
   sound.pause(true);
   stop();
@@ -1722,8 +1777,7 @@ root.addEventListener('click', (ev) => {
     openSheet(b);
     return;
   }
-  if (mode === 'front') leaveFront(false);
-  go(b.dataset.go as VenueId, b.dataset.work);
+  pick(b.dataset.go as VenueId, b.dataset.work);
 });
 // 먼 안내판 위의 작은 글씨도 읽을 수 있도록 짚은 줄의 이름을 크게 보여 준다.
 const signCaption = $('.sign-caption');

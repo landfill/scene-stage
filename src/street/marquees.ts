@@ -18,6 +18,7 @@ export const facade = (id: VenueId) =>
   `<svg class="street-icon" viewBox="0 0 64 48" stroke="currentColor" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${buildings[id]}</svg>`;
 
 const paths = {
+  compass: '<circle cx="12" cy="12" r="10" stroke-width="1.15"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2" stroke-width="1.2"/><g class="needle" stroke-width="1"><path d="M12 4.7 15 13l-3-1.2L9 13z" fill="currentColor"/><path d="M9 13l3 6.3 3-6.3" opacity=".75"/></g>',
   glass: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
   tv: '<rect x="2" y="6" width="20" height="14" rx="3"/><path d="m8 2 4 4 4-4M7 20v2m10-2v2M18 10v.6m0 3v.6"/><rect x="5" y="9" width="10" height="8" rx="2"/>',
   bookmark: '<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/>',
@@ -26,7 +27,6 @@ const paths = {
   close: '<path d="m5 5 14 14m0-14L5 19"/>',
   forward: '<path d="M3 12h17m-7-7 7 7-7 7"/>',
   back: '<path d="M21 12H4m7-7-7 7 7 7"/>',
-  move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3m0 14-3 3-3-3m10-10 3 3-3 3M5 9l-3 3 3 3"/>',
   game: '<path d="M8 6h8c3 0 4 3 5 8s-1 6-5 2H8c-4 4-6 3-5-2s2-8 5-8ZM8 9v5m-2.5-2.5h5M15 12v.1m2-2v.1"/>',
   jump: '<path d="m4 5 11 7-11 7zM19 5v14"/>',
 };
