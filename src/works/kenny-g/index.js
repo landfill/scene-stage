@@ -32,7 +32,8 @@ export const mount = (host, ctx) => {
   host.append(canvas, caps);
 
   const captions = createCaptions(caps);
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'high-performance' });
+  // 거리와 공연을 모두 CPU로 그리면 홀을 준비하는 동안 조작도 멈춘다.
+  const gl = ctx.preferCanvas2D ? null : canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'high-performance' });
   const paper = gl ? null : paperStage(canvas, host, ctx.reducedMotion);
   const pipe = gl ? new Pipeline(canvas, () => ({ w: host.clientWidth, h: host.clientHeight })) : null;
   const env = pipe && makeEnv(pipe.renderer);

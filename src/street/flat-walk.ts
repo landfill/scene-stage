@@ -188,11 +188,22 @@ export function photoWalk(
   scene.addEventListener('click', ev => {
     if (moved && ev.detail) ev.stopImmediatePropagation();
   }, true);
-  scene.onclick = ev => {
-    if ((ev.target as Element).closest('button')) return;
-    const x = ev.clientX / scene.clientWidth;
+  function walkAt(clientX: number) {
+    const x = clientX / scene.clientWidth;
     walk(!here && x > .31 && x < .69 ? 0 : x < .5 ? -1 : 1);
+  }
+  scene.onclick = ev => {
+    if (!(ev.target as Element).closest('button')) walkAt(ev.clientX);
   };
+  // 빠르게 민 뒤의 첫 탭은 브라우저가 click으로 바꾸지 않을 수 있다.
+  // 짧은 탭은 직접 한 번만 처리하고, 뒤따르는 마우스 이벤트는 막는다.
+  scene.addEventListener('touchend', ev => {
+    if (ev.touches.length || moved || !ev.cancelable) return;
+    ev.preventDefault();
+    const button = (ev.target as Element).closest('button');
+    if (button) button.click();
+    else walkAt(ev.changedTouches[0].clientX);
+  }, { passive: false });
   addEventListener('keydown', ev => {
     if (scene.inert || program.open || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
     // 한글 자판에서도 같은 자리의 WASD로 걸을 수 있다.

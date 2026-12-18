@@ -111,7 +111,14 @@ export class VenueRoom {
 
   constructor(
     private el: HTMLElement,
-    private hooks: { reduced(): boolean; onExit(destination: 'street' | 'front'): void; onPhase?(p: Phase): void; onNext?(work: Work): void; onStamped?(work: Work, iso: string): void },
+    private hooks: {
+      reduced(): boolean;
+      preferCanvas2D?(): boolean;
+      onExit(destination: 'street' | 'front'): void;
+      onPhase?(p: Phase): void;
+      onNext?(work: Work): void;
+      onStamped?(work: Work, iso: string): void;
+    },
   ) {
     // 위임: 안의 내용은 열 때마다 새로 그리지만 듣는 곳은 하나
     el.addEventListener('click', (ev) => {
@@ -336,6 +343,7 @@ export class VenueRoom {
           audio: bus.ctx,
           output: bus.work,
           reducedMotion: reduced,
+          preferCanvas2D: this.hooks.preferCanvas2D?.(),
           onProgress: () => {},
         });
         this.inst = inst;

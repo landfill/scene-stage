@@ -1,6 +1,13 @@
 import { test, expect } from '@playwright/test';
 import works from '../src/data/works.json' with { type: 'json' };
 
+function streetPose(page) {
+  return page.evaluate(() => {
+    const { x, z, yaw } = document.querySelector('#street').dataset;
+    return { x: +x, z: +z, yaw: +yaw };
+  });
+}
+
 // 거리의 글꼴을 기다리는 동안에도 프로그램이 독립적으로 작동해야 한다.
 async function firstVisit(page) {
   await page.addInitScript(() => {
@@ -75,11 +82,7 @@ test('나가기 한 번으로 입장한 자리에 서서 곧바로 걷고 돌 �
   await expect(page.locator('#back')).toBeVisible({ timeout: 25_000 });
   await expect(page).toHaveURL(/\/works\/parting-stone$/);
   const root = page.locator('#street');
-  const pose = () => page.evaluate(() => {
-    const { x, z, yaw } = document.querySelector('#street').dataset;
-    return { x: +x, z: +z, yaw: +yaw };
-  });
-  const before = await pose();
+  const before = await streetPose(page);
   await page.locator('#enter').click({ timeout: 60_000 });
   await page.locator('.v-exit').click({ timeout: 60_000 });
   await expect(page).toHaveURL('/');
@@ -88,10 +91,10 @@ test('나가기 한 번으로 입장한 자리에 서서 곧바로 걷고 돌 �
   await expect(root).toBeFocused();
   await expect(page.locator('.st-dock')).toBeHidden();
   await expect(page.locator('#loading')).toBeHidden();
-  expect(await pose()).toEqual(before);
+  expect(await streetPose(page)).toEqual(before);
 
   const moved = () => expect.poll(async () => {
-    const now = await pose();
+    const now = await streetPose(page);
     return Math.hypot(now.x - before.x, now.z - before.z);
   }, { timeout: 35_000 }).toBeGreaterThan(0.13);
   if (isMobile) {
@@ -113,7 +116,32 @@ test('나가기 한 번으로 입장한 자리에 서서 곧바로 걷고 돌 �
     await page.keyboard.up('ArrowDown');
     await page.keyboard.down('ArrowLeft');
   }
-  await expect.poll(async () => Math.abs((await pose()).yaw - before.yaw), { timeout: 25_000 }).toBeGreaterThan(.04);
+  await expect.poll(async () => Math.abs((await streetPose(page)).yaw - before.yaw), { timeout: 25_000 }).toBeGreaterThan(.04);
   if (!isMobile) await page.keyboard.up('ArrowLeft');
+  await expect(root).toHaveAttribute('data-mode', 'street');
+});
+
+test('재즈바에서 나와 포스터 위에 마우스를 둔 채 휠로 물러설 수 있다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '마우스 휠 조작');
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 820, height: 526 });
+  await page.goto('/works/kenny-g', { waitUntil: 'domcontentloaded' });
+  const root = page.locator('#street');
+  await expect(root).toHaveAttribute('data-mode', 'front', { timeout: 90_000 });
+  const before = await streetPose(page);
+  await page.locator('#enter').click();
+  await expect(page.locator('#venue')).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+  await page.mouse.move(330, 250);
+  await page.locator('.v-exit').click();
+  await expect(root).toHaveAttribute('data-mode', 'street', { timeout: 25_000 });
+  expect(await streetPose(page)).toEqual(before);
+  const poster = page.locator('.poster[data-work=kenny-g]');
+  await expect(poster).toBeVisible();
+  await poster.hover();
+  await page.mouse.wheel(0, 350);
+  await expect.poll(async () => {
+    const now = await streetPose(page);
+    return (now.x - before.x) * Math.sin(before.yaw) + (now.z - before.z) * Math.cos(before.yaw);
+  }, { timeout: 35_000 }).toBeGreaterThan(.06);
   await expect(root).toHaveAttribute('data-mode', 'street');
 });

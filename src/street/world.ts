@@ -132,7 +132,7 @@ export class StreetWorld {
   readonly high: boolean;
   private dpr: number;
   private readonly requestedDpr: number;
-  private readonly autoSoftware: boolean;
+  readonly autoSoftware: boolean;
   private qualityOption: 'auto' | 'high' | 'low';
   /** 거리의 사람들(?npc=0이면 없다) */
   private crowd: Crowd | null = null;

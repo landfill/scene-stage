@@ -206,6 +206,7 @@ const speech = speechAllowed ? new StreetSpeech(
 let speechStart = Infinity;
 const room = new VenueRoom($('#venue'), {
   reduced,
+  preferCanvas2D: () => world.autoSoftware,
   onExit: destination => destination === 'street' ? exitToStreet() : leaveVenue('front'),
   onPhase: (p) => {
     roomStill = false;
