@@ -1,6 +1,6 @@
 import { spin, hideToast, type Dispenser } from './dots-spin';
 import { collection, collectionKey, localDay } from './dots-collection';
-import { caps, drawCharm } from './keycaps';
+import { caps, charmUrl } from './keycaps';
 import './gacha.css';
 
 const shortcut = document.createElement('button');
@@ -16,17 +16,21 @@ dialog.innerHTML = `
     <button class="dots-close" aria-label="닫기">×</button>
     <div class="dots-label">ART STREET &nbsp; / &nbsp; COLLECTION</div>
     <h2 id="dots-title">Dots <span>내 키캡</span></h2>
-    <div class="dots-stage" aria-hidden="true">
-      <div class="dots-ball"><b>?</b><i></i><i></i></div>
-      <div class="dots-prize" hidden>
-        <i class="dots-ring"></i>
-        <div class="dots-key"><canvas width="500" height="500"></canvas><b>Dots</b></div>
-      </div>
+    <div class="dots-stage">
+      <div class="dots-ball" aria-hidden="true"><b>?</b><i></i><i></i></div>
+      <img class="dots-prize" alt="" hidden>
+      <button type="button" class="dots-angle" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9 12 5 20 9 12 13Z M4 9v6l8 4 8-4V9 M12 13v6"/>
+          <path d="M4 4a16 12 0 0 1 16 0m-4 0h4V1"/>
+        </svg>
+        <span></span>
+      </button>
     </div>
     <div class="dots-result" role="status" aria-atomic="true"></div>
     <div class="dots-count"><span></span><b></b></div>
     <div class="dots-caps">${caps.map(c => `<button disabled data-cap="${c.id}" style="--tint:${c.color}">
-      <canvas width="180" height="180" aria-hidden="true"></canvas>${c.name}<small></small></button>`).join('')}</div>
+      <img alt="" width="200" height="200" src="${charmUrl(c)}">${c.name}<small></small></button>`).join('')}</div>
     <div class="dots-action">
       <button class="dots-visit">닷츠 기계로 가기 →</button>
       <div class="dots-next" hidden>
@@ -41,7 +45,8 @@ const visit = dialog.querySelector<HTMLButtonElement>('.dots-visit')!;
 const next = dialog.querySelector<HTMLElement>('.dots-next')!;
 const slots = [...dialog.querySelectorAll<HTMLButtonElement>('[data-cap]')];
 const result = dialog.querySelector<HTMLElement>('.dots-result')!;
-const prize = dialog.querySelector<HTMLElement>('.dots-prize')!;
+const prize = dialog.querySelector<HTMLImageElement>('.dots-prize')!;
+const angle = dialog.querySelector<HTMLButtonElement>('.dots-angle')!;
 const ball = dialog.querySelector<HTMLElement>('.dots-ball')!;
 const note = dialog.querySelector<HTMLElement>('.dots-note')!;
 const closeButton = dialog.querySelector<HTMLButtonElement>('.dots-close')!;
@@ -52,14 +57,29 @@ let dayTimer = 0;
 let midnightTimer = 0;
 let today = localDay();
 
-function paint(canvas: HTMLCanvasElement, index: number) {
-  const g = canvas.getContext('2d')!;
-  g.setTransform(canvas.width / 200, 0, 0, canvas.height / 200, 0, 0);
-  g.clearRect(0, 0, 200, 200);
-  drawCharm(g, caps[index]);
+let front = false;
+function showAngle() {
+  const cap = caps[selected];
+  if (!cap) return;
+  const view = front ? 'front' : 'angle';
+  const url = charmUrl(cap, view);
+  if (prize.getAttribute('src') !== url) prize.src = url;
+  prize.alt = cap.name + (front ? ' 키캡 정면' : ' 키캡 사선');
+  angle.querySelector('span')!.textContent = front ? '사선 보기' : '정면 보기';
 }
+angle.onclick = () => {
+  front = !front;
+  showAngle();
+};
+prize.onerror = () => {
+  const cap = caps[selected];
+  if (cap && prize.getAttribute('src') !== charmUrl(cap)) {
+    prize.src = charmUrl(cap);
+    prize.alt = cap.name + ' 키캡 정면';
+    angle.hidden = true;
+  }
+};
 slots.forEach((button, i) => {
-  paint(button.querySelector('canvas')!, i);
   button.onclick = () => {
     selected = i;
     refresh();
@@ -95,13 +115,13 @@ function refresh() {
     button.setAttribute('aria-pressed', String(viewing && selected === i));
     button.querySelector('small')!.textContent = count ? count + '개' : '미수집';
   });
-  prize.hidden = !viewing;
+  angle.hidden = prize.hidden = !viewing;
   ball.hidden = viewing;
   if (viewing) {
     const cap = caps[selected];
     const first = items[selected].first;
     dialog.style.setProperty('--cap', cap.color);
-    paint(prize.querySelector('canvas')!, selected);
+    showAngle();
     const info = first ? '처음 뽑은 날 ' + first.replaceAll('-', '.') : '보유 ' + items[selected].count + '개';
     result.textContent = cap.name + ' · ' + info;
   } else {
@@ -118,6 +138,7 @@ function refresh() {
 function show() {
   hideToast();
   selected = -1;
+  front = false;
   dialog.showModal();
   refresh();
   (slots[selected] ?? visit).focus({ preventScroll: true });

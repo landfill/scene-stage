@@ -155,6 +155,11 @@ test.describe('거리의 현지 시각과 뽑기', () => {
   test('같은 순간 서울은 낮, 뉴욕은 밤이며 기계에서 뽑고 자정을 지나도 자리가 유지된다', async ({ page, isMobile }) => {
     test.setTimeout(240_000);
     const root = page.locator('#street');
+    const assets = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/street/dots/')) assets.push(path);
+    });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.clock.setFixedTime(new Date('2026-12-19T03:00:00Z'));
     await page.goto('/?npc=0');
@@ -175,6 +180,7 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     await expect(page.locator('.dots-toast')).toBeHidden({ timeout: 15_000 });
     const phases = await page.evaluate(() => window.phases.filter(phase => phase !== 'reveal'));
     expect(phases).toEqual(isMobile ? ['turn', 'roll', 'bounce', 'toast'] : ['bounce', 'toast']);
+    expect(assets.sort()).toEqual(caps.map(c => '/street/dots/' + c.id + '-small.webp').sort());
     await page.locator('.st-collection').click();
     await expect(page.locator('.dots-count b')).toHaveText('1 / 4');
     await expect(page.locator('.dots-next')).toContainText('내일 0시');
@@ -238,6 +244,8 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     await expect(toast).toContainText('내 키캡 1/4');
     const latest = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-dots-v1')).latest);
     await expect(toast).toContainText(caps.find(c => c.id === latest).name);
+    await expect(toast.locator('img')).toHaveAttribute('src', '/street/dots/' + latest + '-small.webp');
+    await expect(toast.locator('img')).toHaveJSProperty('naturalWidth', 192);
     await expect(toast).toBeHidden({ timeout: 8000 });
     expect(await page.evaluate(() => window.phases)).toEqual(['turn', 'roll', 'bounce', 'toast', 'reveal']);
     await expect(machine).toBeEnabled();
@@ -296,6 +304,50 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     await page.locator('.dots-caps button').filter({ hasText: '2개' }).click();
     await expect(page.locator('.dots-result')).not.toContainText('2026.12.23');
     await expect(page.locator('.dots-count b')).toHaveText('4 / 4');
+  });
+
+  test('수집한 네 키링의 정면과 사선을 바꿔도 수량과 날짜가 유지된다', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('ss-dots-v1', JSON.stringify({ alfred: 1, jojo: 1, todd: 1, felipe: 1 })));
+    const saved = () => page.evaluate(() => localStorage.getItem('ss-dots-v1'));
+    const before = await saved();
+    await page.locator('.st-collection').click();
+    const prize = page.locator('.dots-prize');
+    for (const cap of caps) {
+      await page.locator('[data-cap=' + cap.id + ']').click();
+      for (const view of ['angle', 'front']) {
+        await expect(prize).toHaveAttribute('src', '/street/dots/' + cap.id + '-' + view + '.webp');
+        await prize.evaluate(img => img.decode());
+        await expect(prize).toHaveJSProperty('naturalWidth', 512);
+        await page.getByRole('button', { name: view === 'angle' ? '정면 보기' : '사선 보기' }).click();
+      }
+    }
+    // A 512px image must not stretch the grid track past the bottom of the stage.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size);
+      const stage = await page.locator('.dots-stage').boundingBox();
+      const image = await prize.boundingBox();
+      expect(image.y).toBeGreaterThanOrEqual(stage.y);
+      expect(image.y + image.height).toBeLessThanOrEqual(stage.y + stage.height);
+      expect(image.width).toBeLessThanOrEqual(stage.width);
+    }
+    expect(await saved()).toBe(before);
+  });
+
+  test('상세 이미지를 못 받으면 축소본을 유지하고 다른 키캡은 정상적으로 보여 준다', async ({ page }) => {
+    await page.route('**/street/dots/jojo-angle.webp', route => route.abort());
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('ss-dots-v1', JSON.stringify({ alfred: 1, jojo: 1, latest: 'jojo' })));
+    await page.locator('.st-collection').click();
+    const prize = page.locator('.dots-prize');
+    await expect(prize).toHaveAttribute('src', '/street/dots/jojo-small.webp');
+    await expect(prize).toHaveJSProperty('naturalWidth', 192);
+    await expect(page.locator('.dots-angle')).toBeHidden();
+    await page.locator('[data-cap=alfred]').click();
+    await expect(prize).toHaveAttribute('src', '/street/dots/alfred-angle.webp');
+    await expect(prize).toHaveJSProperty('naturalWidth', 512);
+    await expect(page.getByRole('button', { name: '정면 보기' })).toBeVisible();
   });
 
   test('두 탭에서 동시에 뽑아도 한 개만 저장하고 같은 결과를 보여 준다', async ({ page, context }) => {

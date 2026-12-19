@@ -1,12 +1,12 @@
 import { sfx, wake } from '../room/sound';
 import { collection, drawToday, localDay } from './dots-collection';
 import { dispenseAt, finishAt, revealAt, type DispenseFrame } from './dots-motion';
-import { caps, drawCharm } from './keycaps';
+import { caps, charmUrl } from './keycaps';
 
 const toast = document.createElement('div');
 toast.className = 'dots-toast';
 toast.hidden = true;
-toast.innerHTML = '<div aria-hidden="true"><canvas width="200" height="200"></canvas></div><div><strong></strong><span></span></div>';
+toast.innerHTML = '<div aria-hidden="true"><img alt="" width="200" height="200"></div><div><strong></strong><span></span></div>';
 const live = document.createElement('div');
 live.className = 'sr';
 live.setAttribute('role', 'status');
@@ -28,9 +28,7 @@ function notify(index: number, won: boolean, from?: Point) {
   const today = localDay();
   const next = lastDay < today ? '오늘도 뽑을 수 있어요' : lastDay === today ? '내일 0시에 다시 만나요' : lastDay + ' 이후 다시 만나요';
   const detail = '내 키캡 ' + n + '/' + caps.length + ' · ' + (persistent ? next : '이번 방문에만 임시 보관');
-  const ctx = toast.querySelector('canvas')!.getContext('2d')!;
-  ctx.clearRect(0, 0, 200, 200);
-  drawCharm(ctx, caps[index]);
+  toast.querySelector('img')!.src = charmUrl(caps[index]);
   toast.querySelector('strong')!.textContent = title;
   toast.querySelector('span')!.textContent = detail;
   toast.style.setProperty('--cap', caps[index].color);
