@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { localDay } from '../src/street/dots-collection.ts';
 import { localTime } from '../src/street/local-time.ts';
 import { drawCap, caps } from '../src/street/keycaps.ts';
 import {
@@ -70,6 +71,11 @@ test('기계에서 각 건물과 오락기까지 걸어가고 안내판과 포�
   }
 });
 
+test('현지 자정에만 다음 날짜로 넘어간다', { tag: '@unit' }, () => {
+  expect(localDay(new Date(2026, 11, 31, 23, 59, 59))).toBe('2026-12-31');
+  expect(localDay(new Date(2026, 11, 31, 24))).toBe('2027-01-01');
+});
+
 test('네 캐릭터를 한 번씩 뽑은 뒤 다음 묶음을 시작한다', { tag: '@unit' }, () => {
   expect(caps.map(c => c.id)).toEqual(['felipe', 'todd', 'alfred', 'jojo']);
   for (const random of [0, 0.25, 0.50, 0.99]) {
@@ -102,19 +108,19 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     if (isMobile) await machine.tap();
     else await machine.click();
     await expect(page.locator('.dots')).toBeVisible({ timeout: 30_000 });
-    for (let i = 1; i <= 4; i++) {
-      await page.locator('.dots-draw').click();
-      await expect(page.locator('.dots-count b')).toHaveText(i + ' / 4');
-    }
-    for (const c of caps) {
-      await page.locator('[data-cap=' + c.id + ']').click();
-      await expect(page.locator('.dots-result')).toHaveText(c.name + ' · 1개');
-    }
+    const day = isMobile ? '2026-12-18' : '2026-12-19';
+    const draw = page.locator('.dots-draw');
+    await draw.click();
+    await expect(page.locator('.dots-count b')).toHaveText('1 / 4');
+    await expect(draw).toBeHidden();
+    await expect(page.locator('.dots-next')).toContainText('내일 0시');
+    await page.locator('.dots-caps [data-owned=true]').click();
+    await expect(page.locator('.dots-result')).toContainText(day.replaceAll('-', '.'));
     await page.keyboard.press('Escape');
     await expect(page.locator('.dots')).toBeHidden({ timeout: 20_000 });
     await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2), { timeout: 20_000 });
     const local = async (time, label) => {
-      await page.clock.setFixedTime(new Date('2026-12-19T' + time + (isMobile ? '-05:00' : '+09:00')));
+      await page.clock.setFixedTime(new Date(day + 'T' + time + (isMobile ? '-05:00' : '+09:00')));
       await expect(root).toHaveAttribute('data-local-time', label, { timeout: 30_000 });
       await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2));
     };
@@ -136,34 +142,126 @@ test.describe('거리의 현지 시각과 뽑기', () => {
   });
 });
 
-test('안내에서 뽑기, 연타 방지, 뒤로 가기, 수집 복원과 저장 공간 부족 시 임시 보관', async ({ page }) => {
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return type === 'webgl2' ? null : get.call(this, type, ...args);
-    };
+test.describe('하루 한 번 닷츠 키캡 수집', () => {
+  test.use({ timezoneId: 'Asia/Seoul' });
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : get.call(this, type, ...args);
+      };
+    });
   });
-  const open = async () => {
+
+  test('연타와 새로고침으로 더 뽑을 수 없고 자정마다 새 종류를 얻는다', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-19T23:59:59+09:00'));
     await page.goto('/');
     await page.locator('.st-find').click();
     await page.locator('.st-dots').click();
-  };
-  await open();
-  const draw = page.locator('.dots-draw'), count = page.locator('.dots-count b');
-  await draw.evaluate(b => { b.click(); b.click(); });
-  await expect(count).toHaveText('1 / 4');
-  await page.goBack();
-  await expect(page.locator('.dots')).toBeHidden();
-  await expect(page.locator('.st-program')).toBeVisible();
-  await open();
-  await expect(count).toHaveText('1 / 4');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.evaluate(() => {
-    Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
-  });
-  for (let i = 2; i <= 4; i++) {
+    const draw = page.locator('.dots-draw'), count = page.locator('.dots-count b');
+    await draw.evaluate(b => { b.click(); b.click(); });
+    await expect(count).toHaveText('1 / 4');
+    await expect(draw).toBeHidden();
+    await page.goBack();
+    await expect(page.locator('.dots')).toBeHidden();
+    await expect(page.locator('.st-program')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.st-collection b')).toHaveText('1/4');
+    await page.getByRole('button', { name: /내 키캡/ }).click();
+    await expect(page.locator('.dots-result')).toContainText('처음 뽑은 날 2026.12.19');
+    await expect(page.locator('.dots-caps button:disabled')).toHaveCount(3);
+    await expect(draw).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const midnight = d => page.clock.setFixedTime(new Date('2026-12-' + d + 'T00:00:00+09:00'));
+    for (let i = 2; i <= 4; i++) {
+      await midnight(18 + i);
+      await expect(draw).toBeVisible();
+      await draw.click();
+      await expect(count).toHaveText(i + ' / 4');
+      await expect(draw).toBeHidden();
+    }
+    const firstDates = [];
+    for (const cap of caps) {
+      const slot = page.locator('[data-cap=' + cap.id + ']');
+      await slot.click();
+      await expect(slot).toHaveAttribute('aria-pressed', 'true');
+      await expect(slot.locator('small')).toHaveText('1개');
+      const text = await page.locator('.dots-result').innerText();
+      expect(text).toContain(cap.name + ' · 처음 뽑은 날');
+      firstDates.push(text.slice(-10));
+    }
+    expect(firstDates.sort()).toEqual(['2026.12.19', '2026.12.20', '2026.12.21', '2026.12.22']);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.dots')).toBeHidden();
+    await midnight(23);
+    await page.reload();
+    await expect(page.locator('.st-collection small')).toHaveText('오늘 뽑기');
+    await expect(page.locator('.st-collection small')).toBeVisible();
+    await page.locator('.st-collection').click();
     await draw.click();
-    await expect(count).toHaveText(i + ' / 4');
-  }
-  await expect(page.locator('.dots-note')).toContainText('방문하는 동안');
+    const duplicate = page.locator('.dots-caps button').filter({ hasText: '2개' });
+    await duplicate.click();
+    await expect(page.locator('.st-collection small')).toBeHidden();
+    await expect(page.locator('.dots-result')).not.toContainText('2026.12.23');
+    await expect(count).toHaveText('4 / 4');
+  });
+
+  test('두 탭에서 동시에 뽑아도 한 개만 저장하고 같은 결과를 보여 준다', async ({ page, context }) => {
+    const tabs = [page, await context.newPage()];
+    await context.clock.setFixedTime(new Date('2026-12-19T03:00:00Z'));
+    await Promise.all(tabs.map(async p => {
+      await p.goto('/');
+      await p.locator('.st-collection').click();
+      await expect(p.locator('.dots-result')).toContainText('아직 모은 키캡이 없어요');
+    }));
+    await Promise.all(tabs.map(p => p.locator('.dots-draw').evaluate(b => b.click())));
+    for (const p of tabs) {
+      await expect(p.locator('.dots-count b')).toHaveText('1 / 4');
+      await expect(p.locator('.dots-draw')).toBeHidden();
+      await expect(p.locator('[data-owned=true] small')).toHaveText('1개');
+    }
+    const selected = p => p.locator('[aria-pressed=true][data-cap]').getAttribute('data-cap');
+    expect(await selected(tabs[1])).toBe(await selected(page));
+  });
+
+  test('저장소가 모두 차단돼도 창을 다시 열면 같은 키캡이 남아 있다', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => { throw new DOMException('Blocked', 'SecurityError'); };
+      Object.defineProperty(navigator, 'locks', {
+        get() { throw new DOMException('Blocked', 'SecurityError'); },
+      });
+    });
+    await page.locator('.st-collection').click();
+    await page.locator('.dots-draw').click();
+    await expect(page.locator('.dots-count b')).toHaveText('1 / 4');
+    await page.locator('.dots-close').click();
+    await expect(page.locator('.dots')).toBeHidden();
+    await page.locator('.st-collection').click();
+    await expect(page.locator('.dots-count b')).toHaveText('1 / 4');
+    await expect(page.locator('.dots-note')).toContainText('임시로');
+    await expect(page.locator('.dots-draw')).toBeHidden();
+  });
+
+  test('예전 수량을 유지하고 저장 공간이 부족할 때 같은 탭에 임시 보관한다', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('ss-dots-v1', JSON.stringify({ alfred: 1, jojo: 1 })));
+    await page.reload();
+    await page.locator('.st-collection').click();
+    await expect(page.locator('.dots-result')).toHaveText('알프레드 · 보유 1개');
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === 'ss-dots-v1') throw new DOMException('Full', 'QuotaExceededError');
+        return set.call(this, key, value);
+      };
+    });
+    await page.locator('.dots-draw').click();
+    await expect(page.locator('.dots-count b')).toHaveText('3 / 4');
+    await expect(page.locator('.dots-note')).toContainText('임시로');
+    await page.reload();
+    await page.locator('.st-collection').click();
+    await expect(page.locator('.dots-count b')).toHaveText('3 / 4');
+    await expect(page.locator('.dots-draw')).toBeHidden();
+  });
 });

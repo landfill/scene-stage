@@ -67,6 +67,7 @@ dialog.innerHTML = `<div class="st-panel">
   <div class="st-summary"><span role="status"></span><button type="button" class="st-visit" hidden>건물 앞으로 ${icon('forward')}</button></div>
   <div class="st-results"></div>
 </div>`;
+panel.querySelector('.st-actions')!.prepend(gacha.shortcut);
 document.body.append(panel, dialog);
 const input = dialog.querySelector('input')!;
 const needle = panel.querySelector<SVGGElement>('.needle')!;
