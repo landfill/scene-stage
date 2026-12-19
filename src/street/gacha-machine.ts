@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { Quad } from './district';
+import { at, Batch, box, groundBlob } from './kit';
+import { GACHA, rng } from './layout';
+import { caps, drawCharm } from './keycaps';
+import { imageTex } from './textures';
+
+// 들머리 전시용 키캡. 캡슐 한 알마다 메시를 따로 그리지 않고 각 부품을 인스턴싱한다.
+export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, THREE.Material>) {
+  const { x, z, yaw } = GACHA;
+  const origin = at(x, 0, z, yaw);
+  const p = (u: number, y: number, d = 0) => origin.clone().multiply(at(u, y, d));
+  const enamel = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.26, metalness: 0.12, emissive: color, emissiveIntensity: 0.22 });
+  mats.enamel = enamel('#d8dfdf');
+  mats.chrome = new THREE.MeshStandardMaterial({ color: '#c4cece', metalness: 0.82, roughness: 0.27, envMapIntensity: 2 });
+  mats.gachaGlass = new THREE.MeshStandardMaterial({ color: '#e4fcff', roughness: 0.06, opacity: 0.105, transparent: true, depthWrite: false });
+  const rim = (y: number, radius: number, height: number, key = 'enamel') =>
+    b.put(key, new THREE.CylinderGeometry(radius, radius, height, 48), p(0, y));
+  b.put('aoBlob', groundBlob(x, z, 2.3));
+  rim(0.075, 0.665, 0.15, 'rubber');
+  rim(0.6, 0.685, 1.04);
+  rim(0.17, 0.693, 0.04, 'chrome');
+  rim(1.1, 0.71, 0.1, 'chrome');
+  rim(1.18, 0.7, 0.08);
+  b.put('gachaGlass', new THREE.CylinderGeometry(0.67, 0.67, 1.17, 48, 1, true), p(0, 1.8));
+  for (const dx of [-0.67, 0.67]) b.put('chrome', box(0.04, 1.18, 0.08), p(dx, 1.8));
+  rim(2.4, 0.695, 0.07, 'chrome');
+  rim(2.56, 0.71, 0.28);
+  rim(2.715, 0.69, 0.03, 'rubber');
+
+  const print = (key: string, w: number, h: number, y: number, draw: (g: CanvasRenderingContext2D) => void) => {
+    const map = imageTex(draw, 768, 192);
+    mats[key] = new THREE.MeshBasicMaterial({ map });
+    b.put(key, new THREE.PlaneGeometry(w, h), p(0, y, 0.724));
+    b.put('rubber', new RoundedBoxGeometry(w + 0.045, h + 0.048, 0.21, 2, 0.02), p(0, y, 0.615));
+  };
+  print('dotsWordmark', 1, 0.25, 2.56, g => {
+    g.fillStyle = '#10191a';
+    g.fillRect(0, 0, 768, 192);
+    g.fillStyle = '#fffdf4';
+    g.font = 'bold 162px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('Dots', 384, 150);
+    for (const [i, cap] of caps.entries()) {
+      g.beginPath();
+      g.arc([72, 140, 628, 696][i], 100, 24, 0, Math.PI * 2);
+      g.fillStyle = cap.color;
+      g.fill();
+    }
+  });
+  print('dotsSamples', 1.1, 0.275, 1.17, g => {
+    g.fillStyle = '#10191a';
+    g.fillRect(0, 0, 768, 192);
+    caps.forEach((cap, i) => {
+      const u = i * 186 + 105;
+      g.fillStyle = '#e4e7e7';
+      g.beginPath();
+      g.roundRect(u - 72, 22, 144, 148, 26);
+      g.fill();
+      g.save();
+      g.translate(u - 72, 22);
+      g.scale(.72, .72);
+      drawCharm(g, cap);
+      g.restore();
+    });
+  });
+  // 크랭크와 아래쪽 캡슐 반환구
+  const disk = (key: string, r: number, depth: number, d: number) =>
+    b.put(key, new THREE.CylinderGeometry(r, r, depth, 36).rotateX(Math.PI / 2), p(0, 0.795, d));
+  disk('rubber', 0.216, 0.06, 0.68);
+  disk('chrome', 0.202, 0.074, 0.71);
+  disk('enamel', 0.177, 0.07, 0.735);
+  b.put('chrome', box(0.11, 0.173, 0.036), p(0.388, 0.795, 0.581).multiply(at(0, 0, 0, 0.59)));
+  b.put('rubber', box(0.016, 0.083, 0.012), p(0.402, 0.81, 0.602).multiply(at(0, 0, 0, 0.59)));
+  b.put('chrome', new RoundedBoxGeometry(0.335, 0.09, 0.05, 2, 0.022).rotateZ(0.32), p(0, 0.777, 0.792));
+  b.put('enamel', new RoundedBoxGeometry(0.319, 0.083, 0.076, 3, 0.025).rotateZ(0.32), p(0, 0.796, 0.844));
+  b.put('chrome', new RoundedBoxGeometry(0.55, 0.29, 0.09, 3, 0.043), p(0, 0.39, 0.674));
+  b.put('rubber', new RoundedBoxGeometry(0.485, 0.24, 0.06, 2, 0.03), p(0, 0.39, 0.738));
+  b.put('chrome', box(0.475, 0.037, 0.117), p(0, 0.275, 0.79));
+
+  const rnd = rng(185);
+  const poses: THREE.Matrix4[] = [];
+  for (let row = 0; row < 6; row++) {
+    for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) {
+      const dx = 0.198 * (j + (k % 2) * 0.5), dz = 0.172 * k + (row % 2) * 0.055;
+      if (Math.hypot(dx, dz) > 0.56 || (row === 5 && rnd() < 0.5)) continue;
+      const m = p(dx, 1.32 + row * 0.179 + rnd() * 0.012, dz);
+      poses.push(m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd() * 1.16 - 0.35, rnd() * 6, rnd() * 2.5 - 1.25))));
+    }
+  }
+  function shells(geometry: THREE.BufferGeometry, material: THREE.Material, colored: boolean) {
+    const mesh = new THREE.InstancedMesh(geometry, material, poses.length);
+    poses.forEach((m, i) => {
+      mesh.setMatrixAt(i, m);
+      if (colored) mesh.setColorAt(i, new THREE.Color(caps[i % caps.length].color));
+    });
+    mesh.name = 'capsules';
+    scene.add(mesh);
+  }
+  const sleeve = new THREE.MeshStandardMaterial({ color: '#e8ebeb', roughness: 0.55, emissive: '#77787a' });
+  const clear = new THREE.MeshStandardMaterial({ color: '#e5f6ff', opacity: 0.13, transparent: true, depthWrite: false, roughness: 0.13 });
+  shells(new THREE.SphereGeometry(0.098, 14, 10), clear, false);
+  // 투명 캡슐 속 흰 종이 상자의 가운데 창으로 색이 보인다.
+  const carton = box(0.083, 0.04, 0.076);
+  shells(carton.clone().translate(0, 0.044, 0), sleeve, false);
+  shells(carton.translate(0, -0.044, 0), sleeve, false);
+  shells(box(0.042, 0.049, 0.043), new THREE.MeshBasicMaterial(), true);
+  shells(new THREE.TorusGeometry(0.097, 0.004, 4, 14).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4c5c9' }), false);
+  return [[-0.67, 0.08], [0.67, 0.08], [0.67, 2.72], [-0.67, 2.72]]
+    .map(([u, y]) => new THREE.Vector3(u, y, 0.56).applyMatrix4(origin)) as Quad;
+}

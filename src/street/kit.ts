@@ -241,11 +241,18 @@ export function additive(map: THREE.Texture, opts: Partial<THREE.MeshBasicMateri
 }
 
 /** 잎·풀이 바람에 조금 흔들리게(높이에 비례). 인스턴스 메시와 일반 메시 모두 */
-export function sway(mat: THREE.Material, uniforms: { uTime: { value: number } }, amp = 0.05) {
+export function sway(mat: THREE.Material, uniforms: { uTime: { value: number }; uDay: { value: number }; leafTint: { value: THREE.Color } }, amp = 0.05) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = uniforms.uTime;
+    Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uDay;\nuniform vec3 leafTint;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        #ifdef USE_INSTANCING_COLOR
+          // 한낮에는 잎에 미리 구운 전구색 대신 높이와 인스턴스 위치로 명암을 낸다.
+          vec3 base = instanceMatrix[3].xyz;
+          float shade = 0.6 + 0.17 * sin(8.0 * base.x + base.z) + min(0.46, base.y * 0.14);
+          vColor.rgb = mix(vColor.rgb, leafTint * shade, uDay);
+        #endif`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>

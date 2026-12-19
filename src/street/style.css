@@ -565,3 +565,11 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .street:not(.shot)[data-mode=street] .walk-stick.held { opacity:1; }
   .night-guide:not(.st-still) .st-help { bottom:max(124px,calc(env(safe-area-inset-bottom) + 112px)); }
 }
+
+/* 마을 실루엣이 걷히기 전부터 실제 거리와 같은 시간대로 보인다. */
+.loading[data-period="낮"] { background:linear-gradient(#38699a,#9dd5e8 65%,#fff1c9); }
+.loading[data-period="아침"] { background:linear-gradient(#556a9a,#eda78e 65%,#f9cf93); }
+.loading[data-period="해 질 녘"] { background:linear-gradient(#182448,#813b5d 56%,#ff924d); }
+.loading:not([data-period="밤"]) .ld-sky i { display:none; }
+.loading:not([data-period="밤"]) .ld-moon { background:#fff3c7; box-shadow:0 0 50px #ffea98; }
+.loading:is([data-period="낮"],[data-period="아침"]) :is(.ld-mark,.ld-mark i,.ld-text) { color:#142743; text-shadow:0 1px 8px #fff6; }

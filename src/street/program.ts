@@ -6,6 +6,7 @@ import { watchedMap, watchedText } from '../room/rental';
 import { setSfx, sfxEnabled, wake } from '../room/sound';
 import { VENUES, venueById, venueOf, type VenueId } from './layout';
 import { facade, icon, identity } from './marquees';
+import { gacha } from './gacha';
 import './program.css';
 
 export type Choice = { venue: VenueId; slug?: string; walk?: boolean };
@@ -59,6 +60,7 @@ dialog.innerHTML = `<div class="st-panel">
     <div class="st-filters">
       <button type="button" data-filter="resume">이어 보기</button>
       <button type="button" data-filter="saved">${icon('bookmark')}저장</button>
+      <button type="button" class="st-dots" aria-haspopup="dialog">키캡 뽑기</button>
       <a href="/video" class="st-shop">${icon('tv')}비디오 가게</a>
     </div>
   </div>
@@ -138,7 +140,7 @@ function choose(choice: Choice) {
   }
 }
 function open(place?: VenueId) {
-  if (dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
+  if (gacha.open || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
   pending = null;
   wait.hidden = true;
   input.value = '';
@@ -180,6 +182,7 @@ visit.onclick = () => close({ venue: group as VenueId, walk: true });
 dialog.oncancel = ev => { ev.preventDefault(); close(); };
 dialog.onclick = ev => {
   const el = ev.target as Element;
+  if (el.closest('.st-dots')) return gacha.show();
   if (el === dialog || el.closest('.st-close')) return close();
   const button = el.closest('button');
   if (!button) return;
@@ -219,7 +222,7 @@ addEventListener('popstate', ev => {
 });
 
 export const program = {
-  get open() { return dialog.open || syncing; },
+  get open() { return gacha.open || dialog.open || syncing; },
   browse: open,
   useStillView() {
     panel.classList.add('st-still');

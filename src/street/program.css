@@ -171,3 +171,8 @@
 }
 .street:not([data-mode=street],[data-mode=front]) .sign-caption { display:none; }
 #sign button:is(:hover,:focus-visible) { background:#ffe09f30; }
+@media (max-width:420px) {
+  .st-filters { gap:4px; flex-wrap:wrap; }
+  .st-filters :is(button,a) { padding:0 6px; font-size:13px; }
+  .st-filters .st-icon { display:none; }
+}

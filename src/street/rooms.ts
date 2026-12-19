@@ -7,6 +7,7 @@
 // 그래서 재생 중에는 카메라가 스크린을 정면으로(기울이지 않고) 바라보며 멈춰 있고, 스크린은 화면에서 반듯한 직사각형이다.
 // 스크린 빛: 작품 화면의 평균색과 소리 크기를 받아 스크린 크기의 면광원(RectAreaLight)으로 객석에 번지게 한다.
 import * as THREE from 'three';
+import type { StreetTime } from './local-time';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { Batch, box, glowQuad, panel } from './kit';
@@ -74,6 +75,17 @@ export class Room {
   private level = 0;
   private levelWant = 0;
   private houseK = 1;
+  private entrance = new THREE.PointLight(0xffffff, 0, 7);
+  private outside = new THREE.Color();
+  private spill = 0;
+  private windowPane?: THREE.MeshBasicMaterial;
+
+  setDaylight({ day, dawn, dusk }: StreetTime) {
+    this.outside.set('#0d1834').lerp(new THREE.Color('#9dd5ff'), day).lerp(new THREE.Color('#ff9960'), dawn + dusk);
+    this.entrance.color.copy(this.outside);
+    this.spill = day * 14;
+    this.setStage(this.stageK);
+  }
   private stageK = 0;
   private curtainK = 0;
 
@@ -82,6 +94,10 @@ export class Room {
     private s: Spec,
   ) {
     this.scene = s.scene;
+    this.entrance.position.copy(s.entry.pos).y += 1.1;
+    this.scene.add(this.entrance);
+    const window = this.scene.getObjectByName('night');
+    if (window instanceof THREE.Mesh) this.windowPane = window.material;
     const { w, h, cx, cy, z } = s.S;
     this.screen = [new THREE.Vector3(cx - w / 2, cy - h / 2, z), new THREE.Vector3(cx + w / 2, cy - h / 2, z), new THREE.Vector3(cx + w / 2, cy + h / 2, z), new THREE.Vector3(cx - w / 2, cy + h / 2, z)];
     this.setHouse(1);
@@ -281,6 +297,9 @@ export class Room {
   }
   private setStage(k: number) {
     this.stageK = k;
+    // 입장 중에만 로비 빛이 들어온다. 상영 중에는 창 너머의 풍경만 낮게 남긴다.
+    this.entrance.intensity = this.spill * (1 - k);
+    this.windowPane?.color.copy(this.outside).multiplyScalar(1 - 0.85 * k * Math.min(1, this.spill));
     for (const d of this.s.stage) d.set(k);
   }
   private setCurtains(k: number) {
