@@ -17,9 +17,13 @@ export function flatGacha(street: HTMLElement) {
   street.append(machine);
   const drum = machine.querySelector('.still-drum')!;
   const rnd = rng(185);
-  for (let n = 0; n < 41; n++) {
+  for (let n = 0; n < 30; n++) {
     const ball = document.createElement('i');
-    ball.style.cssText = `left:${(n % 7) * 14 + rnd() * 5 - 3}%;bottom:${Math.floor(n / 7) * 15 + rnd() * 5 - 4}%;transform:rotate(${rnd() * 120 - 60}deg);--cap:${caps[n % 4].color}`;
+    const row = Math.floor(n / 6);
+    ball.style.left = (n % 6) * 17 + (row % 2 ? 2 : -5) + rnd() * 3 + '%';
+    ball.style.bottom = row * 21 + rnd() * 6 - 5 + '%';
+    ball.style.setProperty('--lean', rnd() * 110 - 55 + 'deg');
+    ball.style.setProperty('--charm', `url("${charmUrl(caps[n % caps.length])}")`);
     drum.append(ball);
   }
   for (const cap of caps) {

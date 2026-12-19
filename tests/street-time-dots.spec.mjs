@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { dispenseAt, ballRadius, coinContactAt, turnAt, dropAt, revealAt, finishAt } from '../src/street/dots-motion.ts';
+import { capsulePile } from '../src/street/dots-pile.ts';
 import { localDay } from '../src/street/dots-collection.ts';
 import { localTime } from '../src/street/local-time.ts';
 import { drawCap, caps } from '../src/street/keycaps.ts';
@@ -105,6 +106,26 @@ test('네 캐릭터를 한 번씩 뽑은 뒤 다음 묶음을 시작한다', { t
       for (let i = 0; i < 4; i++) counts[drawCap(counts, () => random)]++;
       expect(counts).toEqual([cycle, cycle, cycle, cycle]);
     }
+  }
+});
+
+test('통 안의 캡슐은 서로 겹치지 않고 바닥이나 다른 캡슐에 닿아 있다', { tag: '@unit' }, () => {
+  const pile = capsulePile();
+  expect(pile).toEqual(capsulePile());
+  expect(pile.length).toBeGreaterThan(80);
+  const eps = 1e-6;
+  for (const [i, p] of pile.entries()) {
+    expect(Math.hypot(p.x, p.z) + ballRadius).toBeLessThan(.67);
+    expect(p.y + ballRadius).toBeLessThan(2.365);
+    expect(p.y - ballRadius).toBeGreaterThanOrEqual(1.22 - eps);
+    let supported = p.y - ballRadius <= 1.22 + eps;
+    for (let j = 0; j < i; j++) {
+      const q = pile[j];
+      const gap = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - ballRadius * 2;
+      if (gap < -eps) throw Error(`캡슐 ${i}번과 ${j}번이 겹칩니다`);
+      if (gap < eps && p.y > q.y) supported = true;
+    }
+    expect(supported).toBe(true);
   }
 });
 
@@ -249,6 +270,8 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
   });
 
   test('한 번 눌러 코인 투입과 손잡이 회전부터 캡슐 배출과 알림까지 진행하고 원래 거리로 돌아온다', async ({ page }) => {
+    // 실제 자정을 걸쳐 실행해도 두 입력은 같은 날짜다. 날짜 전환은 아래 테스트에서 확인한다.
+    await page.clock.setFixedTime(new Date('2026-12-19T12:00:00+09:00'));
     await page.goto('/');
     await page.locator('.st-find').click();
     await page.locator('.st-dots').click();

@@ -26,7 +26,7 @@ export function paintCoin(g: CanvasRenderingContext2D) {
   g.fillText('ChatGPT', r + 1, r + 16);
   g.fillStyle = '#504c48';
   g.fillText('ChatGPT', r, r + 13);
-  // 1픽셀 단위의 고운 입자. 조명에 따라 얼룩이 움직이지 않도록 고정한다.
+  // 표면의 고운 입자는 같은 위치에 남도록 난수의 시작값을 고정한다.
   const random = rng(185);
   const pixels = g.getImageData(0, 0, coinPixels, coinPixels);
   const data = pixels.data;

@@ -75,7 +75,16 @@ main.still { background:#101021; }
   background:radial-gradient(circle at 30% 20%,white 3%,#ebf3ff44 14%,#ffffff66 62%,#a8cbe1aa 87%);
   box-shadow:0 1px 3px #130c2e88;
 }
-.still-drum i::before { content:''; position:absolute; inset:18% 24%; background:linear-gradient(white 31%,var(--cap) 32% 66%,white 67%); }
+.still-drum i { width:19%; box-shadow:inset 0 -1.5cqw 3cqw #1d345e66,0 .8cqw 2cqw #0a102c99; }
+.still-drum i::before {
+  content:''; position:absolute; inset:12% 21%; transform:rotate(var(--lean)); border-radius:.5cqw;
+  background:#f1f3fa var(--charm) center / auto 88% no-repeat;
+  box-shadow:inset 0 -1cqw #bfc7d1,0 .6cqw 1cqw #27334688;
+}
+.still-drum i::after {
+  content:''; position:absolute; inset:0; border-radius:50%;
+  background:radial-gradient(ellipse 23% 10% at 37% 18%, #fff9, transparent);
+}
 .still-samples { top:54%; display:flex; padding:3%; gap:3%; }
 .still-samples img { width:22.75%; border-radius:20%; background:#fef9f2; }
 .still-grip { width:29%; aspect-ratio:1; left:35.5%; top:69%; border-radius:50%; background:#eae7e5; box-shadow:0 0 0 1cqw #67646d,0 0 0 2cqw #262133; }

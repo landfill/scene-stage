@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Quad } from './district';
 import { at, Batch, box, groundBlob } from './kit';
-import { GACHA, rng } from './layout';
+import { GACHA } from './layout';
 import { caps, charmUrl } from './keycaps';
 import { ballRadius, type DispenseFrame } from './dots-motion';
 import { coinPixels, paintCoin } from './dots-coin';
+import { buildDrum, drumGlass } from './dots-drum';
 import { imageTex } from './textures';
 
 // 들머리 전시용 키캡. 캡슐 한 알마다 메시를 따로 그리지 않고 각 부품을 인스턴싱한다.
@@ -16,7 +17,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   const enamel = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.26, metalness: 0.12, emissive: color, emissiveIntensity: 0.22 });
   mats.enamel = enamel('#d8dfdf');
   mats.chrome = new THREE.MeshStandardMaterial({ color: '#c4cece', metalness: 0.82, roughness: 0.27, envMapIntensity: 2 });
-  mats.gachaGlass = new THREE.MeshStandardMaterial({ color: '#e4fcff', roughness: 0.06, opacity: 0.105, transparent: true, depthWrite: false });
+  mats.gachaGlass = drumGlass();
   const rim = (y: number, radius: number, height: number, key = 'enamel') =>
     b.put(key, new THREE.CylinderGeometry(radius, radius, height, 48), p(0, y));
   b.put('aoBlob', groundBlob(x, z, 2.3));
@@ -65,6 +66,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   // Use the same four small textures for the display and the moving capsule.
   // Decode off the critical path. The colour swatches remain if offline.
   // Match the album's same-origin <img> requests so the browser can reuse them.
+  const fillDrum = buildDrum(scene, origin);
   const designs = caps.map((cap, i) => {
     const image = new Image();
     const map = new THREE.Texture(image);
@@ -78,6 +80,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
       g.fill();
       g.drawImage(image, i * 186 + 21, 12, 168, 168);
       samples.needsUpdate = true;
+      fillDrum(i, image);
     };
     image.src = charmUrl(cap);
     return map;
@@ -181,34 +184,6 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
     shadow.scale.setScalar(1 + (frame.y - ballRadius) * 2);
   }
 
-  const rnd = rng(185);
-  const poses: THREE.Matrix4[] = [];
-  for (let row = 0; row < 6; row++) {
-    for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) {
-      const dx = 0.198 * (j + (k % 2) * 0.5), dz = 0.172 * k + (row % 2) * 0.055;
-      if (Math.hypot(dx, dz) > 0.56 || (row === 5 && rnd() < 0.5)) continue;
-      const m = p(dx, 1.32 + row * 0.179 + rnd() * 0.012, dz);
-      poses.push(m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd() * 1.16 - 0.35, rnd() * 6, rnd() * 2.5 - 1.25))));
-    }
-  }
-  function shells(geometry: THREE.BufferGeometry, material: THREE.Material, colored: boolean) {
-    const mesh = new THREE.InstancedMesh(geometry, material, poses.length);
-    poses.forEach((m, i) => {
-      mesh.setMatrixAt(i, m);
-      if (colored) mesh.setColorAt(i, new THREE.Color(caps[i % caps.length].color));
-    });
-    mesh.name = 'capsules';
-    scene.add(mesh);
-  }
-  const sleeve = new THREE.MeshStandardMaterial({ color: '#e8ebeb', roughness: 0.55, emissive: '#77787a' });
-  const clear = new THREE.MeshStandardMaterial({ color: '#e5f6ff', opacity: 0.13, transparent: true, depthWrite: false, roughness: 0.13 });
-  shells(new THREE.SphereGeometry(0.098, 14, 10), clear, false);
-  // 투명 캡슐 속 흰 종이 상자의 가운데 창으로 색이 보인다.
-  const carton = box(0.083, 0.04, 0.076);
-  shells(carton.clone().translate(0, 0.044, 0), sleeve, false);
-  shells(carton.translate(0, -0.044, 0), sleeve, false);
-  shells(box(0.042, 0.049, 0.043), new THREE.MeshBasicMaterial(), true);
-  shells(new THREE.TorusGeometry(0.097, 0.004, 4, 14).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4c5c9' }), false);
   const bounds = [[-0.67, 0.08], [0.67, 0.08], [0.67, 2.72], [-0.67, 2.72]]
     .map(([u, y]) => new THREE.Vector3(u, y, 0.56).applyMatrix4(origin)) as Quad;
   return { bounds, move, ball };
