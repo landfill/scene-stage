@@ -466,7 +466,7 @@ function frame(now: number) {
   }
   redraw = false;
   const clock = world.syncClock();
-  if (clock && root.dataset.localTime !== clock.display) {
+  if (clock && (root.dataset.localTime !== clock.display || root.dataset.period !== clock.label)) {
     root.dataset.localTime = clock.display;
     root.dataset.period = clock.label;
     streetHour.textContent = clock.label + ' ' + clock.display + '의';

@@ -8,7 +8,7 @@ import {
   findRoute, inspectPose, overviewPose, route, signFront, slotBlocked, walkable,
 } from '../src/street/layout.ts';
 
-test('같은 시각에서 시침·분침과 전광판을 계산하고 창에 이어 가로등이 켜진다', { tag: '@unit' }, () => {
+test('같은 시각에서 시침·분침과 전광판을 계산한다', { tag: '@unit' }, () => {
   const at = (h, m = 0, s = 0) => localTime(new Date(2026, 11, 19, h, m, s));
   for (const h of [0, 12, 24]) {
     expect(at(h).hourAngle).toBeCloseTo(0);
@@ -19,6 +19,10 @@ test('같은 시각에서 시침·분침과 전광판을 계산하고 창에 이
   expect(at(22, 30).minuteAngle).toBeCloseTo(-Math.PI);
   expect(at(23, 59, 59).display).toBe('23:59');
   expect(at(24).display).toBe('00:00');
+});
+
+test('서울의 겨울 일몰과 창문·가로등의 순서, 빛의 연속성', { tag: '@unit' }, () => {
+  const at = (h, m = 0, s = 0) => localTime(new Date(Date.UTC(2026, 11, 19, h - 9, m, s)), 'Asia/Seoul');
   expect(at(12).day).toBe(1);
   expect(at(12).lamps).toBe(0);
   expect(at(22).day).toBe(0);
@@ -26,12 +30,27 @@ test('같은 시각에서 시침·분침과 전광판을 계산하고 창에 이
   expect(at(6).day).toBeLessThan(at(7).day);
   expect(at(18).windows).toBeGreaterThan(at(18).lamps);
   expect(at(18).day).toBeGreaterThan(at(19).day);
+  expect(at(17).dusk).toBeGreaterThan(.6);
+  expect(at(17, 10).direct).toBeGreaterThan(0);
+  expect(at(17, 25).direct).toBe(0);
+  expect(at(19)).toMatchObject({ day: 0, direct: 0, dusk: 0, lamps: 1, windows: 1, label: '밤' });
   for (let m = 0; m < 1440; m++) {
     const before = at(0, m, 59), next = at(0, m + 1);
-    for (const name of ['day', 'lamps', 'dusk', 'dawn', 'windows']) {
+    for (const name of ['day', 'direct', 'lamps', 'dusk', 'dawn', 'windows']) {
       if (Math.abs(before[name] - next[name]) > 0.001) throw Error(name + ' at minute ' + m);
     }
   }
+});
+
+test('같은 현지 시각이라도 계절·반구가 다르면 해의 높이가 달라진다', { tag: '@unit' }, () => {
+  const light = (zone, time) => localTime(new Date(time), zone);
+  expect(light('Asia/Seoul', '2026-06-19T19:00:00+09:00').direct).toBeGreaterThan(.8);
+  expect(light('Australia/Sydney', '2026-12-19T19:00:00+11:00').direct).toBeGreaterThan(.8);
+  expect(light('Australia/Sydney', '2026-06-19T19:00:00+10:00').day).toBe(0);
+  expect(light('America/New_York', '2026-12-19T17:00:00-05:00').direct).toBe(0);
+  const ny = instant => light('America/New_York', instant).sun.elevation;
+  expect(Math.abs(ny('2026-03-08T01:59:59-05:00') - ny('2026-03-08T03:00:00-04:00'))).toBeLessThan(.005);
+  expect(light('Etc/Unknown', '2026-12-19T10:00:00Z').day).toBeGreaterThanOrEqual(0);
 });
 
 test('시계탑과 기계를 통과하지 않고 기계 양옆에서 광장으로 갈 수 있다', { tag: '@unit' }, () => {
@@ -168,6 +187,12 @@ test.describe('거리의 현지 시각과 뽑기', () => {
       await expect(root).toHaveAttribute('data-local-time', label, { timeout: 30_000 });
       await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2));
     };
+    if (!isMobile) {
+      await local('17:00:00', '17:00');
+      await expect(root).toHaveAttribute('data-period', '해 질 녘');
+      await local('19:00:00', '19:00');
+      await expect(root).toHaveAttribute('data-period', '밤');
+    }
     await local('23:58:59', '23:58');
     await local('23:59:00', '23:59');
     await local('24:00:00', '00:00');
@@ -182,6 +207,7 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     await page.clock.setFixedTime(new Date('2027-07-01T10:07:00Z'));
     await hidden(false);
     await expect(root).toHaveAttribute('data-local-time', isMobile ? '06:07' : '19:07', { timeout: 30_000 });
+    await expect(root).toHaveAttribute('data-period', isMobile ? '아침' : '해 질 녘');
     await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2));
   });
 });

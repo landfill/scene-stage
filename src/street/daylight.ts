@@ -37,41 +37,46 @@ export function streetLighting(
   shadow.bias = -0.00035;
   shadow.normalBias = 0.045;
   shadow.autoUpdate = false;
-  let shadowSlot = -1;
+  const shadowDirection = new THREE.Vector3();
   const color = (hex: string) => new THREE.Color(hex);
   const blue = color('#83bcf1'), haze = color('#bdcee4'), peach = color('#ffba8a');
   const horizon = color('#ffa475'), sand = color('#ead6b6'), ivory = color('#fff1d7');
   const sun = new THREE.Vector3();
-  return ({ hour, dawn, day, dusk, windows, lamps: glow }: StreetTime) => {
+  return ({ sun: position, direct, dawn, day, dusk, windows, lamps: glow }: StreetTime) => {
     const warm = dawn + dusk;
     daylight.value = day;
     lamps.value = glow;
     sky.uniforms.uDawn.value = dawn;
     sky.uniforms.uDusk.value = dusk;
-    // 동쪽의 아침 햇살부터 서쪽 노을까지. 밤에는 원래의 달빛 방향을 쓴다.
-    const orbit = THREE.MathUtils.clamp((hour - 6) / 13, 0, 1) * Math.PI;
-    sun.set(Math.cos(orbit), 0.19 + Math.sin(orbit), -0.31).normalize();
+    // Looking north from the entrance (-Z), east lies to the right (+X).
+    sun.set(position.east, position.up, -position.north);
     sky.uniforms.uSun.value.copy(sun);
-    key.position.set(-40, 70, 30).normalize().lerp(sun, Math.min(1, day * 2 + warm)).normalize().multiplyScalar(76);
-    key.color.set('#93b7ff').lerp(ivory, day).lerp(horizon, warm);
-    key.intensity = 0.52 + 2.85 * day + 0.55 * warm;
-    // 한 프레임마다 광장 전체를 다시 그리지 않는다. 새 각도의 그림자는 약 5분마다 갱신한다.
-    const slot = day === 0 ? 0 : Math.floor(hour * 12);
-    if (slot !== shadowSlot) {
-      shadowSlot = slot;
+    sky.uniforms.uDirect.value = direct;
+    // Keep the shadow frustum off the horizon. Fade into the moonlight
+    // direction only after direct sun has died away.
+    sun.y = Math.max(.12, sun.y);
+    const sunlight = THREE.MathUtils.smoothstep(position.elevation, -5, 0);
+    key.position.set(-40, 70, 30).normalize().lerp(sun.normalize(), sunlight).normalize();
+    // Roughly one degree, including changes of season and tab restoration.
+    if (shadowDirection.distanceToSquared(key.position) > .0003) {
+      shadowDirection.copy(key.position);
       shadow.needsUpdate = renderer.shadowMap.needsUpdate = true;
     }
-    ambient.color.set('#495e8d').lerp(blue, day).lerp(peach, warm * 0.62);
-    ambient.groundColor.set('#54332a').lerp(sand, day).lerp(horizon, warm * 0.64);
-    ambient.intensity = 1.65 + day * 0.95;
-    scene.fog!.color.set('#374474').lerp(haze, day).lerp(peach, warm * 0.64);
-    scene.environmentIntensity = 0.55 - 0.26 * day;
+    key.position.multiplyScalar(76);
+    key.color.set('#93b7ff').lerp(ivory, sunlight).lerp(horizon, warm * sunlight);
+    key.intensity = .22 * (1 - sunlight) + 3.37 * direct;
+    ambient.color.set('#546da0').lerp(blue, day).lerp(peach, warm * 0.45);
+    ambient.groundColor.set('#49333b').lerp(sand, day).lerp(horizon, warm * 0.48);
+    ambient.intensity = .97 + day * 1.63;
+    scene.fog!.color.set('#172653').lerp(haze, day).lerp(peach, warm * 0.6);
+    scene.environmentIntensity = .24 + .05 * day;
     bulbs(0.12 + 0.88 * glow);
     strings.material.color.copy(stringLight).multiplyScalar(0.08 + 0.92 * glow);
     pools(glow);
     shops(0.46 + 0.54 * windows);
     for (const { light, power } of lights)
       light.intensity = power * (light instanceof THREE.SpotLight ? glow : windows);
-    streaks.uniforms.uPower.value = (high ? 0.30 : 1) * glow;
+    streaks.uniforms.uPower.value = (high ? 0.28 : .86) * glow;
+    return 1.04 + .28 * day;
   };
 }
