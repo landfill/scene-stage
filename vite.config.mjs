@@ -39,6 +39,10 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         video: fileURLToPath(new URL('./video/index.html', import.meta.url)),
+        // 이 PR의 미리보기에서만 별도의 공연 검토본을 연다.
+        ...(process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'codex/179-souvenirs-render'
+          ? { souvenirs: fileURLToPath(new URL('./docs/souvenirs-179/motion/index.html', import.meta.url)) }
+          : {}),
       },
       output: { manualChunks: (id) => (id.includes('node_modules/three/') ? 'three' : undefined) },
     },
