@@ -10,6 +10,8 @@ export interface StageContext {
   reducedMotion: boolean;
   /** 거리를 CPU로 그리는 경우 작품이 2D 연출을 고를 수 있다. */
   preferCanvas2D?: boolean;
+  /** Resolves when the deck switches on the display. Preparation can run before then. */
+  screenReady?: Promise<unknown>;
   /** 준비 진행률(0…1). */
   onProgress(p: number): void;
 }

@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { Work } from '../catalog';
+import { softwareRenderer } from '../player/stage-frames';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
@@ -173,9 +174,7 @@ export class StreetWorld {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
     const gl = this.renderer.getContext();
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    const software = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+    const software = softwareRenderer(gl);
     this.autoSoftware = software && opts.quality === 'auto';
     this.high = opts.quality === 'high' || (opts.quality === 'auto' && !opts.small && !software);
     this.renderer.setPixelRatio(opts.dpr);

@@ -176,6 +176,7 @@ export class Deck {
     const inst = mod.mount(host, {
       audio: bus.ctx,
       output: bus.work,
+      screenReady: gate,
       reducedMotion: this.hooks.reduced(),
       onProgress: (p) => {
         if (token === this.token && this.state === 'loading' && this.screenReady) this.tv.osd('tl', 'TRACKING ' + '▮'.repeat(Math.round(p * 8)).padEnd(8, '▯'));

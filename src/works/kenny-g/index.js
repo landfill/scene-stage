@@ -18,6 +18,7 @@ import '@fontsource/gowun-batang/700.css';
 import '@fontsource/inter/latin-600-italic.css';
 import { createCaptions } from './captions.js';
 import { disposeScene } from '../dispose';
+import { stageFrames } from '../../player/stage-frames';
 import './style.css';
 
 /** @type {import('../../player/types').Mount} */
@@ -110,7 +111,7 @@ export const mount = (host, ctx) => {
 
   // ── 상태: cover(홀이 천천히 돈다) → play → ended ──
   let mode = 'cover', paused = false, ended = false;
-  let idleT = 0, fadeEnd = 0, lastTs = performance.now(), raf = 0;
+  let idleT = 0, fadeEnd = 0, lastTs = performance.now();
 
   async function startPlay(from = 0) {
     await ready;
@@ -139,7 +140,6 @@ export const mount = (host, ctx) => {
   }
   function frame(ts) {
     if (disposed) return;
-    raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000)); lastTs = ts;
     const hall = stages.hall;
     if (!hall && !paper) return;
@@ -207,7 +207,7 @@ export const mount = (host, ctx) => {
       pipe.render({ scene: hall.scene, camera: hall.camera }, null, 0, idleT, fade, 0);
     }
   }
-  raf = requestAnimationFrame(frame);
+  const stopFrames = stageFrames(ctx.screenReady, gl, frame);
 
   return {
     duration: END,
@@ -235,7 +235,7 @@ export const mount = (host, ctx) => {
     dispose() {
       if (disposed) return;
       disposed = true;
-      cancelAnimationFrame(raf);
+      stopFrames();
       cancelWarmup?.();
       ro.disconnect();
       rendering.cancel();
