@@ -413,9 +413,9 @@ export interface Sign {
 /** 판 크기(m)와 바닥에서 띄운 높이 */
 export const SIGN = { w: 1.55, h: 2.7, bottom: 0.32 };
 export const SIGNS: Sign[] = [
-  { id: 'entry', x: -2.75, z: 22.6, face: { x: 0.3, z: 29 }, here: '남쪽 들머리', ahead: { x: 0, z: -1 } },
+  { id: 'entry', x: -2.13, z: 21.45, face: { x: 0.3, z: 29 }, here: '남쪽 들머리', ahead: { x: 0, z: -1 } },
   // 광장 남동쪽, 길에서 들어서는 사람을 본다(조각과 88번가 피아노홀로 가는 시선 오른쪽)
-  { id: 'plaza', x: 5.0, z: -4.2, face: { x: -0.5, z: 2.0 }, here: '광장' },
+  { id: 'plaza', x: 3.23, z: -3.55, face: { x: -0.5, z: 2.0 }, here: '광장' },
   // 88번가 피아노홀 유리 로비 왼쪽 앞: 문과 포스터 벽 사이(정면에서 포스터를 가리지 않는다)
   { id: 'hall', x: -2.9, z: -24.5, face: { x: -1.3, z: -14 }, here: '88번가 피아노홀 앞', venue: 'hall', ahead: { x: 0, z: -1 } },
   // 극장 남쪽 데크 끝, 들머리에서 오는 사람을 본다
@@ -493,7 +493,7 @@ export const CABINETS = [
   { x: -8.5, z: -20.5, yaw: 0, width: 0.82, height: 1.84, venue: 'hall' as VenueId },
   // 극장 남쪽 데크 앞 가장자리: 길 한가운데와 극장 안내판(2.8, 16.6) 시선을 비우고 들머리 길 (0.3, 22) 쪽으로 돌린다.
   { x: 2.6, z: 12.5, yaw: -1.0, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
-  // 광장 동쪽 남쪽 화단 앞: 광장 안내판(5, -4.2) 왼쪽으로 시선을 비워 광장 (0, -4)과 카드룸 앞 모두에서 화면이 보인다.
+  // 광장 동쪽 남쪽 화단 앞: 광장 안내판 왼쪽으로 시선을 비워 광장 (0, -4)과 카드룸 앞 모두에서 화면이 보인다.
   { x: 12.3, z: -7.8, yaw: -1.8, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
   // 갤러리 남쪽 콘크리트 벽 앞 서쪽 인도: 문·포스터·자전거 거치대·볼라드·들머리 안내판 시선을 비우고 들머리 길 (0.3, 22)과 갤러리 앞을 향한다.
   { x: -3.4, z: 19.5, yaw: 1.92, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
@@ -509,7 +509,15 @@ export const isCabinetPath = (path: string) => {
   const clean = path.replace(/\/$/, '');
   return clean === CABINET_PATH || clean === CABINET_PLAY_PATH;
 };
+// 광장 서편 조각과 벤치 사이. 들머리 길 오른편은 가챠 앞과 뒤에 지날 틈을 남긴다.
+export const CLOCK_TOWER = { x: -6.15, z: -9.1, r: 1.47 };
+export const GACHA = { x: 1.59, z: 21.7, yaw: -0.38, r: 1.02 };
+export const GACHA_POSE = {
+  x: GACHA.x + 4.1 * Math.sin(GACHA.yaw), z: GACHA.z + 4.1 * Math.cos(GACHA.yaw),
+  yaw: GACHA.yaw, pitch: -0.074,
+};
 export const OBSTACLES: Circle[] = [
+  CLOCK_TOWER, GACHA,
   { x: SCULPTURE.x, z: SCULPTURE.z, r: SCULPTURE.plinth + 0.35 },
   { x: TREES[0].x, z: TREES[0].z, r: 2.55 },
   { x: TREES[1].x, z: TREES[1].z, r: 1.25 },
@@ -543,6 +551,8 @@ type Occluder =
   | { kind: 'post'; x: number; z: number; r: number; y1: number };
 const STAND_H = STAND.h + STAND.head + STAND.foot;
 export const OCCLUDERS: Occluder[] = [
+  { kind: 'post', x: CLOCK_TOWER.x, z: CLOCK_TOWER.z, r: 0.78, y1: 9.45 },
+  { kind: 'post', x: GACHA.x, z: GACHA.z, r: 0.71, y1: 2.73 },
   ...[...HALL_STANDS, ...BAR_STANDS].map((s) => {
     const L = Math.hypot(s.face.x, s.face.z);
     return { kind: 'board' as const, x: s.x, z: s.z, nx: s.face.x / L, nz: s.face.z / L, half: (STAND.w + 0.07) / 2, y0: STAND.bottom - 0.035, y1: STAND.bottom + STAND_H + 0.035 };
@@ -738,6 +748,10 @@ function blockedOnFoot(ax: number, az: number, bx: number, bz: number) {
 const WAYPOINTS = [
   { x: 0, z: 2 },
   { x: -0.4, z: 14 },
+  // 들머리 오른쪽 가로등과 뽑기 기계 사이의 좁은 길도 이어진다.
+  { x: 3.08, z: GACHA.z + 1.35 },
+  { x: 3.08, z: GACHA.z - 1.35 },
+  { x: 1.15, z: GACHA.z - 2.1 },
   { x: -8.65, z: -5.25 }, // 광장 서쪽 나무의 열린 쪽
   { x: -6.8, z: -11 },
   { x: 6.8, z: -11 },
@@ -747,7 +761,7 @@ const WAYPOINTS = [
   { x: 11.5, z: -12 },
   { x: -11.5, z: -12 },
 ];
-/** a에서 b까지 갈 나(카메라)의 길(꺾는 점 목록, b 포함). 곧게 못 가면 거쳐 갈 점을 한두 개 고르고, 그래도 없으면 곧게 간다 */
+/** a에서 b까지 갈 나(카메라)의 길(꺾는 점 목록, b 포함). 곧게 못 가면 가까운 경유지를 한두 개 고르고, 여의치 않으면 보행자 길 찾기를 쓴다 */
 export function route(ax: number, az: number, bx: number, bz: number) {
   if (!blocked(ax, az, bx, bz)) return [{ x: bx, z: bz }];
   const d = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
@@ -767,7 +781,7 @@ export function route(ax: number, az: number, bx: number, bz: number) {
       const l = d(a, w) + d(w, w2) + d(w2, b);
       if (l < len) [best, len] = [[w, w2, b], l];
     }
-  return best ?? [b];
+  return best ?? findRoute(ax, az, bx, bz) ?? [b];
 }
 /** 거쳐 갈 점끼리 걸어서 곧게 갈 수 있는가(한 번만 잰다) */
 let links: boolean[][] | null = null;

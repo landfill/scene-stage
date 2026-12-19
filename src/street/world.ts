@@ -9,6 +9,10 @@ import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
 import { buildCabinet, finishCabinets } from './cabinet';
+import { localTime, type StreetTime } from './local-time';
+import { buildGacha } from './gacha-machine';
+import { buildClocks } from './clocks';
+import { streetLighting } from './daylight';
 import { CABINETS } from './layout';
 import { Mirror, wetGround, lightStreaks, type WetUniforms } from './wet';
 import { buildRoom, type Room } from './rooms';
@@ -57,8 +61,22 @@ export class StreetWorld {
   private composer!: EffectComposer;
   private bloom!: UnrealBloomPass;
   private time = { value: 0 };
+  private lastSecond = -1;
+  private daylight!: (time: StreetTime) => void;
+  private roomMats!: Record<string, THREE.Material>;
+
+  syncClock() {
+    const second = Math.floor(Date.now() / 1000);
+    if (second === this.lastSecond) return;
+    this.lastSecond = second;
+    const time = localTime(new Date(second * 1000));
+    this.daylight(time);
+    this.room?.setDaylight(time);
+    return time;
+  }
   private district!: DistrictOut;
   cabinet!: Quad[];
+  gacha!: ReturnType<typeof buildGacha>;
   /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
   private dirs: Directory[] = [];
   /** 안내판마다 판에 적힌 것(지금 여기, 건물 줄, 작은 지도): 휴대폰에서 크게 펼친 안내판이 같은 글을 쓴다 */
@@ -294,6 +312,8 @@ export class StreetWorld {
       wash: additive(TX.wash()),
       down: additive(TX.downWash()),
     });
+    this.roomMats = { ...mats };
+    for (const name of ['lamp', 'lampHot', 'pool', 'haze', 'wash', 'down']) this.roomMats[name] = mats[name].clone();
     // 젖은 포장: 같은 물웅덩이 지도와 거울을 포장·조각 둘레 동심원 포장이 나눠 쓴다
     const wet: WetUniforms = { tWet: { value: TX.puddles(this.high ? 512 : 256) }, tMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirror: { value: 0 } };
     wetGround(mats.pavers as THREE.MeshStandardMaterial, wet);
@@ -492,19 +512,25 @@ export class StreetWorld {
       list,
       this.high,
     );
-    this.scene.add(lightStreaks(this.district.highlights, wet.tWet.value, pbr.pavers.normalMap, this.high));
+    const streaks = lightStreaks(this.district.highlights, wet.tWet.value, pbr.pavers.normalMap, this.high);
+    this.scene.add(streaks);
     this.syncWatchedMarks();
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
-    // 가로등 그림자: 움직이지 않는 것들이라 짓고 나서 한 번만 그린다(높음에서만)
-    if (this.high) {
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.shadowMap.autoUpdate = false;
+    const clocks = buildClocks(batch, this.scene, mats);
+    this.gacha = buildGacha(batch, this.scene, mats);
+    // 가로등의 그림자 지도는 한 번만 만들고 해의 그림자만 시각에 맞춰 갱신한다.
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    for (const spot of this.district.shadowLights) {
+      spot.shadow.autoUpdate = false;
+      spot.shadow.needsUpdate = true;
     }
     progress(0.82);
     await nextFrame();
-    const ups = buildNature(batch, this.scene, this.district.plantLights, this.time, this.high ? 1 : 0.6);
+    const day = { value: 0 }, lamps = { value: 1 };
+    buildNature(batch, this.scene, this.district.plantLights, this.time, day, this.high ? 1 : 0.6);
     // 언덕 길 첫 볼라드의 발광면과 바닥 빛을 함께 끌 수 있게 따로 묶는다.
     Object.assign(mats, { hillLampHot: mats.lampHot, hillPool: mats.pool });
     const visibility = this.speechVisibility;
@@ -520,12 +546,12 @@ export class StreetWorld {
     perf.end('district');
     const flat = new Set(['pavers', 'ring', 'pool', 'hillPool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
     perf.start('shadow');
-    if (this.high) {
+    {
       // 그림자를 받는 것과 드리우는 것: 빛 무늬·그림자 판·유리·하늘은 빼고
       const noCast = new Set([...flat, 'wash', 'down', 'streak', 'glass', 'lamp', 'lampHot', 'hillLampHot']);
       this.scene.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!m.isMesh || o.name === 'terrain' || o.name === 'crowns') return;
+        if (!m.isMesh || o.name === 'terrain' || o.name === 'crowns' || o.name === 'capsules') return;
         const mat = m.material as THREE.Material;
         if (mat instanceof THREE.ShaderMaterial) return;
         m.receiveShadow = mat instanceof THREE.MeshStandardMaterial;
@@ -547,18 +573,17 @@ export class StreetWorld {
     }
     perf.end('npc-build');
     perf.start('postfx');
-    const sky = buildSky(this.scene, wet.tWet.value);
-    this.points.push(sky.stars, buildHalos(this.scene, this.district.highlights));
+    const sky = buildSky(this.scene, wet.tWet.value, day);
+    this.points.push(sky.stars, buildHalos(this.scene, this.district.highlights, lamps));
     this.points.push(buildMotes(this.scene, this.time));
     progress(0.92);
     await nextFrame();
 
-    // 빛: 남빛 하늘과 땅의 반사, 옅은 달빛
-    this.scene.add(new THREE.HemisphereLight('#495e8d', '#54332a', 1.65));
-    const moon = new THREE.DirectionalLight('#93b7ff', 0.52);
-    moon.position.set(-40, 70, 30);
-    this.scene.add(moon);
-    void ups;
+    const lighting = streetLighting(this.scene, this.renderer, this.high, mats, sky.sky, streaks.material, lamps, day);
+    this.daylight = time => {
+      lighting(time);
+      clocks(time);
+    };
     for (const s of specs) this.posterGlow.set(s.work.slug, { cur: 0, hover: 0, sel: 0 });
     for (const v of VENUES) this.doorState.set(v.id, { cur: 0, open: 0, hover: 0, glow: 0 });
     // 바닥 커서: 누르면 걸어갈 자리
@@ -935,7 +960,7 @@ export class StreetWorld {
       this.exitTex ??= exitSign();
       const others = this.specs.filter((s) => s.venue === id && s.work.slug !== slug).map((s) => this.coverOf.get(s.work.slug)!).filter(Boolean);
       const built = buildRoom(id, {
-        mats: this.mats,
+        mats: this.roomMats,
         env: this.scene.environment,
         exit: this.exitTex,
         label: this.district.posters.get(slug)?.label.material.map ?? null,
@@ -947,6 +972,7 @@ export class StreetWorld {
       this.rooms.set(key, room);
     }
     this.room = room;
+    room.setDaylight(localTime());
     room.resize(this.camera.aspect);
     this.renderPass.scene = room.scene;
     this.renderPass.camera = room.camera;
@@ -958,10 +984,12 @@ export class StreetWorld {
   }
   leaveRoom(endedSlug?: string) {
     this.room = null;
+    // 방을 그리는 사이에 해의 위치가 바뀌었으면 첫 거리 프레임에서 그림자를 갱신한다.
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderPass.scene = this.scene;
     this.renderPass.camera = this.camera;
     this.clearAfterglow();
-    const pool = this.mats.pool as THREE.MeshBasicMaterial;
+    const pool = this.roomMats.pool as THREE.MeshBasicMaterial;
     const start = performance.now() / 1000;
     this.afterglow = memoryLamp(endedSlug, this.motion, this.scene, this.district, pool, start)
       ?? recitalAfterglow(endedSlug, this.motion, this.scene, this.district, pool, start);

@@ -131,6 +131,14 @@ function motor(b: Bus, at: number, dur: number, from: number, to: number, gain: 
 
 // ── 효과음 ─────────────────────────────────────────────────
 export const sfx = {
+  /** 손잡이 톱니와 플라스틱 캡슐이 보도에 닿는 소리 */
+  capsule(strength: number) {
+    const b = ready();
+    if (!b) return;
+    const t = b.ctx.currentTime;
+    burst(b, t, .04, 2400, 3, .48 * strength);
+    thump(b, t, 325, .085, .34 * strength);
+  },
   /** 데크 버튼 */
   click() {
     const b = ready();

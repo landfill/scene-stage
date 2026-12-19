@@ -6,7 +6,8 @@
 import { clock, escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
-import { BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { gacha } from './gacha';
+import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
 import { ScenePicker } from './scene-picker';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
@@ -68,7 +69,7 @@ const watchedNote = (slug: string) => {
 document.querySelector('#app')!.innerHTML = `
 <main class="street" id="street" tabindex="-1" data-mode="loading" data-render="off" inert aria-labelledby="street-title" aria-describedby="street-desc">
   <h1 class="sr" id="street-title">아트스트리트 — 피아노홀·재즈바·극장·카드룸·갤러리</h1>
-  <p class="sr" id="street-desc">다섯 거리가 만나는 밤의 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다. 건물 앞에서는 대괄호 키나 이전·다음 작품 버튼으로 다른 작품을 고릅니다.</p>
+  <p class="sr" id="street-desc">다섯 거리가 만나는 <span id="street-hour"></span> 광장입니다. 안내판에서 ${VENUES.map((v) => v.name).join(', ')} 또는 작품을 고르면 그 건물 앞으로 걸어갑니다. 끌어서 둘러보고, 방향키로 걷고 돕니다. 건물 앞에서는 대괄호 키나 이전·다음 작품 버튼으로 다른 작품을 고릅니다.</p>
   <!-- 멀리 보이는 건물 정면 버튼은 안내판보다 먼저 둔다: 화면에서 겹치면 가까이 선 안내판의 줄이 위에 온다
        (톱니 지붕 12번가 재즈바 정면이 들머리 안내판 뒤에 겹쳐, 작품 줄을 눌러도 정면 버튼이 받았다) -->
   <div class="spots" id="venues">
@@ -92,6 +93,7 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
+  <div class="spots"><button class="spot" id="dots-machine" aria-label="닷츠 키캡 뽑기" title="한 번 눌러 키캡 뽑기" hidden></button></div>
   <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
   <aside class="sign-caption" hidden aria-hidden="true"></aside>
   <section class="front" id="front" aria-labelledby="front-title">
@@ -138,6 +140,8 @@ document.querySelector('#app')!.innerHTML = `
 <section class="arcade" id="arcade" role="dialog" aria-modal="true" aria-label="StepChase" tabindex="-1" hidden></section>`;
 
 const root = $('#street');
+const machine = $<HTMLButtonElement>('#dots-machine');
+let dotsClose = 0;
 const cabinets = [...document.querySelectorAll<HTMLButtonElement>('.cabinet')];
 const arcade = $('#arcade');
 // 거리와 감상실 층은 스크롤되지 않는다: 화면 밖에 걸친 버튼에 초점이 가거나 눌릴 때 브라우저가 층을 밀면
@@ -278,11 +282,12 @@ let at: Venue | null = null; // 지금 서 있는 건물 앞
 let chosen: Work | null = null; // 고른 포스터
 /** 장면 시각 링크(/works/{slug}/play?t=95)로 들어왔을 때: 그 작품에 처음 들어갈 때 이 시각부터 튼다(#123) */
 let sceneLink: { slug: string; t: number } | null = null;
+// 들머리 안내판과 뽑기 기계 사이로 광장을 본다. 좁은 화면은 한 걸음 뒤에서 둘을 담는다.
 const startPose = () => {
-  // 차양 아래에서 극장과 공연장을 함께 본다. 좁은 화면은 왼쪽으로 한 걸음 옮겨 안내판까지 담는다.
-  return innerWidth / innerHeight <= 0.8
-    ? { x: -0.95, z: 16.4, yaw: 0.026, pitch: 0.06 }
-    : { x: 0.25, z: 16.4, yaw: 0, pitch: 0.09 };
+  const aspect = innerWidth / innerHeight;
+  if (aspect < 0.8) return { ...START, x: -0.27, z: 30.6 };
+  if (aspect < 1.25) return { ...START, x: -0.08, z: 28.6 };
+  return { ...START, x: 0.06, z: 27.1 };
 };
 
 // ── 시작 ─────────────────────────────────────────────────────
@@ -375,7 +380,7 @@ async function boot() {
   root.inert = false;
   root.dataset.mode = mode;
   root.dataset.ready = '1';
-  if (!document.hidden) start();
+  if (!document.hidden) startRendering();
   program.mode(mode);
   if (atCabinet || speechKind || forcedGhost) program.compact();
   program.ready(openChoice, skipTravel, () => { sound.wake(); sound.toggle(); });
@@ -393,7 +398,11 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
       ? { x: 2, z: -16.7, yaw: yawToward(-17.8, 4.7), pitch: 0.015 }
       : { x: -7.8, z: -14.8, yaw: yawToward(-8, 2.8), pitch: 0.015 },
   'jazz-list': BAR_BOARD_POSE,
-  entry: { x: START.x, z: START.z, yaw: 0, pitch: 0.02 },
+  entry: startPose(),
+  dots: GACHA_POSE,
+  clocks: { x: -0.42, z: 5.1, yaw: 0.01, pitch: 0.173 },
+  tower: { x: -2.4, z: -0.7, yaw: yawToward(-3.75, -8.4), pitch: 0.26 },
+  board: { x: 0.64, z: 0.3, yaw: yawToward(2.59, -3.85), pitch: 0.18 },
   road: { x: 0.2, z: 15, yaw: 0, pitch: 0.03 },
   plaza: { x: 0, z: -2, yaw: 0, pitch: 0.07 },
   'cabinet-plaza': { x: -5.6, z: -12.7, yaw: 2.20, pitch: 0.0 },
@@ -431,10 +440,10 @@ const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }
 // ── 그리기 ───────────────────────────────────────────────────
 let raf = 0;
 let last = 0;
-function start() {
-  if (raf || mode === 'venue' || mode === 'arcade') return;
+function startRendering() {
+  if (raf || (mode === 'venue' && !world.inRoom) || mode === 'arcade') return;
   last = performance.now();
-  root.dataset.render = 'on';
+  root.dataset.render = world.inRoom ? 'room' : 'on';
   const step = (now: number) => {
     raf = requestAnimationFrame(step);
     frame(now);
@@ -447,15 +456,22 @@ function stop() {
   raf = 0;
   root.dataset.render = 'off';
 }
-document.addEventListener('visibilitychange', () => (document.hidden ? stop() : ((mode !== 'venue' || world?.inRoom) && mode !== 'loading' && start())));
+document.addEventListener('visibilitychange', () => (document.hidden ? stop() : ((mode !== 'venue' || world?.inRoom) && mode !== 'loading' && startRendering())));
 
 let redraw = false;
+const streetHour = $('#street-hour');
 function frame(now: number) {
   if (mode === 'arcade' || ((program.open || !sheet.hidden) && root.dataset.ready && !redraw)) {
     last = now;
     return;
   }
   redraw = false;
+  const clock = world.syncClock();
+  if (clock && root.dataset.localTime !== clock.display) {
+    root.dataset.localTime = clock.display;
+    root.dataset.period = clock.label;
+    streetHour.textContent = clock.label + ' ' + clock.display + '의';
+  }
   // rAF 시각은 그 프레임이 시작한 때라, 무거운 첫 프레임(셰이더 미리 컴파일) 뒤에 오면 앞서 잰 시각보다 이를 수 있다.
   // 음수를 그대로 두면 걷는 사람이 한 프레임에 몇 초 거꾸로 걸어 건물 앞 시야 안으로 들어선다(#125)
   const raw = Math.max(0, (now - last) / 1000) || 0;
@@ -481,7 +497,16 @@ function frame(now: number) {
   const cam = world.camera;
   const bob = reduced() ? 0 : Math.sin(rig.stride * 2) * 0.028 * Math.min(1, rig.bob);
   cam.position.set(rig.x, EYE + bob, rig.z);
-  cam.rotation.set(rig.pitch, rig.yaw, 0, 'YXZ');
+  // 손잡이와 바닥이 함께 보이는 높이로 다가간다. 걷던 자리와 방향은 바꾸지 않는다.
+  if (dotsClose) {
+    const width = 2 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect;
+    const distance = Math.min(4.1, Math.max(2.8, .85 + 1.48 / width));
+    const push = (4.1 - distance) * dotsClose;
+    cam.position.x -= Math.sin(GACHA.yaw) * push;
+    cam.position.z -= Math.cos(GACHA.yaw) * push;
+    cam.position.y -= .69 * dotsClose;
+  }
+  cam.rotation.set(rig.pitch - .115 * dotsClose, rig.yaw, 0, 'YXZ');
   // 렌즈 시프트: 벽이 화면과 나란해 세로선이 모이지 않는다(포스터가 사다리꼴로 찍히지 않는다)
   const liftGoal = mode === 'front' ? rig.liftTo : mode === 'travel' && travel ? (travel.to.lift ?? 0) : 0;
   rig.lift += (liftGoal - rig.lift) * Math.min(1, dt * 4);
@@ -502,7 +527,7 @@ function frame(now: number) {
   place();
   if (speech && now >= speechStart) {
     const walkingStreet = mode === 'street' || (mode === 'travel' && travel?.free);
-    if (walkingStreet && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
+    if (walkingStreet && !gacha.busy && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
     else speech.clear(now / 1000);
     world.holdSpeaker(speech.speaker);
   }
@@ -663,7 +688,8 @@ addEventListener('keydown', (ev) => {
   }
   if ((k === 'Escape' || k === 'Backspace') && (mode === 'front' || mode === 'travel')) {
     ev.preventDefault();
-    leaveFront(true);
+    if (travel && !at) cancelTravel();
+    else leaveFront(true);
   }
 });
 addEventListener('keyup', (ev) => keys.delete(walkKey(ev)));
@@ -988,6 +1014,10 @@ function selectAt(v: Venue, w: Work | null) {
 function openChoice(choice: Choice) {
   if (mode !== 'street' && mode !== 'front') return;
   stopWalking();
+  if (choice === 'dots') {
+    if (at) leaveFront(false);
+    return approachDots(false);
+  }
   if (choice.walk) return pick(choice.venue);
   if (choice.slug === 'stepchase') {
     activeCabinet = at?.id ?? 'cinema';
@@ -1349,6 +1379,7 @@ function enter() {
     }
     const r = world.enterRoom(v.id, w.slug);
     if (!r) return staged();
+    if (!document.hidden) startRendering();
     root.dataset.render = 'room';
     r.resize(innerWidth / innerHeight);
     roomFrame(performance.now(), 0);
@@ -1457,7 +1488,7 @@ function leaveVenue(destination: 'street' | 'front' | 'history') {
     setMode('front');
   }
   outside = null;
-  start();
+  startRendering();
   requestAnimationFrame(() => curtain.classList.remove('on'));
   if (destination === 'front' && history.state?.street === 'venue') {
     if (switched && at && chosen) venueBackUrl = frontUrl(at, chosen);
@@ -1523,6 +1554,39 @@ addEventListener('popstate', () => {
 addEventListener('popstate', streetPageChanged);
 
 // ── 거리의 오락기 ────────────────────────────────────────────
+function approachDots(draw: boolean) {
+  if (root.inert || mode !== 'street' || program.open || gacha.busy) return;
+  stopWalking();
+  program.compact();
+  const arrive = () => {
+    setMode('street');
+    stopWalking();
+    redraw = true;
+    machine.hidden = false;
+    if (!draw) {
+      machine.focus({ preventScroll: true });
+      announce('닷츠 기계에 도착했어요. 기계를 누르면 키캡을 뽑아요.');
+      return;
+    }
+    void gacha.play(root, {
+      move(frame, index) {
+        dotsClose = frame.close;
+        world.gacha.move(frame, index);
+      },
+      origin() {
+        const ball = world.gacha.ball;
+        const v = ball.getWorldPosition(ball.position.clone()).project(world.camera);
+        return { x: (1 + v.x) * innerWidth / 2, y: (1 - v.y) * innerHeight / 2 };
+      },
+    });
+  };
+  if (Math.hypot(rig.x - GACHA_POSE.x, rig.z - GACHA_POSE.z) < .15) {
+    standAt(GACHA_POSE);
+    arrive();
+  } else goTo(GACHA_POSE, arrive, draw);
+}
+machine.onclick = () => { if (!machine.hidden) approachDots(true); };
+
 let arcadeSession: AbortController | null = null;
 let activeCabinet: VenueId = 'bar';
 let stepChase: ReturnType<typeof import('../games/stepchase').mountStepChase> | null = null;
@@ -1586,7 +1650,7 @@ function leaveArcade(fromHistory = false, home = false) {
     setMode(at ? 'front' : 'street');
     program.compact();
   }
-  if (!document.hidden) start();
+  if (!document.hidden) startRendering();
   frame(performance.now());
   if (home) return;
   if (at) focusSelection();
@@ -1662,6 +1726,9 @@ function place() {
       && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) > 0.45;
     putQuad(button, visible ? world.cabinet[i] : null);
   });
+  const dx = rig.x - GACHA.x, dz = rig.z - GACHA.z;
+  const facingDots = dx * Math.sin(GACHA.yaw) + dz * Math.cos(GACHA.yaw);
+  putQuad(machine, mode === 'street' && !params.has('shot') && facingDots > 0.62 && Math.hypot(dx, dz) < 10 ? world.gacha.bounds : null);
   // 안내판: 가까이 마주 선 판 하나에만 버튼을 겹친다(모든 판의 줄 짜임이 같다)
   signAt = live ? pickSign() : -1;
   world.setActiveSign(signAt);

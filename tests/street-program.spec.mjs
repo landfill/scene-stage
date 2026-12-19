@@ -69,6 +69,7 @@ test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 �
 test('나가기 한 번으로 입장한 자리에 서서 곧바로 걷고 돌 수 있다', async ({ page, isMobile }) => {
   test.setTimeout(240_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 18));
   await firstVisit(page);
   await page.locator('.st-find').click();
   await page.locator('.st-dock [data-place=gallery]').click();
@@ -78,10 +79,14 @@ test('나가기 한 번으로 입장한 자리에 서서 곧바로 걷고 돌 �
   await expect(page.locator('#venue')).toHaveAttribute('data-phase', 'playing', { timeout: 180_000 });
   await expect(page).toHaveURL(/\/works\/parting-stone\/play/);
   await expect(page.locator('#night-guide')).toBeHidden();
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 22, 17));
+  await expect(page.locator('#venue')).toHaveAttribute('data-phase', 'playing');
   await page.keyboard.press('Escape');
   await expect(page.locator('#back')).toBeVisible({ timeout: 25_000 });
   await expect(page).toHaveURL(/\/works\/parting-stone$/);
   const root = page.locator('#street');
+  await expect(root).toHaveAttribute('data-local-time', '22:17', { timeout: 25_000 });
+  await expect(root).toHaveAttribute('data-period', '밤');
   const before = await streetPose(page);
   await page.locator('#enter').click({ timeout: 60_000 });
   await page.locator('.v-exit').click({ timeout: 60_000 });

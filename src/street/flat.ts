@@ -4,6 +4,7 @@ import { works, clock, type Work } from '../catalog';
 import { HOLDEM } from '../games/holdem/meta';
 import { parseSceneTime, sceneStart, resumeAt } from '../player/resume';
 import { wake } from '../room/sound';
+import { flatGacha } from './flat-gacha';
 import { photoWalk } from './flat-walk';
 import { CABINET_PATH, CABINET_PLAY_PATH, isCabinetPath, readPlace, placeUrl, venueById, venueOf, type Venue } from './layout';
 import { loading } from './loading';
@@ -39,6 +40,7 @@ const scene = street.querySelector<HTMLElement>('.still-scene')!;
 const arcade = app.querySelector<HTMLElement>('#arcade')!;
 const enter = front.querySelector<HTMLButtonElement>('#enter')!;
 const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const machine = flatGacha(street);
 const { show, sound } = photoWalk(scene, outside, inspect, reduced);
 const room = new VenueRoom(app.querySelector('#venue')!, {
   reduced, onExit: destination => destination === 'street' ? exitToStreet() : exit(),
@@ -75,6 +77,7 @@ function position(v: Venue | null, mode: 'street' | 'front', direction = 0) {
     program.compact();
   } else delete street.dataset.at;
   street.dataset.mode = mode;
+  machine.hidden = !!v || mode !== 'street';
   street.inert = false;
   front.hidden = mode !== 'front';
   scene.inert = mode !== 'street';
@@ -114,6 +117,7 @@ function play() {
   inside = true;
   street.inert = true;
   street.dataset.mode = mode;
+  machine.hidden = true;
   program.mode(mode);
   if (stairs) {
     const bus = wake();
@@ -162,6 +166,15 @@ function inspect(v: Venue, slug?: string) {
 }
 function choose(c: Choice) {
   if (inside) return;
+  if (c === 'dots') {
+    if (!front.hidden) {
+      history.replaceState({}, '', '/');
+      streetPageChanged();
+    }
+    outside(null);
+    machine.focus({ preventScroll: true });
+    return;
+  }
   const v = venueById(c.venue)!;
   if (c.walk) {
     sound.wake();

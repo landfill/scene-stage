@@ -120,9 +120,9 @@ function tree(b: Batch, cards: Card[], x: number, z: number, size: number, seed:
   }
 }
 
-function cardMesh(tex: THREE.Texture, cards: Card[], uTime: { value: number }, amp: number, size = 1) {
+function cardMesh(tex: THREE.Texture, cards: Card[], uTime: { value: number }, uDay: { value: number }, tint: string, amp: number, size = 1) {
   const g = new THREE.PlaneGeometry(size, size);
-  const mat = sway(new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: true }), { uTime }, amp);
+  const mat = sway(new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: true }), { uTime, uDay, leafTint: { value: new THREE.Color(tint) } }, amp);
   const mesh = new THREE.InstancedMesh(g, mat, cards.length);
   cards.forEach((c, i) => {
     mesh.setMatrixAt(i, c.m);
@@ -134,11 +134,11 @@ function cardMesh(tex: THREE.Texture, cards: Card[], uTime: { value: number }, a
   return mesh;
 }
 
-export function buildNature(b: Batch, scene: THREE.Scene, lights: Light[], uTime: { value: number }, dense: number) {
+export function buildNature(b: Batch, scene: THREE.Scene, lights: Light[], uTime: { value: number }, uDay: { value: number }, dense: number) {
   // 나무
   const leaves: Card[] = [];
   for (const t of TREES) tree(b, leaves, t.x, t.z, t.size, t.seed);
-  scene.add(cardMesh(leafCard(5, 256, 'tree'), leaves, uTime, 0.06));
+  scene.add(cardMesh(leafCard(5, 256, 'tree'), leaves, uTime, uDay, '#94b954', 0.06));
   // 화단: 떨기나무, 수국, 억새
   const r = rng(77);
   const shrubs: Card[] = [],
@@ -189,19 +189,16 @@ export function buildNature(b: Batch, scene: THREE.Scene, lights: Light[], uTime
       }
     }
   }
-  if (shrubs.length) scene.add(cardMesh(leafCard(9, 256, 'shrub'), shrubs, uTime, 0.03));
-  if (flowers.length) scene.add(cardMesh(flowerCard(13), flowers, uTime, 0.02));
-  if (grass.length) scene.add(cardMesh(grassCard(17), grass, uTime, 0.08));
+  if (shrubs.length) scene.add(cardMesh(leafCard(9, 256, 'shrub'), shrubs, uTime, uDay, '#76a551', 0.03));
+  if (flowers.length) scene.add(cardMesh(flowerCard(13), flowers, uTime, uDay, '#fff0ff', 0.02));
+  if (grass.length) scene.add(cardMesh(grassCard(17), grass, uTime, uDay, '#dade97', 0.08));
   // 큰 나무와 둘째 나무를 아래에서 비추는 실제 빛(줄기·가지에 닿는다)
-  const ups: THREE.Light[] = [];
   for (const t of TREES.slice(0, 2)) {
     const s = new THREE.SpotLight('#ffd08a', 80 * t.size, 12 * t.size, 0.7, 0.8, 1.6);
     s.position.set(t.x + 0.9, 0.3, t.z + 0.9);
     s.target.position.set(t.x, 5 * t.size, t.z);
     scene.add(s, s.target);
-    ups.push(s);
   }
-  return ups;
 }
 
 // ── 언덕: 땅, 숲의 우듬지, 먼 능선 ───────────────────────────
@@ -282,14 +279,14 @@ export function buildHills(scene: THREE.Scene, dense: number) {
 }
 
 // ── 하늘 ─────────────────────────────────────────────────────
-export function buildSky(scene: THREE.Scene, noise: THREE.Texture) {
+export function buildSky(scene: THREE.Scene, noise: THREE.Texture, uDay: { value: number }) {
   buildSkyline(scene);
   const g = new THREE.SphereGeometry(900, 48, 24);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { tNoise: { value: noise } },
+    uniforms: { tNoise: { value: noise }, uDay, uDawn: { value: 0 }, uDusk: { value: 0 }, uSun: { value: new THREE.Vector3() } },
     vertexShader: `varying vec3 vDir;
       void main(){
         vDir = position;
@@ -297,6 +294,8 @@ export function buildSky(scene: THREE.Scene, noise: THREE.Texture) {
       }`,
     fragmentShader: `varying vec3 vDir;
       uniform sampler2D tNoise;
+      uniform float uDay, uDawn, uDusk;
+      uniform vec3 uSun;
       void main(){
         vec3 dir = normalize(vDir);
         float h = max(0.0, dir.y);
@@ -316,6 +315,18 @@ export function buildSky(scene: THREE.Scene, noise: THREE.Texture) {
         float halo = 0.064 / (1.0 + 69.0 * d * d) + 0.46 / (1.0 + 1500.0 * d * d);
         float disk = 1.0 - smoothstep(0.020, 0.022, d);
         c += (vec3(0.67, 0.85, 1.0) * halo + vec3(1.5, 1.51, 1.46) * disk) * (1.0 - cloud * 0.47);
+        // 같은 구름의 윗면에는 흰 빛, 낮은 해 쪽에는 따뜻한 옆빛이 돈다.
+        float sd = length(dir - uSun);
+        float altitude = smoothstep(0.05, 0.85, h);
+        vec3 noon = mix(vec3(0.64,0.95,1.32), vec3(0.064,0.275,0.74), altitude);
+        noon = mix(noon, vec3(1.28,1.28,1.23), 0.59 * cloud);
+        vec3 rose = mix(vec3(1.18,0.54,0.26), vec3(0.055,0.14,0.39), smoothstep(0.10,0.69,h));
+        rose += vec3(1.05,0.29,0.09) * (0.42 + cloud) / (1.0 + 4.0 * sd * sd);
+        c = mix(c, noon, uDay);
+        c = mix(c, rose * vec3(0.88,1.03,1.15), uDawn);
+        c = mix(c, rose * vec3(1.1,0.75,0.8), uDusk);
+        c += vec3(1.7,1.28,0.8) * uDay * (0.15 / (0.05 + 11.0 * sd * sd)
+          + 5.0 * (1.0 - smoothstep(0.026,0.030,sd))) * (1.0 - 0.6 * cloud);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -341,14 +352,14 @@ export function buildSky(scene: THREE.Scene, noise: THREE.Texture) {
     depthWrite: false,
     fog: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uPix: { value: 1 } },
-    vertexShader: `attribute float size; uniform float uPix; varying float vA; void main(){ vA = min(1.0, size * 0.5); gl_PointSize = size * uPix; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    uniforms: { uPix: { value: 1 }, uDay },
+    vertexShader: `attribute float size; uniform float uPix, uDay; varying float vA; void main(){ vA = (1.0 - smoothstep(0.0, 0.5, uDay)) * min(1.0, size * 0.5); gl_PointSize = size * uPix; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.85, 0.9, 1.0) * vA * smoothstep(0.5, 0.0, d), 1.0); }`,
   });
   const stars = new THREE.Points(sg, sm);
   stars.renderOrder = -9;
   scene.add(stars);
-  return { stars: sm };
+  return { sky: m, stars: sm };
 }
 
 // ── 불빛 둘레를 떠도는 작은 빛(반딧불·먼지) ───────────────────
@@ -387,7 +398,7 @@ export function buildMotes(scene: THREE.Scene, uTime: { value: number }) {
 }
 
 // 작은 전구는 블룸의 축소 샘플 사이에서 밝기가 튀기 쉽다. 같은 등 위치에 원형 후광을 한 번에 그린다.
-export function buildHalos(scene: THREE.Scene, lights: StreetLight[]) {
+export function buildHalos(scene: THREE.Scene, lights: StreetLight[], uLamps: { value: number }) {
   const positions: number[] = [], colors: number[] = [], sizes: number[] = [];
   for (const { position, color, halo } of lights) {
     if (halo <= 0) continue;
@@ -401,16 +412,16 @@ export function buildHalos(scene: THREE.Scene, lights: StreetLight[]) {
   geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uHeight: { value: 1 } },
+    uniforms: { uHeight: { value: 1 }, uLamps },
     vertexShader: `attribute float size;
       attribute vec3 tint;
-      uniform float uHeight;
+      uniform float uHeight, uLamps;
       varying vec3 light;
       void main(){
         vec4 p = modelViewMatrix * vec4(position, 1.0);
         float z = max(-p.z, 0.1);
         p.xyz -= normalize(p.xyz) * 0.10;
-        light = tint * smoothstep(0.25, 1.0, z) * (1.0 - smoothstep(23.0, 54.0, z));
+        light = tint * uLamps * smoothstep(0.25, 1.0, z) * (1.0 - smoothstep(23.0, 54.0, z));
         gl_PointSize = clamp(size * uHeight * 0.5 * projectionMatrix[1][1] / z, 6.0, 240.0);
         gl_Position = projectionMatrix * p;
       }`,

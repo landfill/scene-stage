@@ -2,6 +2,7 @@
 // 불이 하나씩 켜진다. 가로등 사이 줄전구가 왼쪽부터 켜지며 진행을 보이고, 창과 가로등이 그 물결을 따라 켜진다.
 // 마지막에 간판(88번가 피아노홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
 // 큰 번들(three.js와 거리)을 받기 전에 뜨는 작은 모듈이다(entry.ts). three.js를 쓰지 않고 SVG와 CSS로만 그린다.
+import { localTime } from './local-time';
 import { perf } from './perf';
 import { program } from './program';
 
@@ -267,14 +268,16 @@ function stars() {
 function mount(): Loading {
   perf.start('mask-mount');
   const el = document.createElement('div');
+  const time = localTime();
   el.className = 'loading';
+  el.dataset.period = time.label;
   el.id = 'loading';
   el.setAttribute('role', 'status');
   if (program.opening) el.classList.add('ld-street');
   el.innerHTML = `<div class="ld-sky" aria-hidden="true">${stars()}<span class="ld-moon"></span></div><div class="ld-glow" aria-hidden="true"></div>
   <div class="ld-copy">
-    <p class="ld-mark">아트스트리트 <i>·</i> 88번가의&nbsp;밤</p>
-    <p class="ld-text">거리에 불을 켜는 중</p>
+    <p class="ld-mark">아트스트리트 <i>·</i> 88번가의&nbsp;${time.label}</p>
+    <p class="ld-text">${time.label === '밤' ? '거리에 불을 켜는 중' : '거리를 여는 중'}</p>
     <i class="ld-thread" aria-hidden="true"><b></b></i>
   </div>
   ${town()}`;
