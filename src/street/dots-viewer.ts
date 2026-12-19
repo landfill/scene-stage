@@ -110,7 +110,7 @@ export function createViewer(stage: HTMLElement, failed: () => void) {
   const stroke = new THREE.Uniform(0);
   const materials = [studio(false, stroke), studio(true, stroke)];
   const dialog = stage.closest('dialog')!;
-  const button = dialog.querySelector<HTMLButtonElement>('.dots-press')!;
+  const button = stage.querySelector<HTMLButtonElement>('.dots-press')!;
   const key = createSwitch(button, requestDraw);
   const controller = new AbortController();
   const { signal } = controller;
@@ -197,7 +197,7 @@ export function createViewer(stage: HTMLElement, failed: () => void) {
     else hold = window.setTimeout(press, 135);
   }
   stage.addEventListener('pointermove', e => {
-    if (pointer?.id !== e.pointerId) return;
+    if (pointer?.id !== e.pointerId || pointer.target !== stage) return;
     const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
     if (pointer.mode !== 'turn') {
       if (Math.hypot(dx, dy) < (pointer.touch ? 6 : 3)) return;

@@ -34,6 +34,12 @@ dialog.innerHTML = `
         <button class="dots-right" aria-label="오른쪽으로 돌리기">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
+        <button class="dots-press" type="button" aria-label="키캡 누르기">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3.5v-2M6.5 5 5 3.5M5 8.5H3M13.5 5 15 3.5"/>
+            <path d="M8.5 15V8.5a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0V17a5 5 0 0 1-5 5h-2.2a6 6 0 0 1-4.4-1.9l-4-4.3a1.6 1.6 0 0 1 2.2-2.3Z"/>
+          </svg>
+        </button>
       </div>
       <button type="button" class="dots-angle" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -44,13 +50,6 @@ dialog.innerHTML = `
       </button>
     </div>
     <div class="dots-result" role="status" aria-atomic="true"></div>
-    <button class="dots-press" type="button" hidden>
-      <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 2v8m-4-4 4 4 4-4"/>
-        <path d="M5 14h14l2 6H3l2-6Z" fill="white"/>
-      </svg>
-      눌러보기
-    </button>
     <div class="dots-count"><span></span><b></b></div>
     <div class="dots-caps">${caps.map(c => `<button disabled data-cap="${c.id}" style="--tint:${c.color}">
       <img alt="" width="200" height="200" src="${charmUrl(c)}">${c.name}<small></small></button>`).join('')}</div>
@@ -82,7 +81,6 @@ let today = localDay();
 
 const stage = dialog.querySelector<HTMLElement>('.dots-stage')!;
 const orbit = dialog.querySelector<HTMLElement>('.dots-orbit')!;
-const pressButton = dialog.querySelector<HTMLButtonElement>('.dots-press')!;
 let viewer: Viewer | undefined;
 let showing = '';
 let previewTimer = 0;
@@ -96,7 +94,6 @@ function stopViewer() {
   viewer = undefined;
   delete stage.dataset.view;
   orbit.hidden = true;
-  pressButton.hidden = true;
 }
 
 function fallback() {
@@ -116,8 +113,6 @@ async function displayKeyring() {
   orbit.hidden = angle.hidden = true;
   prize.hidden = false;
   stage.dataset.view = 'loading';
-  pressButton.hidden = false;
-  pressButton.disabled = true;
   clearTimeout(previewTimer);
   front = false;
   showAngle();
@@ -133,7 +128,6 @@ async function displayKeyring() {
     stage.dataset.view = '3d';
     prize.hidden = angle.hidden = true;
     orbit.hidden = false;
-    pressButton.disabled = false;
     orbit.setAttribute('aria-label', name + ' 키캡. 방향키로 돌리고 Home 키로 처음 각도로 돌아갑니다.');
     updateNote();
   } catch { if (showing === id) fallback(); }
@@ -141,9 +135,9 @@ async function displayKeyring() {
 
 function updateNote() {
   note.textContent = !persistent ? '저장 공간이 부족하거나 차단되어 임시로 보관해요.'
-    : stage.dataset.view === 'loading' ? '입체 보기를 준비하고 있어요.'
-    : !orbit.hidden ? '키캡을 탭하면 눌리고, 드래그하면 돌아가요.'
+    : stage.dataset.view === 'loading' || !orbit.hidden ? ''
     : selected >= 0 ? '모은 키캡을 누르면 크게 볼 수 있어요.' : '서로 다른 날에 하나씩, 네 종류를 모아 보세요.';
+  note.hidden = !note.textContent;
 }
 
 function showAngle() {

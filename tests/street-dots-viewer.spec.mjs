@@ -63,7 +63,7 @@ async function rotate(page, isMobile, stage) {
 
 // Use native touch on the mobile project, including cancellation and leaving a button.
 async function checkPress(page, isMobile, stage, snapshot) {
-  const key = page.getByRole('button', { name: '눌러보기' });
+  const key = page.getByRole('button', { name: '키캡 누르기' });
   const session = isMobile && await page.context().newCDPSession(page);
   const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', {
     type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y }],
@@ -81,6 +81,10 @@ async function checkPress(page, isMobile, stage, snapshot) {
   const pulses = () => page.evaluate(() => window.pulses);
   const sounds = () => page.evaluate(() => window.strikes);
   await expect(key).toBeVisible();
+  await expect(key).toHaveText('');
+  await expect(page.locator('.dots-note')).toBeHidden();
+  const box = await key.boundingBox();
+  expect([box.width, box.height]).toEqual([44, 44]);
   expect(await sounds()).toBe(0);
   expect(await pulses()).toEqual([]);
 
