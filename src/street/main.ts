@@ -17,7 +17,7 @@ import { wake } from '../room/sound';
 import { lastStamp, watchedMap, watchedText } from '../room/rental';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
-import { arrivedAtStreet, exitToStreet, pushPlay } from './play-history';
+import { arrivedAtStreet, exitToStreet, pushPlay, streetPageChanged } from './play-history';
 import { streetCanvas as view } from './entry';
 import { program, type Choice } from './program';
 import { icon } from './marquees';
@@ -1021,6 +1021,7 @@ function go(id: VenueId, slug?: string, push: boolean | 'replace' = true, then?:
   // 건물을 고르면 건물 주소(/cinema), 작품을 고르면 작품 주소(/works/love-affair). 포스터를 바꾸면 작품 주소로 고쳐 쓴다
   if (push === 'replace') history.replaceState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
   else if (push) history.pushState({ street: 'front' }, '', frontUrl(v, slug ? w : null));
+  streetPageChanged();
   announce(`${v.name}${ro(v.name)} 걸어갑니다`);
   const here = mode === 'front' && at === v;
   selectAt(v, w);
@@ -1109,7 +1110,10 @@ function select(w: Work | null, move = true, done?: () => void) {
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
   if (hasPlayer(w.slug)) void loadWork(w.slug).catch(() => {});
-  if (move && mode === 'front') history.replaceState(history.state, '', frontUrl(at, w));
+  if (move && mode === 'front') {
+    history.replaceState(history.state, '', frontUrl(at, w));
+    streetPageChanged();
+  }
   if (move && (mode === 'front' || mode === 'street')) {
     const v = at;
     // 건물 앞에 선 채 고르면(포스터를 누르거나 [ ]) 같은 정면의 다른 자리로 옮겨 선다
@@ -1205,6 +1209,7 @@ root.querySelector('#poster-spots')!.addEventListener('click', (ev) => {
     // 걷다가 가까이서 포스터를 누르면 그 건물 앞에 선 것으로
     if (at) history.replaceState(history.state, '', frontUrl(v, w));
     else history.pushState({ street: 'front' }, '', frontUrl(v, w));
+    streetPageChanged();
     selectAt(v, w);
     goTo(inspect(v, w), () => {
       setMode('front');
@@ -1264,7 +1269,10 @@ function leaveFront(back: boolean, keep = false) {
   } else if (history.state?.street === 'front') {
     leaving = true;
     history.back();
-  } else history.replaceState({}, '', placeUrl(null) + options());
+  } else {
+    history.replaceState({}, '', placeUrl(null) + options());
+    streetPageChanged();
+  }
   at = null;
   delete root.dataset.at;
   select(null, false);
@@ -1371,6 +1379,7 @@ function switchVenueWork(next: Work) {
   venueSwitched = true;
   select(next, false);
   history.replaceState(history.state, '', frontUrl(v, next, true));
+  streetPageChanged();
   const r = world.room;
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
@@ -1455,6 +1464,7 @@ function leaveVenue(destination: 'street' | 'front' | 'history') {
     history.back();
   } else if (at && (switched || destination === 'front')) {
     history.replaceState(history.state, '', frontUrl(at, chosen));
+    streetPageChanged();
   }
   frame(performance.now());
   if (at) focusSelection();
@@ -1510,6 +1520,7 @@ addEventListener('popstate', () => {
   if (!v && (mode === 'front' || mode === 'travel')) leaveFront(true);
   else if (v && (mode === 'street' || (mode === 'front' && at !== v))) go(v.id, w?.slug, false);
 });
+addEventListener('popstate', streetPageChanged);
 
 // ── 거리의 오락기 ────────────────────────────────────────────
 let arcadeSession: AbortController | null = null;
