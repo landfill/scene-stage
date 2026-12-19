@@ -5,6 +5,7 @@ import { at, Batch, box, groundBlob } from './kit';
 import { GACHA, rng } from './layout';
 import { caps, charmUrl } from './keycaps';
 import { ballRadius, type DispenseFrame } from './dots-motion';
+import { coinPixels, paintCoin } from './dots-coin';
 import { imageTex } from './textures';
 
 // 들머리 전시용 키캡. 캡슐 한 알마다 메시를 따로 그리지 않고 각 부품을 인스턴싱한다.
@@ -88,13 +89,32 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   disk('chrome', 0.202, 0.074, 0.71);
   mats.dotsDial = enamel('#949fa9');
   disk('dotsDial', 0.177, 0.07, 0.735);
-  b.put('chrome', box(0.11, 0.173, 0.036), p(0.388, 0.795, 0.581).multiply(at(0, 0, 0, 0.59)));
-  b.put('rubber', box(0.016, 0.083, 0.012), p(0.402, 0.81, 0.602).multiply(at(0, 0, 0, 0.59)));
-  // 고정 배치에서 손잡이만 분리해 축을 기준으로 회전한다.
+  // 동전의 마지막 이동 축과 슬롯의 법선을 일치시킨다.
+  const slotYaw = .59;
+  const slot = at(.388, .795, .581, slotYaw);
+  const plate = origin.clone().multiply(slot);
+  b.put('chrome', new RoundedBoxGeometry(.15, .222, .05, 2, .012), plate);
+  // 밤에도 홈이 검게 뭉개지지 않도록 테두리 안쪽은 밝은 무광으로 마감한다.
+  b.put('enamel', box(.116, .195, .01), plate.clone().multiply(at(0, 0, .025)));
+  b.put('rubber', box(.032, .17, .006), plate.clone().multiply(at(0, 0, .032)));
+  for (const dx of [-.041, .041]) b.put('chrome', new THREE.SphereGeometry(.009, 8, 6), plate.clone().multiply(at(dx, 0, .03)));
+
   const machine = new THREE.Group();
   machine.position.set(x, 0, z);
   machine.rotation.y = yaw;
   scene.add(machine);
+  const guide = new THREE.Group();
+  guide.applyMatrix4(slot);
+  machine.add(guide);
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .017, 48).rotateX(Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: '#e5e2da', metalness: .72, roughness: .32, emissive: '#676460' }));
+  const stamp = new THREE.Mesh(new THREE.CircleGeometry(.074, 48),
+    new THREE.MeshBasicMaterial({ map: imageTex(paintCoin, coinPixels, coinPixels) }));
+  stamp.position.z = .009;
+  coin.add(stamp);
+  coin.visible = false;
+  guide.add(coin);
+
   const crank = new THREE.Group();
   crank.position.set(0, .795, .778);
   machine.add(crank);
@@ -139,6 +159,16 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   fleck.scale.setScalar(.65);
   ball.add(glint, fleck);
   function move(frame: DispenseFrame, index: number) {
+    const token = frame.coin;
+    coin.visible = !!token;
+    if (token) {
+      const { approach, lift, twist, tilt, insert, size } = token;
+      const left = 1 - approach;
+      coin.scale.setScalar(size);
+      // 앞면을 가까이서 보여 준 뒤 슬롯에 맞춰 옆으로 세운다.
+      coin.position.set(-1.08 * left, lift, .235 + .82 * left - .29 * insert);
+      coin.rotation.set(-.23 * left, -slotYaw - (Math.PI / 2 - slotYaw) * tilt, -twist, 'YXZ');
+    }
     crank.rotation.z = .32 - frame.angle;
     ball.visible = shadow.visible = frame.visible;
     if (!frame.visible) return;

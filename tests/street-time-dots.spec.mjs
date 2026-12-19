@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { dispenseAt, ballRadius, revealAt, finishAt } from '../src/street/dots-motion.ts';
+import { dispenseAt, ballRadius, coinContactAt, turnAt, dropAt, revealAt, finishAt } from '../src/street/dots-motion.ts';
 import { localDay } from '../src/street/dots-collection.ts';
 import { localTime } from '../src/street/local-time.ts';
 import { drawCap, caps } from '../src/street/keycaps.ts';
@@ -108,15 +108,33 @@ test('네 캐릭터를 한 번씩 뽑은 뒤 다음 묶음을 시작한다', { t
   }
 });
 
+test('코인은 홈 앞에서 옆으로 서고 완전히 들어간 다음 손잡이가 돈다', { tag: '@unit' }, () => {
+  expect(dispenseAt(0).coin).toBeNull();
+  expect(dispenseAt(.3).coin).toMatchObject({ size: 1, tilt: 0, insert: 0 });
+  const contact = dispenseAt(coinContactAt);
+  expect(contact.coin).toMatchObject({ approach: 1, tilt: 1 });
+  expect(contact.coin.insert).toBeGreaterThan(0);
+  expect(contact.coin.insert).toBeLessThan(1);
+  expect(contact.coin.lift).toBeCloseTo(0);
+  expect(dispenseAt(turnAt).coin).toBeNull();
+  expect(dispenseAt(turnAt + .1).angle).toBeGreaterThan(0);
+  for (let ms = 0; ms <= finishAt * 1000; ms += 10) {
+    const frame = dispenseAt(ms / 1000);
+    if (ms < turnAt * 1000) {
+      expect(frame.angle).toBe(0);
+      expect(frame.visible).toBe(false);
+    } else expect(frame.coin).toBeNull();
+  }
+});
+
 test('손잡이가 한 바퀴 돌고 배출구에서 바닥까지 캡슐이 두 번 튄 뒤 사라진다', { tag: '@unit' }, () => {
-  expect(dispenseAt(0).visible).toBe(false);
-  expect(dispenseAt(.7).angle).toBeGreaterThan(2);
-  expect(dispenseAt(1.3).angle).toBeCloseTo(Math.PI * 2);
-  const tray = dispenseAt(1.3);
+  expect(dispenseAt(turnAt + .45).angle).toBeGreaterThan(2);
+  const tray = dispenseAt(dropAt);
+  expect(tray.angle).toBeCloseTo(Math.PI * 2);
   expect(tray.y).toBeCloseTo(.41);
   expect(tray.depth).toBeGreaterThan(.85);
   let bounces = 0, prev = tray, falling = true;
-  for (let ms = 1301; ms < 2040; ms++) {
+  for (let ms = dropAt * 1000 + 1; ms < revealAt * 1000; ms++) {
     const pose = dispenseAt(ms / 1000);
     if (!pose.visible || pose.y < ballRadius || pose.depth < prev.depth) throw Error('잘못된 궤적 ' + ms);
     if (falling && pose.y > prev.y) bounces++;
@@ -179,7 +197,7 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     await expect(page.locator('.dots')).toBeHidden();
     await expect(page.locator('.dots-toast')).toBeHidden({ timeout: 15_000 });
     const phases = await page.evaluate(() => window.phases.filter(phase => phase !== 'reveal'));
-    expect(phases).toEqual(isMobile ? ['turn', 'roll', 'bounce', 'toast'] : ['bounce', 'toast']);
+    expect(phases).toEqual(isMobile ? ['coin', 'turn', 'roll', 'bounce', 'toast'] : ['bounce', 'toast']);
     expect(assets.sort()).toEqual(caps.map(c => '/street/dots/' + c.id + '-small.webp').sort());
     await page.locator('.st-collection').click();
     await expect(page.locator('.dots-count b')).toHaveText('1 / 4');
@@ -187,6 +205,7 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     await expect(page.locator('.dots-result')).toContainText(day.replaceAll('-', '.'));
     await page.keyboard.press('Escape');
     await expect(page.locator('.dots')).toBeHidden({ timeout: 20_000 });
+    await expect(root).toHaveAttribute('data-x', GACHA_POSE.x.toFixed(2), { timeout: 20_000 });
     await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2), { timeout: 20_000 });
     const local = async (time, label) => {
       await page.clock.setFixedTime(new Date(day + 'T' + time + (isMobile ? '-05:00' : '+09:00')));
@@ -229,7 +248,7 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     });
   });
 
-  test('한 번 눌러 손잡이 회전부터 캡슐 배출과 알림까지 진행하고 원래 거리로 돌아온다', async ({ page }) => {
+  test('한 번 눌러 코인 투입과 손잡이 회전부터 캡슐 배출과 알림까지 진행하고 원래 거리로 돌아온다', async ({ page }) => {
     await page.goto('/');
     await page.locator('.st-find').click();
     await page.locator('.st-dots').click();
@@ -238,6 +257,7 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     await expect(page.locator('.st-collection b')).toHaveText('0/4');
     await observeDraw(page);
     await machine.press('Enter');
+    await expect(machine.locator('.still-coin')).toBeVisible();
     const toast = page.locator('.dots-toast');
     await expect(toast).toBeVisible({ timeout: 10_000 });
     await expect(toast).toContainText('키캡을 뽑았어요');
@@ -247,10 +267,12 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     await expect(toast.locator('img')).toHaveAttribute('src', '/street/dots/' + latest + '-small.webp');
     await expect(toast.locator('img')).toHaveJSProperty('naturalWidth', 192);
     await expect(toast).toBeHidden({ timeout: 8000 });
-    expect(await page.evaluate(() => window.phases)).toEqual(['turn', 'roll', 'bounce', 'toast', 'reveal']);
+    expect(await page.evaluate(() => window.phases)).toEqual(['coin', 'turn', 'roll', 'bounce', 'toast', 'reveal']);
     await expect(machine).toBeEnabled();
+    await expect(machine.locator('.still-coin')).toBeHidden();
     await machine.click();
     await expect(toast).toContainText('오늘은 이미 뽑았어요');
+    expect(await page.evaluate(() => window.phases.filter(phase => phase === 'coin'))).toHaveLength(1);
     await expect(page.locator('.st-collection b')).toHaveText('1/4');
   });
 

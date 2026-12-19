@@ -80,6 +80,12 @@ main.still { background:#101021; }
 .still-samples img { width:22.75%; border-radius:20%; background:#fef9f2; }
 .still-grip { width:29%; aspect-ratio:1; left:35.5%; top:69%; border-radius:50%; background:#eae7e5; box-shadow:0 0 0 1cqw #67646d,0 0 0 2cqw #262133; }
 .still-grip::before { content:''; position:absolute; inset:39% 4%; background:white; border-radius:1cqw; box-shadow:0 2cqw 1cqw #25253b; }
+.still-slot {
+  position:absolute; left:73%; top:70%; width:11%; height:12%; border-radius:1.5cqw;
+  background:linear-gradient(120deg,#65616a,#fff9ed 32%,#777986 60%,#ede5da); box-shadow:0 1cqw 1cqw #28213588;
+}
+.still-slot::before { content:''; position:absolute; inset:15% 38%; border-radius:1cqw; background:#181420; }
+.still-coin { position:absolute; left:78.5%; top:76%; width:12%; height:auto; border-radius:50%; box-shadow:0 .7cqw #777572,0 1.5cqw 2cqw #22143288; }
 .still-tray { width:39%; height:10%; left:30.5%; top:85%; border:2cqw solid #88858d; background:#080819; border-radius:3cqw; }
 .still-ball { left:41.5%; background-color:#c9def5b8; }
 .still-ball img { position:absolute; inset:1%; width:98%; }

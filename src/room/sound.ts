@@ -131,7 +131,27 @@ function motor(b: Bus, at: number, dur: number, from: number, to: number, gain: 
 
 // ── 효과음 ─────────────────────────────────────────────────
 export const sfx = {
-  /** 손잡이 톱니와 플라스틱 캡슐이 보도에 닿는 소리 */
+  /** 금속 홈에 닿는 맑은 울림과 안쪽 걸쇠에 떨어지는 소리 */
+  coin() {
+    const b = ready();
+    if (!b) return;
+    const { ctx } = b;
+    const t = ctx.currentTime;
+    burst(b, t, .035, 4600, 2, .26);
+    for (const [hz, level, duration] of [[1640, .14, .22], [2610, .072, .15], [3970, .04, .09]]) {
+      const ring = ctx.createOscillator();
+      const gain = ctx.createGain();
+      ring.frequency.value = hz;
+      gain.gain.setValueAtTime(level, t);
+      gain.gain.exponentialRampToValueAtTime(.0001, t + duration);
+      ring.connect(gain).connect(b.sfx);
+      ring.start(t);
+      ring.stop(t + duration);
+    }
+    burst(b, t + .105, .06, 2850, 3, .32);
+    thump(b, t + .11, 430, .09, .19);
+  },
+  /** 플라스틱 캡슐이 보도에 닿는 소리 */
   capsule(strength: number) {
     const b = ready();
     if (!b) return;
