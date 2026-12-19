@@ -1,6 +1,6 @@
 import { sfx, wake } from '../room/sound';
 import { collection, drawToday, localDay } from './dots-collection';
-import { dispenseAt, finishAt, revealAt, type DispenseFrame } from './dots-motion';
+import { coinContactAt, dispenseAt, finishAt, revealAt, type DispenseFrame } from './dots-motion';
 import { caps, charmUrl } from './keycaps';
 
 const toast = document.createElement('div');
@@ -73,11 +73,13 @@ export async function spin(stage: HTMLElement, machine: Dispenser, collected: ()
   try {
     while (true) {
       const now = await new Promise<number>(resolve => requestAnimationFrame(resolve));
+      const previous = elapsed;
       elapsed += Math.min(.12, Math.max(0, (now - last) / 1000));
       last = now;
-      const t = reduced ? (elapsed < .35 ? 1.95 : finishAt) : elapsed;
+      const t = reduced ? (elapsed < .35 ? revealAt - .09 : finishAt) : elapsed;
       const pose = dispenseAt(t);
       if (reduced) pose.close = 0;
+      if (!reduced && previous < coinContactAt && elapsed >= coinContactAt) sfx.coin();
       const step = Math.floor(pose.turn * 10);
       if (!reduced && step !== tooth) sfx.click();
       tooth = step;
@@ -88,7 +90,7 @@ export async function spin(stage: HTMLElement, machine: Dispenser, collected: ()
         sfx.slide();
       }
       machine.move(pose, index);
-      const phase = t < 1.14 ? 'turn' : t < 1.55 ? 'roll' : t < revealAt ? 'bounce' : 'reveal';
+      const { phase } = pose;
       if (phase !== stage.dataset.dots) {
         if (phase === 'roll') sfx.capsule(.55);
         if (phase === 'bounce') sfx.capsule(1);

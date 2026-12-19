@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Quad } from './district';
 import { at, Batch, box, groundBlob } from './kit';
-import { GACHA, rng } from './layout';
+import { GACHA } from './layout';
 import { caps, charmUrl } from './keycaps';
 import { ballRadius, type DispenseFrame } from './dots-motion';
+import { coinPixels, paintCoin } from './dots-coin';
+import { buildDrum, drumGlass } from './dots-drum';
 import { imageTex } from './textures';
 
 // 들머리 전시용 키캡. 캡슐 한 알마다 메시를 따로 그리지 않고 각 부품을 인스턴싱한다.
@@ -15,7 +17,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   const enamel = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.26, metalness: 0.12, emissive: color, emissiveIntensity: 0.22 });
   mats.enamel = enamel('#d8dfdf');
   mats.chrome = new THREE.MeshStandardMaterial({ color: '#c4cece', metalness: 0.82, roughness: 0.27, envMapIntensity: 2 });
-  mats.gachaGlass = new THREE.MeshStandardMaterial({ color: '#e4fcff', roughness: 0.06, opacity: 0.105, transparent: true, depthWrite: false });
+  mats.gachaGlass = drumGlass();
   const rim = (y: number, radius: number, height: number, key = 'enamel') =>
     b.put(key, new THREE.CylinderGeometry(radius, radius, height, 48), p(0, y));
   b.put('aoBlob', groundBlob(x, z, 2.3));
@@ -64,6 +66,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   // Use the same four small textures for the display and the moving capsule.
   // Decode off the critical path. The colour swatches remain if offline.
   // Match the album's same-origin <img> requests so the browser can reuse them.
+  const fillDrum = buildDrum(scene, origin);
   const designs = caps.map((cap, i) => {
     const image = new Image();
     const map = new THREE.Texture(image);
@@ -77,6 +80,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
       g.fill();
       g.drawImage(image, i * 186 + 21, 12, 168, 168);
       samples.needsUpdate = true;
+      fillDrum(i, image);
     };
     image.src = charmUrl(cap);
     return map;
@@ -88,13 +92,32 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   disk('chrome', 0.202, 0.074, 0.71);
   mats.dotsDial = enamel('#949fa9');
   disk('dotsDial', 0.177, 0.07, 0.735);
-  b.put('chrome', box(0.11, 0.173, 0.036), p(0.388, 0.795, 0.581).multiply(at(0, 0, 0, 0.59)));
-  b.put('rubber', box(0.016, 0.083, 0.012), p(0.402, 0.81, 0.602).multiply(at(0, 0, 0, 0.59)));
-  // 고정 배치에서 손잡이만 분리해 축을 기준으로 회전한다.
+  // 동전의 마지막 이동 축과 슬롯의 법선을 일치시킨다.
+  const slotYaw = .59;
+  const slot = at(.388, .795, .581, slotYaw);
+  const plate = origin.clone().multiply(slot);
+  b.put('chrome', new RoundedBoxGeometry(.15, .222, .05, 2, .012), plate);
+  // 밤에도 홈이 검게 뭉개지지 않도록 테두리 안쪽은 밝은 무광으로 마감한다.
+  b.put('enamel', box(.116, .195, .01), plate.clone().multiply(at(0, 0, .025)));
+  b.put('rubber', box(.032, .17, .006), plate.clone().multiply(at(0, 0, .032)));
+  for (const dx of [-.041, .041]) b.put('chrome', new THREE.SphereGeometry(.009, 8, 6), plate.clone().multiply(at(dx, 0, .03)));
+
   const machine = new THREE.Group();
   machine.position.set(x, 0, z);
   machine.rotation.y = yaw;
   scene.add(machine);
+  const guide = new THREE.Group();
+  guide.applyMatrix4(slot);
+  machine.add(guide);
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .017, 48).rotateX(Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: '#e5e2da', metalness: .72, roughness: .32, emissive: '#676460' }));
+  const stamp = new THREE.Mesh(new THREE.CircleGeometry(.074, 48),
+    new THREE.MeshBasicMaterial({ map: imageTex(paintCoin, coinPixels, coinPixels) }));
+  stamp.position.z = .009;
+  coin.add(stamp);
+  coin.visible = false;
+  guide.add(coin);
+
   const crank = new THREE.Group();
   crank.position.set(0, .795, .778);
   machine.add(crank);
@@ -139,6 +162,16 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   fleck.scale.setScalar(.65);
   ball.add(glint, fleck);
   function move(frame: DispenseFrame, index: number) {
+    const token = frame.coin;
+    coin.visible = !!token;
+    if (token) {
+      const { approach, lift, twist, tilt, insert, size } = token;
+      const left = 1 - approach;
+      coin.scale.setScalar(size);
+      // 앞면을 가까이서 보여 준 뒤 슬롯에 맞춰 옆으로 세운다.
+      coin.position.set(-1.08 * left, lift, .235 + .82 * left - .29 * insert);
+      coin.rotation.set(-.23 * left, -slotYaw - (Math.PI / 2 - slotYaw) * tilt, -twist, 'YXZ');
+    }
     crank.rotation.z = .32 - frame.angle;
     ball.visible = shadow.visible = frame.visible;
     if (!frame.visible) return;
@@ -151,34 +184,6 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
     shadow.scale.setScalar(1 + (frame.y - ballRadius) * 2);
   }
 
-  const rnd = rng(185);
-  const poses: THREE.Matrix4[] = [];
-  for (let row = 0; row < 6; row++) {
-    for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) {
-      const dx = 0.198 * (j + (k % 2) * 0.5), dz = 0.172 * k + (row % 2) * 0.055;
-      if (Math.hypot(dx, dz) > 0.56 || (row === 5 && rnd() < 0.5)) continue;
-      const m = p(dx, 1.32 + row * 0.179 + rnd() * 0.012, dz);
-      poses.push(m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd() * 1.16 - 0.35, rnd() * 6, rnd() * 2.5 - 1.25))));
-    }
-  }
-  function shells(geometry: THREE.BufferGeometry, material: THREE.Material, colored: boolean) {
-    const mesh = new THREE.InstancedMesh(geometry, material, poses.length);
-    poses.forEach((m, i) => {
-      mesh.setMatrixAt(i, m);
-      if (colored) mesh.setColorAt(i, new THREE.Color(caps[i % caps.length].color));
-    });
-    mesh.name = 'capsules';
-    scene.add(mesh);
-  }
-  const sleeve = new THREE.MeshStandardMaterial({ color: '#e8ebeb', roughness: 0.55, emissive: '#77787a' });
-  const clear = new THREE.MeshStandardMaterial({ color: '#e5f6ff', opacity: 0.13, transparent: true, depthWrite: false, roughness: 0.13 });
-  shells(new THREE.SphereGeometry(0.098, 14, 10), clear, false);
-  // 투명 캡슐 속 흰 종이 상자의 가운데 창으로 색이 보인다.
-  const carton = box(0.083, 0.04, 0.076);
-  shells(carton.clone().translate(0, 0.044, 0), sleeve, false);
-  shells(carton.translate(0, -0.044, 0), sleeve, false);
-  shells(box(0.042, 0.049, 0.043), new THREE.MeshBasicMaterial(), true);
-  shells(new THREE.TorusGeometry(0.097, 0.004, 4, 14).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4c5c9' }), false);
   const bounds = [[-0.67, 0.08], [0.67, 0.08], [0.67, 2.72], [-0.67, 2.72]]
     .map(([u, y]) => new THREE.Vector3(u, y, 0.56).applyMatrix4(origin)) as Quad;
   return { bounds, move, ball };

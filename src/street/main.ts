@@ -1586,6 +1586,8 @@ function approachDots(draw: boolean) {
   stopWalking();
   program.compact();
   const arrive = () => {
+    // 걷기가 몇 cm 일찍 끝나도 코인 투입과 복귀 시점은 항상 같은 자리에 둔다.
+    standAt(GACHA_POSE);
     setMode('street');
     stopWalking();
     redraw = true;
@@ -1607,10 +1609,8 @@ function approachDots(draw: boolean) {
       },
     });
   };
-  if (Math.hypot(rig.x - GACHA_POSE.x, rig.z - GACHA_POSE.z) < .15) {
-    standAt(GACHA_POSE);
-    arrive();
-  } else goTo(GACHA_POSE, arrive, draw);
+  if (Math.hypot(rig.x - GACHA_POSE.x, rig.z - GACHA_POSE.z) < .15) arrive();
+  else goTo(GACHA_POSE, arrive, draw);
 }
 machine.onclick = () => { if (!machine.hidden) approachDots(true); };
 
