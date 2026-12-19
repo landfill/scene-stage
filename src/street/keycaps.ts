@@ -14,6 +14,6 @@ export function drawCap(counts: number[], random = Math.random) {
 
 // Only the small front views are used on the street. The album loads the
 // detailed renders for the selected keyring on demand.
-export function charmUrl(cap: typeof caps[number], view: 'small' | 'front' | 'angle' = 'small') {
+export function charmUrl(cap: typeof caps[number], view: 'small' | 'front' | 'angle' | 'preview' = 'small') {
   return `/street/dots/${cap.id}-${view}.webp`;
 }

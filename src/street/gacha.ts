@@ -2,6 +2,7 @@ import { spin, hideToast, type Dispenser } from './dots-spin';
 import { collection, collectionKey, localDay } from './dots-collection';
 import { caps, charmUrl } from './keycaps';
 import type { Viewer } from './dots-viewer';
+import { sfxEnabled, wake } from '../room/sound';
 import './gacha.css';
 
 const shortcut = document.createElement('button');
@@ -32,6 +33,12 @@ dialog.innerHTML = `
         </button>
         <button class="dots-right" aria-label="오른쪽으로 돌리기">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button class="dots-press" type="button" aria-label="키캡 누르기">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3.5v-2M6.5 5 5 3.5M5 8.5H3M13.5 5 15 3.5"/>
+            <path d="M8.5 15V8.5a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0V17a5 5 0 0 1-5 5h-2.2a6 6 0 0 1-4.4-1.9l-4-4.3a1.6 1.6 0 0 1 2.2-2.3Z"/>
+          </svg>
         </button>
       </div>
       <button type="button" class="dots-angle" hidden>
@@ -94,8 +101,8 @@ function fallback() {
   if (!dialog.open || selected < 0) return;
   stage.dataset.view = 'still';
   showing = caps[selected].id;
-  prize.hidden = false;
-  angle.hidden = prize.getAttribute('src') === charmUrl(caps[selected]);
+  prize.hidden = angle.hidden = false;
+  showAngle();
   updateNote();
 }
 
@@ -104,12 +111,14 @@ async function displayKeyring() {
   if (showing === id) return;
   showing = id;
   orbit.hidden = angle.hidden = true;
-  prize.hidden = false;
-  stage.dataset.view = 'loading';
   clearTimeout(previewTimer);
   front = false;
-  showAngle();
   if (document.querySelector('#street[data-quality="2d"]') || !window.DecompressionStream) return fallback();
+  stage.dataset.view = 'loading';
+  // Never display the previous character while the next first frame decodes.
+  prize.src = charmUrl(caps[selected], 'preview');
+  prize.alt = name + ' 키캡 사선';
+  prize.hidden = !prize.complete || !prize.naturalWidth;
   // Keep the two still views usable even if an asset request stalls.
   previewTimer = window.setTimeout(fallback, 12000);
   try {
@@ -128,9 +137,9 @@ async function displayKeyring() {
 
 function updateNote() {
   note.textContent = !persistent ? '저장 공간이 부족하거나 차단되어 임시로 보관해요.'
-    : stage.dataset.view === 'loading' ? '입체 보기를 준비하고 있어요.'
-    : !orbit.hidden ? '키캡을 상하좌우로 드래그해 보세요.'
+    : stage.dataset.view === 'loading' || !orbit.hidden ? ''
     : selected >= 0 ? '모은 키캡을 누르면 크게 볼 수 있어요.' : '서로 다른 날에 하나씩, 네 종류를 모아 보세요.';
+  note.hidden = !note.textContent;
 }
 
 function showAngle() {
@@ -146,9 +155,12 @@ angle.onclick = () => {
   front = !front;
   showAngle();
 };
+prize.onload = () => {
+  if (stage.dataset.view === 'loading' && prize.complete) prize.hidden = false;
+};
 prize.onerror = () => {
   const cap = caps[selected];
-  if (cap && prize.getAttribute('src') !== charmUrl(cap)) {
+  if (stage.dataset.view === 'still' && cap && prize.getAttribute('src') !== charmUrl(cap)) {
     prize.src = charmUrl(cap);
     prize.alt = cap.name + ' 키캡 정면';
     angle.hidden = true;
@@ -277,4 +289,8 @@ shortcut.onclick = () => {
   if (dialog.open || drawing) return;
   history.pushState({ street: 'dots' }, '', location.href);
   show();
+  // Unlock audio during the opening gesture, before a held touch on mobile.
+  if (sfxEnabled() && selected >= 0) {
+    try { wake(); } catch { /* The collection also works without audio. */ }
+  }
 };

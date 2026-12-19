@@ -182,14 +182,28 @@ for sign in (-1,1):
     block((sign*.49,0,1.14), (.14,.91,.22), glass)
 block((0,0,1.00), (1.46,1.44,.15), glass, .032)
 block((0,0,1.11), (1.16,1.07,.17), glass, .045)
+housing = set(scene.objects)
 block((0,0,.87), (.882,.91,.305), ivory, .043)
 block((0,0,1.19), (.48,.52,.32), ivory)
-rod((0,0,.48), .146, .51, ivory)
+shaft = rod((0,0,.48), .146, .51, ivory)
+before_contacts = set(scene.objects)
 rod((0,0,.33), .434, .052, dark)
 rod((0,0,.375), .421, .044, steel)
 rod((0,0,.217), .39, .066, dark)
 rod((0,0,.27), .44, .046, gold)
-wire([(.33*cos(i*.1),.33*sin(i*.1),.393+i*.00189) for i in range(196)], .032, steel)
+housing.update(set(scene.objects) - before_contacts)
+spring = wire([(.33*cos(i*.1),.33*sin(i*.1),.393+i*.00189) for i in range(196)], .032, steel)
+
+
+def travel(obj, p):
+    # Weight along the local switch axis. The bottom seat stays on the contacts.
+    if obj in housing:
+        return 0
+    if obj == spring:
+        return max(0, min(1, (p.z - .393) / (.00189 * 195)))
+    if obj == shaft:
+        return float(p.z > .48)  # telescopes into the base
+    return 1  # stem, skirt, print and clip
 
 # Truncated and rounded key skirt. The top has a shallow cylindrical scoop.
 def skirt(z, w, r, dish=0):
@@ -314,7 +328,7 @@ camera.data.type = 'ORTHO'
 camera.data.ortho_scale = 3.96
 common = set(scene.objects)
 if viewer:
-    export_mesh(out, 'switch', common)
+    export_mesh(out, 'switch-v2', common, travel)
 for name in argv[1:] or ['jojo','alfred','todd','felipe']:
     character(name)
     if viewer:
