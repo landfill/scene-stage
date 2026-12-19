@@ -48,8 +48,12 @@ test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로
   const nav = page.getByRole('navigation', { name: '표지판' });
   await nav.getByRole('button', { name: /^88번가 피아노홀\(/ }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
-  await page.locator('.poster[data-work="la-rue-des-souvenirs"]').click();
+  // 휴대폰 화면에서는 벽 오른쪽 끝 포스터가 화면 밖이라, 보이는 〈저녁 종소리〉에서 다음 작품 버튼으로 끝에서 두 번째 곡 앞에 선다
+  await page.locator('.poster[data-work="evening-chorale"]').click();
+  await expect(page).toHaveURL(/\/works\/evening-chorale$/);
+  await page.locator('#poster-next').click();
   await expect(page).toHaveURL(/\/works\/la-rue-des-souvenirs$/);
+  await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 30_000 });
   await page.locator('#enter').click();
 
   const venue = page.locator('#venue');
