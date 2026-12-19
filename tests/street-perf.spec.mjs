@@ -35,7 +35,7 @@ const EXPECTED_STEPS = [
   'total',
 ];
 
-const EXPECTED_ENV = ['gpu', 'quality', 'dpr', 'viewport', 'parallel', 'programs', 'ua'];
+const EXPECTED_ENV = ['gpu', 'quality', 'dpr', 'viewport', 'parallel', 'programs-before', 'programs', 'ua'];
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -79,19 +79,26 @@ test('?perf=1에서는 계측 표·콘솔 출력·환경 값·모든 단계 값�
   expect(logs.some((l) => l.text.includes('[street:perf]'))).toBe(true);
   expect(logs.some((l) => l.type === 'table')).toBe(true);
 
-  for (const key of EXPECTED_ENV) {
-    const val = (await panel.locator(`[data-env="${key}"]`).textContent())?.trim() ?? '';
-    expect(val.length, `환경 값 ${key}가 비어 있다`).toBeGreaterThan(0);
-  }
-  const programs = Number((await panel.locator('[data-env="programs"]').textContent())?.trim());
+  // 계측 표는 완성된 채로 붙는다. 행마다 다음 프레임을 기다리지 않고 한 번에 읽는다.
+  const { env, rows } = await panel.evaluate(el => ({
+    env: Object.fromEntries([...el.querySelectorAll('[data-env]')].map(n => [n.dataset.env, n.textContent.trim()])),
+    rows: [...el.querySelectorAll('tr[data-step]')].map(row => ({
+      key: row.dataset.step, nums: [...row.querySelectorAll('td.num')].map(cell => cell.textContent),
+    })),
+  }));
+  for (const key of EXPECTED_ENV) expect(env[key], `환경 값 ${key}가 비어 있다`).toBeTruthy();
+  const programs = Number(env.programs), before = Number(env['programs-before']);
+  expect(before).toBeGreaterThan(0);
+  expect(before).toBeLessThanOrEqual(programs);
   expect(Number.isFinite(programs) && programs > 0, `programs=${programs}`).toBe(true);
 
   for (const step of EXPECTED_STEPS) {
-    const row = panel.locator(`tr[data-step="${step}"]`);
-    await expect(row, `단계 ${step} 행이 없다`).toHaveCount(1);
-    const nums = await row.locator('td.num').allTextContents();
+    const matches = rows.filter(row => row.key === step);
+    expect(matches, `단계 ${step} 행은 하나여야 한다`).toHaveLength(1);
+    const { nums } = matches[0];
     expect(nums).toHaveLength(2);
     for (const raw of nums) {
+      expect(raw.trim()).not.toBe('');
       const v = Number(raw.trim());
       expect(Number.isFinite(v) && v >= 0, `단계 ${step} 값 이상: ${raw}`).toBe(true);
     }
@@ -114,4 +121,24 @@ test('기준 화면(?shot=)에서는 ?perf=1을 함께 붙여도 계측 표가 �
 
   await expect(page.locator('#street-perf')).toHaveCount(0);
   expect(logs.filter((l) => l.text.includes('[street:perf]') || l.type === 'table')).toEqual([]);
+});
+
+test('?perf=1 감상실에서 준비·재생·프레임·오디오 진행을 기록하고 나와도 남긴다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/works/kenny-g?perf=1');
+  const panel = page.locator('#street-perf');
+  const playback = panel.locator('[data-env="playback"]');
+  await panel.getByRole('button', { name: '접기' }).click();
+  await page.locator('#enter').click();
+  const venue = page.locator('#venue');
+  await expect(venue).toHaveAttribute('data-phase', 'playing', { timeout: 60_000 });
+  await expect(playback).toHaveText(/kenny-g · ready \d+ ms · play [1-9]\d* ms · rAF [\d.]+\/s · max \d+ ms · audio [\d.]+ \/ [\d.]+ s \(running, \d+ Hz\)/, { timeout: 20_000 });
+  await page.keyboard.press('Space');
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  const before = await playback.textContent();
+  await page.waitForTimeout(1300);
+  await expect(playback).toHaveText(before);
+  await page.keyboard.press('Escape');
+  await expect(venue).toBeHidden();
+  await expect(playback).toContainText('kenny-g');
 });

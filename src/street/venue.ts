@@ -16,6 +16,7 @@ import { stamp } from '../room/rental';
 import { clearResume, resumable, saveResume, sceneStart } from '../player/resume';
 import { recitalScenes } from './recital-scenes';
 import { ScenePicker } from './scene-picker';
+import { observePlayback, perf } from './perf';
 import { placeUrl, type Venue } from './layout';
 import { HOLDEM } from '../games/holdem/meta';
 import type { GameInstance } from '../games/holdem/index';
@@ -83,6 +84,7 @@ export class VenueRoom {
   private raf = 0;
   private muted = false;
   private phase: Phase = 'enter';
+  private playback?: ReturnType<typeof observePlayback>;
   private hideAt = 0;
   private swallowAt = -1e9;
   private seeking = false;
@@ -261,6 +263,8 @@ export class VenueRoom {
 
   /** 제스처 안에서 부른다: 오디오를 깨우고, 받아 둔 작품이면 바로 올린다. 같은 방에서 작품을 바꿀 때도 쓴다 */
   open(work: Work, venue: Venue, opts?: { stage?: Promise<void>; nextWork?: Work | null; switching?: boolean; start?: StartAt }) {
+    const start = perf.enabled ? performance.now() : 0;
+    this.playback?.stop();
     // 같은 방에서 작품을 바꾸면 앞 작품의 자리를 먼저 적는다
     this.persist();
     const token = ++this.token;
@@ -306,6 +310,7 @@ export class VenueRoom {
     removeEventListener('keydown', this.gameKey, true);
     addEventListener('keydown', this.keyHandler);
     const bus = wake();
+    this.playback = perf.enabled && d3 ? observePlayback(work.slug, bus.ctx, start) : undefined;
     this.readyP = new Promise<void>((ok) => (this.readyRes = ok));
     // 들어서는 시간: 3D 방이면 자리에 앉고 조명이 낮아질 때까지(극장은 그 뒤 카운트다운),
     // 아니면 공연장은 객석 조명이 꺼지고 막이 열린다, 극장은 카운트다운
@@ -352,6 +357,7 @@ export class VenueRoom {
         inst.ready
           .then(() => {
             if (token !== this.token) return;
+            this.playback?.ready();
             this.applyStart(inst!, opts?.start);
             this.readyRes();
           })
@@ -415,6 +421,8 @@ export class VenueRoom {
   }
 
   close() {
+    this.playback?.stop();
+    this.playback = undefined;
     this.scenes.setWork(null);
     this.persist();
     this.token++;
@@ -828,20 +836,30 @@ export class VenueRoom {
 
   private loop() {
     if (this.raf) return;
+    const counter = this.el.querySelector('.v-now')!;
+    const seek = this.el.querySelector<HTMLInputElement>('.v-seek')!;
+    const status = this.el.querySelector('.v-status')!;
+    const bar = this.el.querySelector('.v-bar');
+    const controls = this.el.querySelector('.v-ctrls');
+    let lastTime = -1;
     const step = (now: number) => {
       this.raf = requestAnimationFrame(step);
       const inst = this.inst;
       if (!inst) return;
+      this.playback?.frame(now, this.phase === 'playing');
       const t = inst.time();
-      if (!this.seeking) {
-        this.el.querySelector('.v-now')!.textContent = clock(t, false);
-        const s = this.el.querySelector<HTMLInputElement>('.v-seek')!;
-        s.value = String(t);
-        s.style.setProperty('--p', String(inst.duration ? t / inst.duration : 0));
+      if (this.seeking) lastTime = -1;
+      else if (lastTime !== t) {
+        lastTime = t;
+        const text = clock(t, false);
+        if (counter.textContent !== text) counter.textContent = text;
+        seek.value = String(t);
+        seek.style.setProperty('--p', String(inst.duration ? t / inst.duration : 0));
       }
       if (now - this.statusAt > 300 && now > this.noteUntil) {
         this.statusAt = now;
-        this.el.querySelector('.v-status')!.textContent = inst.status?.() ?? '';
+        const text = inst.status?.() ?? '';
+        if (status.textContent !== text) status.textContent = text;
       }
       // 재생 중 몇 초마다 이어 볼 자리를 적는다
       if (this.phase === 'playing' && now - this.savedAt > SAVE_EVERY) {
@@ -849,10 +867,9 @@ export class VenueRoom {
         this.persist();
       }
       // 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
-      const ctrlBox = inst.controls?.length ? this.el.querySelector('.v-ctrls') : null;
-      if (ctrlBox) syncControls(ctrlBox, inst.controls!);
+      if (controls && inst.controls?.length) syncControls(controls, inst.controls);
       // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있으면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
-      const focusIn = keyFocusIn(this.el.querySelector('.v-bar'));
+      const focusIn = keyFocusIn(bar);
       if (this.phase === 'playing' && now > this.hideAt && !focusIn && !this.scenes.open && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
       const ended = inst.isEnded();
       if (!ended) this.stamped = false;

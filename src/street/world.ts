@@ -26,7 +26,7 @@ import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
 import { buildHalos, buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
+import { fontsReady, addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
@@ -75,6 +75,8 @@ export class StreetWorld {
     return time;
   }
   private district!: DistrictOut;
+  private anchorCache?: ReturnType<StreetWorld['makeAnchors']>;
+  private programsBeforeFrame = 0;
   cabinet!: Quad[];
   gacha!: ReturnType<typeof buildGacha>;
   /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
@@ -132,7 +134,10 @@ export class StreetWorld {
       loaded.set(s.work.slug, new Promise((ok) => (done = ok)));
       const t = loader.load(
         streetCover(s.work.cover),
-        (tx) => done(tx.image as HTMLImageElement),
+        (tx) => {
+          if (this.room) this.room.needsRender = true; // 감상실에 걸린 표지도 늦게 도착할 수 있다
+          done(tx.image as HTMLImageElement);
+        },
         undefined,
         () => done(null),
       );
@@ -189,6 +194,8 @@ export class StreetWorld {
     // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
     // 작품 표지는 기다리지 않는다: 텍스처를 그리는 동안 나란히 받고, 거리는 표지 없이 먼저 짓는다(#99).
     // 표지가 오면 three가 그 텍스처를 올리고, 표지를 그려 넣은 판(입간판·기획전 배너)은 다시 그린다
+    // 글자를 그리기 전까지만 준비되면 된다. 재질 계산·환경맵 생성과 나란히 받는다.
+    const fonts = fontsReady();
     this.covers = this.loadCovers(specs);
     perf.start('npc-glb');
     const closeAssetsPromise = this.peopleOn
@@ -208,14 +215,13 @@ export class StreetWorld {
     ];
     // 재질 8장은 Worker들에서 나란히 그린다(#98). 각 장의 계측은 맡긴 때부터 받은 때까지라 서로 겹친다
     perf.start('textures');
-    const pbr: Record<string, TX.PBR> = await TX.bakeTextures(jobs, {
+    const baking = TX.bakeTextures(jobs, {
       start: (name) => perf.start(`tex:${name}`),
       done: (name, finished) => {
         perf.end(`tex:${name}`);
         progress((finished / jobs.length) * 0.5);
       },
-    });
-    perf.end('textures');
+    }).finally(() => perf.end('textures'));
     // 반사(청동·유리·젖은 듯한 돌): 남빛 하늘과 따뜻한 창들이 비치는 작은 환경
     perf.start('pmrem');
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -239,6 +245,7 @@ export class StreetWorld {
     pmrem.dispose();
     perf.end('pmrem');
 
+    const pbr = await baking;
     perf.start('materials');
     const std = (p: TX.PBR, o: THREE.MeshStandardMaterialParameters = {}) =>
       new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, roughness: 1, ...o });
@@ -330,6 +337,7 @@ export class StreetWorld {
     await nextFrame();
 
     // 글자판
+    await fonts;
     perf.start('signs');
     const byVenue = (id: VenueId) => specs.filter((s) => s.venue === id);
     const doorOf = (id: VenueId) => {
@@ -424,12 +432,14 @@ export class StreetWorld {
         });
       return t;
     };
-    const list = specs.map((s, i) => {
+    const list = specs.flatMap((s, i) => {
+      const slot = slotBySlug.get(s.work.slug);
+      if (!slot) return []; // 칠판에만 적는 곡은 벽 명판을 그리지 않는다
       const v = VENUES.find((x) => x.id === s.venue)!;
       const lab = wallLabel(s.work, v, v.label.w / v.label.h);
       // 88번가 피아노홀 벽 포스터는 같은 무대의 표지들이 서로 구별되게 곡마다 다른 포스터로 새로 그린다(#109)
       const cover = s.venue === 'hall' ? withCover(s.work.slug, (img) => hallPoster(img, s.work)) : covers[i];
-      return { slug: s.work.slug, venue: s.venue, slot: slotBySlug.get(s.work.slug), cover, label: lab.texture, link: lab.link };
+      return [{ slug: s.work.slug, venue: s.venue, slot, cover, label: lab.texture, link: lab.link }];
     });
     const transoms = new Map<VenueId, THREE.Texture>();
     for (const v of VENUES) {
@@ -616,7 +626,7 @@ export class StreetWorld {
    * 첫 프레임 전에, 막이 떠 있는 동안 GPU 준비를 미리 해 둔다(#100). 첫 프레임이 한꺼번에 하던 일이라 그동안 막의 불 켜기가 멈췄다.
    * - 셰이더: compileAsync로 미리 컴파일한다. KHR_parallel_shader_compile을 지원하면 컴파일·링크가 다른 스레드에서 돈다.
    *   장면은 후처리용 렌더 타깃에 그려지므로(톤 매핑·색 공간이 그 타깃 기준) 같은 타깃을 걸어 둔 채 컴파일해야
-   *   첫 프레임과 같은 프로그램이 된다. 그림자·후처리 패스의 셰이더는 첫 프레임에 남는다.
+   *   첫 프레임과 같은 프로그램이 된다. 그림자와 최종 출력 패스는 첫 프레임에 남는다.
    * - 텍스처: 셰이더를 기다리는 동안 GPU로 올린다. 한 번에 30ms까지 올리고 짧게 쉬어(다음 프레임까지 기다리지 않고)
    *   그 틈에 막이 그려지게 한다.
    */
@@ -627,7 +637,14 @@ export class StreetWorld {
     r.setRenderTarget(this.composer.readBuffer);
     let compiled: Promise<unknown>;
     try {
-      compiled = r.compileAsync(this.scene, this.camera).then(() => perf.end('shaders'));
+      // 블룸도 같은 부동소수점 타깃에 그린다. 실제 패스의 재질을 미리 준비하되
+      // 거리 장면에 추가하거나 준비용 프레임을 따로 그리지 않는다.
+      const b = this.bloom;
+      const bloom = new THREE.Mesh(new THREE.BufferGeometry(), [
+        b.materialHighPassFilter, ...b.separableBlurMaterials, b.compositeMaterial, b.blendMaterial,
+      ]);
+      compiled = Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(bloom, this.camera)])
+        .then(() => perf.end('shaders'));
     } finally {
       r.setRenderTarget(prev);
     }
@@ -656,6 +673,7 @@ export class StreetWorld {
     }
     perf.end('uploads');
     await compiled;
+    this.programsBeforeFrame = r.info.programs?.length ?? 0;
   }
 
   /** 계측 전용(?perf=1): 첫 프레임 직후 GPU 명령 완료를 기다린다 */
@@ -679,6 +697,7 @@ export class StreetWorld {
       viewport: `${innerWidth}×${innerHeight}`,
       canvasSize: `${this.renderer.domElement.width}×${this.renderer.domElement.height}`,
       parallelShaderCompile,
+      programsBeforeFrame: this.programsBeforeFrame,
       programs: this.renderer.info.programs?.length ?? 0,
       userAgent: navigator.userAgent,
     };
@@ -923,6 +942,10 @@ export class StreetWorld {
 
   // ── 앵커(화면 위 버튼이 겹칠 자리) ─────────────────────────
   get anchors() {
+    // 건물과 포스터의 꼭짓점은 고정이다. 화면 좌표만 카메라에 맞춰 매번 투영한다.
+    return this.anchorCache ??= this.makeAnchors();
+  }
+  private makeAnchors() {
     const d = this.district;
     return {
       channel: d.channel,

@@ -2,6 +2,8 @@
 
 거리(artstreet.life) 첫 로딩이 Windows와 Mac에서 다르게 느껴지는 원인을 찾기 위해 `performance.mark`·`performance.measure` 기반 계측을 넣었다. 일반 방문에서는 화면·콘솔에 아무것도 보이지 않으며, `gl.finish()` 같은 동기 GPU 대기도 하지 않는다.
 
+[거리와 감상실 최적화 전후 비교 및 기기별 재현 방법](street-and-room.md)에서 #24와 함께 측정한 결과를 볼 수 있다.
+
 ## 계측하는 단계
 
 | 키 | 의미 |
@@ -9,11 +11,11 @@
 | `entry` | 탐색 시작(0ms)부터 `entry.ts` 모듈 평가 시작까지(HTML·CSS·글꼴 CSS 포함) |
 | `mask-mount` | 불 켜는 막(`loading.ts`) SVG·DOM 생성 |
 | `bundle` | `import('./main')` 거리 번들(`three-*.js`, `main-*.js`) 다운로드·파싱·초기 평가 |
-| `fonts` | `fontsReady()` — 거리 간판·명판용 글꼴 6벌 로드 완료 |
+| `fonts` | `fontsReady()` — 거리 간판·명판용 글꼴 6벌 로드 완료. 재질 계산과 병렬 |
 | `world-init` | `new StreetWorld()` — WebGL 렌더러·컨텍스트 생성과 GPU 판별 |
 | `textures` | 절차 텍스처 8장 전체(#98부터 Web Worker들에서 나란히 그린다) |
 | `tex:pavers` … `tex:bark` | 절차 텍스처 8장(포석·원형 포석·벽돌·콘크리트·코르텐·돌담·나무·껍질) 각각, Worker에 맡긴 때부터 받은 때까지(서로 겹친다) |
-| `pmrem` | `PMREMGenerator.fromScene()` 환경맵 생성 |
+| `pmrem` | `PMREMGenerator.fromScene()` 환경맵 생성. 재질 계산과 병렬 |
 | `materials` | 나머지 실내·빛 캔버스 텍스처, 재질, `Mirror` 렌더 타깃 생성 |
 | `signs` | 안내판 7장의 캔버스 텍스처 생성 |
 | `covers` | 작품 표지 이미지 로드(`TextureLoader`, #99부터 거리 짓기와 나란히, 거리는 기다리지 않는다) |
@@ -22,12 +24,12 @@
 | `npc-glb` | `/street/npcs.glb` 다운로드·파싱(텍스처 생성과 **병렬** 진행) |
 | `npc-build` | GLB 완료 대기 및 `Crowd`·인물 배치 |
 | `postfx` | 하늘·먼지·조명·바닥 커서·`EffectComposer`·`UnrealBloomPass` 구성 |
-| `shaders` | #100부터: 첫 프레임 전에 셰이더를 미리 컴파일(`compileAsync`, 막이 떠 있는 동안) |
+| `shaders` | #100부터: 첫 프레임 전에 거리와 블룸 셰이더를 미리 컴파일(`compileAsync`, 막이 떠 있는 동안) |
 | `uploads` | #100부터: 첫 프레임 전에 텍스처를 GPU로 미리 올리기(한 번에 30ms씩 나눠, 셰이더 컴파일과 겹침) |
 | `first-frame` | 첫 `frame()` CPU 시간(그림자 맵·거울·후처리 첫 렌더와 남은 셰이더. #100 전에는 셰이더 컴파일·텍스처 올리기 전부 포함) |
 | `first-frame-gpu` | 첫 `frame()` 직후 `gl.finish()` 대기 시간(`?perf=1` 전용) |
 | `first-frame-raf` | 첫 프레임 뒤 다음 `requestAnimationFrame`까지의 지연(`?perf=1` 전용) |
-| `loading-done` | `loading.done()` 호출부터 막이 완전히 걷힌 시각까지(고정 1200ms 포함) |
+| `loading-done` | `loading.done()` 호출부터 막이 완전히 걷힌 시각까지(동작 줄이기에서는 전환 생략) |
 | `before-fade` | 탐색 시작(0ms)부터 `loading.done()` 호출까지(실제 로딩 시간) |
 | `total` | 탐색 시작(0ms)부터 막이 걷힐 때까지 |
 
@@ -63,7 +65,7 @@
 - **품질** (`high` / `low` 및 `auto`·`q=` 고정 여부)
 - **배율과 크기** (`devicePixelRatio`, 실제 렌더 `dpr`, 화면 크기, 캔버스 화소 크기)
 - **`KHR_parallel_shader_compile`** 지원 여부
-- **`programs`** (첫 프레임 뒤 `renderer.info.programs.length`)
+- **`programs (pre)`와 `programs`** (첫 프레임 전후의 `renderer.info.programs.length`)
 - **첫 방문 / 재방문** 구분과 각 단계 길이(ms) 3회 값(또는 중앙값)
 - `first-frame` + `first-frame-gpu`가 길면 Chrome DevTools Performance 패널에서 첫 프레임 구간의 `compileShader` / `linkProgram` / `GPU` 시간도 함께 확인한다.
 

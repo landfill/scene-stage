@@ -1,12 +1,12 @@
 // Kenny G — Dying Young · 오늘의 무대
 // 원본: landfill/kennyG @ 7c94701 의 src/main.js.
 // 아카이브 이식: 시작·엔딩 화면, 재생 막대, 전역 키 입력, 개발용 패널을 걷어내고
-// 주어진 화면(host) 하나에 공연을 올린다. 샷 연출, 장면 빌드 순서, 룩, 자막은 원본 그대로다.
+// 주어진 화면(host) 하나에 공연을 올린다. 샷 연출, 룩, 자막은 원본 그대로다.
 import * as THREE from 'three';
 import { paperStage } from './gfx/paper-stage.js';
 import { Pipeline, makeEnv, FX_LAYER } from './gfx/pipeline.js';
 import { END, renderSong, Player } from './audio.js';
-import { SHOTS, shotIndexAt, occurrence, applyShot, setFov, IDLE_CAM } from './director.js';
+import { SHOTS, shotIndexAt, nextStage, occurrence, applyShot, setFov, IDLE_CAM } from './director.js';
 import { createHall } from './scenes/hall.js';
 import { createDrive } from './scenes/drive.js';
 import { createHouse } from './scenes/house.js';
@@ -46,18 +46,21 @@ export const mount = (host, ctx) => {
 
   // ── 준비(오디오 선렌더 + 장면 빌드): 홀과 앞머리 오디오가 되면 재생할 수 있다 ──
   const stages = {};
-  const BUILD = [
-    ['hall', createHall], ['drive', createDrive], ['house', createHouse], ['beach', createBeach], ['dance', createDance],
-    ['pixelSunset', () => createPixel('sunset')], ['night', createNight], ['pixelDusk', () => createPixel('dusk')],
-  ];
+  const build = {
+    hall: createHall, drive: createDrive, house: createHouse, beach: createBeach, dance: createDance,
+    pixelSunset: () => createPixel('sunset'), night: createNight, pixelDusk: () => createPixel('dusk'),
+  };
   const rt = pipe && new THREE.WebGLRenderTarget(64, 36, { type: THREE.HalfFloatType });
   const warm = (st) => {
-    try { const r = pipe.renderer; r.setRenderTarget(rt); r.render(st.scene, st.camera); r.setRenderTarget(null); } catch (e) { /* noop */ }
+    const r = pipe.renderer;
+    const previous = r.getRenderTarget();
+    try { r.setRenderTarget(rt); r.render(st.scene, st.camera); }
+    finally { r.setRenderTarget(previous); }
   };
-  let built = paper ? BUILD.length : 0;
-  const progress = () => ctx.onProgress(Math.min(1, (audioOK ? 0.5 : 0) + (built / BUILD.length) * 0.5));
-  function buildStage(name, fn) {
-    const st = fn(env);
+  const progress = () => ctx.onProgress((audioOK ? 0.5 : 0) + (paper || stages.hall ? 0.5 : 0));
+  function ensureStage(name) {
+    if (stages[name]) return stages[name];
+    const st = build[name](env);
     st.name = name;
     // 반투명 효과는 FX 레이어로: 화면에는 그대로 보이고 심도 렌더에서만 빠진다
     st.scene.traverse((o) => { const m = o.material; if (o.isPoints || o.isSprite || (m && !Array.isArray(m) && (m.transparent || m.depthWrite === false))) o.layers.set(FX_LAYER); });
@@ -66,7 +69,7 @@ export const mount = (host, ctx) => {
     stages[name] = st;
     if (name === 'hall') st.update({ t: 0, dt: 0.016, playing: false });
     warm(st);
-    built++; progress();
+    return st;
   }
 
   let audioOK = false;
@@ -78,18 +81,31 @@ export const mount = (host, ctx) => {
   const ready = (async () => {
     await later(16);
     if (disposed) return;
-    if (pipe) buildStage(...BUILD[0]);
+    if (pipe) {
+      ensureStage('hall');
+      progress();
+    }
     await audioReady;
   })();
-  (async () => {
-    await ready;
-    if (!pipe) return;
-    for (const [name, fn] of BUILD.slice(1)) {
-      await later(60);
-      if (disposed) return;
-      buildStage(name, fn);
+  // 첫 30초는 홀만 쓴다. 다음 장면은 등장 15초 전부터 한 번에 하나씩
+  // 준비한다. 탐색으로 건너뛰면 현재 컷과 겹쳐 보이는 직전 컷부터 바로 만든다.
+  let cancelWarmup = null;
+  function prepareNext(idx, t) {
+    if (cancelWarmup || paused) return;
+    const name = nextStage(idx, t, stages);
+    if (!name) return;
+    const prepare = () => {
+      cancelWarmup = null;
+      if (!disposed && !paused && mode === 'play') ensureStage(name);
+    };
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(prepare, { timeout: 1500 });
+      cancelWarmup = () => cancelIdleCallback(id);
+    } else {
+      const id = setTimeout(prepare, 60);
+      cancelWarmup = () => clearTimeout(id);
     }
-  })();
+  }
   if (pipe) pipe.onResize = (a) => { for (const k in stages) stages[k].setAspect(a); };
 
   // ── 상태: cover(홀이 천천히 돈다) → play → ended ──
@@ -144,14 +160,14 @@ export const mount = (host, ctx) => {
 
     if (mode === 'play') {
       const idx = shotIndexAt(T);
-      const pick = (s) => (stages[s.stage] ? s : { ...s, stage: 'hall', cam: IDLE_CAM });
-      const sh = pick(SHOTS[idx]);
-      const st = stages[sh.stage];
+      const sh = SHOTS[idx];
+      const st = ensureStage(sh.stage);
+      prepareNext(idx, T);
       const fadeIn = Math.min(1, T / 2.6);
       const fadeOut = T > END - 3.4 ? Math.min(1, (T - (END - 3.4)) / 3.0) : 0;
       const into = T - sh.t0;
       let prevSt = null, prevSh = null, mix = 0;
-      if (idx > 0 && sh.fade > 0 && into < sh.fade) { prevSh = pick(SHOTS[idx - 1]); prevSt = stages[prevSh.stage]; mix = into / sh.fade; mix = mix * mix * (3 - 2 * mix); }
+      if (idx > 0 && sh.fade > 0 && into < sh.fade) { prevSh = SHOTS[idx - 1]; prevSt = ensureStage(prevSh.stage); mix = into / sh.fade; mix = mix * mix * (3 - 2 * mix); }
       const sdt = paused ? 0 : dt;
       const upd = (stg, shot, i) => stg.update({ t: T, dt: sdt, playing: !paused, level, shot: { local: T - shot.t0, k: occurrence(i), alone: shot.alone } });
       upd(st, sh, idx);
@@ -208,6 +224,7 @@ export const mount = (host, ctx) => {
       paused = true;
     },
     async seek(t) {
+      cancelWarmup?.(); cancelWarmup = null;
       const to = Math.max(0, Math.min(END - 1, t));
       if (mode === 'play' && !paused) await startPlay(to);
       else { mode = 'play'; paused = true; ended = false; player.offset = to; }
@@ -219,6 +236,7 @@ export const mount = (host, ctx) => {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
+      cancelWarmup?.();
       ro.disconnect();
       rendering.cancel();
       player.dispose();

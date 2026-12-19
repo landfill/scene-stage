@@ -79,8 +79,16 @@ export class Room {
   private outside = new THREE.Color();
   private spill = 0;
   private windowPane?: THREE.MeshBasicMaterial;
+  // GPU 대기로 그리기가 밀려도 실제로 그린 뒤에만 이 표시를 지운다.
+  needsRender = true;
+  private daylight = -1;
+  private warmth = -1;
 
   setDaylight({ day, dawn, dusk }: StreetTime) {
+    if (day === this.daylight && dawn + dusk === this.warmth) return;
+    this.daylight = day;
+    this.warmth = dawn + dusk;
+    this.needsRender = true;
     this.outside.set('#0d1834').lerp(new THREE.Color('#9dd5ff'), day).lerp(new THREE.Color('#ff9960'), dawn + dusk);
     this.entrance.color.copy(this.outside);
     this.spill = day * 14;
@@ -109,6 +117,7 @@ export class Room {
 
   /** 화면 비율에 맞춰 앉을 자리를 정한다: 스크린이 화면 너비의 일정 몫을 차지하고, 위아래가 화면 안에 들어오게 */
   resize(aspect: number) {
+    this.needsRender = true;
     const cam = this.camera;
     cam.aspect = aspect;
     cam.fov = aspect < 0.8 ? 68 : aspect < 1.25 ? 58 : 50;
@@ -131,6 +140,7 @@ export class Room {
 
   /** 문에서 자리까지 걸어간다 */
   arrive(reduced: boolean) {
+    this.needsRender = true;
     this.cancel('cam', 'house', 'stage', 'curtain', 'intermission');
     this.setHouse(1);
     this.setStage(0);
@@ -172,6 +182,7 @@ export class Room {
 
   /** 같은 방에서 다음 작품으로 넘어갈 때: 막이 닫히고 객석 불이 잠깐 켜진다 */
   intermission(reduced: boolean) {
+    this.needsRender = true;
     this.colWant.setRGB(0.02, 0.02, 0.025);
     this.levelWant = 0;
     return new Promise<void>((ok) => {
@@ -203,6 +214,7 @@ export class Room {
 
   /** 객석 조명이 낮아지고(공연장은 막이 열리며) 무대가 밝아진다 */
   stage(reduced: boolean) {
+    this.needsRender = true;
     return new Promise<void>((ok) => {
       const h0 = this.houseK;
       const s0 = this.stageK;
@@ -244,6 +256,8 @@ export class Room {
 
   /** 매 프레임. 움직이는 중이면 true(그때는 프레임마다 그린다) */
   update(dt: number) {
+    // 끝나는 프레임도 그려야 카메라와 막이 마지막 위치에 놓인다.
+    if (this.tweens.length) this.needsRender = true;
     for (const tw of [...this.tweens]) {
       const idx = this.tweens.indexOf(tw);
       if (idx < 0) continue;
@@ -255,9 +269,17 @@ export class Room {
         tw.done?.();
       }
     }
-    const k = Math.min(1, dt * 4);
-    this.col.lerp(this.colWant, k);
-    this.level += (this.levelWant - this.level) * Math.min(1, dt * 8);
+    if (!this.col.equals(this.colWant) || this.level !== this.levelWant) {
+      this.needsRender = true;
+      this.col.lerp(this.colWant, Math.min(1, dt * 4));
+      this.level += (this.levelWant - this.level) * Math.min(1, dt * 8);
+      // 검은 화면(0)까지 보간이 무한히 이어지지 않게 마지막에는 목표값을 그린다.
+      const c = this.col, to = this.colWant;
+      const epsilon = 1e-8;
+      if (Math.max(Math.abs(c.r - to.r), Math.abs(c.g - to.g), Math.abs(c.b - to.b)) < epsilon) c.copy(to);
+      if (Math.abs(this.level - this.levelWant) < epsilon) this.level = this.levelWant;
+    }
+    if (!this.needsRender) return false;
     const lum = this.col.r * 0.3 + this.col.g * 0.55 + this.col.b * 0.15;
     const glow = (0.35 + 0.65 * this.stageK) * (0.8 + 0.4 * this.level);
     this.s.screenMat.color.copy(this.col).multiplyScalar(0.9 * this.stageK + 0.05);
