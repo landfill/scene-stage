@@ -4,6 +4,7 @@ import type { Quad } from './district';
 import { at, Batch, box, groundBlob } from './kit';
 import { GACHA, rng } from './layout';
 import { caps, drawCharm } from './keycaps';
+import { ballRadius, type DispenseFrame } from './dots-motion';
 import { imageTex } from './textures';
 
 // 들머리 전시용 키캡. 캡슐 한 알마다 메시를 따로 그리지 않고 각 부품을 인스턴싱한다.
@@ -70,14 +71,74 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
     b.put(key, new THREE.CylinderGeometry(r, r, depth, 36).rotateX(Math.PI / 2), p(0, 0.795, d));
   disk('rubber', 0.216, 0.06, 0.68);
   disk('chrome', 0.202, 0.074, 0.71);
-  disk('enamel', 0.177, 0.07, 0.735);
+  mats.dotsDial = enamel('#949fa9');
+  disk('dotsDial', 0.177, 0.07, 0.735);
   b.put('chrome', box(0.11, 0.173, 0.036), p(0.388, 0.795, 0.581).multiply(at(0, 0, 0, 0.59)));
   b.put('rubber', box(0.016, 0.083, 0.012), p(0.402, 0.81, 0.602).multiply(at(0, 0, 0, 0.59)));
-  b.put('chrome', new RoundedBoxGeometry(0.335, 0.09, 0.05, 2, 0.022).rotateZ(0.32), p(0, 0.777, 0.792));
-  b.put('enamel', new RoundedBoxGeometry(0.319, 0.083, 0.076, 3, 0.025).rotateZ(0.32), p(0, 0.796, 0.844));
-  b.put('chrome', new RoundedBoxGeometry(0.55, 0.29, 0.09, 3, 0.043), p(0, 0.39, 0.674));
-  b.put('rubber', new RoundedBoxGeometry(0.485, 0.24, 0.06, 2, 0.03), p(0, 0.39, 0.738));
-  b.put('chrome', box(0.475, 0.037, 0.117), p(0, 0.275, 0.79));
+  // 고정 배치에서 손잡이만 분리해 축을 기준으로 회전한다.
+  const machine = new THREE.Group();
+  machine.position.set(x, 0, z);
+  machine.rotation.y = yaw;
+  scene.add(machine);
+  const crank = new THREE.Group();
+  crank.position.set(0, .795, .778);
+  machine.add(crank);
+  const grip = new THREE.Mesh(new RoundedBoxGeometry(.353, .114, .064, 2, .024), mats.chrome);
+  const handle = new THREE.Mesh(new RoundedBoxGeometry(.335, .098, .094, 3, .026),
+    new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fffbf6', emissiveIntensity: .62, roughness: .18 }));
+  handle.position.z = .05;
+  crank.add(grip, handle);
+  const mark = new THREE.Mesh(new THREE.SphereGeometry(.015, 12, 8), mats.rubber);
+  mark.position.set(.126, 0, .096);
+  crank.add(mark);
+  crank.rotation.z = .32;
+  b.put('chrome', new RoundedBoxGeometry(.57, .33, .09, 3, .043), p(0, .414, .674));
+  b.put('rubber', new RoundedBoxGeometry(.505, .276, .06, 2, .03), p(0, .414, .738));
+  b.put('chrome', box(.49, .035, .123), p(0, .282, .79));
+
+  const ball = new THREE.Group();
+  const shadow = new THREE.Mesh(groundBlob(0, 0, .43), mats.aoBlob);
+  machine.add(ball, shadow);
+  ball.visible = shadow.visible = false;
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 32, 24),
+    new THREE.MeshStandardMaterial({ color: '#d6f3ff', roughness: .07, transparent: true, opacity: .28, depthWrite: false }));
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(ballRadius, .005, 8, 40),
+    new THREE.MeshBasicMaterial({ color: '#d0e7ee' }));
+  seam.rotation.x = Math.PI / 2;
+  const cartonFace = new THREE.Mesh(new RoundedBoxGeometry(.138, .148, .074, 2, .014),
+    new THREE.MeshBasicMaterial({ color: '#fffaf0' }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(.13, .13),
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  face.position.z = .039;
+  face.renderOrder = 1;
+  shell.renderOrder = 2;
+  const designs = caps.map(cap => imageTex(g => drawCharm(g, cap), 200, 200));
+  // 양면이 모두 보이는 상자와 회전하지 않는 유리의 반사광.
+  const back = face.clone();
+  back.rotation.y = Math.PI;
+  back.position.z = -.039;
+  const contents = new THREE.Group();
+  contents.add(seam, cartonFace, face, back);
+  ball.add(shell, contents);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(.01, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  glint.position.set(-.05, .073, .067);
+  glint.scale.set(2.35, .86, .65);
+  glint.rotation.z = .49;
+  glint.renderOrder = 3;
+  const fleck = glint.clone();
+  fleck.position.set(-.077, .052, .063);
+  fleck.scale.setScalar(.65);
+  ball.add(glint, fleck);
+  function move(frame: DispenseFrame, index: number) {
+    crank.rotation.z = .32 - frame.angle;
+    ball.visible = shadow.visible = frame.visible;
+    if (!frame.visible) return;
+    face.material.map = designs[index];
+    ball.position.set(0, frame.y, frame.depth);
+    contents.rotation.set((frame.depth - 1.35) / ballRadius - .36, 0, -.2);
+    shadow.position.z = frame.depth;
+    shadow.scale.setScalar(1 + (frame.y - ballRadius) * 2);
+  }
 
   const rnd = rng(185);
   const poses: THREE.Matrix4[] = [];
@@ -107,6 +168,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   shells(carton.translate(0, -0.044, 0), sleeve, false);
   shells(box(0.042, 0.049, 0.043), new THREE.MeshBasicMaterial(), true);
   shells(new THREE.TorusGeometry(0.097, 0.004, 4, 14).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b4c5c9' }), false);
-  return [[-0.67, 0.08], [0.67, 0.08], [0.67, 2.72], [-0.67, 2.72]]
+  const bounds = [[-0.67, 0.08], [0.67, 0.08], [0.67, 2.72], [-0.67, 2.72]]
     .map(([u, y]) => new THREE.Vector3(u, y, 0.56).applyMatrix4(origin)) as Quad;
+  return { bounds, move, ball };
 }

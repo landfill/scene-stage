@@ -57,15 +57,12 @@
   border-radius:17px; color:#284952; background:#e1ede9; font-size:16px; font-weight:bold;
 }
 .dots-next svg { flex:none; }
-.dots .dots-draw {
+.dots .dots-visit {
   background:#172227; color:white; width:100%; min-height:54px; border-radius:17px;
   display:flex; align-items:center; gap:10px; justify-content:center; font-size:18px; font-weight:bold;
   box-shadow:0 3px 0 #070b10;
 }
-.dots-draw i { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:#fff; }
-.dots-draw i::before { content:''; width:18px; height:5px; background:#232432; transform:rotate(-34deg); border-radius:4px; }
-.dots-draw[aria-disabled=true] { cursor:wait; }
-.dots-draw:active { transform:translateY(2px); }
+.dots-visit:active { transform:translateY(2px); }
 .dots-count { display:flex; justify-content:space-between; align-items:center; margin:14px 0 9px; font-weight:bold; }
 .dots-count b { font-size:18px; }
 .dots-caps { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
@@ -79,21 +76,8 @@
 .dots-caps [aria-pressed=true] { box-shadow:inset 0 0 0 2px #202930; }
 .dots-note { margin:13px 0 0; font-size:13px; color:#515b60; }
 @media (prefers-reduced-motion:no-preference) {
-  .drawing .dots-draw i { animation:dots-turn .7s var(--ease); }
-  .drawing .dots-ball { animation:dots-drop .57s ease-in both; }
-  .drawing .dots-ball i { animation:dots-open .28s .57s ease-in both; }
-  .drawing .dots-ball i + i { --split:58%; }
-  .drawing .dots-ball b { animation:dots-unbox .2s .65s ease-in both; }
   .dots-prize { animation:dots-reveal .46s cubic-bezier(.18,1.46,.37,1); }
 }
-@keyframes dots-turn { to { transform:rotate(360deg); } }
-@keyframes dots-drop {
-  0% { transform:translateY(-140%) rotate(-160deg); }
-  57%,100% { transform:translateY(7%) rotate(-20deg); }
-  79% { transform:translateY(-13%) rotate(-30deg); }
-}
-@keyframes dots-open { to { transform:translateY(var(--split,-58%)); opacity:0; } }
-@keyframes dots-unbox { to { transform:rotate(16deg) scale(1.3); opacity:0; } }
 @keyframes dots-reveal { from { transform:rotate(16deg) scale(.48); opacity:0; } }
 @media (max-height:560px) and (min-width:540px) {
   .dots { width:min(670px,95vw); }
@@ -120,3 +104,25 @@
   .dots-caps button { font-size:13px; padding:6px 0; }
   .dots-note { margin-top:9px; }
 }
+
+/* 거리 조작을 막지 않는 짧은 획득 안내 */
+.dots-toast {
+  position:fixed; z-index:8; pointer-events:none; left:0; right:0; margin:auto;
+  bottom:max(12dvh,calc(env(safe-area-inset-bottom) + 28px));
+  width:max-content; max-width:calc(100vw - 26px); display:flex; align-items:center; gap:15px;
+  padding:13px 23px 13px 15px; border:1px solid #fff6; border-radius:23px;
+  color:#fffaf0; background:linear-gradient(115deg,color-mix(in srgb,var(--cap) 23%,#171721),#10121df2 60%);
+  box-shadow:0 8px 32px #05081760, inset 0 1px 0 #fff2;
+  text-align:left; font:15px/1.35 var(--text);
+}
+.dots-toast[hidden] { display:none; }
+.dots-toast > div:first-child {
+  flex:none; width:55px; height:54px; transform:rotate(-10deg) translateY(-2px);
+  border:2px solid white; border-radius:12px; background:linear-gradient(#fff,#f7f2e8);
+  box-shadow:0 3px 0 #cdc7be,0 5px 0 #9f978f,0 8px 8px #05081744;
+}
+.dots-toast canvas { width:100%; display:block; filter:drop-shadow(0 2px 1px #1112); }
+.dots-toast strong { display:block; font-size:18px; }
+.dots-toast span { display:block; margin-top:4px; color:#ffe1af; font-size:13px; }
+@media (max-height:500px) { .dots-toast { bottom:18px; } }
+@media (max-width:360px) { .dots-toast { padding:12px; gap:10px; } .dots-toast span { font-size:12px; } }

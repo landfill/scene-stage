@@ -93,7 +93,7 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
-  <div class="spots"><button class="spot" id="dots-machine" aria-haspopup="dialog" aria-label="닷츠 키캡 뽑기" hidden></button></div>
+  <div class="spots"><button class="spot" id="dots-machine" aria-label="닷츠 키캡 뽑기" title="한 번 눌러 키캡 뽑기" hidden></button></div>
   <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
   <aside class="sign-caption" hidden aria-hidden="true"></aside>
   <section class="front" id="front" aria-labelledby="front-title">
@@ -141,6 +141,7 @@ document.querySelector('#app')!.innerHTML = `
 
 const root = $('#street');
 const machine = $<HTMLButtonElement>('#dots-machine');
+let dotsClose = 0;
 const cabinets = [...document.querySelectorAll<HTMLButtonElement>('.cabinet')];
 const arcade = $('#arcade');
 // 거리와 감상실 층은 스크롤되지 않는다: 화면 밖에 걸친 버튼에 초점이 가거나 눌릴 때 브라우저가 층을 밀면
@@ -496,7 +497,16 @@ function frame(now: number) {
   const cam = world.camera;
   const bob = reduced() ? 0 : Math.sin(rig.stride * 2) * 0.028 * Math.min(1, rig.bob);
   cam.position.set(rig.x, EYE + bob, rig.z);
-  cam.rotation.set(rig.pitch, rig.yaw, 0, 'YXZ');
+  // 손잡이와 바닥이 함께 보이는 높이로 다가간다. 걷던 자리와 방향은 바꾸지 않는다.
+  if (dotsClose) {
+    const width = 2 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect;
+    const distance = Math.min(4.1, Math.max(2.8, .85 + 1.48 / width));
+    const push = (4.1 - distance) * dotsClose;
+    cam.position.x -= Math.sin(GACHA.yaw) * push;
+    cam.position.z -= Math.cos(GACHA.yaw) * push;
+    cam.position.y -= .69 * dotsClose;
+  }
+  cam.rotation.set(rig.pitch - .115 * dotsClose, rig.yaw, 0, 'YXZ');
   // 렌즈 시프트: 벽이 화면과 나란해 세로선이 모이지 않는다(포스터가 사다리꼴로 찍히지 않는다)
   const liftGoal = mode === 'front' ? rig.liftTo : mode === 'travel' && travel ? (travel.to.lift ?? 0) : 0;
   rig.lift += (liftGoal - rig.lift) * Math.min(1, dt * 4);
@@ -517,7 +527,7 @@ function frame(now: number) {
   place();
   if (speech && now >= speechStart) {
     const walkingStreet = mode === 'street' || (mode === 'travel' && travel?.free);
-    if (walkingStreet && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
+    if (walkingStreet && !gacha.busy && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
     else speech.clear(now / 1000);
     world.holdSpeaker(speech.speaker);
   }
@@ -678,7 +688,8 @@ addEventListener('keydown', (ev) => {
   }
   if ((k === 'Escape' || k === 'Backspace') && (mode === 'front' || mode === 'travel')) {
     ev.preventDefault();
-    leaveFront(true);
+    if (travel && !at) cancelTravel();
+    else leaveFront(true);
   }
 });
 addEventListener('keyup', (ev) => keys.delete(walkKey(ev)));
@@ -1003,6 +1014,10 @@ function selectAt(v: Venue, w: Work | null) {
 function openChoice(choice: Choice) {
   if (mode !== 'street' && mode !== 'front') return;
   stopWalking();
+  if (choice === 'dots') {
+    if (at) leaveFront(false);
+    return approachDots(false);
+  }
   if (choice.walk) return pick(choice.venue);
   if (choice.slug === 'stepchase') {
     activeCabinet = at?.id ?? 'cinema';
@@ -1539,21 +1554,38 @@ addEventListener('popstate', () => {
 addEventListener('popstate', streetPageChanged);
 
 // ── 거리의 오락기 ────────────────────────────────────────────
-machine.onclick = () => {
-  if (root.inert || mode !== 'street' || machine.hidden || program.open) return;
+function approachDots(draw: boolean) {
+  if (root.inert || mode !== 'street' || program.open || gacha.busy) return;
   stopWalking();
   program.compact();
   const arrive = () => {
     setMode('street');
     stopWalking();
     redraw = true;
-    place();
-    machine.focus({ preventScroll: true });
-    gacha.show();
+    machine.hidden = false;
+    if (!draw) {
+      machine.focus({ preventScroll: true });
+      announce('닷츠 기계에 도착했어요. 기계를 누르면 키캡을 뽑아요.');
+      return;
+    }
+    void gacha.play(root, {
+      move(frame, index) {
+        dotsClose = frame.close;
+        world.gacha.move(frame, index);
+      },
+      origin() {
+        const ball = world.gacha.ball;
+        const v = ball.getWorldPosition(ball.position.clone()).project(world.camera);
+        return { x: (1 + v.x) * innerWidth / 2, y: (1 - v.y) * innerHeight / 2 };
+      },
+    });
   };
-  if (Math.hypot(rig.x - GACHA.x, rig.z - GACHA.z) < 4.5) arrive();
-  else goTo(GACHA_POSE, arrive, true);
-};
+  if (Math.hypot(rig.x - GACHA_POSE.x, rig.z - GACHA_POSE.z) < .15) {
+    standAt(GACHA_POSE);
+    arrive();
+  } else goTo(GACHA_POSE, arrive, draw);
+}
+machine.onclick = () => { if (!machine.hidden) approachDots(true); };
 
 let arcadeSession: AbortController | null = null;
 let activeCabinet: VenueId = 'bar';
@@ -1696,7 +1728,7 @@ function place() {
   });
   const dx = rig.x - GACHA.x, dz = rig.z - GACHA.z;
   const facingDots = dx * Math.sin(GACHA.yaw) + dz * Math.cos(GACHA.yaw);
-  putQuad(machine, mode === 'street' && !params.has('shot') && facingDots > 0.62 && Math.hypot(dx, dz) < 10 ? world.gacha : null);
+  putQuad(machine, mode === 'street' && !params.has('shot') && facingDots > 0.62 && Math.hypot(dx, dz) < 10 ? world.gacha.bounds : null);
   // 안내판: 가까이 마주 선 판 하나에만 버튼을 겹친다(모든 판의 줄 짜임이 같다)
   signAt = live ? pickSign() : -1;
   world.setActiveSign(signAt);

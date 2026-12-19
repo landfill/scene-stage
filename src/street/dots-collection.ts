@@ -65,12 +65,12 @@ export async function drawToday() {
   const claim = () => {
     const today = localDay();
     const { items, lastDay } = collection();
-    if (lastDay >= today) return false;
+    if (lastDay >= today) return null;
     const latest = drawCap(items.map(item => item.count));
     if (!items[latest].count) items[latest].first = today;
     items[latest].count++;
     save({ items, latest, lastDay: today });
-    return true;
+    return latest;
   };
   try {
     if (navigator.locks) return await navigator.locks.request(collectionKey, claim);

@@ -76,7 +76,7 @@ export class StreetWorld {
   }
   private district!: DistrictOut;
   cabinet!: Quad[];
-  gacha!: Quad;
+  gacha!: ReturnType<typeof buildGacha>;
   /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
   private dirs: Directory[] = [];
   /** 안내판마다 판에 적힌 것(지금 여기, 건물 줄, 작은 지도): 휴대폰에서 크게 펼친 안내판이 같은 글을 쓴다 */

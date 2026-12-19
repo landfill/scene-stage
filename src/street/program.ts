@@ -9,7 +9,7 @@ import { facade, icon, identity } from './marquees';
 import { gacha } from './gacha';
 import './program.css';
 
-export type Choice = { venue: VenueId; slug?: string; walk?: boolean };
+export type Choice = 'dots' | { venue: VenueId; slug?: string; walk?: boolean };
 type Group = VenueId | 'all' | 'saved' | 'resume';
 type Item = { slug: string; title: string; caption: string; venue: VenueId; work?: Work };
 const items: Item[] = [
@@ -60,7 +60,7 @@ dialog.innerHTML = `<div class="st-panel">
     <div class="st-filters">
       <button type="button" data-filter="resume">이어 보기</button>
       <button type="button" data-filter="saved">${icon('bookmark')}저장</button>
-      <button type="button" class="st-dots" aria-haspopup="dialog">키캡 뽑기</button>
+      <button type="button" class="st-dots">닷츠 기계</button>
       <a href="/video" class="st-shop">${icon('tv')}비디오 가게</a>
     </div>
   </div>
@@ -130,18 +130,20 @@ function filter(next: Group) {
 }
 function choose(choice: Choice) {
   if (failed) {
+    if (choice === 'dots') return;
     location.assign(choice.slug && works.some(w => w.slug === choice.slug) ? '/video/works/' + choice.slug : '/video');
     return;
   }
   if (onPick) onPick(choice);
   else {
     pending = choice;
-    wait.querySelector('span')!.textContent = `${items.find(i => i.slug === choice.slug)?.title ?? venueById(choice.venue)!.name} 준비 중`;
+    wait.querySelector('span')!.textContent = choice === 'dots' ? '닷츠 기계 준비 중' : `${items.find(i => i.slug === choice.slug)?.title ?? venueById(choice.venue)!.name} 준비 중`;
     wait.hidden = false;
   }
 }
 function open(place?: VenueId) {
-  if (gacha.open || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
+  if (gacha.open || gacha.busy || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
+  gacha.hideToast();
   pending = null;
   wait.hidden = true;
   input.value = '';
@@ -183,7 +185,7 @@ visit.onclick = () => close({ venue: group as VenueId, walk: true });
 dialog.oncancel = ev => { ev.preventDefault(); close(); };
 dialog.onclick = ev => {
   const el = ev.target as Element;
-  if (el.closest('.st-dots')) return gacha.show();
+  if (el.closest('.st-dots')) return close('dots');
   if (el === dialog || el.closest('.st-close')) return close();
   const button = el.closest('button');
   if (!button) return;
@@ -239,6 +241,7 @@ export const program = {
   },
   mode(mode: string, walking = false) {
     panel.dataset.mode = mode;
+    if (mode !== 'street') gacha.hideToast();
     panel.hidden = params.has('shot') || mode === 'venue' || mode === 'arcade';
     skip.hidden = !walking;
     if (mode !== 'street') panel.classList.add('st-compact');
@@ -247,6 +250,7 @@ export const program = {
     toggleSound = toggle;
     skip.onclick = jump;
     onPick = pick;
+    gacha.onVisit = () => pick('dots');
     wait.hidden = true;
     window.setTimeout(() => panel.classList.add('st-compact'), 6500);
     if (pending) pick(pending);
@@ -254,6 +258,7 @@ export const program = {
   },
   fail() {
     failed = true;
+    dialog.querySelector('.st-dots')?.remove();
     pending = null;
     wait.hidden = true;
     panel.hidden = false;
