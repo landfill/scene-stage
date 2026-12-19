@@ -24,7 +24,7 @@ app.innerHTML = `
     <button type="button" id="back" class="back">${icon('back')}거리로 돌아가기</button>
     <div class="still-info">
       <div class="still-place"></div>
-      <h1></h1><p></p>
+      <h1></h1><div class="still-byline"></div><p></p>
       <div class="still-controls">
         <button type="button" id="enter">${icon('play')}<span></span></button>
         <button type="button" class="still-list">다른 작품</button>
@@ -95,6 +95,7 @@ function poster(v: Venue, slug?: string) {
   const stairs = selected === 'stepchase';
   front.querySelector('.still-place')!.textContent = stairs ? '거리 오락기' : v.name;
   front.querySelector('h1')!.textContent = w?.title ?? (stairs ? 'StepChase' : HOLDEM.title);
+  front.querySelector('.still-byline')!.textContent = w?.byline ?? '';
   front.querySelector('p')!.textContent = w ? w.subtitle + '  ·  ' + clock(w.runtime, false) : stairs ? '2D 계단 오르기' : HOLDEM.line;
   const start = w && startFor(w);
   enter.querySelector('span')!.textContent = !w ? '게임하기' : start?.t ? clock(start.t, false) + '부터 보기' : '감상하기';

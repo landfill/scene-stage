@@ -83,10 +83,10 @@ const fold = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, '')
 const haystack = new Map(
   works.map((w) => [
     w.slug,
-    fold([w.title, w.subtitle, w.artist ?? '', w.sourceTitle, w.spine, categoryName(w), ...w.tags, w.description].join(' ')),
+    fold([w.title, w.byline, w.subtitle, w.artist ?? '', w.sourceTitle, w.spine, categoryName(w), ...w.tags, w.description].join(' ')),
   ]),
 );
-/** 가게 주인에게 묻기: 제목·부제·아티스트·원작·분류·태그·소개에서 찾는다. 띄어쓰기는 무시한다. */
+/** 가게 주인에게 묻기: 제목·시인명·부제·아티스트·원작·분류·태그·소개에서 찾는다. 띄어쓰기는 무시한다. */
 export const matchesText = (w: Work, q: string) => !q.trim() || haystack.get(w.slug)!.includes(fold(q));
 export const matches = (w: Work, query: ShelfQuery) =>
   (query.category === 'all' || w.category === query.category) && matchesText(w, query.q);

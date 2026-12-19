@@ -145,6 +145,9 @@ test('장면 링크(?t=)로 들어와 그 시각부터 보고, 나가면 이어 
   // 주소에서 ?t=는 지우고(보기 옵션은 남긴다) 입장 버튼에 그 시각을 보인다
   await expect(page).toHaveURL(/\/works\/parting-stone\?q=low&npc=0$/);
   const door = page.locator('#enter');
+  await expect(page.locator('#bill h3 + p')).toHaveText('시 · 손택수');
+  await expect(door.locator('.go-title small')).toHaveText('시 · 손택수');
+  await expect(door.locator('.go-title small')).toBeVisible();
   await expect(door.locator('.go-from')).toHaveText('0:40 장면부터');
   await expect(door.locator('.sr')).toHaveText('1번가 갤러리에 들어가 이별하는 돌 0:40 장면부터 보기');
 

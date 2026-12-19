@@ -37,6 +37,7 @@ main.still { background:#101021; }
 .still-front .back { z-index:3; }
 .still-info { position:absolute; left:max(5vw,22px,env(safe-area-inset-left)); right:18px; bottom:max(7vh,calc(env(safe-area-inset-bottom) + 14px)); text-shadow:0 2px 9px #050615; }
 .still-info h1 { margin:.3em 0 .1em; font:700 clamp(28px,4.1vw,70px)/1.2 var(--display); letter-spacing:-.04em; }
+.still-byline:not(:empty) { margin-top:.4em; font:clamp(16px,1.6vw,24px)/1.4 var(--display); letter-spacing:.06em; }
 .still-place { color:#ffd693; font:bold 17px/1.2 var(--display); letter-spacing:.12em; }
 .still-info p { margin:8px 0 24px; font:clamp(15px,1.25vw,21px)/1.4 var(--text); color:#ede2da; }
 .still-controls { display:flex; gap:10px; }

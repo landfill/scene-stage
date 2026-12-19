@@ -112,11 +112,13 @@ function render() {
     const label = i.slug === 'stepchase' ? '거리 오락기' : venueById(i.venue)!.name;
     const info = w ? (t ? `${clock(t, false)}부터 이어서` : stamp ? watchedText(stamp) : i.caption) : i.caption;
     const name = e(i.title);
+    const byline = w?.byline ? e(w.byline) : '';
     return `<div class="st-row" data-place="${i.venue}">
-      <button type="button" class="st-item" data-play="${i.slug}" aria-label="${name} ${w ? t ? '이어 보기' : '재생' : '게임하기'}">
+      <button type="button" class="st-item" data-play="${i.slug}" aria-label="${name}${byline ? ', ' + byline + ',' : ''} ${w ? t ? '이어 보기' : '재생' : '게임하기'}">
         <span class="st-cover">${w ? `<img alt="" src="${e(w.cover.replace(/\.jpg$/, '.webp'))}" loading="lazy">` : icon('game')}
           ${w && t ? `<i style="width:${100 * t / w.runtime}%"></i>` : ''}</span>
-        <span class="st-descr"><small>${label}${w ? ' &nbsp;·&nbsp; ' + clock(w.runtime, false) : ''}</small><strong>${name}</strong><span${t ? ' class="st-continue"' : ''}>${e(info)}</span></span>
+        <span class="st-descr"><small>${label}${w ? ' &nbsp;·&nbsp; ' + clock(w.runtime, false) : ''}</small><strong>${name}</strong>
+          ${byline ? `<span>${byline}</span>` : ''}<span${t ? ' class="st-continue"' : ''}>${e(info)}</span></span>
         ${icon('play')}
       </button>
       <button type="button" class="st-save" data-save="${i.slug}" aria-label="${name} 저장" aria-pressed="${saved.has(i.slug)}">${icon('bookmark')}</button>

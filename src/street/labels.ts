@@ -558,10 +558,14 @@ export function wallLabel(w: Work, v: Venue, aspect: number): WallLabel {
   g.fillStyle = '#1d1a20';
   const ts = fit(g, w.title, (px) => `700 ${px}px ${SERIF}`, 76, W - pad * 2);
   g.fillText(w.title, pad, y);
-  y += Math.max(44, ts * 0.6);
+  y += w.byline ? 68 : Math.max(44, ts * 0.6);
+  if (w.byline) {
+    g.font = `700 48px ${SERIF}`;
+    g.fillText(w.byline, pad, y);
+  }
   g.fillStyle = '#5c5560';
   g.font = `500 32px ${CAPS}`;
-  spaced(g, w.subtitle.toUpperCase(), pad, y, 4);
+  spaced(g, w.subtitle.toUpperCase(), w.byline ? W / 2 : pad, y, 4);
   y += 64;
   g.fillStyle = '#2a2530';
   g.font = `400 34px ${SERIF}`;

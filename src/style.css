@@ -704,6 +704,7 @@ dialog::backdrop { background: #080708e6; backdrop-filter: blur(10px); -webkit-b
 .ins-no { display: flex; gap: 18px; margin: 0; font-size: 12px; color: var(--fg-3); }
 .ins-no span + span { color: var(--fg-2); }
 .ins-info h2 { margin: 16px 0 6px; font-family: var(--display); font-weight: 400; font-size: clamp(38px, 4.4vw, 60px); line-height: 1.08; letter-spacing: -0.02em; outline: none; }
+.ins-byline { margin: 10px 0 6px; font: 17px/1.4 var(--display); letter-spacing: .06em; }
 .ins-sub { margin: 0 0 26px; font-family: var(--label); font-weight: 500; font-size: 15px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--fg-2); }
 .ins-desc { margin: 0 0 28px; font-family: var(--display); font-size: 16px; line-height: 1.85; color: var(--fg); }
 .ins-meta { margin: 0 0 30px; border-top: 1px solid var(--hair); }
