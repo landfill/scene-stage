@@ -16,7 +16,7 @@
 .dots h2 span { font:700 24px/1.2 var(--text); vertical-align:4px; letter-spacing:-.06em; }
 .dots-stage {
   display:grid; place-items:center; position:relative; isolation:isolate;
-  height:clamp(150px,28dvh,232px); margin:10px 0 2px; overflow:hidden;
+  height:clamp(150px,30dvh,252px); margin:10px 0 2px; overflow:hidden;
   background:radial-gradient(ellipse closest-side at 50% 90%,#3c323638,transparent 85%) 50% 95%/80% 30% no-repeat;
 }
 .dots-stage::before {
@@ -45,6 +45,32 @@
   position:absolute; inset:0; height:100%; width:100%; object-fit:contain;
   filter:drop-shadow(0 5px 5px #241e3024);
 }
+/* Keep the touch target stationary while the mesh rotates. */
+.dots-stage[data-view="3d"] { touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+.dots-stage[data-drag] { cursor:grabbing; }
+.dots-stage[data-view="loading"] .dots-prize {
+  inset:5% 8% 5% 2%; width:90%; height:90%; animation:none;
+}
+.dots-model {
+  position:absolute; inset:0; margin:auto; height:100%; width:auto; max-width:100%;
+  object-fit:contain; pointer-events:none; opacity:0;
+}
+.dots-stage[data-view="3d"] .dots-model { opacity:1; }
+.dots-orbit > span {
+  position:absolute; top:13px; left:8px; color:#485962; font:bold 14px/1 var(--label);
+  border:1px solid #233e4a29; border-radius:24px; padding:4px 8px; pointer-events:none;
+}
+.dots-orbit button {
+  position:absolute; display:grid; place-items:center; height:44px; width:44px; border-radius:50%;
+  color:#30434b; border:1px solid #20293018; background:#fff9; cursor:pointer;
+}
+.dots-orbit button:hover { background:#fff; }
+.dots-orbit button:active { background:#e5eaea; }
+.dots-orbit button:focus-visible { outline-offset:-3px; }
+.dots-reset { right:2px; top:2px; }
+.dots-left,.dots-right { top:50%; transform:translateY(-50%); }
+.dots-left { left:2px; }
+.dots-right { right:2px; }
 .dots .dots-angle {
   position:absolute; bottom:4px; right:1px; min-width:54px; min-height:54px;
   padding:5px 8px; display:grid; justify-items:center; align-content:center; gap:3px;
@@ -85,7 +111,7 @@
 @media (max-height:560px) and (min-width:540px) {
   .dots { width:min(670px,95vw); }
   .dots-card { display:grid; grid-template-columns:42% 1fr; column-gap:24px; align-items:center; padding:16px 25px; }
-  .dots-stage { grid-column:1; grid-row:3/6; height:clamp(120px,42dvh,170px); }
+  .dots-stage { grid-column:1; grid-row:3/6; height:clamp(138px,44dvh,178px); }
   .dots-card > :is(.dots-count,.dots-caps,.dots-note,.dots-action) { grid-column:2; }
   .dots-count { grid-row:1; margin:12px 38px 6px 0; }
   .dots-caps { grid-row:2/4; }
@@ -95,12 +121,15 @@
   .dots-card .dots-result { font-size:14px; margin-bottom:0; }
   .dots-result { grid-column:1; }
 }
+@media (max-height:560px) and (min-width:540px) and (max-width:600px) {
+  .dots-stage { height:140px; }
+}
 @media (max-height:640px) and (max-width:539px) {
   .dots-card { padding:16px; }
   .dots-label { margin:3px auto 5px; }
   .dots h2 { font-size:30px; }
   .dots h2 span { font-size:21px; }
-  .dots-stage { height:clamp(110px,24dvh,150px); margin-top:4px; }
+  .dots-stage { height:clamp(138px,26dvh,164px); margin-top:4px; }
   .dots-result { font-size:15px; margin-bottom:6px; }
   .dots-count,.dots-action { margin-top:10px; }
   .dots-next { font-size:14px; }
