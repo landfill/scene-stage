@@ -127,7 +127,8 @@ export function createViewer(stage: HTMLElement, failed: () => void) {
     frame = 0;
     if (!ready || signal.aborted || !size) return;
     const pixels = Math.min(pointer?.mode === 'turn' ? 288 : 560, Math.ceil(size * Math.max(1.7, devicePixelRatio)));
-    if (canvas.width !== pixels) renderer.setSize(pixels, pixels, false);
+    // A fresh canvas is 300 × 150, so width alone misses a 300px first draw.
+    if (canvas.width !== pixels || canvas.height !== pixels) renderer.setSize(pixels, pixels, false);
     model.rotation.set(pitch, yaw, 0);
     stroke.value = key.travel();
     renderer.render(scene, camera);

@@ -184,11 +184,31 @@ test('거리에서 내 키캡 회전·타건·복귀·교체와 정지, 로딩 �
   const before = await state();
   const stage = page.locator('.dots-stage');
   const canvas = stage.locator('canvas');
-  const open = async () => {
-    await page.locator('.st-collection').click({ timeout: 30000 });
+  const open = () => page.locator('.st-collection').click({ timeout: 30000 });
+  // Freeze loading both on first open and on a switch so even a fast local
+  // response cannot hide a jump from the poster to the interactive model.
+  async function checkPreview(id, select) {
+    let resume;
+    const paused = new Promise(resolve => { resume = resolve; });
+    await page.route('**/' + id + '.mesh', async route => { await paused; await route.continue(); }, { times: 1 });
+    const preview = stage.locator('.dots-prize');
+    let bounds;
+    try {
+      await select();
+      await expect(stage).toHaveAttribute('data-view', 'loading');
+      await expect(preview).toHaveAttribute('src', '/street/dots/' + id + '-preview.webp');
+      await expect(preview).toHaveAttribute('alt', caps.find(c => c.id === id).name + ' 키캡 사선');
+      await expect(preview).toBeVisible();
+      await expect(preview).toHaveJSProperty('naturalWidth', 560);
+      await expect(canvas).toHaveCSS('opacity', '0');
+      bounds = await preview.boundingBox();
+    } finally { resume(); }
     await expect(stage).toHaveAttribute('data-view', '3d', { timeout: 15000 });
-  };
-  await open();
+    await expect(preview).toBeHidden();
+    await expect(canvas).toHaveCSS('opacity', '1');
+    expect(await canvas.boundingBox()).toEqual(bounds);
+  }
+  await checkPreview('jojo', open);
   expect(requests.sort()).toEqual(['jojo.mesh', 'switch-v2.mesh']);
   await expect(page.locator('[data-cap=felipe]')).toBeDisabled();
   // The 44px buttons overlap the transparent border on narrow screens.
@@ -214,18 +234,7 @@ test('거리에서 내 키캡 회전·타건·복귀·교체와 정지, 로딩 �
   expect((await snapshot()).equals(initial)).toBe(true);
   await checkPress(page, isMobile, stage, snapshot);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // A slow response must never show the previous character under the new still.
-  let resume;
-  const paused = new Promise(resolve => { resume = resolve; });
-  await page.route('**/alfred.mesh', async route => { await paused; await route.continue(); }, { times: 1 });
-  await page.locator('[data-cap=alfred]').click();
-  try {
-    await expect(stage).toHaveAttribute('data-view', 'loading');
-    await expect(canvas).toHaveCSS('opacity', '0');
-    await expect(stage.locator('.dots-prize')).toHaveAttribute('alt', '알프레드 키캡 사선');
-  } finally { resume(); }
-  await expect(stage).toHaveAttribute('data-view', '3d');
-  await expect(canvas).toHaveCSS('opacity', '1');
+  await checkPreview('alfred', () => page.locator('[data-cap=alfred]').click());
   for (const id of ['jojo', 'alfred']) {
     await page.locator('[data-cap=' + id + ']').click();
     await expect(stage).toHaveAttribute('data-view', '3d');
@@ -241,7 +250,14 @@ test('거리에서 내 키캡 회전·타건·복귀·교체와 정지, 로딩 �
   await page.keyboard.up('Space');
   await page.locator('#sound').click();
   await expect(page.locator('#sound')).toHaveAttribute('aria-pressed', 'false');
+  // A 176px stage at the desktop 1.7x minimum requests exactly 300px, the
+  // default width of a newly created (non-square) HTML canvas.
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 641 });
+  // A missing preview must not prevent the real model from opening.
+  await page.route('**/jojo-preview.webp', route => route.abort());
   await open();
+  await expect(stage).toHaveAttribute('data-view', '3d', { timeout: 15000 });
+  if (!isMobile) expect(await canvas.evaluate(c => [c.width, c.height])).toEqual([300, 300]);
   await expect(press).not.toHaveAttribute('data-down', '1');
   const muted = await page.evaluate(() => window.strikes);
   await press.focus();

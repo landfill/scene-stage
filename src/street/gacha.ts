@@ -101,8 +101,8 @@ function fallback() {
   if (!dialog.open || selected < 0) return;
   stage.dataset.view = 'still';
   showing = caps[selected].id;
-  prize.hidden = false;
-  angle.hidden = prize.getAttribute('src') === charmUrl(caps[selected]);
+  prize.hidden = angle.hidden = false;
+  showAngle();
   updateNote();
 }
 
@@ -111,12 +111,14 @@ async function displayKeyring() {
   if (showing === id) return;
   showing = id;
   orbit.hidden = angle.hidden = true;
-  prize.hidden = false;
-  stage.dataset.view = 'loading';
   clearTimeout(previewTimer);
   front = false;
-  showAngle();
   if (document.querySelector('#street[data-quality="2d"]') || !window.DecompressionStream) return fallback();
+  stage.dataset.view = 'loading';
+  // Never display the previous character while the next first frame decodes.
+  prize.src = charmUrl(caps[selected], 'preview');
+  prize.alt = name + ' 키캡 사선';
+  prize.hidden = !prize.complete || !prize.naturalWidth;
   // Keep the two still views usable even if an asset request stalls.
   previewTimer = window.setTimeout(fallback, 12000);
   try {
@@ -153,9 +155,12 @@ angle.onclick = () => {
   front = !front;
   showAngle();
 };
+prize.onload = () => {
+  if (stage.dataset.view === 'loading' && prize.complete) prize.hidden = false;
+};
 prize.onerror = () => {
   const cap = caps[selected];
-  if (cap && prize.getAttribute('src') !== charmUrl(cap)) {
+  if (stage.dataset.view === 'still' && cap && prize.getAttribute('src') !== charmUrl(cap)) {
     prize.src = charmUrl(cap);
     prize.alt = cap.name + ' 키캡 정면';
     angle.hidden = true;

@@ -48,13 +48,12 @@
 /* Keep the touch target stationary while the mesh rotates. */
 .dots-stage[data-view="3d"] { touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
 .dots-stage[data-drag] { cursor:grabbing; }
-.dots-stage[data-view="loading"] .dots-prize {
-  inset:5% 8% 5% 2%; width:90%; height:90%; animation:none;
-}
-.dots-model {
+/* Use the same square for the saved first frame and the interactive canvas. */
+.dots-stage[data-view="loading"] .dots-prize, .dots-model {
   position:absolute; inset:0; margin:auto; height:100%; width:auto; max-width:100%;
-  object-fit:contain; pointer-events:none; opacity:0;
+  object-fit:contain; pointer-events:none; filter:none; animation:none;
 }
+.dots-model { opacity:0; }
 .dots-stage[data-view="3d"] .dots-model { opacity:1; }
 .dots-orbit > span {
   position:absolute; top:13px; left:8px; color:#485962; font:bold 14px/1 var(--label);
