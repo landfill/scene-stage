@@ -20,14 +20,11 @@ const paths: Record<string, string> = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   street: '<path d="M9 3h11v18H9M4 12h12M8 7l-5 5 5 5"/>',
   cassette: '<rect x="1" y="5" width="22" height="14" rx="1.5"/><circle cx="6" cy="11" r="2"/><circle cx="18" cy="11" r="2"/><path d="M10 11h4M6 19l1-3h10l1 3"/>',
-  download: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
 };
 export const icon = (name: keyof typeof paths | string) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">${paths[name]}</svg>`;
 
 const vars = (w: Work) => `--ink:${e(w.ink)};--paper:${e(w.paper)}`;
-/** 악보 PDF의 저장 이름: 배포 경로의 마지막 조각(작품 ID라 공백·악센트가 없다) */
-export const scoreFile = (url: string) => url.split('/').pop()!;
 export const coverSource = (w: Work) => w.cover.replace(/\.jpg$/, '.webp');
 const art = (w: Work, alt = '') =>
   `<picture><source type="image/webp" srcset="${e(coverSource(w))}"><img src="${e(w.cover)}" alt="${e(alt)}" draggable="false"></picture>`;
@@ -237,7 +234,6 @@ export function inspect(w: Work, related: Work[]) {
       <div class="ins-actions">
         <button class="btn-insert" id="ins-play"><i class="tri" aria-hidden="true"></i><span>데크에 넣고 감상</span></button>
         <button class="text-btn" id="ins-flip" aria-pressed="false">${icon('flip')}<span>뒷면 보기</span></button>
-        ${w.scorePdf ? `<a class="text-btn" id="ins-score" href="${e(w.scorePdf)}" download="${e(scoreFile(w.scorePdf))}" type="application/pdf">${icon('download')}<span>악보 PDF 다운로드</span></a>` : ''}
       </div>
       <p class="ins-fine">${e(w.rights)} <a href="${e(w.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 서비스 ↗</a><br>아카이브 표지는 AI로 제작했습니다.</p>
       ${

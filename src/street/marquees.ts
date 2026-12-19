@@ -29,7 +29,6 @@ const paths = {
   back: '<path d="M21 12H4m7-7-7 7 7 7"/>',
   game: '<path d="M8 6h8c3 0 4 3 5 8s-1 6-5 2H8c-4 4-6 3-5-2s2-8 5-8ZM8 9v5m-2.5-2.5h5M15 12v.1m2-2v.1"/>',
   jump: '<path d="m4 5 11 7-11 7zM19 5v14"/>',
-  download: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
 };
 export const icon = (key: keyof typeof paths) => `<svg class="st-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[key]}</svg>`;
 

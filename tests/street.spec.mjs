@@ -973,14 +973,6 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
       expect(box && box.y + box.height <= h && box.x >= 0 && box.x + box.width <= w, `${w}px ${sel}`).toBeTruthy();
       expect(box.height, `${w}px ${sel} 높이`).toBeGreaterThanOrEqual(44);
     }
-    // 악보 PDF가 있는 곡: 입장·장면·악보 PDF·이전·다음 다섯 개가 모두 화면 안에 든다
-    await open(page, '/works/valse-en-re-mineur');
-    await expect(page.locator('#score-pdf')).toBeVisible();
-    for (const sel of ['#enter', '#poster-prev', '#poster-next', '#score-pdf', '.front-bar .scene-toggle']) {
-      const box = await page.locator(sel).boundingBox();
-      expect(box && box.y + box.height <= h && box.x >= 0 && box.x + box.width <= w, `${w}px 악보 곡 ${sel}`).toBeTruthy();
-      expect(box.height, `${w}px 악보 곡 ${sel} 높이`).toBeGreaterThanOrEqual(44);
-    }
   }
 });
 

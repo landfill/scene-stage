@@ -475,25 +475,6 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-leader { display: none; }
 }
 
-/* 악보 PDF 내려받기: 장면 버튼 옆. 좁은 화면에서는 아이콘과 'PDF'만 */
-.score-pdf {
-  flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 15px; border-radius: 99px; pointer-events: auto;
-  background: rgba(18, 13, 19, .84); color: var(--lamp); border: 1px solid rgba(255, 220, 169, .52); font-size: 15px; text-decoration: none;
-}
-.score-pdf .st-icon { width: 17px; height: 17px; }
-.score-pdf[hidden], #enter[hidden] ~ .score-pdf { display: none; }
-.score-pdf:hover, .score-pdf:focus-visible { color: #fff5df; border-color: var(--lamp); background: #52372a; }
-.score-pdf:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }
-@media (max-width: 480px) {
-  .score-pdf { padding: 0 11px; gap: 4px; font-size: 13px; }
-  .score-label { font-size: 0; }
-  .score-label span { font-size: 13px; }
-}
-/* 버튼이 다섯이면 입장 버튼의 곡 제목은 줄임표만 남으므로 뺀다(바로 위 포스터에 제목이 있다) */
-@media (max-width: 430px) {
-  .front-bar:has(.score-pdf:not([hidden])) .go-in .go-title { display: none; }
-}
-
 /* 피아노홀 장면 선택. 입장·감상 조작 줄에 붙여 두고, 펼쳤을 때만 사진을 올린다. */
 .scene-picker { flex: none; pointer-events: auto; }
 .scene-picker[hidden], #enter[hidden] + .scene-picker, .scene-panel[hidden] { display: none; }
@@ -565,11 +546,6 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .front-bar:has(.scene-picker:not([hidden])) .go-in { flex-direction: column; justify-content: center; gap: 0; padding: 0 10px; min-width: 120px; }
   .front-bar:has(.scene-picker:not([hidden])) .go-in::before, .front-bar:has(.scene-picker:not([hidden])) .go-title::before { display: none; }
   .front-bar:has(.scene-picker:not([hidden])) .go-title { font-size: 12px; max-width: 100%; }
-  /* 악보 PDF까지 다섯 개면 입장 버튼의 최소 폭을 풀고 PDF는 아이콘만 남긴다(320px에서도 다음 작품 버튼이 화면 안에) */
-  .front-bar:has(.score-pdf:not([hidden])) { gap: 4px; }
-  .front-bar:has(.score-pdf:not([hidden])) .go-in { min-width: 0; padding: 0 12px; }
-  .score-pdf { width: 46px; padding: 0; justify-content: center; }
-  .score-pdf .score-label { display: none; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
   .scene-panel { width: min(540px, 100vw - 24px); gap: 5px; padding: 4px 12px 8px; }
