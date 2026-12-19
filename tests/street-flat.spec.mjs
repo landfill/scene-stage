@@ -81,6 +81,44 @@ test('작품 링크로 입장하면 뒤로가기는 포스터로, 나가기는 �
   await expect(page.locator('#loading')).toHaveCount(0);
 });
 
+test('이별하는 돌에 직접 들어가도 제목 아래에 시 · 손택수가 보이고 첫 시행 전에 사라진다', async ({ page }) => {
+  const credit = '시 · 손택수';
+  await page.goto('/works/parting-stone/play');
+  await expect(page.locator('.still-info h1 + .still-byline')).toHaveText(credit);
+  await page.locator('#enter').click();
+  const venue = page.locator('#venue');
+  await expect(venue).toHaveAttribute('data-phase', 'playing', { timeout: 30_000 });
+  await venue.locator('.v-play').click();
+  await expect(venue).toHaveAttribute('data-phase', 'paused');
+  const stage = venue.locator('.wps');
+  const byline = stage.locator('h1 + .wps-byline');
+  await expect(byline).toHaveText(credit);
+  await expect(byline).toHaveCSS('opacity', '1');
+  await page.evaluate(() => document.fonts.ready);
+  const frame = await stage.boundingBox();
+  const title = await stage.locator('h1').boundingBox();
+  const line = await byline.boundingBox();
+  expect(line.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(line.y + line.height).toBeLessThanOrEqual(frame.y + frame.height);
+
+  const toggle = venue.locator('button[data-c="full"]');
+  await toggle.click();
+  const full = stage.locator('.wps-full');
+  await expect(full.locator('h2 + .wps-byline')).toHaveText(credit);
+  await expect(byline).toBeHidden();
+  const author = await full.locator('.wps-byline').boundingBox();
+  expect((await full.locator('p').boundingBox()).y).toBeGreaterThan(author.y + author.height);
+  await toggle.click();
+  await venue.locator('.v-play').click();
+  await expect(stage.locator('.line.on').first()).toBeVisible({ timeout: 10_000 });
+  expect(await byline.evaluate(el => getComputedStyle(el).opacity)).toBe('0');
+
+  await venue.locator('.v-exit').click();
+  await page.locator('.st-find').click();
+  await page.locator('.st-program input[type=search]').fill('손택수');
+  await expect(page.locator('[data-play=parting-stone] strong + span')).toHaveText(credit);
+});
+
 test('빠르게 준비되는 2D 거리에서도 불이 켜지고 도중에 작품을 고를 수 있다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/', { waitUntil: 'domcontentloaded' });

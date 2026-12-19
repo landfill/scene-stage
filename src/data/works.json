@@ -241,6 +241,7 @@
     "id": "009",
     "slug": "parting-stone",
     "title": "이별하는 돌",
+    "byline": "시 · 손택수",
     "subtitle": "A Poem at Dusk",
     "category": "scene",
     "venue": "gallery",
@@ -261,7 +262,7 @@
     "experienceType": "embedded",
     "originalUrl": "https://claude.ai/artifact/4sJpk27nzk8iKFpjLNZXsP",
     "credits": "Claude Artifact · 이별하는 돌",
-    "rights": "원본 Artifact에 담긴 시, 행마다 녹음한 낭송 17개, 피아노 녹음을 그대로 옮겼습니다. 풍경은 캔버스 코드로 그립니다. 시의 지은이와 두 녹음의 출처는 원본에 적혀 있지 않습니다.",
+    "rights": "원본 Artifact에 담긴 시, 행마다 녹음한 낭송 17개, 피아노 녹음을 그대로 옮겼습니다. 풍경은 캔버스 코드로 그립니다. 두 녹음의 출처는 원본에 적혀 있지 않습니다.",
     "publishedAt": null,
     "featuredOrder": 8,
     "relatedIds": [

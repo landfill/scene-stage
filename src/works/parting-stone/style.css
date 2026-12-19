@@ -36,6 +36,17 @@
 }
 .wps h1 b { font-weight: 500; }
 .wps h1.out { opacity: 0; filter: blur(10px); transform: translateY(-0.3em); }
+.wps .wps-byline {
+  display: block;
+  margin-top: .7em;
+  font-size: clamp(13px, min(3.6cqw, 4.5cqh), 1.5rem);
+  line-height: 1.4;
+  letter-spacing: .1em;
+  text-shadow: 0 1px 8px #18202b;
+  transition: opacity .6s ease;
+}
+/* 첫 장면에 들어가기 전에 시인명을 지운다. */
+.wps h1.out + .wps-byline { opacity: 0; }
 
 .wps .scene {
   font-size: clamp(11px, min(0.85rem + 1.5cqw, 4.6cqh), 1.85rem);
@@ -90,7 +101,9 @@
   line-height: 2.15;
 }
 .wps-full[hidden] { display: none; }
-.wps-full h2 { font-family: var(--font-title); font-weight: 200; font-size: 2em; letter-spacing: 0.05em; margin-bottom: 1.2em; }
+.wps:has(.wps-full:not([hidden])) .block { visibility: hidden; }
+.wps-full h2 { font-family: var(--font-title); font-weight: 200; font-size: 2em; line-height: 1.2; letter-spacing: 0.05em; }
+.wps-full .wps-byline { margin: .5em 0 1.5em; font-size: 1em; }
 .wps-full p { max-width: 34rem; }
 
 /* 움직임을 줄인 환경: 글자는 번지거나 미끄러지지 않고 옅게만 나타난다 */

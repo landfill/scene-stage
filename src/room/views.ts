@@ -222,6 +222,7 @@ export function inspect(w: Work, related: Work[]) {
     <div class="ins-info">
       <p class="ins-no"><span>Tape ${e(w.id)}</span><span>${categoryName(w)}</span></p>
       <h2 id="ins-title" tabindex="-1">${e(w.title)}</h2>
+      ${w.byline ? `<p class="ins-byline">${e(w.byline)}</p>` : ''}
       <p class="ins-sub" lang="en">${e(w.subtitle)}</p>
       <p class="ins-desc">${e(w.description)}</p>
       <dl class="ins-meta">

@@ -12,6 +12,7 @@ import '@fontsource/gowun-batang/400.css';
 import '@fontsource/hahmlet/200.css';
 import '@fontsource/hahmlet/500.css';
 import './style.css';
+import { bySlug, escape as e } from '../../catalog';
 import { createLandscape } from './landscape.js';
 import { LANDS, SCENES, lineText, schedule } from './poem';
 import type { Mount, WorkInstance } from '../../player/types';
@@ -31,10 +32,12 @@ const SCENE_OUT = SCENES.map((_, k) => (k < LAST ? plan.fire[at('out', k)] : Inf
 export const mount: Mount = (host, ctx) => {
   const root = document.createElement('div');
   root.className = 'wps' + (ctx.reducedMotion ? ' rm' : '');
+  const credit = bySlug('parting-stone')?.byline;
+  const byline = credit ? `<span class="wps-byline">${e(credit)}</span>` : '';
   root.innerHTML = `<canvas class="wps-cv" role="img" aria-label="저녁 풍경. 돌, 낙조, 밀물, 비, 보리밭, 멀어지는 사람을 지나 다시 돌로 돌아온다."></canvas>
-    <div class="block"><h1>이별하는 <b>돌</b></h1></div>
+    <div class="block"><h1>이별하는 <b>돌</b></h1>${byline}</div>
     <div class="wps-scenes" aria-hidden="true"></div>
-    <section class="wps-full" hidden aria-label="이별하는 돌 전문"><h2>이별하는 돌</h2><p></p></section>`;
+    <section class="wps-full" hidden aria-label="이별하는 돌 전문"><h2>이별하는 돌</h2>${byline}<p></p></section>`;
   host.append(root);
   const canvas = root.querySelector<HTMLCanvasElement>('.wps-cv')!;
   const title = root.querySelector<HTMLElement>('h1')!;

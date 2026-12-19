@@ -1119,7 +1119,9 @@ function syncDoor() {
   const from = doorFrom(w);
   door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} ${from ? `${from} ` : ''}보기`;
   door.querySelector('.go-label')!.textContent = '입장';
-  door.querySelector('.go-title')!.textContent = w.title;
+  const title = door.querySelector('.go-title')!;
+  title.textContent = w.title;
+  if (w.byline) title.appendChild(document.createElement('small')).textContent = w.byline;
   const tag = door.querySelector<HTMLElement>('.go-from')!;
   tag.textContent = from;
   tag.hidden = !from;
@@ -1224,6 +1226,7 @@ function renderBill() {
   bill.innerHTML = `
     <p>${e(at.name)} · ${e(at.kind)}</p>
     <h3>${e(w.title)}</h3>
+    ${w.byline ? `<p>${e(w.byline)}</p>` : ''}
     <p lang="en">${e(w.subtitle)}</p>
     <p>“${e(w.backline)}”</p>
     <p>${e(w.description)}</p>
