@@ -8,7 +8,7 @@ import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { gacha } from './gacha';
 import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
-import { SIGN_MAP_ASPECT, drawSignMap, fontsReady } from './labels';
+import { SIGN_MAP_ASPECT, drawSignMap } from './labels';
 import { ScenePicker } from './scene-picker';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
 import { parseSceneTime, resumeAt, sceneStart } from '../player/resume';
@@ -294,7 +294,6 @@ const startPose = () => {
 async function boot() {
   perf.end('bundle');
   syncWatchedDom();
-  await fontsReady();
   const q0 = new URLSearchParams(location.search).get('q');
   perf.start('world-init');
   world = new StreetWorld(view, {
@@ -554,11 +553,14 @@ function roomFrame(now: number, dt: number) {
   const busy = r.update(dt);
   // 마지막 조명과 막까지 그린 뒤에는 다시 재생하거나 화면 크기를 바꿀 때까지 그대로 둔다.
   const finalFrame = !!room.endedSlug && !busy;
-  if (busy || finalFrame || now - roomDrawAt >= (world.high ? 50 : 100)) {
+  if (busy || finalFrame || (r.needsRender && now - roomDrawAt >= (world.high ? 50 : 100))) {
     roomDrawAt = now;
-    roomStill = world.render() && finalFrame;
+    if (world.render()) {
+      r.needsRender = false;
+      roomStill = finalFrame;
+      room.placeFrame(world.roomRect(innerWidth, innerHeight));
+    }
   }
-  room.placeFrame(world.roomRect(innerWidth, innerHeight));
 }
 
 // ── 걷기 ─────────────────────────────────────────────────────

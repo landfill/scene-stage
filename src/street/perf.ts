@@ -22,6 +22,7 @@ export interface PerfEnv {
   viewport: string;
   canvasSize: string;
   parallelShaderCompile: boolean;
+  programsBeforeFrame: number;
   programs: number;
   userAgent: string;
 }
@@ -67,7 +68,7 @@ const LABELS: Record<string, string> = {
 };
 
 const STEP_ORDER = Object.keys(LABELS);
-const PARALLEL_KEYS = new Set(['npc-glb', 'covers', 'tex:pavers', 'tex:ring', 'tex:brick', 'tex:concrete', 'tex:corten', 'tex:stone', 'tex:wood', 'tex:bark']);
+const PARALLEL_KEYS = new Set(['npc-glb', 'covers', 'fonts', 'pmrem', 'shaders', 'tex:pavers', 'tex:ring', 'tex:brick', 'tex:concrete', 'tex:corten', 'tex:stone', 'tex:wood', 'tex:bark']);
 const SUMMARY_KEYS = new Set(['before-fade', 'total']);
 
 function checkEnabled() {
@@ -159,6 +160,48 @@ export const perf = {
   },
 };
 
+// 감상실에서는 기존 플레이어 rAF만 잰다. 작품 시간은 탐색으로 이동하므로
+// 소리 진행은 AudioContext에서 따로 읽는다. 마지막 결과는 나온 뒤에도 복사할 수 있다.
+let playback = '';
+export function observePlayback(slug: string, audio: AudioContext, start: number) {
+  let ready = 0, play = 0;
+  let frames = 0, elapsed = 0, audioSeconds = 0, longest = 0;
+  let last = 0, lastAudio = 0, published = 0;
+  const reset = () => { last = 0; };
+  document.addEventListener('visibilitychange', reset);
+  const publish = () => {
+    playback = [
+      slug, `ready ${ready} ms`, `play ${play} ms`,
+      `rAF ${elapsed ? (frames * 1000 / elapsed).toFixed(1) : '–'}/s`, `max ${Math.round(longest)} ms`,
+      `audio ${audioSeconds.toFixed(2)} / ${(elapsed / 1000).toFixed(2)} s (${audio.state}, ${audio.sampleRate} Hz)`,
+    ].join(' · ');
+    const out = document.querySelector('#street-perf [data-env="playback"]');
+    if (out) out.textContent = playback;
+    published = elapsed;
+  };
+  return {
+    ready() { ready = Math.round(performance.now() - start); publish(); },
+    frame(now: number, playing: boolean) {
+      if (!playing || document.hidden) return reset();
+      if (!play) { play = Math.round(performance.now() - start); publish(); }
+      const clock = audio.currentTime;
+      if (last && now > last) {
+        frames++;
+        elapsed += now - last;
+        longest = Math.max(longest, now - last);
+        audioSeconds += clock - lastAudio;
+        if (elapsed - published >= 1000) publish();
+      }
+      last = now;
+      lastAudio = clock;
+    },
+    stop() {
+      document.removeEventListener('visibilitychange', reset);
+      publish();
+    },
+  };
+}
+
 function fmt(v: number) {
   return v.toFixed(1);
 }
@@ -176,8 +219,9 @@ function formatPlainText(report: PerfReport) {
     `- dpr: ${env.devicePixelRatio} (렌더 ${env.renderDpr})`,
     `- 화면: ${env.viewport} (캔버스 ${env.canvasSize})`,
     `- KHR_parallel_shader_compile: ${env.parallelShaderCompile ? '지원' : '미지원'}`,
-    `- programs: ${env.programs}`,
+    `- programs: ${env.programsBeforeFrame} → ${env.programs}`,
     `- UA: ${env.userAgent}`,
+    ...(playback ? [`- Playback: ${playback}`] : []),
     '',
     '| 단계 | 키 | 시작(ms) | 길이(ms) |',
     '| --- | --- | ---: | ---: |',
@@ -252,11 +296,13 @@ function mountOverlay(report: PerfReport) {
     </div>
     <div class="perf-body">
       <dl class="perf-env">
+        <dt>감상실</dt><dd data-env="playback">${escapeHtml(playback || '–')}</dd>
         <dt>GPU</dt><dd data-env="gpu">${escapeHtml(env.gpu)}</dd>
         <dt>품질</dt><dd data-env="quality">${escapeHtml(env.quality)} (${escapeHtml(env.qualityOption)})</dd>
         <dt>dpr</dt><dd data-env="dpr">${env.devicePixelRatio} → ${env.renderDpr}</dd>
         <dt>화면</dt><dd data-env="viewport">${escapeHtml(env.viewport)} (${escapeHtml(env.canvasSize)})</dd>
         <dt>병렬 셰이더</dt><dd data-env="parallel">${env.parallelShaderCompile ? '지원' : '미지원'}</dd>
+        <dt>programs (pre)</dt><dd data-env="programs-before">${env.programsBeforeFrame}</dd>
         <dt>programs</dt><dd data-env="programs">${env.programs}</dd>
         <dt>UA</dt><dd data-env="ua">${escapeHtml(env.userAgent)}</dd>
       </dl>

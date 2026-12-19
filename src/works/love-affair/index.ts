@@ -14,6 +14,7 @@ import { Human } from './human';
 import { sunShafts, dust, noteEmitter } from './fx';
 import type { Mount, WorkInstance } from '../../player/types';
 import { disposeScene } from '../dispose';
+import { stageFrames } from '../../player/stage-frames';
 import './style.css';
 import { VoxelCanvas } from './canvas';
 
@@ -165,7 +166,6 @@ export const mount: Mount = (host, ctx) => {
     hummingAmt = 0,
     ended = false,
     disposed = false,
-    raf = 0,
     capIdx = -1,
     capTimer = 0;
 
@@ -318,7 +318,6 @@ export const mount: Mount = (host, ctx) => {
     want = new THREE.Vector3();
   const loop = () => {
     if (disposed) return;
-    raf = requestAnimationFrame(loop);
     if (renderer instanceof VoxelCanvas && !renderer.due()) return;
     const dt = Math.min(renderer instanceof VoxelCanvas ? 0.15 : 0.05, clock.getDelta());
     acc += dt;
@@ -338,7 +337,7 @@ export const mount: Mount = (host, ctx) => {
     camera.lookAt(camTgt);
     renderer.render(scene, camera);
   };
-  raf = requestAnimationFrame(loop);
+  const stopFrames = stageFrames(ctx.screenReady, context, loop);
 
   const duration = () => (song ? song.duration + TAIL : 0);
   const instance: WorkInstance = {
@@ -399,7 +398,7 @@ export const mount: Mount = (host, ctx) => {
     dispose() {
       if (disposed) return;
       disposed = true;
-      cancelAnimationFrame(raf);
+      stopFrames();
       clearTimeout(capTimer);
       ro.disconnect();
       player?.dispose();

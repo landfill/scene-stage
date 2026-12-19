@@ -1,8 +1,18 @@
 /* I Will Always Love You — 원본 index.html의 <style>에서 화면 안의 요소(무대·픽셀 장면·캡션·레터박스·페이드)만 옮겨
    .wh 아래로 가뒀다. 화면 영역(TV, 공연장 무대) 하나가 무대이므로 고정 위치는 그 영역 기준으로 바꾸고,
    창 단위(vw, vh)는 영역 단위(cqw, cqh)로 바꿨다. 재생 막대·시작·엔딩 화면은 데크·공연장이 맡아 뺐다. */
+/* 한글 자막에 쓰는 Noto Serif KR 조각을 한 파일로 받는다.
+   captions.ts에 새 글자가 생기면 기존 Noto Serif KR 조각으로 보완한다. */
+@font-face {
+  font-family: 'Whitney Captions';
+  unicode-range: U+AC00-D7A3;
+  src: url('./captions.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 .wh {
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Noto Serif KR', 'Nanum Myeongjo', 'Apple SD Gothic Neo', 'Malgun Gothic', Georgia, serif;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Whitney Captions', 'Noto Serif KR', 'Nanum Myeongjo', 'Apple SD Gothic Neo', 'Malgun Gothic', Georgia, serif;
   position: absolute;
   inset: 0;
   overflow: hidden;

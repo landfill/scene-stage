@@ -11,14 +11,30 @@ const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 // ── 선렌더: 워커 하나가 곡 전체를 합성 → 마스터(리버브·정규화) ──
 // head: 앞머리만 담긴 버퍼(이것만 있으면 재생을 시작할 수 있다), full: 곡 전체. 워커를 못 쓰면 메인 스레드에서 만든다
 // 아카이브: cancel()로 합성 도중 꺼내도 워커를 끝낸다
+// 곡 전체가 약 65 MiB다. 마지막으로 완성한 버퍼가 아직 살아 있을 때만
+// 재입장에 쓴다. 합성 때마다 위상이 달라질 수 있어 다른 합성의 앞머리와 섞지 않는다.
+let previous;
 export function renderSong({ rate = 32000 } = {}) {
+  const buffer = previous?.ref.deref();
+  if (buffer?.sampleRate === rate) {
+    return {
+      head: Promise.resolve(buffer),
+      full: Promise.resolve({ buffer, peak: previous.peak, synthMs: 0 }),
+      cancel() {},
+    };
+  }
   let worker = null, cancelled = false;
   const t0 = performance.now();
   const mk = (L, R) => { const b = new AudioBuffer({ length: L.length, numberOfChannels: 2, sampleRate: rate }); b.copyToChannel(L, 0); b.copyToChannel(R, 1); return b; };
   let onHead, onFull, fail;
   const head = new Promise((r) => { onHead = r; });
   const full = new Promise((r, j) => { onFull = r; fail = j; });
-  const done = (o) => !cancelled && onFull({ buffer: mk(o.L, o.R), peak: o.peak, synthMs: Math.round(performance.now() - t0) });
+  const done = (o) => {
+    if (cancelled) return;
+    const buffer = mk(o.L, o.R);
+    if (typeof WeakRef !== 'undefined') previous = { ref: new WeakRef(buffer), peak: o.peak };
+    onFull({ buffer, peak: o.peak, synthMs: Math.round(performance.now() - t0) });
+  };
   const local = () => { if (!cancelled) renderAll(song, rate, dyn, (h) => !cancelled && onHead(mk(h.L, h.R))).then(done, fail); };
   try {
     const w = new Worker(new URL('./synth.worker.js', import.meta.url), { type: 'module' });

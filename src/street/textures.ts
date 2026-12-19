@@ -1,4 +1,4 @@
-// 거리의 재질을 캔버스에 직접 그린다(이미지 파일 없음). 모든 무늬는 이어 붙여도 이음매가 없다.
+// 거리의 재질을 직접 그린다(이미지 파일 없음). 모든 무늬는 이어 붙여도 이음매가 없다.
 // 색(sRGB), 노멀(높이에서 계산), 거칠기 맵을 함께 만든다.
 import * as THREE from 'three';
 import { rng } from './layout';
@@ -23,22 +23,23 @@ export interface PBR {
   normalMap: THREE.Texture;
   roughnessMap?: THREE.Texture;
 }
-function tex(c: HTMLCanvasElement, color: boolean, aniso = 8) {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = aniso;
-  t.needsUpdate = true;
-  return t;
-}
-/** 계산한 픽셀(texgen.ts)을 캔버스에 옮겨 PBR 텍스처 세 장으로 */
+/** Worker가 넘긴 버퍼를 복사 없이 올린다. 상하 방향·필터는 CanvasTexture와 같다. */
 export function fromPixels(p: PixelSet): PBR {
-  const put = (data: Uint8ClampedArray<ArrayBuffer>, color: boolean) => {
-    const c = canvas(p.w, p.h);
-    ctx2d(c).putImageData(new ImageData(data, p.w, p.h), 0, 0);
-    return tex(c, color);
+  const put = (data: PixelSet['color'], format: THREE.PixelFormat = THREE.RGBAFormat) => {
+    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const t = new THREE.DataTexture(bytes, p.w, p.h, format);
+    t.flipY = true;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
   };
-  return { map: put(p.color, true), normalMap: put(p.normal, false), roughnessMap: put(p.rough, false) };
+  const map = put(p.color);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normalMap: put(p.normal), roughnessMap: put(p.rough, THREE.RGFormat) };
 }
 
 // ── 거리 재질 8장 ────────────────────────────────────────────

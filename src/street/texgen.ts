@@ -1,6 +1,6 @@
 // 거리 재질 8장(포석·원형 포석·벽돌·콘크리트·코르텐·돌담·나무·껍질)의 픽셀을 계산한다(#98).
 // DOM·three를 쓰지 않는 순수 계산이라 Web Worker(texture.worker.ts)에서 나란히 돌리고, Worker를 못 쓰면 메인 스레드에서 돈다.
-// 결과는 색(sRGB)·노멀(높이에서 계산)·거칠기 RGBA 바이트로, textures.ts가 캔버스에 옮겨 텍스처로 만든다.
+// 결과는 색(sRGB)·노멀(높이에서 계산)·거칠기 바이트로, textures.ts가 그대로 GPU에 올린다.
 // 고정 시드라 어디서 돌려도 같은 그림이 나온다.
 import { rng } from './layout';
 
@@ -10,7 +10,8 @@ export function valueNoise(seed: number, p: number) {
   const r = rng(seed);
   const g = new Float32Array(p * p);
   for (let i = 0; i < g.length; i++) g[i] = r();
-  const at = (x: number, y: number) => g[(((y % p) + p) % p) * p + (((x % p) + p) % p)];
+  // 보통 첫 주기 안에 있다. 경계를 넘을 때만 나머지를 구하고, 이웃은 한 칸씩 옮긴다.
+  const wrap = (i: number) => i >= 0 && i < p ? i : ((i % p) + p) % p;
   return (x: number, y: number) => {
     const xi = Math.floor(x),
       yi = Math.floor(y);
@@ -18,10 +19,9 @@ export function valueNoise(seed: number, p: number) {
       fy = y - yi;
     const sx = fx * fx * (3 - 2 * fx),
       sy = fy * fy * (3 - 2 * fy);
-    const a = at(xi, yi),
-      b = at(xi + 1, yi),
-      c = at(xi, yi + 1),
-      d = at(xi + 1, yi + 1);
+    const x0 = wrap(xi), x1 = x0 + 1 === p ? 0 : x0 + 1;
+    const y0 = wrap(yi) * p, y1 = y0 + p === g.length ? 0 : y0 + p;
+    const a = g[y0 + x0], b = g[y0 + x1], c = g[y1 + x0], d = g[y1 + x1];
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   };
 }
@@ -43,7 +43,7 @@ export function fbm(seed: number, base: number, oct = 4) {
 }
 
 // ── 픽셀 만들기 ──────────────────────────────────────────────
-/** 한 장의 PBR 픽셀(RGBA 바이트, 위에서 아래로) */
+/** 한 장의 PBR 픽셀(색·노멀 RGBA, 거칠기 RG, 위에서 아래로) */
 export interface PixelSet {
   w: number;
   h: number;
@@ -54,11 +54,11 @@ export interface PixelSet {
 /** 높이(0..1) → 노멀 맵 픽셀(반복 경계 포함) */
 function normalPixels(hgt: Float32Array, w: number, h: number, strength: number) {
   const data = new Uint8ClampedArray(w * h * 4);
-  const H = (x: number, y: number) => hgt[((y + h) % h) * w + ((x + w) % w)];
-  for (let y = 0; y < h; y++)
+  for (let y = 0; y < h; y++) {
+    const row = y * w, above = y === 0 ? (h - 1) * w : row - w, below = y === h - 1 ? 0 : row + w;
     for (let x = 0; x < w; x++) {
-      const dx = (H(x + 1, y) - H(x - 1, y)) * strength;
-      const dy = (H(x, y + 1) - H(x, y - 1)) * strength;
+      const dx = (hgt[row + (x === w - 1 ? 0 : x + 1)] - hgt[row + (x === 0 ? w - 1 : x - 1)]) * strength;
+      const dy = (hgt[below + x] - hgt[above + x]) * strength;
       const l = Math.hypot(dx, dy, 1);
       const i = (y * w + x) * 4;
       data[i] = ((-dx / l) * 0.5 + 0.5) * 255;
@@ -66,12 +66,13 @@ function normalPixels(hgt: Float32Array, w: number, h: number, strength: number)
       data[i + 2] = (1 / l) * 0.5 * 255 + 127.5;
       data[i + 3] = 255;
     }
+  }
   return data;
 }
 /** 픽셀마다 색·높이·거칠기를 정하는 함수로 PBR 픽셀 세 장을 만든다 */
 function paintPixels(w: number, h: number, strength: number, fn: (u: number, v: number, x: number, y: number) => [number, number, number, number, number]): PixelSet {
   const color = new Uint8ClampedArray(w * h * 4),
-    rough = new Uint8ClampedArray(w * h * 4);
+    rough = new Uint8ClampedArray(w * h * 2);
   const hgt = new Float32Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -81,8 +82,8 @@ function paintPixels(w: number, h: number, strength: number, fn: (u: number, v: 
       color[i + 1] = G;
       color[i + 2] = B;
       color[i + 3] = 255;
-      rough[i] = rough[i + 1] = rough[i + 2] = ro * 255;
-      rough[i + 3] = 255;
+      // MeshStandardMaterial은 거칠기의 녹색 채널만 읽는다.
+      rough[(y * w + x) * 2 + 1] = ro * 255;
       hgt[y * w + x] = ht;
     }
   return { w, h, color, normal: normalPixels(hgt, w, h, strength), rough };
@@ -114,19 +115,21 @@ export function brick(size = 512): PixelSet {
       mortY = 0.11;
     const edge = Math.min(fx, 1 - fx) / mortar,
       edgeY = Math.min(fy, 1 - fy) / mortY;
-    const chip = grit(u, v) * 0.6 + n(u * 3, v * 3) * 0.4;
+    const grain = grit(u, v);
+    const chip = grain * 0.6 + n(u * 3, v * 3) * 0.4;
     const inBrick = Math.min(edge, edgeY) > 1 - chip * 0.5;
     const t = tone[(((row % rows) * cols + (((col % cols) + cols) % cols)) % tone.length)];
     const base = palette[Math.floor(t[0] * palette.length)];
     if (!inBrick) {
       const m = 120 + grit(u * 2, v * 2) * 40;
-      return [m * 0.92, m * 0.86, m * 0.78, 0.05 + grit(u, v) * 0.05, 0.95];
+      return [m * 0.92, m * 0.86, m * 0.78, 0.05 + grain * 0.05, 0.95];
     }
-    const shade = 0.78 + t[1] * 0.32 + (n(u, v) - 0.5) * 0.35 + (grit(u * 4, v * 4) - 0.5) * 0.25;
+    const noise = n(u, v);
+    const shade = 0.78 + t[1] * 0.32 + (noise - 0.5) * 0.35 + (grit(u * 4, v * 4) - 0.5) * 0.25;
     const soot = sat((streak(u, v * 0.3) - 0.45) * 2.2) * 0.35;
     const k = shade * (1 - soot);
     const burn = t[2] > 0.82 ? 0.72 : 1;
-    return [base[0] * k * burn, base[1] * k * burn, base[2] * k * burn, 0.55 + grit(u, v) * 0.3 + n(u, v) * 0.15, 0.82 + grit(u, v) * 0.15];
+    return [base[0] * k * burn, base[1] * k * burn, base[2] * k * burn, 0.55 + grain * 0.3 + noise * 0.15, 0.82 + grain * 0.15];
   });
 }
 
@@ -137,6 +140,7 @@ export function concrete(w = 512): PixelSet {
   const n = fbm(21, 6, 5),
     fine = fbm(22, 96, 2),
     board = fbm(23, 3, 2);
+  const dark = hex('#8e8b86'), light = hex('#b8b3ab');
   return paintPixels(w, h, 1.6, (u, v) => {
     const plank = Math.floor(v * 8);
     const pv = v * 8 - plank;
@@ -149,7 +153,7 @@ export function concrete(w = 512): PixelSet {
     const hole = Math.hypot(hx - 0.5, (hy - 0.5) * 0.5) < 0.028;
     let k = 0.66 + (n(u, v) - 0.5) * 0.18 + grain + seam + panel + (fine(u, v) - 0.5) * 0.06;
     if (hole) k *= 0.45;
-    const c = lerp3(hex('#8e8b86'), hex('#b8b3ab'), sat(k));
+    const c = lerp3(dark, light, sat(k));
     return [c[0] * (0.8 + k * 0.3), c[1] * (0.8 + k * 0.3), c[2] * (0.8 + k * 0.3), hole ? 0.1 : 0.5 + grain * 2 + seam * 4 + (fine(u, v) - 0.5) * 0.1, 0.88];
   });
 }
@@ -161,18 +165,17 @@ export function corten(w = 384): PixelSet {
   const n = fbm(31, 4, 5),
     spot = fbm(32, 24, 3),
     drip = fbm(33, 12, 2);
+  const deep = hex('#4a2212'), mid = hex('#8a4420'), hot = hex('#b8662e'), rust = hex('#32180e');
   return paintPixels(w, h, 2.2, (u, v) => {
     const seam = Math.min(u, 1 - u) < 0.008 ? 1 : 0;
     const flow = sat((drip(u * 2, v * 0.6) - 0.55) * 2.5) * sat(v * 1.6) * 0.5;
-    const k = n(u, v) * 0.45 + spot(u, v) * 0.55;
-    const deep = hex('#4a2212'),
-      mid = hex('#8a4420'),
-      hot = hex('#b8662e');
+    const dots = spot(u, v);
+    const k = n(u, v) * 0.45 + dots * 0.55;
     let c = k < 0.5 ? lerp3(deep, mid, k * 2) : lerp3(mid, hot, (k - 0.5) * 2);
-    c = lerp3(c, hex('#32180e'), flow * 0.5);
+    c = lerp3(c, rust, flow * 0.5);
     const hseam = Math.min(v, 1 - v) < 0.004;
     if (seam || hseam) c = lerp3(c, [24, 12, 7], 0.75);
-    return [c[0], c[1], c[2], 0.5 + (spot(u, v) - 0.5) * 0.25 - seam * 0.2, 0.7 + spot(u, v) * 0.25];
+    return [c[0], c[1], c[2], 0.5 + (dots - 0.5) * 0.25 - seam * 0.2, 0.7 + dots * 0.25];
   });
 }
 
@@ -211,10 +214,11 @@ export function pavers(size = 1024, seed = 41): PixelSet {
     const t = tones[(row * 37 + k * 13) % tones.length];
     if (joint < 0.03) return [52, 50, 52, 0, 0.95];
     const bevel = sat(joint / 0.07);
-    const g = 0.42 + t * 0.2 + (n(u, v) - 0.5) * 0.16 + (speck(u, v) - 0.5) * 0.22;
+    const dots = speck(u, v);
+    const g = 0.42 + t * 0.2 + (n(u, v) - 0.5) * 0.16 + (dots - 0.5) * 0.22;
     const warm = (wear(u, v) - 0.5) * 0.06;
     const base = 150 * g * 1.25;
-    return [base * (1 + warm), base * (0.99 + warm * 0.5), base * 1.02, 0.4 + bevel * 0.5 + (speck(u, v) - 0.5) * 0.08, 0.55 + speck(u, v) * 0.25 + (1 - bevel) * 0.2];
+    return [base * (1 + warm), base * (0.99 + warm * 0.5), base * 1.02, 0.4 + bevel * 0.5 + (dots - 0.5) * 0.08, 0.55 + dots * 0.25 + (1 - bevel) * 0.2];
   });
 }
 
@@ -239,9 +243,10 @@ export function ringPavers(size = 1024): PixelSet {
     const joint = Math.min(Math.min(fr, 1 - fr), Math.min(fa, 1 - fa) * (rad * 3.2 + 0.2));
     if (joint < 0.035) return [50, 48, 50, 0, 0.95];
     const t = tones[(ri * 53 + si) % tones.length];
-    const g = 0.44 + t * 0.2 + (n(u, v) - 0.5) * 0.12 + (speck(u, v) - 0.5) * 0.2;
+    const dots = speck(u, v);
+    const g = 0.44 + t * 0.2 + (n(u, v) - 0.5) * 0.12 + (dots - 0.5) * 0.2;
     const base = 150 * g * 1.25;
-    return [base, base * 0.99, base * 1.01, 0.4 + sat(joint / 0.08) * 0.5, 0.5 + speck(u, v) * 0.3];
+    return [base, base * 0.99, base * 1.01, 0.4 + sat(joint / 0.08) * 0.5, 0.5 + dots * 0.3];
   });
 }
 
@@ -289,6 +294,7 @@ export function wood(size = 512): PixelSet {
     grain = fbm(72, 2, 3);
   const r = rng(73);
   const tones = Array.from({ length: 20 }, () => r());
+  const dark = hex('#5a3720'), light = hex('#a0693e');
   return paintPixels(size, size, 1.8, (u, v) => {
     const b = Math.floor(v * 7),
       fv = v * 7 - b;
@@ -297,7 +303,7 @@ export function wood(size = 512): PixelSet {
     const line = Math.sin((u * 30 + grain(u * 0.5 + t, v * 7) * 6) * Math.PI * 2) * 0.5 + 0.5;
     const k = 0.55 + t * 0.25 + line * 0.12 + (n(u, v) - 0.5) * 0.2;
     if (gap) return [20, 14, 10, 0, 1];
-    const c = lerp3(hex('#5a3720'), hex('#a0693e'), sat(k));
+    const c = lerp3(dark, light, sat(k));
     return [c[0], c[1], c[2], 0.6 + line * 0.15, 0.7];
   });
 }
@@ -306,11 +312,12 @@ export function wood(size = 512): PixelSet {
 export function bark(size = 256): PixelSet {
   const n = fbm(81, 4, 4),
     fis = fbm(82, 6, 3);
+  const dark = hex('#2a2018'), light = hex('#6e5c48');
   return paintPixels(size, size, 3.5, (u, v) => {
     const f = Math.abs(Math.sin((u * 7 + fis(u, v * 0.3) * 2.5) * Math.PI));
     const deep = Math.pow(f, 0.35);
     const k = 0.35 + deep * 0.4 + (n(u, v) - 0.5) * 0.25;
-    const c = lerp3(hex('#2a2018'), hex('#6e5c48'), sat(k));
+    const c = lerp3(dark, light, sat(k));
     return [c[0], c[1], c[2], deep, 0.92];
   });
 }

@@ -151,6 +151,14 @@ export function shotIndexAt(t) {
   return r;
 }
 
+// 현재 컷은 이미 화면에 있다. 다음 15초 안에 처음 등장할 무대만 준비한다.
+export function nextStage(idx, t, stages) {
+  for (let i = idx + 1; i < SHOTS.length && SHOTS[i].t0 <= t + 15; i++) {
+    const name = SHOTS[i].stage;
+    if (!stages[name]) return name;
+  }
+}
+
 // 장면별 등장 횟수 (샷 오프셋용)
 const occ = []; { const c = {}; SHOTS.forEach((s, i) => { occ[i] = c[s.stage] = (c[s.stage] ?? -1) + 1; }); }
 export const occurrence = (i) => occ[i];
