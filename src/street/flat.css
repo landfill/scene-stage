@@ -76,9 +76,9 @@ main.still { background:#101021; }
 }
 .still-drum i::before { content:''; position:absolute; inset:18% 24%; background:linear-gradient(white 31%,var(--cap) 32% 66%,white 67%); }
 .still-samples { top:54%; display:flex; padding:3%; gap:3%; }
-.still-samples canvas { width:22.75%; border-radius:20%; background:#fef9f2; }
+.still-samples img { width:22.75%; border-radius:20%; background:#fef9f2; }
 .still-grip { width:29%; aspect-ratio:1; left:35.5%; top:69%; border-radius:50%; background:#eae7e5; box-shadow:0 0 0 1cqw #67646d,0 0 0 2cqw #262133; }
 .still-grip::before { content:''; position:absolute; inset:39% 4%; background:white; border-radius:1cqw; box-shadow:0 2cqw 1cqw #25253b; }
 .still-tray { width:39%; height:10%; left:30.5%; top:85%; border:2cqw solid #88858d; background:#080819; border-radius:3cqw; }
 .still-ball { left:41.5%; background-color:#c9def5b8; }
-.still-ball canvas { position:absolute; inset:14%; width:72%; border-radius:25%; background:#fff; }
+.still-ball img { position:absolute; inset:1%; width:98%; }

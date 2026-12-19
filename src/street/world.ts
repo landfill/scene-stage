@@ -63,6 +63,7 @@ export class StreetWorld {
   private bloom!: UnrealBloomPass;
   private time = { value: 0 };
   private lastSecond = -1;
+  private streetExposure = 1.32;
   private daylight!: (time: StreetTime) => void;
   private roomMats!: Record<string, THREE.Material>;
 
@@ -590,7 +591,7 @@ export class StreetWorld {
 
     const lighting = streetLighting(this.scene, this.renderer, this.high, mats, sky.sky, streaks.material, lamps, day);
     this.daylight = time => {
-      lighting(time);
+      this.streetExposure = lighting(time);
       clocks(time);
     };
     for (const s of specs) this.posterGlow.set(s.work.slug, { cur: 0, hover: 0, sel: 0 });
@@ -1104,6 +1105,7 @@ export class StreetWorld {
       gl.deleteSync(this.frameFence);
       this.frameFence = null;
     }
+    this.renderer.toneMappingExposure = this.room ? 1.32 : this.streetExposure;
     if (this.mirror && !this.room) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
     this.composer.render();
     if (gl) this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

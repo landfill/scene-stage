@@ -8,7 +8,7 @@ import {
   findRoute, inspectPose, overviewPose, route, signFront, slotBlocked, walkable,
 } from '../src/street/layout.ts';
 
-test('같은 시각에서 시침·분침과 전광판을 계산하고 창에 이어 가로등이 켜진다', { tag: '@unit' }, () => {
+test('같은 시각에서 시침·분침과 전광판을 계산한다', { tag: '@unit' }, () => {
   const at = (h, m = 0, s = 0) => localTime(new Date(2026, 11, 19, h, m, s));
   for (const h of [0, 12, 24]) {
     expect(at(h).hourAngle).toBeCloseTo(0);
@@ -19,6 +19,10 @@ test('같은 시각에서 시침·분침과 전광판을 계산하고 창에 이
   expect(at(22, 30).minuteAngle).toBeCloseTo(-Math.PI);
   expect(at(23, 59, 59).display).toBe('23:59');
   expect(at(24).display).toBe('00:00');
+});
+
+test('서울의 겨울 일몰과 창문·가로등의 순서, 빛의 연속성', { tag: '@unit' }, () => {
+  const at = (h, m = 0, s = 0) => localTime(new Date(Date.UTC(2026, 11, 19, h - 9, m, s)), 'Asia/Seoul');
   expect(at(12).day).toBe(1);
   expect(at(12).lamps).toBe(0);
   expect(at(22).day).toBe(0);
@@ -26,12 +30,27 @@ test('같은 시각에서 시침·분침과 전광판을 계산하고 창에 이
   expect(at(6).day).toBeLessThan(at(7).day);
   expect(at(18).windows).toBeGreaterThan(at(18).lamps);
   expect(at(18).day).toBeGreaterThan(at(19).day);
+  expect(at(17).dusk).toBeGreaterThan(.6);
+  expect(at(17, 10).direct).toBeGreaterThan(0);
+  expect(at(17, 25).direct).toBe(0);
+  expect(at(19)).toMatchObject({ day: 0, direct: 0, dusk: 0, lamps: 1, windows: 1, label: '밤' });
   for (let m = 0; m < 1440; m++) {
     const before = at(0, m, 59), next = at(0, m + 1);
-    for (const name of ['day', 'lamps', 'dusk', 'dawn', 'windows']) {
+    for (const name of ['day', 'direct', 'lamps', 'dusk', 'dawn', 'windows']) {
       if (Math.abs(before[name] - next[name]) > 0.001) throw Error(name + ' at minute ' + m);
     }
   }
+});
+
+test('같은 현지 시각이라도 계절·반구가 다르면 해의 높이가 달라진다', { tag: '@unit' }, () => {
+  const light = (zone, time) => localTime(new Date(time), zone);
+  expect(light('Asia/Seoul', '2026-06-19T19:00:00+09:00').direct).toBeGreaterThan(.8);
+  expect(light('Australia/Sydney', '2026-12-19T19:00:00+11:00').direct).toBeGreaterThan(.8);
+  expect(light('Australia/Sydney', '2026-06-19T19:00:00+10:00').day).toBe(0);
+  expect(light('America/New_York', '2026-12-19T17:00:00-05:00').direct).toBe(0);
+  const ny = instant => light('America/New_York', instant).sun.elevation;
+  expect(Math.abs(ny('2026-03-08T01:59:59-05:00') - ny('2026-03-08T03:00:00-04:00'))).toBeLessThan(.005);
+  expect(light('Etc/Unknown', '2026-12-19T10:00:00Z').day).toBeGreaterThanOrEqual(0);
 });
 
 test('시계탑과 기계를 통과하지 않고 기계 양옆에서 광장으로 갈 수 있다', { tag: '@unit' }, () => {
@@ -136,6 +155,11 @@ test.describe('거리의 현지 시각과 뽑기', () => {
   test('같은 순간 서울은 낮, 뉴욕은 밤이며 기계에서 뽑고 자정을 지나도 자리가 유지된다', async ({ page, isMobile }) => {
     test.setTimeout(240_000);
     const root = page.locator('#street');
+    const assets = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/street/dots/')) assets.push(path);
+    });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.clock.setFixedTime(new Date('2026-12-19T03:00:00Z'));
     await page.goto('/?npc=0');
@@ -156,6 +180,7 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     await expect(page.locator('.dots-toast')).toBeHidden({ timeout: 15_000 });
     const phases = await page.evaluate(() => window.phases.filter(phase => phase !== 'reveal'));
     expect(phases).toEqual(isMobile ? ['turn', 'roll', 'bounce', 'toast'] : ['bounce', 'toast']);
+    expect(assets.sort()).toEqual(caps.map(c => '/street/dots/' + c.id + '-small.webp').sort());
     await page.locator('.st-collection').click();
     await expect(page.locator('.dots-count b')).toHaveText('1 / 4');
     await expect(page.locator('.dots-next')).toContainText('내일 0시');
@@ -168,6 +193,12 @@ test.describe('거리의 현지 시각과 뽑기', () => {
       await expect(root).toHaveAttribute('data-local-time', label, { timeout: 30_000 });
       await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2));
     };
+    if (!isMobile) {
+      await local('17:00:00', '17:00');
+      await expect(root).toHaveAttribute('data-period', '해 질 녘');
+      await local('19:00:00', '19:00');
+      await expect(root).toHaveAttribute('data-period', '밤');
+    }
     await local('23:58:59', '23:58');
     await local('23:59:00', '23:59');
     await local('24:00:00', '00:00');
@@ -182,6 +213,7 @@ test.describe('거리의 현지 시각과 뽑기', () => {
     await page.clock.setFixedTime(new Date('2027-07-01T10:07:00Z'));
     await hidden(false);
     await expect(root).toHaveAttribute('data-local-time', isMobile ? '06:07' : '19:07', { timeout: 30_000 });
+    await expect(root).toHaveAttribute('data-period', isMobile ? '아침' : '해 질 녘');
     await expect(root).toHaveAttribute('data-z', GACHA_POSE.z.toFixed(2));
   });
 });
@@ -212,6 +244,8 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     await expect(toast).toContainText('내 키캡 1/4');
     const latest = await page.evaluate(() => JSON.parse(localStorage.getItem('ss-dots-v1')).latest);
     await expect(toast).toContainText(caps.find(c => c.id === latest).name);
+    await expect(toast.locator('img')).toHaveAttribute('src', '/street/dots/' + latest + '-small.webp');
+    await expect(toast.locator('img')).toHaveJSProperty('naturalWidth', 192);
     await expect(toast).toBeHidden({ timeout: 8000 });
     expect(await page.evaluate(() => window.phases)).toEqual(['turn', 'roll', 'bounce', 'toast', 'reveal']);
     await expect(machine).toBeEnabled();
@@ -270,6 +304,50 @@ test.describe('하루 한 번 닷츠 키캡 수집', () => {
     await page.locator('.dots-caps button').filter({ hasText: '2개' }).click();
     await expect(page.locator('.dots-result')).not.toContainText('2026.12.23');
     await expect(page.locator('.dots-count b')).toHaveText('4 / 4');
+  });
+
+  test('수집한 네 키링의 정면과 사선을 바꿔도 수량과 날짜가 유지된다', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('ss-dots-v1', JSON.stringify({ alfred: 1, jojo: 1, todd: 1, felipe: 1 })));
+    const saved = () => page.evaluate(() => localStorage.getItem('ss-dots-v1'));
+    const before = await saved();
+    await page.locator('.st-collection').click();
+    const prize = page.locator('.dots-prize');
+    for (const cap of caps) {
+      await page.locator('[data-cap=' + cap.id + ']').click();
+      for (const view of ['angle', 'front']) {
+        await expect(prize).toHaveAttribute('src', '/street/dots/' + cap.id + '-' + view + '.webp');
+        await prize.evaluate(img => img.decode());
+        await expect(prize).toHaveJSProperty('naturalWidth', 512);
+        await page.getByRole('button', { name: view === 'angle' ? '정면 보기' : '사선 보기' }).click();
+      }
+    }
+    // A 512px image must not stretch the grid track past the bottom of the stage.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size);
+      const stage = await page.locator('.dots-stage').boundingBox();
+      const image = await prize.boundingBox();
+      expect(image.y).toBeGreaterThanOrEqual(stage.y);
+      expect(image.y + image.height).toBeLessThanOrEqual(stage.y + stage.height);
+      expect(image.width).toBeLessThanOrEqual(stage.width);
+    }
+    expect(await saved()).toBe(before);
+  });
+
+  test('상세 이미지를 못 받으면 축소본을 유지하고 다른 키캡은 정상적으로 보여 준다', async ({ page }) => {
+    await page.route('**/street/dots/jojo-angle.webp', route => route.abort());
+    await page.goto('/');
+    await page.evaluate(() => localStorage.setItem('ss-dots-v1', JSON.stringify({ alfred: 1, jojo: 1, latest: 'jojo' })));
+    await page.locator('.st-collection').click();
+    const prize = page.locator('.dots-prize');
+    await expect(prize).toHaveAttribute('src', '/street/dots/jojo-small.webp');
+    await expect(prize).toHaveJSProperty('naturalWidth', 192);
+    await expect(page.locator('.dots-angle')).toBeHidden();
+    await page.locator('[data-cap=alfred]').click();
+    await expect(prize).toHaveAttribute('src', '/street/dots/alfred-angle.webp');
+    await expect(prize).toHaveJSProperty('naturalWidth', 512);
+    await expect(page.getByRole('button', { name: '정면 보기' })).toBeVisible();
   });
 
   test('두 탭에서 동시에 뽑아도 한 개만 저장하고 같은 결과를 보여 준다', async ({ page, context }) => {

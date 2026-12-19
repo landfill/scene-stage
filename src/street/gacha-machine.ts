@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Quad } from './district';
 import { at, Batch, box, groundBlob } from './kit';
 import { GACHA, rng } from './layout';
-import { caps, drawCharm } from './keycaps';
+import { caps, charmUrl } from './keycaps';
 import { ballRadius, type DispenseFrame } from './dots-motion';
 import { imageTex } from './textures';
 
@@ -35,6 +35,7 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
     mats[key] = new THREE.MeshBasicMaterial({ map });
     b.put(key, new THREE.PlaneGeometry(w, h), p(0, y, 0.724));
     b.put('rubber', new RoundedBoxGeometry(w + 0.045, h + 0.048, 0.21, 2, 0.02), p(0, y, 0.615));
+    return map;
   };
   print('dotsWordmark', 1, 0.25, 2.56, g => {
     g.fillStyle = '#10191a';
@@ -50,21 +51,35 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
       g.fill();
     }
   });
-  print('dotsSamples', 1.1, 0.275, 1.17, g => {
+  const samples = print('dotsSamples', 1.1, 0.275, 1.17, g => {
     g.fillStyle = '#10191a';
     g.fillRect(0, 0, 768, 192);
     caps.forEach((cap, i) => {
-      const u = i * 186 + 105;
-      g.fillStyle = '#e4e7e7';
+      g.fillStyle = cap.color;
       g.beginPath();
-      g.roundRect(u - 72, 22, 144, 148, 26);
+      g.roundRect(i * 186 + 25, 12, 160, 168, 20);
       g.fill();
-      g.save();
-      g.translate(u - 72, 22);
-      g.scale(.72, .72);
-      drawCharm(g, cap);
-      g.restore();
     });
+  });
+  // Use the same four small textures for the display and the moving capsule.
+  // Decode off the critical path. The colour swatches remain if offline.
+  // Match the album's same-origin <img> requests so the browser can reuse them.
+  const designs = caps.map((cap, i) => {
+    const image = new Image();
+    const map = new THREE.Texture(image);
+    map.colorSpace = THREE.SRGBColorSpace;
+    image.onload = () => {
+      map.needsUpdate = true;
+      const g = (samples.image as HTMLCanvasElement).getContext('2d')!;
+      g.fillStyle = '#e6ebee';
+      g.beginPath();
+      g.roundRect(i * 186 + 25, 12, 160, 168, 20);
+      g.fill();
+      g.drawImage(image, i * 186 + 21, 12, 168, 168);
+      samples.needsUpdate = true;
+    };
+    image.src = charmUrl(cap);
+    return map;
   });
   // 크랭크와 아래쪽 캡슐 반환구
   const disk = (key: string, r: number, depth: number, d: number) =>
@@ -105,21 +120,15 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
   const seam = new THREE.Mesh(new THREE.TorusGeometry(ballRadius, .005, 8, 40),
     new THREE.MeshBasicMaterial({ color: '#d0e7ee' }));
   seam.rotation.x = Math.PI / 2;
-  const cartonFace = new THREE.Mesh(new RoundedBoxGeometry(.138, .148, .074, 2, .014),
-    new THREE.MeshBasicMaterial({ color: '#fffaf0' }));
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(.13, .13),
-    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-  face.position.z = .039;
+  // The seam spins around the insert. Keep the figure facing the player
+  // so its silhouette remains visible even when the capsule turns edge-on.
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(.2, .2),
+    new THREE.MeshBasicMaterial({ map: designs[0], transparent: true, depthWrite: false }));
   face.renderOrder = 1;
   shell.renderOrder = 2;
-  const designs = caps.map(cap => imageTex(g => drawCharm(g, cap), 200, 200));
-  // 양면이 모두 보이는 상자와 회전하지 않는 유리의 반사광.
-  const back = face.clone();
-  back.rotation.y = Math.PI;
-  back.position.z = -.039;
   const contents = new THREE.Group();
-  contents.add(seam, cartonFace, face, back);
-  ball.add(shell, contents);
+  contents.add(seam);
+  ball.add(shell, contents, face);
   const glint = new THREE.Mesh(new THREE.SphereGeometry(.01, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   glint.position.set(-.05, .073, .067);
   glint.scale.set(2.35, .86, .65);
@@ -134,6 +143,8 @@ export function buildGacha(b: Batch, scene: THREE.Scene, mats: Record<string, TH
     ball.visible = shadow.visible = frame.visible;
     if (!frame.visible) return;
     face.material.map = designs[index];
+    face.visible = designs[index].image.naturalWidth > 0;
+    face.rotation.set(-.22 - frame.depth * .24, 0, .21 * Math.sin(frame.depth / ballRadius));
     ball.position.set(0, frame.y, frame.depth);
     contents.rotation.set((frame.depth - 1.35) / ballRadius - .36, 0, -.2);
     shadow.position.z = frame.depth;

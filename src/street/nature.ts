@@ -286,7 +286,7 @@ export function buildSky(scene: THREE.Scene, noise: THREE.Texture, uDay: { value
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { tNoise: { value: noise }, uDay, uDawn: { value: 0 }, uDusk: { value: 0 }, uSun: { value: new THREE.Vector3() } },
+    uniforms: { tNoise: { value: noise }, uDay, uDirect: { value: 0 }, uDawn: { value: 0 }, uDusk: { value: 0 }, uSun: { value: new THREE.Vector3() } },
     vertexShader: `varying vec3 vDir;
       void main(){
         vDir = position;
@@ -294,21 +294,21 @@ export function buildSky(scene: THREE.Scene, noise: THREE.Texture, uDay: { value
       }`,
     fragmentShader: `varying vec3 vDir;
       uniform sampler2D tNoise;
-      uniform float uDay, uDawn, uDusk;
+      uniform float uDay, uDirect, uDawn, uDusk;
       uniform vec3 uSun;
       void main(){
         vec3 dir = normalize(vDir);
         float h = max(0.0, dir.y);
         // 보랏빛 잔광은 도시 바로 뒤에만, 머리 위는 깊은 군청색으로 남긴다.
-        vec3 c = mix(vec3(0.046, 0.068, 0.225), vec3(0.005, 0.010, 0.045), smoothstep(0.12, 0.61, h));
+        vec3 c = mix(vec3(0.022, 0.042, 0.134), vec3(0.003, 0.006, 0.026), smoothstep(0.12, 0.61, h));
         float glow = 1.0 - smoothstep(0.12, 0.39, h);
-        c += vec3(0.33, 0.041, 0.010) * glow * (0.65 - 0.35 * dir.z);
+        c += vec3(0.035, 0.018, 0.023) * glow * (0.65 - 0.35 * dir.z);
         // 가느다란 구름 두 겹. 같은 주기 잡음을 물웅덩이와 공유한다.
         vec2 plane = dir.xz / max(h + 0.04, 0.1);
         float a = texture2D(tNoise, plane * vec2(0.46, 0.40)).r;
         float b = texture2D(tNoise, plane * vec2(0.83, 1.88) + a * 0.10).r;
         float cloud = smoothstep(0.44, 0.72, 0.62 * a + 0.38 * b) * (1.0 - smoothstep(0.34, 0.74, h));
-        c = mix(c, c * 0.42 + vec3(0.013, 0.012, 0.050) + glow * vec3(0.082, 0.028, 0.021), cloud);
+        c = mix(c, c * 0.42 + vec3(0.013, 0.012, 0.050) + glow * vec3(0.021, 0.015, 0.022), cloud);
         // 얇은 구름 뒤 달과 그 둘레의 번짐
         vec3 moon = normalize(vec3(-0.145, 0.455, -1.0));
         float d = length(dir - moon);
@@ -325,7 +325,7 @@ export function buildSky(scene: THREE.Scene, noise: THREE.Texture, uDay: { value
         c = mix(c, noon, uDay);
         c = mix(c, rose * vec3(0.88,1.03,1.15), uDawn);
         c = mix(c, rose * vec3(1.1,0.75,0.8), uDusk);
-        c += vec3(1.7,1.28,0.8) * uDay * (0.15 / (0.05 + 11.0 * sd * sd)
+        c += vec3(1.7,1.28,0.8) * uDirect * (0.15 / (0.05 + 11.0 * sd * sd)
           + 5.0 * (1.0 - smoothstep(0.026,0.030,sd))) * (1.0 - 0.6 * cloud);
         gl_FragColor = vec4(c, 1.0);
       }`,
