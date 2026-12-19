@@ -516,43 +516,146 @@ function easeProgress(u: number, ease: CueEase): number {
   }
 }
 
+// ── 손 중심(hx): '건반' 시점과 손 클로즈업 컷이 겨누는 건반 x ─────────────
+// 박자마다 바뀌는 마지막 타건이 아니라 손이 머무는 자리를 겨눈다. 왈츠처럼 베이스와 화음을
+// 오가는 반주에서도 카메라가 서 있고, 음역이 실제로 바뀔 때만 옮겨 간다.
+// 곡을 열 때 곡 전체를 30Hz 표로 풀어 두고 보간하므로 순차 재생과 탐색 결과가 같다.
+
+/** 표 해상도(Hz) */
+const HAND_RATE = 30;
+/** 손이 머무는 자리: 손마다 지난 2초부터 0.6초 뒤까지 누르는 건반의 최저·최고 가운데 */
+const HAND_REST_BACK = 2;
+const HAND_REST_AHEAD = 0.6;
+/** 두 손 자리의 평균에서 이만큼(m) 벗어나기 전에는 카메라가 서 있다 */
+const HAND_DEAD_ZONE = 0.05;
+/**
+ * 가장자리 보호: 앞뒤 0.7·0.6초 안에 칠 건반이 고음 쪽 22cm, 저음 쪽 34cm 안에 들도록 민다.
+ * '건반' 시점 카메라는 고음 쪽에 서서 비스듬히 보므로 가까운 고음 건반이 먼저 화면 아래로 빠진다.
+ * 저음 쪽 34cm는 저음 쪽에서 보는 손 컷 기준이다. 두 조건을 함께 못 지키면 이 비율로 나눠 넘친다.
+ */
+const HAND_GUARD_BACK = 0.7;
+const HAND_GUARD_AHEAD = 0.6;
+const HAND_TREBLE_ROOM = 0.22;
+const HAND_BASS_ROOM = 0.34;
+/** 마지막 평활(가우시안 σ, 초): 옮겨 갈 때 천천히 출발해 천천히 선다 */
+const HAND_SMOOTH = 0.32;
+const HAND_INIT_X = (keyX(50) + keyX(67)) / 2;
+
 interface HandTrack {
   len: number;
-  init: number;
-  knots: { t: number; target: number; value: number }[];
+  /** 표의 첫 시각(초) */
+  t0: number;
+  vals: Float64Array;
 }
 
-/** 손 중심 1차 지수 저역필터 시정수(초⁻¹). 기존 카메라 추적(dt * 2)의 연속 해석해 */
-const HAND_FOLLOW_RATE = 2;
-const HAND_INIT_X = (keyX(50) + keyX(67)) / 2;
 const handTrackCache = new WeakMap<readonly Note[], HandTrack>();
 
-function buildHandTrack(notes: readonly Note[]): HandTrack {
-  const knots: { t: number; target: number; value: number }[] = [];
-  const lastMidi: [number, number] = [50, 67];
-  let prevT = -Infinity;
-  let prevTarget = HAND_INIT_X;
-  let prevValue = HAND_INIT_X;
-  for (let i = 0; i < notes.length; ) {
-    const nt = notes[i].t;
-    let j = i;
-    while (j < notes.length && notes[j].t === nt) {
-      lastMidi[notes[j].hand] = notes[j].midi;
-      j++;
-    }
-    const eventT = nt - 0.5;
-    const nextTarget = (keyX(lastMidi[0]) + keyX(lastMidi[1])) / 2;
-    const curValue =
-      knots.length === 0
-        ? HAND_INIT_X
-        : prevTarget + (prevValue - prevTarget) * Math.exp(-HAND_FOLLOW_RATE * Math.max(0, eventT - prevT));
-    knots.push({ t: eventT, target: nextTarget, value: curValue });
-    prevT = eventT;
-    prevTarget = nextTarget;
-    prevValue = curValue;
-    i = j;
+/** 한 손이 [a, b] 동안 누르는 건반 x의 최저·최고. 창 안에 친 음이 없으면 직전(없으면 다음) 음 자리 */
+function handSpan(
+  notes: readonly Note[],
+  xs: readonly number[],
+  idx: readonly number[],
+  maxHold: number,
+  a: number,
+  b: number,
+): [number, number] | null {
+  // a - maxHold보다 앞에서 시작한 음은 a까지 이어질 수 없다
+  let lo = 0,
+    hi = idx.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (notes[idx[mid]].t < a - maxHold) lo = mid + 1;
+    else hi = mid;
   }
-  return { len: notes.length, init: HAND_INIT_X, knots };
+  let min = Infinity,
+    max = -Infinity;
+  let before = lo - 1;
+  let k = lo;
+  for (; k < idx.length; k++) {
+    const n = notes[idx[k]];
+    if (n.t > b) break;
+    if (Math.max(n.t, n.up) >= a) {
+      min = Math.min(min, xs[idx[k]]);
+      max = Math.max(max, xs[idx[k]]);
+    } else before = k;
+  }
+  if (min <= max) return [min, max];
+  // 창 안에 친 음이 없으면 손은 직전 화음 자리에 있다(곡 첫 음 전이면 첫 화음 자리)
+  const at = before >= 0 ? before : k < idx.length ? k : -1;
+  if (at < 0) return null;
+  const t = notes[idx[at]].t;
+  for (let j = at; j >= 0 && Math.abs(notes[idx[j]].t - t) < 1e-6; j--) {
+    min = Math.min(min, xs[idx[j]]);
+    max = Math.max(max, xs[idx[j]]);
+  }
+  for (let j = at + 1; j < idx.length && Math.abs(notes[idx[j]].t - t) < 1e-6; j++) {
+    min = Math.min(min, xs[idx[j]]);
+    max = Math.max(max, xs[idx[j]]);
+  }
+  return [min, max];
+}
+
+function buildHandTrack(notes: readonly Note[]): HandTrack {
+  if (!notes.length) return { len: 0, t0: 0, vals: Float64Array.of(HAND_INIT_X) };
+  const xs = notes.map((n) => keyX(n.midi));
+  const byHand: number[][] = [[], []];
+  let maxHold = 0;
+  let end = 0;
+  notes.forEach((n, i) => {
+    byHand[n.hand].push(i);
+    maxHold = Math.max(maxHold, n.up - n.t);
+    end = Math.max(end, n.t, n.up);
+  });
+  const t0 = Math.min(0, notes[0].t) - 1;
+  const count = Math.ceil((end + 2 - t0) * HAND_RATE) + 1;
+  const raw = new Float64Array(count);
+  let c = NaN;
+  for (let i = 0; i < count; i++) {
+    const t = t0 + i / HAND_RATE;
+    // 1) 두 손이 머무는 자리의 평균
+    let rest = 0,
+      hands = 0;
+    for (const idx of byHand) {
+      const span = handSpan(notes, xs, idx, maxHold, t - HAND_REST_BACK, t + HAND_REST_AHEAD);
+      if (span) {
+        rest += (span[0] + span[1]) / 2;
+        hands++;
+      }
+    }
+    rest /= hands;
+    // 2) 죽은 구역: 그 자리에서 HAND_DEAD_ZONE 넘게 벗어날 때만 최소로 따라간다
+    if (Number.isNaN(c)) c = rest;
+    else if (rest - c > HAND_DEAD_ZONE) c = rest - HAND_DEAD_ZONE;
+    else if (c - rest > HAND_DEAD_ZONE) c = rest + HAND_DEAD_ZONE;
+    // 3) 가장자리 보호: 곧 칠 건반과 아직 누르는 건반이 화면 가장자리로 밀리지 않게
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const idx of byHand) {
+      const span = handSpan(notes, xs, idx, maxHold, t - HAND_GUARD_BACK, t + HAND_GUARD_AHEAD);
+      if (span) {
+        lo = Math.min(lo, span[0]);
+        hi = Math.max(hi, span[1]);
+      }
+    }
+    const minC = hi - HAND_TREBLE_ROOM;
+    const maxC = lo + HAND_BASS_ROOM;
+    if (minC > maxC) c = (HAND_BASS_ROOM * hi + HAND_TREBLE_ROOM * lo) / (HAND_TREBLE_ROOM + HAND_BASS_ROOM);
+    else c = clamp(c, minC, maxC);
+    raw[i] = c;
+  }
+  // 4) 가우시안 평활(앞뒤 대칭, 곡 끝에서는 끝값을 잇는다)
+  const sigma = HAND_SMOOTH * HAND_RATE;
+  const r = Math.ceil(sigma * 3);
+  const kernel = new Float64Array(2 * r + 1);
+  let sum = 0;
+  for (let j = -r; j <= r; j++) sum += kernel[j + r] = Math.exp(-0.5 * (j / sigma) ** 2);
+  const vals = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    let acc = 0;
+    for (let j = -r; j <= r; j++) acc += raw[clamp(i + j, 0, count - 1)] * kernel[j + r];
+    vals[i] = acc / sum;
+  }
+  return { len: notes.length, t0, vals };
 }
 
 function getHandTrack(notes: readonly Note[]): HandTrack {
@@ -564,20 +667,15 @@ function getHandTrack(notes: readonly Note[]): HandTrack {
   return track;
 }
 
-/** 결정적·연속 손 가운데 x(m): 곡 시각의 연속 해석해로 한 프레임 튐 없이 순차 재생과 탐색이 완전히 일치한다 */
+/** 결정적·연속 손 가운데 x(m): 곡을 열 때 풀어 둔 표를 곡 시각으로 보간하므로 순차 재생과 탐색이 완전히 일치한다 */
 export function handCenterAt(piece: Pick<Piece, 'notes'>, m: number): number {
-  const track = getHandTrack(piece.notes);
-  const { knots, init } = track;
-  if (!knots.length || m <= knots[0].t) return init;
-  let lo = 0,
-    hi = knots.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (knots[mid].t <= m) lo = mid;
-    else hi = mid - 1;
-  }
-  const k = knots[lo];
-  return k.target + (k.value - k.target) * Math.exp(-HAND_FOLLOW_RATE * (m - k.t));
+  const { t0, vals } = getHandTrack(piece.notes);
+  const f = (m - t0) * HAND_RATE;
+  if (!(f > 0)) return vals[0];
+  const last = vals.length - 1;
+  if (f >= last) return vals[last];
+  const i = Math.floor(f);
+  return lerp(vals[i], vals[i + 1], f - i);
 }
 
 /** 기존 4개 시점의 고정 구도(direction 미적용 곡 및 '객석'·'건반' 수동 시점용) */
@@ -598,9 +696,11 @@ export function legacyShotPose(
         fov: 42 + 10 * k,
       };
     case 'hands':
+      // 세로 화면은 고음 쪽에서 비스듬히 보므로 가까운 고음 건반이 먼저 오른쪽 가장자리로 빠진다.
+      // 연주자 머리가 왼쪽 가장자리에 남도록 고음 쪽으로 3cm만 평행 이동한다.
       return {
-        p: V(hx + 0.62, 1.24, 0.36).lerp(V(hx * 0.45 + 1.15, 1.56, 1.05), k),
-        t: V(hx - 0.02, 0.76, -0.05).lerp(V(hx * 0.45 - 0.02, 0.78, 0.08), k),
+        p: V(hx + 0.62, 1.24, 0.36).lerp(V(hx * 0.45 + 1.18, 1.56, 1.05), k),
+        t: V(hx - 0.02, 0.76, -0.05).lerp(V(hx * 0.45 + 0.01, 0.78, 0.08), k),
         fov: 34 + 13 * k,
       };
     case 'profile':

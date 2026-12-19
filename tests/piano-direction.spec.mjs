@@ -19,7 +19,7 @@ import {
   legacyShotPose,
 } from '../src/works/piano-recital/direction.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
-import { KEY_TOP, keyX } from '../src/works/piano-recital/piano.ts';
+import { KEY_TOP, keyX, WL, WW } from '../src/works/piano-recital/piano.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
@@ -295,6 +295,97 @@ test.describe('곡별 연출 대본 규칙·구도·표현', { tag: '@unit' }, (
     expect(legacyShotPose('hands', 0.5, aspect, forward[4], false).p.x).toBeGreaterThan(
       legacyShotPose('hands', 0.5, aspect, forward[1], false).p.x + 0.3,
     );
+  });
+
+  test("'건반' 시점은 반복 반주에서 서 있고, 친 건반을 화면 가장자리 5% 안에 둔다", ({ isMobile }) => {
+    test.skip(isMobile, '투영 검사는 데스크톱에서 가로·세로 비율을 함께 잰다');
+    const centerKey = new Vector3(0, KEY_TOP, -0.04);
+    const corner = new Vector3();
+    // main의 세로 '건반' 시점에서 친 건반이 가장자리 5% 띠에 들던 비율. 곡마다 이보다 낮아야 한다(새 곡은 12%).
+    const MAIN_PORTRAIT_EDGE = {
+      'window-light': 0.0766,
+      'sunlight-in-the-fold': 0.0637,
+      'la-lampe': 0.089,
+      'evening-chorale': 0.0154,
+      'slow-afternoon-waltz': 0.0402,
+      'la-rue-des-souvenirs': 0.1461,
+      'after-the-rain-corridor': 0.0376,
+      'valse-en-re-mineur': 0.0802,
+    };
+    // 박자마다 왕복하던 main(2초 창 폭 중앙값 2.5~5.5%, 0.5% 넘는 방향 바뀜 분당 21~76회)과 구별되는 문턱
+    const reversals = (xs, h) => {
+      let n = 0,
+        dir = 0,
+        hi = xs[0],
+        lo = xs[0];
+      for (const x of xs) {
+        if (dir === 0) {
+          hi = Math.max(hi, x);
+          lo = Math.min(lo, x);
+          if (hi - x > h) [dir, lo] = [-1, x];
+          else if (x - lo > h) [dir, hi] = [1, x];
+        } else if (dir === 1) {
+          if (x > hi) hi = x;
+          else if (hi - x > h) [n, dir, lo] = [n + 1, -1, x];
+        } else if (x < lo) lo = x;
+        else if (x - lo > h) [n, dir, hi] = [n + 1, 1, x];
+      }
+      return n;
+    };
+    for (const slug of Object.keys(STAGING)) {
+      const piece = loadPiece(slug);
+      const last = Math.max(...piece.notes.map((n) => n.t + n.d));
+      for (const [label, aspect] of [
+        ['1440x900', 1440 / 900],
+        ['390x844', 390 / 844],
+      ]) {
+        const cam = new PerspectiveCamera(40, aspect, 0.05, 80);
+        const place = (m) => {
+          const pose = legacyShotPose('hands', 0.5, aspect, handCenterAt(piece, m), false);
+          cam.position.copy(pose.p);
+          cam.fov = pose.fov;
+          cam.updateProjectionMatrix();
+          cam.lookAt(pose.t);
+          cam.updateMatrixWorld(true);
+        };
+        const xs = [];
+        for (let f = 0; f <= Math.ceil(last * 60); f++) {
+          place(f / 60);
+          xs.push((centerKey.clone().project(cam).x + 1) / 2);
+        }
+        const ranges = [];
+        for (let i = 0; i + 120 <= xs.length; i += 30) {
+          const win = xs.slice(i, i + 120);
+          ranges.push(Math.max(...win) - Math.min(...win));
+        }
+        ranges.sort((a, b) => a - b);
+        const median = ranges[Math.floor(ranges.length / 2)];
+        const perMinute = reversals(xs, 0.005) / (xs.length / 3600);
+        expect(median, `${slug} ${label} 2초 창 화면 x 폭 중앙값`).toBeLessThan(0.015);
+        expect(perMinute, `${slug} ${label} 화면 폭 0.5% 넘는 방향 바뀜/분`).toBeLessThan(15);
+
+        // 친 순간 그 건반의 네 모서리가 화면 가장자리 5% 띠에 드는 비율: 가로는 0.5% 이하(main 0~0.8%), 세로는 main보다 낮게
+        let out = 0;
+        for (const n of piece.notes) {
+          place(n.t);
+          let edge = 0;
+          for (const dx of [-WW / 2, WW / 2])
+            for (const z of [-WL, 0]) {
+              corner.set(keyX(n.midi) + dx, KEY_TOP, z).project(cam);
+              edge = Math.max(edge, Math.abs(corner.x), Math.abs(corner.y));
+            }
+          if (edge > 0.9) out++;
+        }
+        const ceiling = aspect < 1 ? (MAIN_PORTRAIT_EDGE[slug] ?? 0.12) : 0.005;
+        expect(out / piece.notes.length, `${slug} ${label} 가장자리 5% 띠의 타건 비율`).toBeLessThanOrEqual(ceiling);
+      }
+    }
+
+    // 〈느린 오후의 왈츠〉 17~19마디: 베이스와 화음을 오가는 반주에서도 겨누는 자리가 서 있다(main은 10cm를 오갔다)
+    const waltz = loadPiece('slow-afternoon-waltz');
+    const held = [];
+    for (let m = waltz.bars[16]; m < waltz.bars[19]; m += 1 / 60) held.push(handCenterAt(waltz, m));
+    expect(Math.max(...held) - Math.min(...held), '왈츠 17~19마디 손 중심 변화(m)').toBeLessThan(0.005);
   });
 
   test('저녁 종소리처럼 셈여림·쐐기가 단출한 곡은 억지 절정을 만들지 않고, 소수 마디 지정과 기존 호환을 지킨다', ({ isMobile }) => {

@@ -204,6 +204,9 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
         if (bass) {
           pose.p.x = 2 * pose.t.x - pose.p.x;
           pose.p.lerp(pose.t, -.16);
+          // 저음 쪽에서 보면 가까운 저음 건반이 먼저 화면 아래로 빠지므로 구도를 저음 쪽으로 3cm 옮긴다.
+          pose.p.x -= .03;
+          pose.t.x -= .03;
         }
         pose.p.y += (.16 * (1 - d) + .06 * Math.sin(Math.PI * d)) * (1 - k);
       }
