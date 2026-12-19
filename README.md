@@ -488,10 +488,21 @@ src/
 - `/media/*.mp3`는 Range 요청 지원 필요(탐색용)
 - 정식 주소와 공유 이미지는 `https://artstreet.life` 기준 절대 주소. 다른 도메인이면 빌드 때 `SITE_ORIGIN` 지정
 
+### 페이지뷰 확인 ([#182](https://github.com/landfill/scene-stage/issues/182))
+
+1. 프로젝트 권한이 있는 계정으로 [Vercel Web Analytics](https://vercel.com/landfills-projects/scene-stage/analytics)를 열고 **Production**과 조회 기간을 선택한다.
+2. **Page Views**에서 전체 PV와 일별 추이를 확인한다. **Pages**에서 경로를 선택하면 해당 경로의 추이를 볼 수 있다.
+3. 예를 들어 〈기억의 거리〉 상세는 `/works/la-rue-des-souvenirs`, 감상실은 `/works/la-rue-des-souvenirs/play`다. 비디오 가게의 같은 작품은 각 경로 앞에 `/video`가 붙는다. 건물 앞(`/piano-hall` 등)은 작품별 화면과 별도로 집계한다.
+
+거리에서 감상 링크를 직접 열면 먼저 보이는 포스터를 1건으로 기록하고, 입장할 때 감상실을 1건으로 기록한다. 바로 감상할 때 뒤로 가기용으로만 만든 포스터 기록은 제외한다. 재생·정지·탐색 횟수, 검색어나 테이프 선택 같은 옵션은 집계하지 않는다.
+
+`src/pageviews.ts`는 `https://artstreet.life`의 배포 빌드에서만 기본 페이지뷰를 보낸다. [Hobby 한도](https://vercel.com/docs/analytics/limits-and-pricing)는 팀 전체 월 5만 이벤트, 조회 기간 1개월이다. 한도를 넘으면 유예 기간 뒤 수집이 중단될 수 있다.
+
 ## 검증
 
 | 명령 | 언제 쓰나 |
 | --- | --- |
+| `npm test -- tests/pageviews.spec.mjs` | 거리와 비디오 가게의 화면 이동, 중복 제거, 로컬·미리보기 제외를 검사한다. 운영 서버로 보내지 않고 로컬 빌드에서 SDK 대기열을 확인한다. |
 | `npm run test:quick` | 손 움직임·운지·대사·동선 등 계산을 바꿨을 때. 빌드와 브라우저 없이 실행하며 전곡의 프레임 검사도 포함한다. |
 | `npm run test:piano` | 독주회, 개별 악보, 비디오 가게 작품 목록과 데크를 바꿨을 때 |
 | `npm run test:street` | 거리, 이어 보기, 오락기와 TURN 처리를 바꿨을 때 |

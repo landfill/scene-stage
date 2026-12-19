@@ -7,11 +7,14 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/cormorant-garamond/500-italic.css';
 import './style.css';
+import { recordPageview } from '../pageviews';
 import { perf } from './perf';
 // 거리가 쓰는 글자만 남긴 부분 글꼴: 불러오면 곧 등록하고 받기 시작한다(#102). 막(loading)보다 먼저
 import './fonts';
 import { loading } from './loading';
 
+// 거리의 /play 링크도 처음에는 포스터가 열리고, 입장을 눌러야 감상실이 열린다.
+recordPageview(location.pathname.replace(/\/play\/?$/, ''));
 perf.start('bundle');
 // 실제 거리에서 쓸 캔버스로 한 번만 확인한다. WebGL을 쓸 수 없으면 Three.js 없이 시작한다.
 export const streetCanvas = document.createElement('canvas');

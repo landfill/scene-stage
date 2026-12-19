@@ -7,7 +7,7 @@ import { wake } from '../room/sound';
 import { photoWalk } from './flat-walk';
 import { CABINET_PATH, CABINET_PLAY_PATH, isCabinetPath, readPlace, placeUrl, venueById, venueOf, type Venue } from './layout';
 import { loading } from './loading';
-import { arrivedAtStreet, exitToStreet, pushPlay } from './play-history';
+import { arrivedAtStreet, exitToStreet, pushPlay, streetPageChanged } from './play-history';
 import { icon } from './marquees';
 import { perf } from './perf';
 import { program, type Choice } from './program';
@@ -44,6 +44,7 @@ const room = new VenueRoom(app.querySelector('#venue')!, {
   reduced, onExit: destination => destination === 'street' ? exitToStreet() : exit(),
   onNext(w) {
     history.replaceState(history.state, '', placeUrl(venue, w.slug, true));
+    streetPageChanged();
     selected = w.slug;
     playWork(w, true);
   },
@@ -137,6 +138,7 @@ function back() {
   if (history.state?.street === 'front') history.back();
   else {
     history.replaceState({}, '', '/');
+    streetPageChanged();
     outside(venue);
   }
 }
@@ -155,6 +157,7 @@ function inspect(v: Venue, slug?: string) {
   poster(v, slug ?? (v === venue && selected !== 'stepchase' ? selected : undefined));
   if (replace) history.replaceState(history.state, '', address());
   else history.pushState({ street: 'front' }, '', address());
+  streetPageChanged();
   enter.focus({ preventScroll: true });
 }
 function choose(c: Choice) {
@@ -168,7 +171,10 @@ function choose(c: Choice) {
       selected = '';
       history.back();
     } else {
-      if (!front.hidden) history.replaceState({}, '', '/');
+      if (!front.hidden) {
+        history.replaceState({}, '', '/');
+        streetPageChanged();
+      }
       outside(v);
     }
     return;
@@ -201,6 +207,7 @@ addEventListener('popstate', () => {
   poster(venue!, selected);
   enter.focus({ preventScroll: true });
 });
+addEventListener('popstate', streetPageChanged);
 
 program.useStillView();
 if (program.opening) show(null); // 막이 걷히기 전에 첫 사진을 받는다.

@@ -5,6 +5,7 @@ import '@fontsource/gowun-dodum/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import './style.css';
+import { recordPageview } from './pageviews';
 import {
   BASE,
   bySlug,
@@ -63,6 +64,7 @@ let shelfScroll = 0;
 
 // ── 메타 ────────────────────────────────────────────────────
 function meta(r: Route) {
+  recordPageview();
   const w = 'work' in r ? r.work : undefined;
   const title = w ? `${w.title}${r.name === 'play' ? ' 감상' : ''} · ${siteTitle}` : siteTitle;
   document.title = title;
