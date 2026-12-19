@@ -856,7 +856,7 @@ export function ghostSign(main: string, sub: string, aspect: number) {
 }
 
 /** 가로등 깃발: 마을 이름과 지금 하는 것 */
-export function banner(title: string, sub: string, color: string) {
+export function banner(title: string, sub: string, color: string, channel = false) {
   const W = 256,
     H = 640;
   const c = canvas(W, H);
@@ -875,8 +875,9 @@ export function banner(title: string, sub: string, color: string) {
   spaced(g, 'Art Street', 28, 92, 3);
   g.font = `700 64px ${SERIF}`;
   let y = 196;
-  for (const ln of wrap(g, title, W - 56)) {
-    g.fillText(ln, 28, y);
+  // 좁은 깃발에서도 ‘피아노홀’ 네 글자를 한 줄에 둔다.
+  for (const ln of channel ? title.split(' ') : wrap(g, title, W - 56)) {
+    g.fillText(ln, 28, y, W - 56);
     y += 78;
   }
   g.font = `400 30px ${SANS}`;
@@ -887,7 +888,13 @@ export function banner(title: string, sub: string, color: string) {
   }
   g.font = `600 24px ${CAPS}`;
   g.fillStyle = 'rgba(246,239,226,0.7)';
-  spaced(g, 'TONIGHT', 28, H - 54, 4);
+  if (channel) {
+    playMark(g, 24, 553, 48);
+    g.font = `600 35px ${CAPS}`;
+    g.fillStyle = '#fff0cf';
+    g.fillText('YouTube', 82, 583, 107);
+    externalArrow(g, 204, 555);
+  } else spaced(g, 'TONIGHT', 28, H - 54, 4);
   return texOf(c);
 }
 /** 52번가 카드룸 입간판의 칠판: 분필 글씨와 에이스·칩 그림 */
@@ -1077,19 +1084,104 @@ export function paintedLetters(lines: string[]) {
 
 /** 피아노홀 유리문 옆 채널 명판. 명판 전체가 링크다. */
 export function channelPlaque() {
-  const c = canvas(576, 192);
+  const c = canvas(720, 240);
   const g = c.getContext('2d')!;
-  g.fillStyle = '#232122';
-  g.fillRect(0, 0, c.width, c.height);
-  g.strokeStyle = '#ccb17e';
-  g.lineWidth = 4;
-  g.strokeRect(8, 8, 560, 176);
-  g.fillStyle = '#ffe2b0';
+  g.fillStyle = '#211920';
+  g.fillRect(0, 0, 720, 240);
+  g.strokeStyle = '#edc283';
+  g.lineWidth = 5;
+  g.strokeRect(9, 9, 702, 222);
+  playMark(g, 48, 78, 118);
+  g.fillStyle = '#fff1ce';
+  g.font = `700 62px ${SERIF}`;
+  g.fillText('88번가 피아노홀', 201, 108, 470);
+  g.fillStyle = '#f3c581';
+  g.font = `600 57px ${CAPS}`;
+  g.fillText('YouTube', 204, 182);
+  externalArrow(g, 399, 149);
+  return texOf(c);
+}
+
+function externalArrow(g: CanvasRenderingContext2D, x: number, y: number) {
+  g.beginPath();
+  g.moveTo(x, y + 28);
+  g.lineTo(x + 28, y);
+  g.moveTo(x + 2, y);
+  g.lineTo(x + 28, y);
+  g.lineTo(x + 28, y + 26);
+  g.strokeStyle = g.fillStyle;
+  g.lineWidth = 5;
+  g.stroke();
+}
+
+function playMark(g: CanvasRenderingContext2D, x: number, y: number, w: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(w / 100, w / 100);
+  g.fillStyle = '#f3312d';
+  g.beginPath();
+  g.roundRect(0, 0, 100, 70, 19);
+  g.fill();
+  g.fillStyle = 'white';
+  g.beginPath();
+  g.moveTo(40, 16);
+  g.lineTo(72, 35);
+  g.lineTo(40, 54);
+  g.fill();
+  g.restore();
+}
+
+/** 두 벽면에서 공유하는 작은 영화 포스터. 야경과 영사 필름의 구멍을 그린다. */
+export function shortsPoster() {
+  const c = canvas(480, 720);
+  const g = c.getContext('2d')!;
+  const sky = g.createLinearGradient(0, 0, 0, 610);
+  sky.addColorStop(0, '#102932');
+  sky.addColorStop(0.6, '#286269');
+  sky.addColorStop(1, '#e8ad75');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 480, 720);
+  g.fillStyle = '#f6c179';
+  g.beginPath();
+  g.arc(309, 440, 105, 0, Math.PI * 2);
+  g.fill();
+  for (const [x, y, r] of [[97, 367, 17], [173, 412, 8], [389, 310, 10]]) {
+    g.fillStyle = '#ffefc5';
+    g.beginPath();
+    g.ellipse(x, y, r, r / 5, 0, 0, Math.PI * 2);
+    g.ellipse(x, y, r / 5, r, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // 지붕과 빛이 켜진 창
+  const random = rng(192);
+  for (const [i, h] of [195, 138, 121, 67, 108, 85, 116, 160].entries()) {
+    const x = i * 60;
+    g.fillStyle = i % 2 ? '#14333c' : '#20444a';
+    g.fillRect(x, 593 - h, 60, h);
+    g.fillRect(x + 12, 582 - h, 28, 11);
+    g.fillStyle = '#ffda94';
+    for (let y = 610 - h; y < 574; y += 24) {
+      for (const dx of [12, 34]) if (random() > .46) g.fillRect(x + dx, y, 10, 13);
+    }
+  }
   g.textAlign = 'center';
-  g.font = `700 52px ${SERIF}`;
-  g.fillText('피아노홀 유튜브 ↗', 288, 86);
-  g.font = `600 45px ${CAPS}`;
-  g.fillText('@88thStPianoHall', 288, 150);
+  g.fillStyle = '#fff1d3';
+  g.font = `700 86px ${SERIF}`;
+  g.fillText('별일 아닌', 240, 161);
+  g.font = `700 107px ${SERIF}`;
+  g.fillText('연대기', 240, 284);
+  g.fillStyle = '#11212b';
+  g.fillRect(0, 591, 480, 129);
+  g.fillStyle = '#f9d197';
+  for (let x = 30; x < 460; x += 36) g.fillRect(x, 28, 22, 13);
+  g.strokeStyle = '#f9d197';
+  g.lineWidth = 4;
+  g.strokeRect(10, 10, 460, 700);
+  playMark(g, 38, 627, 68);
+  g.fillStyle = '#fff2cd';
+  g.font = `600 48px ${CAPS}`;
+  g.fillText('YouTube Shorts', 263, 667, 278);
+  externalArrow(g, 411, 638);
   return texOf(c);
 }
 /** 공연장 벽에 길게 드리운 공연 깃발: 건반 띠, 큰 LIVE, 이름과 작품 */

@@ -7,7 +7,7 @@ import { clock, escape as e, runtimeText, works as catalogWorks, type Work } fro
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { gacha } from './gacha';
-import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, SHORTS_POSTERS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, sightBlocked, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap } from './labels';
 import { ScenePicker } from './scene-picker';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
@@ -34,6 +34,9 @@ const small = () => Math.min(innerWidth, innerHeight) < 700;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+const HALL_CHANNEL = 'https://www.youtube.com/@88thStPianoHall';
+const SHORTS_CHANNEL = 'https://www.youtube.com/@SmallSceneBigHistory/shorts';
 
 // 테스트 전용 작품 주입(넘침 규칙 검증). 일반 방문에서는 빈 배열이다.
 const extraWorks = (window as unknown as { __sceneStageExtraWorks?: Work[] }).__sceneStageExtraWorks ?? [];
@@ -93,6 +96,13 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
+  <!-- 앞쪽 가차 기계와 작품 포스터가 거리의 채널 간판보다 먼저 터치를 받는다. -->
+  <div class="spots">
+    <a class="spot street-channel" id="hall-banner" href="${HALL_CHANNEL}" target="_blank" rel="noopener noreferrer" draggable="false" hidden><span class="sr">가로등 깃발 · 88번가 피아노홀 YouTube (새 탭)</span></a>
+    ${SHORTS_POSTERS.map(s => `<a class="spot street-channel" data-shorts="${s.id}" href="${SHORTS_CHANNEL}" target="_blank" rel="noopener noreferrer" draggable="false" hidden>
+      <span class="sr">별일 아닌 연대기 YouTube Shorts (새 탭)</span>
+    </a>`).join('')}
+  </div>
   <div class="spots"><button class="spot" id="dots-machine" aria-label="닷츠 키캡 뽑기" title="한 번 눌러 키캡 뽑기" hidden></button></div>
   <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
   <aside class="sign-caption" hidden aria-hidden="true"></aside>
@@ -118,7 +128,7 @@ document.querySelector('#app')!.innerHTML = `
     </div>
     ${barChalk.length ? `<button class="set-list-jump" id="set-list-jump" hidden>셋 리스트 · ${barChalk.length}곡 ↗</button>` : ''}
     <a class="spot link" id="origin" target="_blank" rel="noopener noreferrer" hidden><span class="sr">원본 서비스 ↗</span><span class="origin-label" aria-hidden="true">원본 서비스 ↗</span></a>
-    <a class="spot link" id="hall-channel" href="https://www.youtube.com/@88thStPianoHall" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
+    <a class="spot link street-channel" draggable="false" id="hall-channel" href="${HALL_CHANNEL}" target="_blank" rel="noopener noreferrer" hidden><span class="sr">88번가 피아노홀 유튜브 채널 ↗</span></a>
     <button class="spot door-spot" id="door-spot" tabindex="-1" aria-hidden="true" hidden></button>
     <div class="front-bar">
       <button class="poster-step" id="poster-prev" aria-keyshortcuts="[" hidden><span class="sr">이전 작품</span><span aria-hidden="true">‹</span></button>
@@ -168,6 +178,8 @@ const posterNext = $<HTMLButtonElement>('#poster-next');
 const doorSpot = $<HTMLButtonElement>('#door-spot');
 const origin = $<HTMLAnchorElement>('#origin');
 const channel = $<HTMLAnchorElement>('#hall-channel');
+const hallBanner = $<HTMLAnchorElement>('#hall-banner');
+const shortsLinks = SHORTS_POSTERS.map(s => $<HTMLAnchorElement>(`[data-shorts="${s.id}"]`));
 const announceEl = $('#announce');
 const announce = (t: string) => {
   announceEl.textContent = '';
@@ -388,6 +400,10 @@ async function boot() {
 
 /** 기준 화면(?shot=이름): 고친 전후를 같은 크롭으로 비교한다 */
 const SHOTS: Record<string, { x: number; z: number; yaw: number; pitch: number }> = {
+  'hall-banner': { x: 2.94, z: 23.35, yaw: 0, pitch: 0.5 },
+  'hall-channel': { x: 0.95, z: -22.1, yaw: -0.26, pitch: 0.14 },
+  'shorts-plaza': { x: -7.85, z: -1.75, yaw: yawToward(-0.3, 3.75), pitch: 0.07 },
+  'shorts-cinema': { x: 1.25, z: 3.9, yaw: yawToward(4.15, -0.55), pitch: 0.45 },
   'jazz-front':
     innerWidth / innerHeight <= 0.8
       ? { x: -0.6, z: -13.6, yaw: yawToward(-17.6, 1.6), pitch: 0.12 }
@@ -723,7 +739,7 @@ const fovH = () => 2 * Math.atan(Math.tan((world.camera.fov * Math.PI) / 360) * 
 root.addEventListener('pointerdown', (ev) => {
   if (root.inert || mode === 'venue' || mode === 'arcade' || ev.button > 0) return;
   if (ev.pointerType === 'mouse') sound.wake();
-  if ((ev.target as Element).closest('.hud, .walk-stick, .back, .scene-picker, a')) return;
+  if ((ev.target as Element).closest('.hud, .walk-stick, .back, .scene-picker, a:not(.street-channel)')) return;
   drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: rig.yaw, pitch: rig.pitch, moved: false, lx: ev.clientX, lt: performance.now(), vy: 0 };
   swallowClick = false;
 });
@@ -1725,6 +1741,15 @@ function putQuad(el: HTMLElement, q: Quad | null) {
   el.style.transform = `matrix(${f(tr.x - tl.x)}, ${f(tr.y - tl.y)}, ${f(bl.x - tl.x)}, ${f(bl.y - tl.y)}, ${tl.x.toFixed(1)}, ${tl.y.toFixed(1)})`;
   return area / Math.hypot(tr.x - tl.x, tr.y - tl.y);
 }
+/** 비스듬히 볼 때도 바깥 벽이나 아래 작품을 누르면 채널이 열리지 않도록 네 모서리에 맞춘다. */
+function placeChannel(link: HTMLAnchorElement, q: Quad | null) {
+  const rect = q ? world.project(q, innerWidth, innerHeight) : null;
+  if (!rect && link.hidden) return;
+  put(link, rect);
+  if (!q || !rect || link.hidden) return;
+  const corners = world.projectPts(q, innerWidth, innerHeight)!;
+  link.style.clipPath = `polygon(${corners.map(p => `${(p.x - rect.x).toFixed(1)}px ${(p.y - rect.y).toFixed(1)}px`).join(',')})`;
+}
 function place() {
   if (!world) return;
   const W = innerWidth,
@@ -1813,7 +1838,18 @@ function place() {
   const chalkOrigin = !!(chosen && v && mode === 'front' && barChalkSet.has(chosen.slug) && chosen.originalUrl);
   const linkQ = !chalkOrigin && chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;
   const showChannel = live && near(A.channel, 16) && facing(venueById('hall')!);
-  put(channel, showChannel ? world.project(A.channel, W, H) : null, 3);
+  placeChannel(channel, showChannel ? A.channel : null);
+  const outside = mode === 'street' || mode === 'front';
+  const banner = A.hallBanner;
+  const visibleBanner = outside && banner && near(banner, 16)
+    && !sightBlocked(rig.x, rig.z, banner[0]) && !sightBlocked(rig.x, rig.z, banner[1]);
+  placeChannel(hallBanner, visibleBanner ? banner : null);
+  A.shorts.forEach((q, i) => {
+    const s = SHORTS_POSTERS[i];
+    const dx = rig.x - s.x, dz = rig.z - s.z;
+    const visible = outside && dx * s.nx + dz * s.nz > 0.2 && dx * dx + dz * dz < 100 && !sightBlocked(rig.x, rig.z, s);
+    placeChannel(shortsLinks[i], visible ? q : null);
+  });
   origin.classList.toggle('chalk-origin', chalkOrigin);
   if (chalkOrigin) {
     origin.hidden = false;

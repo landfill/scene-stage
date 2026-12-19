@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, box, glowQuad, groundBlob, groundStrip, quadGeo, rod } from './kit';
-import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, HILL_BARRICADE, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
+import { AFRAME, BAR, BAR_AFRAME, BEDS, BENCHES, BIKES, HILL_BARRICADE, HALL_BANNER, LAMPS, MARQUEE, SCULPTURE, SIGNS, TREES, type VenueId, signNormal } from './layout';
 import type { UV } from './labels';
 import type { Place, Quad } from './district';
 import type { StreetLight } from './wet';
@@ -157,6 +157,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   // ── 가로등 ──────────────────────────────────────────────
   const bottom = 3.06, top = 4.36;
   const banner = lampBanner(top - bottom);
+  let hallBanner: Quad | undefined;
   for (const L of LAMPS) {
     const { x, z, arm } = L;
     const head = lampHead(L);
@@ -178,7 +179,11 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
       for (const y of [bottom, top]) b.put('steel', rod(V(x, y, z), V(x + arm * 0.64, y, z), 0.016));
       const t = tex.banners[L.banner % tex.banners.length];
       const m = new THREE.Mesh(banner, new THREE.MeshBasicMaterial({ map: t, vertexColors: true }));
-      m.position.set(x + arm * 0.36, (bottom + top) / 2, z);
+      const center = x + arm * 0.36;
+      m.position.set(center, (bottom + top) / 2, z);
+      if (L.banner === HALL_BANNER) {
+        hallBanner = [V(center - 0.26, bottom, z), V(center + 0.26, bottom, z), V(center + 0.26, top, z), V(center - 0.26, top, z)];
+      }
       scene.add(m);
     }
     if (L.shadow && high) {
@@ -525,7 +530,7 @@ export function buildProps(b: Batch, scene: THREE.Scene, places: PropPlaces, bol
   bm.computeBoundingSphere();
   bm.name = 'bulbs';
   scene.add(bm);
-  return { lights, plantLights, chalkLines, highlights };
+  return { lights, plantLights, chalkLines, highlights, hallBanner };
 }
 
 /** 자전거: 바퀴 둘, 다이아몬드 뼈대, 핸들, 안장. (x,z)가 가운데, ry로 방향, lean만큼 거치대 쪽으로 기운다 */

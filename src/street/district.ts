@@ -3,7 +3,7 @@
 // (포스터, 명판, 문, 문 위 안내, 안내판 글자판과 강조)만 따로 둔다.
 import * as THREE from 'three';
 import { Batch, box, panel, quadGeo, rod, shapeWall, wall, glowQuad, type Tile } from './kit';
-import { BAR, BAR_STANDS, BEDS, DECK_STOOL, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, TREES, rng, signNormal, type Sign, type Slot, type Venue, type VenueId } from './layout';
+import { BAR, BAR_STANDS, BEDS, DECK_STOOL, BILLBOARD, HALL_STANDS, HALL_WALL, MARQUEE, STAND, VENUES, SCULPTURE, PYLON, SIGN, SIGNS, SHORTS_POSTERS, TREES, rng, signNormal, type Sign, type Slot, type Venue, type VenueId } from './layout';
 import { buildProps, type PropTex } from './props';
 import type { StreetLight } from './wet';
 
@@ -89,6 +89,8 @@ export interface DoorOut {
 }
 export interface DistrictOut {
   channel: Quad;
+  hallBanner?: Quad;
+  shorts: Quad[];
   chalkLines: Map<string, Quad>;
   posters: Map<string, PosterOut>;
   features: FeatureOut[];
@@ -1044,6 +1046,7 @@ export function buildDistrict(
     transoms: Map<VenueId, THREE.Texture>;
     hallName: THREE.Texture;
     channel: THREE.Texture;
+    shorts: THREE.Texture;
     cinemaNumber: THREE.Texture;
     chimney: THREE.Texture;
     marquee: THREE.Texture;
@@ -1111,10 +1114,22 @@ export function buildDistrict(
   name.applyMatrix4(hp.m(0, 9.0, 0.08));
   scene.add(name);
   const plaqueW = 1.32, plaqueH = 0.44, u = 2.18, y = 2.55;
+  b.put('steel', box(plaqueW + 0.04, plaqueH + 0.04, 0.08), hp.m(u, y, 0.044));
   const channel = new THREE.Mesh(new THREE.PlaneGeometry(plaqueW, plaqueH), signMat(tex.channel));
   channel.applyMatrix4(hp.m(u, y, 0.09));
   scene.add(channel);
   const channelQuad = hp.quad(u - plaqueW / 2, u + plaqueW / 2, y - plaqueH / 2, y + plaqueH / 2, 0.09);
+  const w = 0.76, h = 1.14;
+  const print = new THREE.PlaneGeometry(w, h);
+  const ink = signMat(tex.shorts, 0.86);
+  const shorts = SHORTS_POSTERS.map((s) => {
+    const wall = new Place(s);
+    b.put('steel', box(w + 0.06, h + 0.06, 0.075), wall.m(0, s.y, 0.038));
+    const poster = new THREE.Mesh(print, ink);
+    poster.applyMatrix4(wall.m(0, s.y, 0.08));
+    scene.add(poster);
+    return wall.quad(-w / 2, w / 2, s.y - h / 2, s.y + h / 2, 0.08);
+  });
   const cp = places.get('cinema')!;
   const paint = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 1 });
   const number = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.1), paint(tex.cinemaNumber));
@@ -1229,5 +1244,5 @@ export function buildDistrict(
   ];
   const props = buildProps(b, scene, { hall: hp, bar: bp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
   plantLights.push(...props.plantLights);
-  return { channel: channelQuad, highlights: props.highlights, chalkLines: props.chalkLines, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
+  return { channel: channelQuad, hallBanner: props.hallBanner, shorts, highlights: props.highlights, chalkLines: props.chalkLines, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };
 }

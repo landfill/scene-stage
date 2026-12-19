@@ -27,7 +27,7 @@ import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
 import { buildHalos, buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { fontsReady, addressPlate, channelPlaque, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
+import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
@@ -472,6 +472,7 @@ export class StreetWorld {
         signs: this.dirs.map((d) => d.texture),
         transoms,
         channel: channelPlaque(),
+        shorts: shortsPoster(),
         chimney: paintedLetters([...'아트스트리트']),
         cinemaNumber: paintedLetters([cinV.number]),
         hallName: hallSign(hallV.name, hallV.en, 13.6 / 2.6),
@@ -486,7 +487,7 @@ export class StreetWorld {
         barGhost: ghostSign('12번가 음반점', '12TH ST. RECORDS', 4.4 / 0.78),
         features,
         props: {
-          banners: [banner('아트스트리트', '가을 밤 프로그램', '#7a2a2a'), banner(hallV.name, '오늘의 공연', '#33395f'), banner(galV.name, '이별하는 돌', '#2f4f45')],
+          banners: [banner('아트스트리트', '가을 밤 프로그램', '#7a2a2a'), banner(hallV.name, '오늘의 공연', '#33395f', true), banner(galV.name, '이별하는 돌', '#2f4f45')],
           chalk: chalkboard(cafeV.en),
           setList: setList(barV.en, barChalk.length ? barChalk.map((s) => s.work.title) : byVenue('bar').map((s) => s.work.title), barChalk.length > 0),
           chalkRows: barChalk.map((s, i) => ({ slug: s.work.slug, uv: chalkRow(i) })),
@@ -949,6 +950,8 @@ export class StreetWorld {
     const d = this.district;
     return {
       channel: d.channel,
+      hallBanner: d.hallBanner,
+      shorts: d.shorts,
       chalkLines: d.chalkLines,
       posters: new Map([...d.posters].map(([k, v]) => [k, v.quad])),
       labels: new Map([...d.posters].map(([k, v]) => [k, v.labelQuad])),
