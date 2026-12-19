@@ -460,6 +460,14 @@ export const LAMPS: { x: number; z: number; arm: number; banner?: number; shadow
   { x: -12.75, z: -21.5, arm: 1 },
   { x: 12.75, z: -4.6, arm: -1 },
 ];
+// 들머리에서 피아노홀을 알리던 남색 가로등 깃발. 뒷면에서도 같은 그림이 보인다.
+export const HALL_BANNER = 1;
+/** Shorts 포스터는 광장 남서쪽 갤러리 옆벽과 극장 왼쪽 포스터 위의 빈 벽에만 건다. */
+export const SHORTS_POSTERS = [
+  { id: 'plaza', x: -8.15, y: 1.90, z: 2, nx: 0, nz: -1 },
+  { id: 'cinema', x: 5.4, y: 4.29, z: 3.35, nx: -1, nz: 0 },
+] as const;
+
 /** 광장 남쪽 벤치(조각과 88번가 피아노홀을 바라본다)와 그 옆 휴지통 */
 export const BENCHES = [
   { x: -7, z: -2.4, bin: -8.6 },
