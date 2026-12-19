@@ -28,7 +28,7 @@ for (const [slug, staging] of Object.entries(STAGING)) {
       new Materials(),
       piece,
       false,
-      // 등록된 일곱 곡은 시작할 때 새 화음 자세를 계산하지 않아야 한다.
+      // 등록된 여덟 곡은 시작할 때 새 화음 자세를 계산하지 않아야 한다.
       Object.freeze({ ...keyPoses }),
       undefined,
       staging.direction?.expression ?? staging.expression,

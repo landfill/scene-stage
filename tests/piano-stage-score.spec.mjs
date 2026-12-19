@@ -26,7 +26,7 @@ test('무대의 첫 박, 강세와 여운은 탐색 순서·이전 프레임에 
   expect(stageBeat(p, t, last, false)).toMatchObject({ motion: false, accent: 0 });
 });
 
-test('일곱 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 인사, 동작 줄이기', () => {
+test('여덟 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 인사, 동작 줄이기', () => {
   const profiles = new Set();
   for (const [slug, stage] of Object.entries(STAGING)) {
     const p = score(slug);
@@ -69,6 +69,8 @@ test('일곱 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 
       if (stage.prop === 'window') check(109, [[-3.55, 2.3, .01], [-2.54, 2.35, -2.03]]);
       if (stage.prop === 'puddles') check(18, [[-3.88, 1.59, 0.62], [-1.64, 0.02, 1.08]]);
       if (stage.prop === 'waltz') check(35, [[-3.05, 1.7, -1.05]]);
+      // 라장조 C(53마디)의 낮은 시점에 다 켜진 샹들리에(가운데와 맨 아래 수정 방울)가 든다.
+      if (stage.prop === 'ballroom') check(88, [[-2.1, 2.06, -.75], [-2.1, 1.63, -.75]]);
       if (stage.prop === 'streetlamp') {
         expect(shot(119).cue.shot).toBe('hands');
         expect(shot(121).cue).toMatchObject({ bar: 43, shot: 'hero' });
@@ -83,5 +85,5 @@ test('일곱 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 
       }
     }
   }
-  expect(profiles.size).toBe(7);
+  expect(profiles.size).toBe(8);
 });

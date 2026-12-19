@@ -43,7 +43,7 @@ function cheekProfile(face, angle) {
   return profile;
 }
 
-test('일곱 연주자의 볼이 광대와 턱 사이에서 움푹 꺼지지 않고 목과 하관의 비율이 유지된다', ({ isMobile }) => {
+test('여덟 연주자의 볼이 광대와 턱 사이에서 움푹 꺼지지 않고 목과 하관의 비율이 유지된다', ({ isMobile }) => {
   test.skip(isMobile, '두 품질의 모델 좌표 검사');
   for (const [slug, { look }] of Object.entries(STAGING)) {
     for (const high of [false, true]) {
@@ -58,7 +58,7 @@ test('일곱 연주자의 볼이 광대와 턱 사이에서 움푹 꺼지지 않
           const dips = edge.slice(6, -6).map((x, i) => (edge[i] + edge[i + 12]) / 2 - x);
           expect(Math.max(...dips), at + ' ' + degrees + '°').toBeLessThan(0.1);
         }
-        const slim = ['lamp', 'waltz', 'window'].includes(look.portrait);
+        const slim = ['lamp', 'waltz', 'window', 'valse'].includes(look.portrait);
         // 표정 변형의 최대 변위까지 포함하는 경계 상자 대신 중립 자세의 턱끝을 잰다.
         const skin = face.attributes.position;
         let chin = -Infinity;
@@ -89,7 +89,7 @@ function motion(a, b, minY, maxY) {
   return max;
 }
 
-test('일곱 곡의 얼굴과 머리카락이 구별되고 눈썹·입술은 악구와 들숨에 따라 움직인다', ({ isMobile }) => {
+test('여덟 곡의 얼굴과 머리카락이 구별되고 눈썹·입술은 악구와 들숨에 따라 움직인다', ({ isMobile }) => {
   test.skip(isMobile, '모델 좌표 검사');
   const jaws = new Set(), fringes = new Set(), hairstyles = new Set();
   for (const slug of Object.keys(STAGING)) {
@@ -123,9 +123,9 @@ test('일곱 곡의 얼굴과 머리카락이 구별되고 눈썹·입술은 악
     expect(middle.eyes.every((x, i) => x === seek.eyes[i]), slug).toBe(true);
     dispose();
   }
-  expect(jaws.size).toBe(7);
-  expect(hairstyles.size).toBe(7);
-  expect(fringes.size).toBeGreaterThanOrEqual(6);
+  expect(jaws.size).toBe(8);
+  expect(hairstyles.size).toBe(8);
+  expect(fringes.size).toBeGreaterThanOrEqual(7);
 });
 
 test('절정과 여운의 표정을 구분하고 입퇴장·동작 줄이기·따라 치기에서 눈꺼풀을 복원한다', ({ isMobile }) => {

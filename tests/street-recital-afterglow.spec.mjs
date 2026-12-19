@@ -5,7 +5,7 @@ import { additive } from '../src/street/kit.ts';
 import { EYE, HALL_WALL, inspectPose, onFacade, venueById } from '../src/street/layout.ts';
 import { recitalAfterglow } from '../src/street/recital-afterglow.ts';
 
-const songs = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'after-the-rain-corridor'];
+const songs = ['window-light', 'sunlight-in-the-fold', 'la-lampe', 'evening-chorale', 'slow-afternoon-waltz', 'after-the-rain-corridor', 'valse-en-re-mineur'];
 const hall = venueById('hall');
 const wall = works.filter(w => w.venue === hall.id).sort((a, b) => a.featuredOrder - b.featuredOrder);
 
@@ -65,7 +65,7 @@ test('중도 퇴장·동작 줄이기·기억의 거리·해당 포스터가 없
 });
 
 for (const [device, aspect, fov] of [['데스크톱', 1440 / 900, 50], ['모바일', 390 / 844, 68]]) {
-  test(`${device} · 여섯 곡의 서로 다른 잔상이 복귀한 포스터 위에서 10초 동안 움직인다`, () => {
+  test(`${device} · 일곱 곡의 서로 다른 잔상이 복귀한 포스터 위에서 10초 동안 움직인다`, () => {
     const { scene, posters, leave } = fixture();
     const shapes = new Set();
     for (const slug of songs) {

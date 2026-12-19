@@ -592,13 +592,13 @@ export class Pianist {
         throat(0.064, 0.002, 0.052, 0.058, 1),
         throat(0.068, 0.007, 0.047, 0.055, 1),
       ];
-      if (L.portrait === 'waltz' || L.portrait === 'window' || L.portrait === 'lamp') {
+      if (L.portrait === 'waltz' || L.portrait === 'window' || L.portrait === 'lamp' || L.portrait === 'valse') {
         // 어깨 윗면에서 좁혀 올라갔다가 유양돌기 뒤에서 두상과 잇는다.
         const widths = [59, 47, 40.5, 35.5, 34.5, 34, 34.6, 36, 37.4, 39, 41.7, 44, 46, 45, 43];
         const depths = [51, 45, 41, 38, 37, 37.5, 39, 41.7, 44, 46, 48, 51, 54, 53, 50];
-        const scale = L.portrait === 'waltz' ? .98 : L.portrait === 'lamp' ? 1.045 : 1;
+        const scale = L.portrait === 'waltz' ? .98 : L.portrait === 'lamp' ? 1.045 : L.portrait === 'valse' ? 1.015 : 1;
         const rear = [0, 0, 0, 0, 0, .3, 1, 1.6, 2.5, 3.75, 5.3, 5.5, 3, 0, 0];
-        const nape = L.portrait === 'waltz' ? 1 : L.portrait === 'window' ? .82 : .4;
+        const nape = L.portrait === 'waltz' ? 1 : L.portrait === 'window' ? .82 : L.portrait === 'valse' ? .6 : .4;
         bridge.forEach((ring, i) => {
           ring.rx = widths[i]*scale/1000;
           // 앞쪽 목선을 유지한 채 뒤쪽만 뒤통수 단면에 접하도록 한다.
@@ -1224,7 +1224,7 @@ export class Pianist {
           V(-.052,.446,.079), V(-.067,.483,.048), V(-chainWidth,height,-.004),
         ], true);
         const gold = new THREE.MeshBasicMaterial({ color: 0xffcd78 });
-        const gem = new THREE.MeshBasicMaterial({ color: L.portrait === 'lamp' ? 0x1fbe92 : L.portrait === 'window' ? 0xfff5d5 : 0x2388bc });
+        const gem = new THREE.MeshBasicMaterial({ color: L.portrait === 'lamp' ? 0x1fbe92 : L.portrait === 'window' ? 0xfff5d5 : L.portrait === 'valse' ? 0xd8344c : 0x2388bc });
         this.disposables.push(gold, gem);
         const line = new THREE.TubeGeometry(chain, 64, .00165, 5, true).translate(0, -CHEST_UP, 0);
         const bezel = new THREE.OctahedronGeometry(.011).scale(.88, 1.26, .55).translate(0, .409 - CHEST_UP, .104);
@@ -1863,6 +1863,11 @@ export class Pianist {
       eyes = phrase(35.68, 36.07, 36.76, 37.2);
       glance = phrase(35.76, 36.26, 36.93, 37.55);
       pitch = -.14; turn = .49; tilt = -.088; smile = glance * .94;
+    } else if (role === 'valse') {
+      // 63마디 D6. 눈이 먼저 다 켜진 샹들리에를 찾고, 64마디 끝에서 건반으로 돌아온다.
+      eyes = phrase(63.02, 63.38, 64.08, 64.62);
+      glance = phrase(63.08, 63.56, 64.18, 64.9);
+      pitch = -.12; turn = .3; tilt = .04; smile = glance * .52;
     }
     pose.headTurn(
       lerp(0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion + (greeting?.nod ?? 0), pitch, glance),

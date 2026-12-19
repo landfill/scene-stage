@@ -133,6 +133,7 @@ document.querySelector('#app')!.innerHTML = `
     <div class="front-bar">
       <button class="poster-step" id="poster-prev" aria-keyshortcuts="[" hidden><span class="sr">이전 작품</span><span aria-hidden="true">‹</span></button>
       <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span><span class="go-from" aria-hidden="true" hidden></span></button>
+      <a class="score-pdf" id="score-pdf" type="application/pdf" hidden>${icon('download')}<span class="score-label" aria-hidden="true">악보 <span>PDF</span></span><span class="sr"></span></a>
       <button class="poster-step" id="poster-next" aria-keyshortcuts="]" hidden><span class="sr">다음 작품</span><span aria-hidden="true">›</span></button>
     </div>
     <article class="sr" id="bill" aria-live="polite"></article>
@@ -165,6 +166,8 @@ const curtain = $('#curtain');
 const hint = $('#hint');
 const bill = $('#bill');
 const door = $<HTMLButtonElement>('#enter');
+/** 악보 PDF 내려받기(작품 데이터에 scorePdf가 있는 곡만). 입장 버튼이 보일 때만 함께 보인다 */
+const scorePdf = $<HTMLAnchorElement>('#score-pdf');
 const frontScenes = new ScenePicker('front-scenes', t => {
   if (!chosen || !(mode === 'front' || stepping())) return;
   sceneLink = { slug: chosen.slug, t };
@@ -1147,6 +1150,12 @@ function syncDoor() {
 function select(w: Work | null, move = true, done?: () => void) {
   chosen = w;
   frontScenes.setWork(w);
+  scorePdf.hidden = !w?.scorePdf;
+  if (w?.scorePdf) {
+    scorePdf.href = w.scorePdf;
+    scorePdf.download = w.scorePdf.split('/').pop()!;
+    scorePdf.querySelector('.sr')!.textContent = `악보 PDF 다운로드: ${w.title}`;
+  }
   world.setSelected(w?.slug ?? null);
   root.querySelectorAll<HTMLButtonElement>('.poster, .chalk-line').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.work === w?.slug)));
   // 52번가 카드룸: 고를 작품 없이 문만

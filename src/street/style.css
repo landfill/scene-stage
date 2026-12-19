@@ -475,6 +475,25 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-leader { display: none; }
 }
 
+/* 악보 PDF 내려받기: 장면 버튼 옆. 좁은 화면에서는 아이콘과 'PDF'만 */
+.score-pdf {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 15px; border-radius: 99px; pointer-events: auto;
+  background: rgba(18, 13, 19, .84); color: var(--lamp); border: 1px solid rgba(255, 220, 169, .52); font-size: 15px; text-decoration: none;
+}
+.score-pdf .st-icon { width: 17px; height: 17px; }
+.score-pdf[hidden], #enter[hidden] ~ .score-pdf { display: none; }
+.score-pdf:hover, .score-pdf:focus-visible { color: #fff5df; border-color: var(--lamp); background: #52372a; }
+.score-pdf:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }
+@media (max-width: 480px) {
+  .score-pdf { padding: 0 11px; gap: 4px; font-size: 13px; }
+  .score-label { font-size: 0; }
+  .score-label span { font-size: 13px; }
+}
+/* 버튼이 다섯이면 입장 버튼의 곡 제목은 줄임표만 남으므로 뺀다(바로 위 포스터에 제목이 있다) */
+@media (max-width: 430px) {
+  .front-bar:has(.score-pdf:not([hidden])) .go-in .go-title { display: none; }
+}
+
 /* 피아노홀 장면 선택. 입장·감상 조작 줄에 붙여 두고, 펼쳤을 때만 사진을 올린다. */
 .scene-picker { flex: none; pointer-events: auto; }
 .scene-picker[hidden], #enter[hidden] + .scene-picker, .scene-panel[hidden] { display: none; }

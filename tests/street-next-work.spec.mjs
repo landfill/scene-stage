@@ -48,8 +48,8 @@ test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로
   const nav = page.getByRole('navigation', { name: '표지판' });
   await nav.getByRole('button', { name: /^88번가 피아노홀\(/ }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
-  await page.locator('.poster[data-work="evening-chorale"]').click();
-  await expect(page).toHaveURL(/\/works\/evening-chorale$/);
+  await page.locator('.poster[data-work="la-rue-des-souvenirs"]').click();
+  await expect(page).toHaveURL(/\/works\/la-rue-des-souvenirs$/);
   await page.locator('#enter').click();
 
   const venue = page.locator('#venue');
@@ -62,13 +62,13 @@ test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로
   const nextBtn = venue.locator('.v-next');
   await expect(nextBtn).toBeVisible();
   await expect(nextBtn).toHaveText('다음 곡 ›');
-  await expect(nextBtn).toHaveAttribute('aria-label', '다음 곡: 기억의 거리');
+  await expect(nextBtn).toHaveAttribute('aria-label', '다음 곡: 접어 둔 무도회');
 
   // 자동 전환 금지: 기다려도 끝난 상태와 현재 작품이 유지된다
   await page.waitForTimeout(1200);
   await expect(venue).toHaveAttribute('data-phase', 'ended');
-  await expect(page).toHaveURL(/\/works\/evening-chorale\/play$/);
-  await expect(venue.locator('.v-title')).toContainText('저녁 종소리');
+  await expect(page).toHaveURL(/\/works\/la-rue-des-souvenirs\/play$/);
+  await expect(venue.locator('.v-title')).toContainText('기억의 거리');
 
   const historyLen = await page.evaluate(() => history.length);
   await nextBtn.click();
@@ -76,9 +76,9 @@ test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로
   // 방을 나가지 않고 같은 감상실에서 주소만 replaceState로 바꾼다
   await expect(street(page)).toHaveAttribute('data-mode', 'venue');
   await expect(street(page)).toHaveAttribute('data-render', 'room');
-  await expect(page).toHaveURL(/\/works\/la-rue-des-souvenirs\/play$/);
+  await expect(page).toHaveURL(/\/works\/valse-en-re-mineur\/play$/);
   expect(await page.evaluate(() => history.length)).toBe(historyLen);
-  await expect(venue.locator('.v-title')).toContainText('기억의 거리');
+  await expect(venue.locator('.v-title')).toContainText('접어 둔 무도회');
   await expectPlaying(page);
   await expect(venue.locator('.v-host > *')).toHaveCount(1);
 
@@ -93,10 +93,10 @@ test('피아노홀: 끝나도 자동 전환되지 않고 다음 곡 버튼으로
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'hall');
-  await expect(page).toHaveURL(/\/works\/la-rue-des-souvenirs$/);
-  await expect(page.locator('#bill h3')).toHaveText('기억의 거리');
-  await expect(page.locator('.poster[data-work="la-rue-des-souvenirs"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.poster[data-work="la-rue-des-souvenirs"]')).toBeFocused();
+  await expect(page).toHaveURL(/\/works\/valse-en-re-mineur$/);
+  await expect(page.locator('#bill h3')).toHaveText('접어 둔 무도회');
+  await expect(page.locator('.poster[data-work="valse-en-re-mineur"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.poster[data-work="valse-en-re-mineur"]')).toBeFocused();
 
   await page.goBack();
   await expect(street(page)).toHaveAttribute('data-mode', 'street');

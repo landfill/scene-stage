@@ -288,6 +288,64 @@ const print: Layout = (g, img, w) => {
   caps(g, w.subtitle, 44, 690, 22, '#4a3438', 4, 'left');
 };
 
+/** 접어 둔 무도회: 포도주빛 바탕, 반쯤 펼친 쥘부채 안에 무대 사진, 부챗살 사이로 접힌 면의 그늘 */
+const fan: Layout = (g, img, w) => {
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#2a0e16');
+  bg.addColorStop(1, '#4e1a26');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  caps(g, 'Piano Recital', W / 2, 54, 22, '#d8b070', 6);
+  const cx = W / 2,
+    cy = 470,
+    r = 232,
+    hub = 34,
+    from = Math.PI + 0.3,
+    to = 2 * Math.PI - 0.3,
+    ribs = 12;
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, r, from, to);
+  g.arc(cx, cy, hub, to, from, true);
+  g.closePath();
+  g.clip();
+  photo(g, img, cx - r, cy - r, 2 * r, r, 0.5, 0.42, 1.08);
+  // 접힌 면: 한 칸 건너 하나씩 그늘을 얹는다
+  for (let i = 0; i < ribs; i++) {
+    const a = from + ((to - from) * i) / ribs,
+      b = from + ((to - from) * (i + 1)) / ribs;
+    g.fillStyle = i % 2 ? 'rgba(42,10,20,0.28)' : 'rgba(255,220,170,0.06)';
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.arc(cx, cy, r, a, b);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+  // 부챗살과 테두리, 사북
+  g.strokeStyle = '#d8b070';
+  g.lineCap = 'round';
+  for (let i = 0; i <= ribs; i++) {
+    const a = from + ((to - from) * i) / ribs;
+    g.lineWidth = i === 0 || i === ribs ? 7 : 2;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a) * hub * 0.4, cy + Math.sin(a) * hub * 0.4);
+    g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    g.stroke();
+  }
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(cx, cy, r, from, to);
+  g.stroke();
+  g.fillStyle = '#d8b070';
+  g.beginPath();
+  g.arc(cx, cy, 9, 0, Math.PI * 2);
+  g.fill();
+  title(g, w.title, W / 2, 582, W - 80, 60, 38, '#f2d8a4');
+  caps(g, w.subtitle, W / 2, 662, 24, '#c8966a', 5);
+  caps(g, '3/4', W / 2, 716, 22, 'rgba(216,176,112,0.7)', 6);
+};
+
 /** 따로 정하지 않은 곡: 작품의 글자색·종이색으로 위아래 띠 */
 const band: Layout = (g, img, w) => {
   g.fillStyle = w.paper || '#f2e6cc';
@@ -307,6 +365,7 @@ const LAYOUTS: Record<string, Layout> = {
   'evening-chorale': vertical,
   'slow-afternoon-waltz': triptych,
   'la-rue-des-souvenirs': print,
+  'valse-en-re-mineur': fan,
 };
 
 /** 밝은 쪽(90번째 백분위) 선형 휘도. 고를 때 포스터를 밝히는 배율이 블룸 문턱을 넘지 않게 쓴다 */

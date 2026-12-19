@@ -30,7 +30,7 @@ if (ids.size !== works.length || new Set(works.map((w) => w.slug)).size !== work
 standWorks('hall', works);
 standWorks('bar', works);
 // 건물 경로는 최상위 폴더와 겹치면 안 된다
-const reserved = new Set(['works', 'video', 'street', 'games', 'covers', 'media', 'assets']);
+const reserved = new Set(['works', 'video', 'street', 'games', 'covers', 'media', 'assets', 'scores']);
 // 옛 주소(/street?at={id})의 영구 리다이렉트(vercel.json)가 건물 경로와 맞는지
 const { redirects } = JSON.parse(await readFile('vercel.json', 'utf8'));
 for (const v of VENUES) {
@@ -65,6 +65,11 @@ for (const work of works) {
   )
     throw Error('작품 데이터 확인: ' + work.slug);
   await access('dist' + work.cover);
+  // 악보 PDF(있는 곡만): 작품 ID 경로(공백·악센트 없음)로 정적 파일과 함께 배포한다
+  if (work.scorePdf) {
+    if (work.scorePdf !== `/scores/${work.slug}.pdf`) throw Error('악보 PDF 경로 확인: ' + work.slug);
+    await access('dist' + work.scorePdf);
+  }
   // 거리는 표지의 WebP를 쓴다(src/street/world.ts의 streetCover). 표지를 더했으면 node scripts/covers-webp.mjs
   const webp = work.cover.replace(/\.(jpe?g|png)$/i, '.webp');
   await access('dist' + webp).catch(() => {

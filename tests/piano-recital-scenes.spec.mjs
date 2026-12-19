@@ -8,6 +8,7 @@ import { LEAD, TAIL } from '../src/works/piano-recital/stage-score.ts';
 
 // 앞 컷에서 멈추지 않도록 일시정지 상태의 첫 프레임을 악보와 대조한다.
 const sceneBars = {
+  'valse-en-re-mineur': [9, 53, 63],
   'after-the-rain-corridor': [5, 9, 27],
   'slow-afternoon-waltz': [13, 29, 33],
   'la-lampe': [9, 28, 45],
@@ -17,7 +18,7 @@ const sceneBars = {
   'la-rue-des-souvenirs': [25, 43, 52],
 };
 
-test('일곱 곡의 세 장면이 실제 재생 길이 안에서 시간순으로 해당 마디에 도착한다', () => {
+test('여덟 곡의 세 장면이 실제 재생 길이 안에서 시간순으로 해당 마디에 도착한다', () => {
   expect([...recitalScenes.keys()].sort()).toEqual(Object.keys(STAGING).sort());
   expect(recitalScenes.size).toBe(Object.keys(sceneBars).length);
   for (const [slug, bars] of Object.entries(sceneBars)) {
@@ -39,7 +40,7 @@ test('일곱 곡의 세 장면이 실제 재생 길이 안에서 시간순으로
   }
 });
 
-test('미리보기 21장의 WebP 헤더와 파일 길이가 맞고 전체 크기가 512 KiB 미만이다', () => {
+test('미리보기 24장의 WebP 헤더와 파일 길이가 맞고 전체 크기가 512 KiB 미만이다', () => {
   let bytes = 0;
   for (const [slug, scenes] of recitalScenes) {
     for (const i of scenes.keys()) {

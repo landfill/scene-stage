@@ -3,7 +3,7 @@ import * as T from 'three';
 import { hairLocks, type Locks } from './hair-locks';
 
 const { lerp, smoothstep: ss } = T.MathUtils;
-type Style = 'lamp' | 'bells' | 'letter' | 'window';
+type Style = 'lamp' | 'bells' | 'letter' | 'window' | 'valse';
 
 // 각진 구슬은 빛을 등진 면과 밝은 면을 따로 칠하고 머리와 한 번에 그린다.
 function bead({ count, vertex, idx }: Locks, x: number, y: number, z: number, width: number, height: number,
@@ -256,9 +256,65 @@ function morning(high: boolean) {
   return locks;
 }
 
+// 쪽진 머리의 바탕: 중심과 세 반지름을 받는 타원체(앞쪽 절반은 뒤통수 속에 묻힌다).
+function bun({ vertex, idx, count, dark }: Locks, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) {
+  const base = count(), segments = 14, rows = 8;
+  for (let i = 0; i < segments; i++) {
+    const a = i * 2 * Math.PI / segments;
+    for (let j = 0; j <= rows; j++) {
+      const e = (j / rows - .5) * Math.PI, r = Math.cos(e);
+      vertex(new T.Vector3(cx + rx*r*Math.sin(a), cy + ry*Math.sin(e), cz - rz*r*Math.cos(a)), dark);
+      const p = base + i * (rows + 1) + j, q = base + ((i + 1) % segments) * (rows + 1) + j;
+      if (j > 0 && j < rows) idx.push(p, p+1, q);
+      if (j < rows - 1) idx.push(q, p+1, q+1);
+    }
+  }
+}
+
+// 〈접어 둔 무도회〉. 오른쪽 깊은 가르마에서 이마를 가로지르는 물결을 귀 뒤로 넘겨
+// 목덜미 위에 낮게 쪽을 지고, 석류빛 구슬을 꿴 빗을 꽂는다.
+function ball(high: boolean) {
+  const locks = hairLocks(high, ['#0c070b','#1c0f15','#36191f','#683037','#b25c58','#f0a68a'], swept);
+  const { wave } = locks;
+  nape(locks);
+  // 가르마에서 왼쪽으로 넘어가는 물결: 이마 위에서 한 번 접히고 관자놀이를 덮은 뒤 귀 뒤로 돌아 쪽으로 들어간다.
+  wave(28,12,.47, [27,94,-44],[-4,108,-46],[-42,95,-50],[-71,62,-36],[-84,30,-4],[-80,6,36],[-58,-14,80],[-28,-24,100]);
+  wave(25,12,.43, [26,84,-58],[-6,94,-70],[-43,78,-70],[-73,48,-48],[-87,18,-14],[-81,-4,42],[-52,-20,88]);
+  wave(19,10,.5, [24,76,-68],[-9,74,-87],[-41,60,-84],[-66,38,-66],[-82,14,-36],[-85,-2,-4],[-76,-14,30]);
+  wave(12,6,.46, [-30,64,-82],[-56,46,-74],[-74,24,-54],[-82,6,-28],[-80,-10,-8]);
+  wave(3,2,0, [-50,56,-80],[-68,36,-66],[-80,14,-44],[-82,-2,-22]);
+  wave(4,2,0, [-6,92,-74],[-34,80,-78],[-58,62,-70],[-76,40,-50]);
+  // 가르마 오른편은 매끈하게 빗어 귀 위로 넘긴다.
+  wave(22,10,.46, [33,86,-54],[58,80,-38],[78,52,-12],[84,24,26],[70,-4,66],[40,-22,98]);
+  wave(17,8,.4, [34,76,-64],[62,64,-54],[80,36,-28],[85,12,6],[77,-8,44],[50,-21,86]);
+  wave(6,3,0, [36,70,-68],[64,52,-58],[80,26,-36],[84,4,-6]);
+  // 정수리에서 쪽으로 모이는 결.
+  for (const s of [-1, 1]) {
+    wave(24,10,.45, [20*s + 6,110,-18],[42*s,98,24],[50*s,62,64],[38*s,16,94],[20*s,-12,106]);
+    wave(20,9,.41, [44*s,96,-34],[68*s,68,4],[74*s,28,50],[56*s,-6,88],[30*s,-20,106]);
+    wave(5,3,0, [56*s,80,-20],[74*s,50,18],[72*s,14,62],[50*s,-12,92]);
+  }
+  wave(24,11,.44, [4,118,-6],[2,100,48],[0,58,92],[0,10,106]);
+  // 쪽: 바탕을 채우고 두 갈래로 감아 돌린다.
+  bun(locks, 0,-26,100, 36,24,24);
+  wave(26,16,.44, [-30,-14,100],[-14,4,112],[14,2,118],[34,-16,112],[24,-40,108],[-6,-46,112]);
+  wave(22,13,.42, [30,-34,104],[10,-48,114],[-20,-46,118],[-36,-26,112],[-26,-4,116],[4,-6,124]);
+  wave(15,9,.5, [-22,-30,124],[-4,-16,130],[18,-22,128],[22,-36,122]);
+  wave(3,2,0, [-34,-20,118],[-14,-4,128],[12,-6,130],[30,-24,122]);
+  // 쪽 위에 비스듬히 꽂은 빗: 금테 위로 석류빛 구슬 다섯
+  const garnet = new T.Color('#ff5c6e').multiplyScalar(1.9), wine = new T.Color('#4a0814');
+  const gold = new T.Color('#ffd27a').multiplyScalar(1.7), bronze = new T.Color('#7a4418');
+  for (let i = 0; i < 5; i++) {
+    const a = (i - 2) * .32;
+    bead(locks, 26*Math.sin(a) + 6, -2 + 3*Math.cos(a), 116 + 6*Math.cos(a), 3.2, 3.4, wine, garnet);
+    bead(locks, 25*Math.sin(a) + 6, -6.5 + 3*Math.cos(a), 115 + 6*Math.cos(a), 1.6, 1.6, bronze, gold);
+  }
+  return locks;
+}
+
 export function recitalHair(
   head: T.Group, high: boolean, out: T.BufferGeometry[], free: (T.BufferGeometry | T.Material)[], style: Style,
 ) {
-  const locks = { lamp, bells, letter, window: morning }[style](high);
+  const locks = { lamp, bells, letter, window: morning, valse: ball }[style](high);
   locks.finish(head, out, free);
 }
