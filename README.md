@@ -489,7 +489,7 @@ src/
    - `category`: `music`(오늘의 음악), `scene`(오늘의 장면) 중 하나
    - `venue`: 거리에서 걸릴 건물. `hall`(88번가 피아노홀: 피아노 독주), `bar`(12번가 재즈바: 그 밖의 음악), `cinema`(극장: 영화), `gallery`(갤러리: 전시) 중 하나
 3. 필드 작성: 제목, 부제, 아티스트 또는 원작, 소개, 뒷면 한 줄(`backline`), 태그, 표지 경로와 대체 설명, 옆면 제목(`spine`), 포장 색(`ink`, `paper`), 상영 시간(초, `runtime`)
-4. `experienceType`은 `embedded`, `originalUrl`은 원본 서비스의 HTTPS 주소
+4. `experienceType`은 `embedded`, `originalUrl`은 원본 서비스의 HTTPS 주소(이 서비스에서 처음 공개하는 작품은 비워 두며, 그러면 명판과 상세 페이지에 '원본 서비스' 링크가 나오지 않음)
 5. `node scripts/covers-webp.mjs`로 거리용 WebP를 만들어 함께 커밋(작품 데이터에 적힌 표지 경로만 변환하므로 레코드를 다 채운 뒤에 돌림, 배포 빌드에는 cwebp가 없음)
 6. 선반 구조는 테이프 수와 관계없이 유지
    - 칸은 꽂힌 테이프만큼만 자리를 차지하고, 한 단에 들어가면 나란히 서며 넘치면 다음 단으로 내려감

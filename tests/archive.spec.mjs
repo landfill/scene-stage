@@ -63,7 +63,8 @@ for (const work of works) {
       await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(work.title);
       if (work.byline) await expect(dialog.locator('#ins-title + .ins-byline')).toHaveText(work.byline);
       await expect(dialog.getByRole('img', { name: work.coverAlt, exact: true })).toHaveAttribute('src', work.cover);
-      await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveAttribute('href', work.originalUrl);
+      if (work.originalUrl) await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveAttribute('href', work.originalUrl);
+      else await expect(dialog.getByRole('link', { name: '원본 서비스' })).toHaveCount(0);
     }
     if (smoke) {
       if (process.env.DECK) await playAndReturn(page, work.slug);

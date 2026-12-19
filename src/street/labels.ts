@@ -539,7 +539,8 @@ function signMap(g: CanvasRenderingContext2D, box: { x: number; y: number; w: nu
 // ── 작품 명판(포스터 아래) ───────────────────────────────────
 export interface WallLabel {
   texture: THREE.CanvasTexture;
-  link: UV;
+  /** '원본 서비스 ↗' 자리(이 서비스가 원본이라 originalUrl이 없는 작품은 null) */
+  link: UV | null;
 }
 /** 미술관 벽의 작품 설명처럼: 따뜻한 흰 판에 짙은 글자 */
 export function wallLabel(w: Work, v: Venue, aspect: number): WallLabel {
@@ -598,22 +599,26 @@ export function wallLabel(w: Work, v: Venue, aspect: number): WallLabel {
   const src = w.artist || w.sourceTitle;
   fit(g, src, (px) => `400 ${px}px ${SANS}`, 28, W - pad - mid - k2 - 18);
   g.fillText(src, mid + k2 + 18, y + 14);
-  // 맨 아래: 원본 서비스 링크
+  // 맨 아래: 원본 서비스 링크(원본이 따로 있는 작품만)와 작품 출처
   const ly = H - 54;
-  g.fillStyle = '#9a5a2e';
-  g.font = `400 28px ${SANS}`;
-  const lt = '원본 서비스 ↗';
-  const lw = g.measureText(lt).width;
-  g.fillText(lt, pad, ly);
-  g.fillRect(pad, ly + 8, lw, 2);
+  let lw = 0;
+  if (w.originalUrl) {
+    g.fillStyle = '#9a5a2e';
+    g.font = `400 28px ${SANS}`;
+    const lt = '원본 서비스 ↗';
+    lw = g.measureText(lt).width;
+    g.fillText(lt, pad, ly);
+    g.fillRect(pad, ly + 8, lw, 2);
+  }
   g.fillStyle = '#8a8090';
   g.font = `400 24px ${SANS}`;
   const credit = w.credits;
-  fit(g, credit, (px) => `400 ${px}px ${SANS}`, 24, W - pad * 2 - lw - 30);
+  fit(g, credit, (px) => `400 ${px}px ${SANS}`, 24, W - pad * 2 - (lw ? lw + 30 : 0));
   g.textAlign = 'right';
   g.fillText(credit, W - pad, ly);
   g.textAlign = 'left';
-  return { texture: texOf(c), link: { u0: (pad - 10) / W, v0: (ly - 40) / H, u1: (pad + lw + 10) / W, v1: (ly + 18) / H } };
+  const link = lw ? { u0: (pad - 10) / W, v0: (ly - 40) / H, u1: (pad + lw + 10) / W, v1: (ly + 18) / H } : null;
+  return { texture: texOf(c), link };
 }
 
 // ── 문 위 입장 안내(고른 작품을 알려 준다) ─────────────────────

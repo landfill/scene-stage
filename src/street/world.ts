@@ -955,7 +955,7 @@ export class StreetWorld {
       chalkLines: d.chalkLines,
       posters: new Map([...d.posters].map(([k, v]) => [k, v.quad])),
       labels: new Map([...d.posters].map(([k, v]) => [k, v.labelQuad])),
-      links: new Map([...d.posters].map(([k, v]) => [k, v.linkQuad])),
+      links: new Map([...d.posters].flatMap(([k, v]) => (v.linkQuad ? [[k, v.linkQuad] as const] : []))),
       features: new Map(d.features.map((f) => [f.key, f.quad])),
       doors: new Map([...d.doors].map(([k, v]) => [k, v.quad])),
       facades: new Map([...d.doors].map(([k, v]) => [k, v.facade])),

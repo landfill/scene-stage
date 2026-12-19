@@ -47,7 +47,7 @@ export interface PosterIn {
   slot: Slot | undefined;
   cover: THREE.Texture;
   label: THREE.Texture;
-  link: { u0: number; v0: number; u1: number; v1: number };
+  link: { u0: number; v0: number; u1: number; v1: number } | null;
 }
 export interface PosterOut {
   lightbox: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -57,7 +57,8 @@ export interface PosterOut {
   watchedMark: THREE.Mesh | null;
   quad: Quad;
   labelQuad: Quad;
-  linkQuad: Quad;
+  /** 명판의 '원본 서비스 ↗' 자리(원본 링크가 없는 작품은 null) */
+  linkQuad: Quad | null;
   venue: VenueId;
 }
 /** 벽 포스터 말고 따로 내건 것: 88번가 피아노홀 앞 입간판(stand), 극장 차양 위 큰 포스터(bill). 누르면 그 작품 */
@@ -965,7 +966,7 @@ function posters(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, list
           watchedMark: null,
           quad: P.quad(s.u - s.w / 2, s.u + s.w / 2, s.y - s.h / 2, s.y + s.h / 2, 0.13),
           labelQuad: P.quad(s.u - L.w / 2, s.u + L.w / 2, L.y - L.h / 2, L.y + L.h / 2, 0.03),
-          linkQuad: P.quad(lx(lk.u0), lx(lk.u1), ly(lk.v1), ly(lk.v0), 0.03),
+          linkQuad: lk ? P.quad(lx(lk.u0), lx(lk.u1), ly(lk.v1), ly(lk.v0), 0.03) : null,
           venue: v.id,
         });
       });

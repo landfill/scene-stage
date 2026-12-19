@@ -149,7 +149,9 @@ for (const work of works) {
     // 작품 설명은 장면 속 명판에 있고, 화면 낭독기에는 같은 글이 간다. 원본 링크는 명판 위에 겹친다
     const bill = page.locator('#bill');
     await expect(bill.getByRole('heading', { level: 3 })).toHaveText(work.title);
-    await expect(page.locator('#origin')).toHaveAttribute('href', work.originalUrl);
+    // 이 서비스가 원본인 작품(Clairkeys를 거치지 않은 피아노곡 등)은 원본 링크가 없다
+    if (work.originalUrl) await expect(page.locator('#origin')).toHaveAttribute('href', work.originalUrl);
+    else await expect(page.locator('#origin')).toBeHidden();
     await expect(page.getByRole('group', { name: '포스터' }).getByRole('button', { pressed: true })).toHaveCount(1);
     await page.locator('#enter').click();
     const venue = page.locator('#venue');
