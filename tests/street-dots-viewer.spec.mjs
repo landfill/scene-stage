@@ -4,16 +4,33 @@ import { gunzipSync } from 'node:zlib';
 import { caps } from '../src/street/keycaps.ts';
 
 test('네 캐릭터와 공통 부품은 회전할 때도 카메라 안에 들어온다', { tag: '@unit' }, () => {
-  for (const name of ['switch', ...caps.map(cap => cap.id)]) {
+  for (const name of ['switch-v2', ...caps.map(cap => cap.id)]) {
     const file = new URL('../public/street/dots/' + name + '.mesh', import.meta.url);
     const mesh = gunzipSync(readFileSync(file));
-    expect(mesh.toString('ascii', 0, 4)).toBe('DOT1');
+    const weighted = name === 'switch-v2';
+    expect(mesh.toString('ascii', 0, 4)).toBe(weighted ? 'DOT2' : 'DOT1');
     const count = mesh.readUInt32LE(4);
     const solid = mesh.readUInt32LE(8), glass = mesh.readUInt32LE(12);
-    expect(glass > 0).toBe(name === 'switch');
+    expect(glass > 0).toBe(weighted);
     expect(solid).toBeGreaterThan(0);
-    const start = 16 + 15 * count + count % 2;
+    const start = 16 + (weighted ? 16 * count : 15 * count + count % 2);
     expect(mesh.length).toBe(start + 2 * (solid + glass));
+    if (weighted) {
+      const weights = mesh.subarray(start - count, start);
+      // The housing stays fixed, the skirt and clip move, and coils shorten gradually.
+      const housing = mesh.subarray(start + solid * 2);
+      const fixed = new Set(), moving = new Set();
+      for (let i = 0; i < housing.length; i += 2)
+        fixed.add(weights[housing.readUInt16LE(i)]);
+      expect(new Set(weights).size).toBeGreaterThan(50);
+      for (let i = 0; i < count; i++) {
+        const y = mesh.readInt16LE(18 + 6 * i);
+        if (y > -4700) moving.add(weights[i]);
+        if (y < -15000) fixed.add(weights[i]);
+      }
+      expect([...fixed]).toEqual([0]);
+      expect([...moving]).toEqual([255]);
+    }
     let radius = 0, maxIndex = 0;
     for (let i = 16; i < 16 + count * 6; i += 6)
       radius = Math.max(radius, Math.hypot(mesh.readInt16LE(i), mesh.readInt16LE(i + 2), mesh.readInt16LE(i + 4)));
@@ -44,7 +61,79 @@ async function rotate(page, isMobile, stage) {
   }
 }
 
-test('거리에서 내 키캡 회전·복귀·교체와 정지, 로딩 실패 시 정면과 사선 보기', async ({ page, isMobile }) => {
+// Use native touch on the mobile project, including cancellation and leaving a button.
+async function checkPress(page, isMobile, stage, snapshot) {
+  const key = page.getByRole('button', { name: '눌러보기' });
+  const session = isMobile && await page.context().newCDPSession(page);
+  const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y }],
+  });
+  const down = async target => {
+    const box = await target.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    if (isMobile) await touch('touchStart', x, y);
+    else { await page.mouse.move(x, y); await page.mouse.down(); }
+    await expect(key).toHaveAttribute('data-down', '1');
+  };
+  const up = () => isMobile ? touch('touchEnd') : page.mouse.up();
+  const settled = () => page.waitForFunction(() => !document.querySelector('.dots-press[data-down]')
+    && window.stroke === 0);
+  const pulses = () => page.evaluate(() => window.pulses);
+  const sounds = () => page.evaluate(() => window.strikes);
+  await expect(key).toBeVisible();
+  expect(await sounds()).toBe(0);
+  expect(await pulses()).toEqual([]);
+
+  // Reduced motion keeps the visible depression without the spring oscillation.
+  await page.locator('.dots-right').click();
+  const turned = await snapshot();
+  await down(key);
+  await page.waitForFunction(() => window.stroke > 0);
+  expect((await snapshot()).equals(turned)).toBe(false);
+  if (isMobile) await touch('touchMove', 5, 5);
+  else await page.mouse.move(5, 5);
+  await up();
+  await settled();
+  expect((await snapshot()).equals(turned)).toBe(true);
+  expect(await pulses()).toEqual([]);
+  expect(await sounds()).toBe(2);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await rotate(page, isMobile, stage);
+  expect(await pulses()).toEqual([]);
+  expect(await sounds()).toBe(2);
+  await page.locator('.dots-reset').click();
+  for (const target of [stage, key, key]) {
+    if (isMobile) await target.tap();
+    else await target.click();
+    await settled();
+  }
+  expect(await sounds()).toBe(8);
+  expect((await pulses()).length).toBe(isMobile ? 3 : 0);
+  await down(stage);
+  if (isMobile) await touch('touchCancel');
+  else await up();
+  await settled();
+  await key.focus();
+  for (const k of ['Enter', 'Space']) {
+    const before = await sounds();
+    await page.keyboard.down(k);
+    await page.keyboard.down(k);
+    await expect(key).toHaveAttribute('data-down', '1');
+    await page.keyboard.up(k);
+    await settled();
+    expect(await sounds()).toBe(before + 2);
+  }
+  const count = await sounds();
+  await page.keyboard.down('Space');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('Space');
+  await settled();
+  expect(await sounds()).toBe(count + 1);
+  if (session) await session.detach();
+}
+
+test('거리에서 내 키캡 회전·타건·복귀·교체와 정지, 로딩 실패 시 정면과 사선 보기', async ({ page, isMobile }) => {
   test.setTimeout(210_000);
   const requests = [];
   page.on('request', req => {
@@ -55,6 +144,27 @@ test('거리에서 내 키캡 회전·복귀·교체와 정지, 로딩 실패 �
     localStorage.setItem('ss-dots-v1', JSON.stringify({
       jojo: 1, alfred: 1, todd: 1, latest: 'jojo', first: { jojo: '2026-12-19' }, lastDay: '2026-12-19',
     }));
+    window.pulses = [];
+    window.strikes = 0;
+    navigator.vibrate = ms => { window.pulses.push(ms); return true; };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (document.querySelector('.dots-stage[data-view="3d"]') && !this.loop) window.strikes++;
+      return start.apply(this, args);
+    };
+    const gl = WebGL2RenderingContext.prototype;
+    const names = new WeakMap();
+    const uniform = gl.getUniformLocation;
+    gl.getUniformLocation = function (program, name) {
+      const location = uniform.call(this, program, name);
+      if (location && this.canvas.className === 'dots-model') names.set(location, name);
+      return location;
+    };
+    const set = gl.uniform1f;
+    gl.uniform1f = function (loc, x) {
+      if (names.get(loc) === 'stroke') window.stroke = x;
+      return set.call(this, loc, x);
+    };
     window.modelDraws = 0;
     const draw = WebGL2RenderingContext.prototype.drawElements;
     WebGL2RenderingContext.prototype.drawElements = function (...args) {
@@ -75,7 +185,7 @@ test('거리에서 내 키캡 회전·복귀·교체와 정지, 로딩 실패 �
     await expect(stage).toHaveAttribute('data-view', '3d', { timeout: 15000 });
   };
   await open();
-  expect(requests.sort()).toEqual(['jojo.mesh', 'switch.mesh']);
+  expect(requests.sort()).toEqual(['jojo.mesh', 'switch-v2.mesh']);
   await expect(page.locator('[data-cap=felipe]')).toBeDisabled();
   // The 44px buttons overlap the transparent border on narrow screens.
   // Exclude their hover feedback when comparing the actual model pixels.
@@ -98,6 +208,8 @@ test('거리에서 내 키캡 회전·복귀·교체와 정지, 로딩 실패 �
   expect((await snapshot()).equals(initial)).toBe(false);
   await page.locator('.dots-left').click();
   expect((await snapshot()).equals(initial)).toBe(true);
+  await checkPress(page, isMobile, stage, snapshot);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   // A slow response must never show the previous character under the new still.
   let resume;
   const paused = new Promise(resolve => { resume = resolve; });
@@ -115,15 +227,30 @@ test('거리에서 내 키캡 회전·복귀·교체와 정지, 로딩 실패 �
     await expect(stage).toHaveAttribute('data-view', '3d');
     await expect(canvas).toHaveCount(1);
   }
-  expect(requests).toEqual(['jojo.mesh', 'switch.mesh', 'alfred.mesh']);
+  expect(requests).toEqual(['jojo.mesh', 'switch-v2.mesh', 'alfred.mesh']);
   expect(await state()).toEqual(before);
+  const press = page.locator('.dots-press');
+  await press.focus();
+  await page.keyboard.down('Space');
   await page.keyboard.press('Escape');
   await expect(canvas).toHaveCount(0);
+  await page.keyboard.up('Space');
+  await page.locator('#sound').click();
+  await expect(page.locator('#sound')).toHaveAttribute('aria-pressed', 'false');
   await open();
+  await expect(press).not.toHaveAttribute('data-down', '1');
+  const muted = await page.evaluate(() => window.strikes);
+  await press.focus();
+  await page.keyboard.down('Enter');
+  await page.waitForFunction(() => window.stroke > 0);
+  await page.keyboard.up('Enter');
+  await page.waitForFunction(() => window.stroke === 0);
+  expect(await page.evaluate(() => window.strikes)).toBe(muted);
   await page.route('**/todd.mesh', route => route.abort());
   await page.locator('[data-cap=todd]').click();
   await expect(stage).toHaveAttribute('data-view', 'still');
   await expect(canvas).toHaveCount(0);
+  await expect(page.locator('.dots-press')).toBeHidden();
   await expect(stage.locator('.dots-prize')).toHaveAttribute('alt', '토드 키캡 사선');
   await page.getByRole('button', { name: '정면 보기' }).click();
   await expect(stage.locator('.dots-prize')).toHaveAttribute('alt', '토드 키캡 정면');

@@ -30,10 +30,11 @@ def contact_shadows(vertices, triangles):
         yield max(.23, 1 - shade / 18)
 
 
-def export_mesh(folder, name, objects):
+def export_mesh(folder, name, objects, travel=None):
     # Evaluate the same bevels, curves and subdivision as the still render.
     graph = bpy.context.evaluated_depsgraph_get()
     vertices, opaque, acrylic, occluders = [], [], [], []
+    weights = bytearray()
     for obj in sorted(objects, key=lambda o: o.name):
         if obj.type not in ('MESH', 'CURVE'):
             continue
@@ -56,7 +57,10 @@ def export_mesh(folder, name, objects):
                 key = (index, n.to_tuple(3))
                 if key not in seen:
                     seen[key] = len(vertices)
-                    vertices.append((mesh.vertices[index].co.copy(), n.copy(), color, finish, clear))
+                    point = mesh.vertices[index].co.copy()
+                    vertices.append((point, n.copy(), color, finish, clear))
+                    if travel:
+                        weights.append(round(255 * travel(obj, point)))
                 indices.append(seen[key])
             (acrylic if clear else opaque).append(indices)
             if not clear and obj.active_material.name != 'Pad print':
@@ -66,7 +70,8 @@ def export_mesh(folder, name, objects):
     # Little-endian header, then contiguous GPU attribute arrays and uint16 indices.
     # Z-up in Blender becomes Y-up around the centre of the keyring.
     assert len(vertices) < 65536
-    data = bytearray(struct.pack('<4sIII', b'DOT1', len(vertices), len(opaque)*3, len(acrylic)*3))
+    magic = b'DOT2' if travel else b'DOT1'
+    data = bytearray(struct.pack('<4sIII', magic, len(vertices), len(opaque)*3, len(acrylic)*3))
     for p, *_ in vertices:
         data.extend(struct.pack('<3h', round(p.x*10000), round((p.z-1.78)*10000), round(-p.y*10000)))
     for _, n, *_ in vertices:
@@ -75,6 +80,7 @@ def export_mesh(folder, name, objects):
         data.extend(rgb)
     for row, light in zip(vertices, contact_shadows(vertices, occluders)):
         data.extend((*row[3], round(light*255)))
+    data.extend(weights)
     if len(data) % 2:
         data.append(0)
     for tri in opaque + acrylic:

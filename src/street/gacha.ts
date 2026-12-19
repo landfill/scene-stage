@@ -2,6 +2,7 @@ import { spin, hideToast, type Dispenser } from './dots-spin';
 import { collection, collectionKey, localDay } from './dots-collection';
 import { caps, charmUrl } from './keycaps';
 import type { Viewer } from './dots-viewer';
+import { sfxEnabled, wake } from '../room/sound';
 import './gacha.css';
 
 const shortcut = document.createElement('button');
@@ -43,6 +44,13 @@ dialog.innerHTML = `
       </button>
     </div>
     <div class="dots-result" role="status" aria-atomic="true"></div>
+    <button class="dots-press" type="button" hidden>
+      <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2v8m-4-4 4 4 4-4"/>
+        <path d="M5 14h14l2 6H3l2-6Z" fill="white"/>
+      </svg>
+      눌러보기
+    </button>
     <div class="dots-count"><span></span><b></b></div>
     <div class="dots-caps">${caps.map(c => `<button disabled data-cap="${c.id}" style="--tint:${c.color}">
       <img alt="" width="200" height="200" src="${charmUrl(c)}">${c.name}<small></small></button>`).join('')}</div>
@@ -74,6 +82,7 @@ let today = localDay();
 
 const stage = dialog.querySelector<HTMLElement>('.dots-stage')!;
 const orbit = dialog.querySelector<HTMLElement>('.dots-orbit')!;
+const pressButton = dialog.querySelector<HTMLButtonElement>('.dots-press')!;
 let viewer: Viewer | undefined;
 let showing = '';
 let previewTimer = 0;
@@ -87,6 +96,7 @@ function stopViewer() {
   viewer = undefined;
   delete stage.dataset.view;
   orbit.hidden = true;
+  pressButton.hidden = true;
 }
 
 function fallback() {
@@ -106,6 +116,8 @@ async function displayKeyring() {
   orbit.hidden = angle.hidden = true;
   prize.hidden = false;
   stage.dataset.view = 'loading';
+  pressButton.hidden = false;
+  pressButton.disabled = true;
   clearTimeout(previewTimer);
   front = false;
   showAngle();
@@ -121,6 +133,7 @@ async function displayKeyring() {
     stage.dataset.view = '3d';
     prize.hidden = angle.hidden = true;
     orbit.hidden = false;
+    pressButton.disabled = false;
     orbit.setAttribute('aria-label', name + ' 키캡. 방향키로 돌리고 Home 키로 처음 각도로 돌아갑니다.');
     updateNote();
   } catch { if (showing === id) fallback(); }
@@ -129,7 +142,7 @@ async function displayKeyring() {
 function updateNote() {
   note.textContent = !persistent ? '저장 공간이 부족하거나 차단되어 임시로 보관해요.'
     : stage.dataset.view === 'loading' ? '입체 보기를 준비하고 있어요.'
-    : !orbit.hidden ? '키캡을 상하좌우로 드래그해 보세요.'
+    : !orbit.hidden ? '키캡을 탭하면 눌리고, 드래그하면 돌아가요.'
     : selected >= 0 ? '모은 키캡을 누르면 크게 볼 수 있어요.' : '서로 다른 날에 하나씩, 네 종류를 모아 보세요.';
 }
 
@@ -277,4 +290,8 @@ shortcut.onclick = () => {
   if (dialog.open || drawing) return;
   history.pushState({ street: 'dots' }, '', location.href);
   show();
+  // Unlock audio during the opening gesture, before a held touch on mobile.
+  if (sfxEnabled() && selected >= 0) {
+    try { wake(); } catch { /* The collection also works without audio. */ }
+  }
 };
