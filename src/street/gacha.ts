@@ -1,6 +1,7 @@
 import { spin, hideToast, type Dispenser } from './dots-spin';
 import { collection, collectionKey, localDay } from './dots-collection';
 import { caps, charmUrl } from './keycaps';
+import type { Viewer } from './dots-viewer';
 import './gacha.css';
 
 const shortcut = document.createElement('button');
@@ -19,6 +20,20 @@ dialog.innerHTML = `
     <div class="dots-stage">
       <div class="dots-ball" aria-hidden="true"><b>?</b><i></i><i></i></div>
       <img class="dots-prize" alt="" hidden>
+      <div class="dots-orbit" role="group" hidden>
+        <span aria-hidden="true">360°</span>
+        <button class="dots-reset" aria-label="처음 각도로 되돌리기" title="처음 각도 (Home)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>
+          </svg>
+        </button>
+        <button class="dots-left" aria-label="왼쪽으로 돌리기">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <button class="dots-right" aria-label="오른쪽으로 돌리기">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
       <button type="button" class="dots-angle" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 9 12 5 20 9 12 13Z M4 9v6l8 4 8-4V9 M12 13v6"/>
@@ -57,7 +72,67 @@ let dayTimer = 0;
 let midnightTimer = 0;
 let today = localDay();
 
+const stage = dialog.querySelector<HTMLElement>('.dots-stage')!;
+const orbit = dialog.querySelector<HTMLElement>('.dots-orbit')!;
+let viewer: Viewer | undefined;
+let showing = '';
+let previewTimer = 0;
+let persistent = true;
 let front = false;
+
+function stopViewer() {
+  clearTimeout(previewTimer);
+  showing = '';
+  viewer?.dispose();
+  viewer = undefined;
+  delete stage.dataset.view;
+  orbit.hidden = true;
+}
+
+function fallback() {
+  stopViewer();
+  if (!dialog.open || selected < 0) return;
+  stage.dataset.view = 'still';
+  showing = caps[selected].id;
+  prize.hidden = false;
+  angle.hidden = prize.getAttribute('src') === charmUrl(caps[selected]);
+  updateNote();
+}
+
+async function displayKeyring() {
+  const { id, name } = caps[selected];
+  if (showing === id) return;
+  showing = id;
+  orbit.hidden = angle.hidden = true;
+  prize.hidden = false;
+  stage.dataset.view = 'loading';
+  clearTimeout(previewTimer);
+  front = false;
+  showAngle();
+  if (document.querySelector('#street[data-quality="2d"]') || !window.DecompressionStream) return fallback();
+  // Keep the two still views usable even if an asset request stalls.
+  previewTimer = window.setTimeout(fallback, 12000);
+  try {
+    const { createViewer } = await import('./dots-viewer');
+    if (showing !== id || stage.dataset.view !== 'loading') return;
+    viewer ??= createViewer(stage, fallback);
+    if (!await viewer.show(id) || showing !== id) return;
+    clearTimeout(previewTimer);
+    stage.dataset.view = '3d';
+    prize.hidden = angle.hidden = true;
+    orbit.hidden = false;
+    orbit.setAttribute('aria-label', name + ' 키캡. 방향키로 돌리고 Home 키로 처음 각도로 돌아갑니다.');
+    updateNote();
+  } catch { if (showing === id) fallback(); }
+}
+
+function updateNote() {
+  note.textContent = !persistent ? '저장 공간이 부족하거나 차단되어 임시로 보관해요.'
+    : stage.dataset.view === 'loading' ? '입체 보기를 준비하고 있어요.'
+    : !orbit.hidden ? '키캡을 상하좌우로 드래그해 보세요.'
+    : selected >= 0 ? '모은 키캡을 누르면 크게 볼 수 있어요.' : '서로 다른 날에 하나씩, 네 종류를 모아 보세요.';
+}
+
 function showAngle() {
   const cap = caps[selected];
   if (!cap) return;
@@ -87,7 +162,9 @@ slots.forEach((button, i) => {
 });
 
 function refresh() {
-  const { items, latest, lastDay, persistent } = collection();
+  const saved = collection();
+  const { items, latest, lastDay } = saved;
+  persistent = saved.persistent;
   const owned = items.filter(item => item.count).length;
   const now = new Date();
   today = localDay(now);
@@ -115,30 +192,30 @@ function refresh() {
     button.setAttribute('aria-pressed', String(viewing && selected === i));
     button.querySelector('small')!.textContent = count ? count + '개' : '미수집';
   });
-  angle.hidden = prize.hidden = !viewing;
   ball.hidden = viewing;
   if (viewing) {
     const cap = caps[selected];
     const first = items[selected].first;
     dialog.style.setProperty('--cap', cap.color);
-    showAngle();
+    void displayKeyring();
     const info = first ? '처음 뽑은 날 ' + first.replaceAll('-', '.') : '보유 ' + items[selected].count + '개';
     result.textContent = cap.name + ' · ' + info;
   } else {
+    stopViewer();
+    angle.hidden = prize.hidden = true;
     dialog.style.removeProperty('--cap');
     result.textContent = '아직 모은 키캡이 없어요.';
   }
   visit.hidden = !available;
   next.hidden = available;
   next.querySelector('span')!.textContent = lastDay === today ? '내일 0시에 다시 뽑을 수 있어요' : lastDay + ' 이후 다시 뽑을 수 있어요';
-  note.textContent = !persistent ? '저장 공간이 부족하거나 차단되어 임시로 보관해요.'
-    : owned ? '모은 키캡을 누르면 크게 볼 수 있어요.' : '서로 다른 날에 하나씩, 네 종류를 모아 보세요.';
+  updateNote();
 }
 
 function show() {
   hideToast();
   selected = -1;
-  front = false;
+  gacha.onOpen?.();
   dialog.showModal();
   refresh();
   (slots[selected] ?? visit).focus({ preventScroll: true });
@@ -146,6 +223,7 @@ function show() {
   dayTimer = window.setInterval(() => { if (today !== localDay()) refresh(); }, 1000);
 }
 function dismiss() {
+  stopViewer();
   clearInterval(dayTimer);
   dialog.close();
   refresh();
@@ -181,6 +259,7 @@ export const gacha = {
   shortcut,
   get open() { return dialog.open; },
   get busy() { return drawing; },
+  onOpen: null as (() => void) | null,
   onVisit: null as (() => void) | null,
   async play(stage: HTMLElement, machine: Dispenser) {
     if (drawing || dialog.open) return;

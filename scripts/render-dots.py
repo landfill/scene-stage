@@ -1,6 +1,7 @@
 """Blender 4.3 • Dots switch keyrings. Run from the root with
 blender -b -t 4 -P scripts/render-dots.py -- <output dir> [jojo alfred todd felipe]
-The same physical model supplies the small machine textures and the two album views.
+For the rotating collection, use instead
+blender -b --python-exit-code 1 -P scripts/render-dots.py -- public/street/dots --viewer
 """
 import math as m
 import os
@@ -11,6 +12,12 @@ import bpy
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:]
+viewer = '--viewer' in argv
+if viewer:
+    argv.remove('--viewer')
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).parent))
+    from dots_mesh import export_mesh
 out = Path(argv[0]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 pi, sin, cos = m.pi, m.sin, m.cos
@@ -84,6 +91,8 @@ def apply(mat, bevel=0, smooth=True):
     if bevel:
         mod = ob.modifiers.new('Edge', 'BEVEL')
         mod.width, mod.segments, mod.harden_normals = bevel, 5, True
+        if viewer:
+            mod.segments = 2 if bevel > .03 else 1
         ob.modifiers.new('Normals', 'WEIGHTED_NORMAL')
     return ob
 
@@ -97,14 +106,18 @@ def block(pos, size, mat, bevel=.02):
 
 
 def oval(pos, size, mat):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=28, location=pos)
+    segments, rings = 48, 28
+    if viewer:
+        radius = max(size)
+        segments, rings = (12, 8) if radius < .13 else (20, 12) if radius < .25 else (28, 18)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, location=pos)
     ob = apply(mat)
     ob.scale = size
     return ob
 
 
 def rod(pos, r, h, mat):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=r, depth=h, location=pos)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=28 if viewer else 64, radius=r, depth=h, location=pos)
     return apply(mat, .012)
 
 
@@ -112,7 +125,9 @@ def wire(points, radius, mat, loop=False):
     curve = bpy.data.curves.new('Wire', 'CURVE')
     curve.dimensions = '3D'
     curve.bevel_depth = radius
-    curve.bevel_resolution = 4
+    curve.bevel_resolution = 1 if viewer else 4
+    if viewer and len(points) > 42:
+        points = points[::2] if loop else points[:-1:2] + [points[-1]]
     spline = curve.splines.new('POLY')
     spline.points.add(len(points)-1)
     for v, p in zip(spline.points, points):
@@ -147,7 +162,10 @@ def surface(rings, mat, subdiv=0, bevel=0):
     bpy.context.view_layer.objects.active = ob
     apply(mat, bevel)
     if subdiv:
-        ob.modifiers.new('Soft profile', 'SUBSURF').render_levels = subdiv
+        mod = ob.modifiers.new('Soft profile', 'SUBSURF')
+        mod.render_levels = subdiv
+        if viewer:
+            mod.levels = subdiv - 1
 
 
 # Transparent MX housing with chamfered rails, gold contacts and a sprung stem.
@@ -205,6 +223,7 @@ def imprint():
 
 imprint()
 # The swivel, jump ring and spring clip fold behind the figure.
+before_clip = set(scene.objects)
 rod((-.4,.42,2.06), .068, .12, steel)
 loop((-.4,.42,2.23), .143,.17,.034,steel,.8)
 loop((-.63,.49,2.46), .241,.256,.037,steel,-.24)
@@ -216,6 +235,11 @@ wire([(-.96,.52,2.87),(-1.14,.52,2.97),(-1.21,.52,3.22)] +
 wire([(-.958,.52,2.87),(-.794,.52,3.148)], .036,steel)
 oval((-.914,.473,2.96),(.061,.03,.061),steel)
 oval((-1.232,.516,2.995),(.09,.041,.04),steel)
+if viewer:
+    # Clear the back of all four mascots, including Todd's round body.
+    for piece in set(scene.objects) - before_clip:
+        piece.location += Vector((.04, .28, -.045))
+    block((-.36, .635, 1.97), (.185, .256, .11), steel, .04)
 
 
 # Profiles run clockwise, from the crown to the base. Several depth sections
@@ -289,12 +313,17 @@ scene.camera = camera
 camera.data.type = 'ORTHO'
 camera.data.ortho_scale = 3.96
 common = set(scene.objects)
+if viewer:
+    export_mesh(out, 'switch', common)
 for name in argv[1:] or ['jojo','alfred','todd','felipe']:
     character(name)
-    for view, pos in [('front',(-.12,-12,2.52)), ('angle',(5.3,-12,5.86))]:
-        camera.location = pos
-        aim(camera,(-.12,0,1.78))
-        scene.render.filepath = str(out / f'{name}-{view}.png')
-        bpy.ops.render.render(write_still=True)
+    if viewer:
+        export_mesh(out, name, set(scene.objects) - common)
+    else:
+        for view, pos in [('front',(-.12,-12,2.52)), ('angle',(5.3,-12,5.86))]:
+            camera.location = pos
+            aim(camera,(-.12,0,1.78))
+            scene.render.filepath = str(out / f'{name}-{view}.png')
+            bpy.ops.render.render(write_still=True)
     for ob in set(scene.objects) - common:
         bpy.data.objects.remove(ob, do_unlink=True)

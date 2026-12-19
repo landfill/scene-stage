@@ -19,6 +19,8 @@
 
 ## 닷츠 키캡 키링
 
+수집함에서 키링을 직접 돌려 보는 방법은 [키링 4종의 각도별 화면과 모바일 검사 결과](../dots-viewer/README.md)에 정리했다.
+
 [키캡 #189](https://github.com/landfill/scene-stage/issues/189) · 조조 정면과 알프레드 사선 실물 사진을 기준으로 비율을 잡았다. 조조 사진에서 흰 키캡의 밑변을 1로 보면 윗변은 약 0.75, 높이는 약 0.5, 분홍 하트의 폭은 약 1.2다. 윗면 가운데를 살짝 파고 옆면은 아래로 벌어지게 했다. 앞면의 검은 매듭 무늬, 뒤쪽 고리, 아래에 분리된 투명 스위치와 스프링이 두 시점에서 이어진다.
 
 [뉴스1 현장 사진 원문 ↗](https://image.news1.kr/system/photos/2026/12/16/8267343/high.jpg/dims/optimize) · [기계와 투명 캡슐을 담은 현장 기사 ↗](https://www.econovill.com/news/articleView.html?idxno=761111)

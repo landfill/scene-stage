@@ -696,6 +696,12 @@ addEventListener('keydown', (ev) => {
 });
 addEventListener('keyup', (ev) => keys.delete(walkKey(ev)));
 addEventListener('blur', stopWalking);
+gacha.onOpen = () => {
+  stopWalking();
+  drag = null;
+  dragging = false;
+  root.classList.remove('dragging');
+};
 root.addEventListener(
   'wheel',
   (ev) => {
