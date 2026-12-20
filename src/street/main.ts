@@ -1162,7 +1162,9 @@ function select(w: Work | null, move = true, done?: () => void) {
   if (!w || !at) return;
   world.setTransom(at.id, w.title);
   syncDoor();
-  origin.href = w.originalUrl;
+  // 이 서비스가 원본인 작품(originalUrl 없음)은 명판에 링크 자리가 없어 #origin도 숨은 채로 둔다
+  if (w.originalUrl) origin.href = w.originalUrl;
+  else origin.removeAttribute('href');
   origin.querySelector('.sr')!.textContent = `원본 서비스 ↗ ${w.title}`;
   renderBill();
   if (hasPlayer(w.slug)) void loadWork(w.slug).catch(() => {});

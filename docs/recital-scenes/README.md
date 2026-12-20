@@ -1,4 +1,4 @@
-# 피아노홀의 스물한 장면
+# 피아노홀의 스물네 장면
 
 포스터를 고른 뒤 입장 버튼 옆의 **장면**을 누르면 세 장의 사진이 펼쳐집니다. 사진을 골라 해당 대목부터 듣거나, 아래 표에서 사진을 누른 뒤 **입장**을 눌러 보세요.
 
@@ -6,6 +6,7 @@
 
 | 곡 | 첫 장면 | 두 번째 장면 | 세 번째 장면 |
 | --- | --- | --- | --- |
+| [접어 둔 무도회](https://artstreet.life/works/valse-en-re-mineur)<br>거리에서 만날 흔들리는 샹들리에 | [![왈츠를 세는 두 손](../../public/recital-scenes/valse-en-re-mineur-1.webp)](https://artstreet.life/works/valse-en-re-mineur/play?t=16.6)<br>0:16 · 왈츠를 세는 두 손 | [![모두 켜진 샹들리에](../../public/recital-scenes/valse-en-re-mineur-2.webp)](https://artstreet.life/works/valse-en-re-mineur/play?t=89.9)<br>1:29 · 모두 켜진 샹들리에 | [![고개를 든 순간](../../public/recital-scenes/valse-en-re-mineur-3.webp)](https://artstreet.life/works/valse-en-re-mineur/play?t=106.6)<br>1:46 · 고개를 든 순간 |
 | [비가 그친 복도](https://artstreet.life/works/after-the-rain-corridor)<br>거리에서 만날 빗방울과 물결 | [![첫 선율](../../public/recital-scenes/after-the-rain-corridor-1.webp)](https://artstreet.life/works/after-the-rain-corridor/play?t=11.5)<br>0:11 · 첫 선율 | [![아치창의 물결](../../public/recital-scenes/after-the-rain-corridor-2.webp)](https://artstreet.life/works/after-the-rain-corridor/play?t=19.7)<br>0:19 · 아치창의 물결 | [![비 갠 창가](../../public/recital-scenes/after-the-rain-corridor-3.webp)](https://artstreet.life/works/after-the-rain-corridor/play?t=56.5)<br>0:56 · 비 갠 창가 |
 | [느린 오후의 왈츠](https://artstreet.life/works/slow-afternoon-waltz)<br>거리에서 만날 파란 나비 | [![왈츠의 손짓](../../public/recital-scenes/slow-afternoon-waltz-1.webp)](https://artstreet.life/works/slow-afternoon-waltz/play?t=20.8)<br>0:20 · 왈츠의 손짓 | [![날아온 나비](../../public/recital-scenes/slow-afternoon-waltz-2.webp)](https://artstreet.life/works/slow-afternoon-waltz/play?t=44.1)<br>0:44 · 날아온 나비 | [![나비가 앉는 순간](../../public/recital-scenes/slow-afternoon-waltz-3.webp)](https://artstreet.life/works/slow-afternoon-waltz/play?t=50.1)<br>0:50 · 나비가 앉는 순간 |
 | [창가의 등불](https://artstreet.life/works/la-lampe)<br>거리에서 만날 초승달과 별 | [![등불 아래 두 손](../../public/recital-scenes/la-lampe-1.webp)](https://artstreet.life/works/la-lampe/play?t=36.4)<br>0:36 · 등불 아래 두 손 | [![눈을 감는 순간](../../public/recital-scenes/la-lampe-2.webp)](https://artstreet.life/works/la-lampe/play?t=108.7)<br>1:48 · 눈을 감는 순간 | [![창 너머 별빛](../../public/recital-scenes/la-lampe-3.webp)](https://artstreet.life/works/la-lampe/play?t=175)<br>2:55 · 창 너머 별빛 |

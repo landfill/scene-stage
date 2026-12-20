@@ -33,6 +33,7 @@ const CAST = {
   'slow-afternoon-waltz': { portrait: 'waltz', topKind: 'dress', skirt: true },
   'la-rue-des-souvenirs': { portrait: 0, topKind: 'tuxedo', skirt: false },
   'after-the-rain-corridor': { portrait: 'corridor', topKind: 'tuxedo', skirt: false },
+  'valse-en-re-mineur': { portrait: 'valse', topKind: 'dress', skirt: true },
 };
 
 function loadPiece(slug) {
@@ -147,7 +148,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', { tag: '@u
     sg.dispose();
   });
 
-  test('일곱 곡의 코믹 헤어(저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
+  test('여덟 곡의 코믹 헤어(저/고품질) 바탕 셸은 바깥쪽 법선·감기 방향을 갖고 역면 외곽선에 포함된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '헤어 메시 방향·외곽선 검증은 데스크톱에서 한 번');
@@ -361,7 +362,7 @@ test.describe('3D 코믹 잉크선·하프톤 단위·구조 검증', { tag: '@u
     }
   });
 
-  test('일곱 곡에 각자의 코믹 인물과 의상을 쓰며, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
+  test('여덟 곡에 각자의 코믹 인물과 의상을 쓰며, 비가 그친 복도의 스킨드 메시 UV·외곽선 격리·실제 곡 속도 연동·결정성이 보장된다', ({
     isMobile,
   }) => {
     test.skip(isMobile, '구조 검증은 데스크톱에서 한 번');

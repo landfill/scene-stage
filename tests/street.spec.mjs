@@ -149,7 +149,9 @@ for (const work of works) {
     // 작품 설명은 장면 속 명판에 있고, 화면 낭독기에는 같은 글이 간다. 원본 링크는 명판 위에 겹친다
     const bill = page.locator('#bill');
     await expect(bill.getByRole('heading', { level: 3 })).toHaveText(work.title);
-    await expect(page.locator('#origin')).toHaveAttribute('href', work.originalUrl);
+    // 이 서비스가 원본인 작품(Clairkeys를 거치지 않은 피아노곡 등)은 원본 링크가 없다
+    if (work.originalUrl) await expect(page.locator('#origin')).toHaveAttribute('href', work.originalUrl);
+    else await expect(page.locator('#origin')).toBeHidden();
     await expect(page.getByRole('group', { name: '포스터' }).getByRole('button', { pressed: true })).toHaveCount(1);
     await page.locator('#enter').click();
     const venue = page.locator('#venue');
@@ -979,12 +981,12 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
 test('안내판 줄 접기: 5곡 이상 건물만 최신 3곡과 외 n곡으로 접히고, 누르면 그 건물 앞으로 간다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // 실제 데이터: 피아노홀(7곡)은 접히고, 재즈바(4곡)는 그대로
+  // 실제 데이터: 피아노홀(8곡)은 접히고, 재즈바(4곡)는 그대로
   await open(page);
   const nav = page.getByRole('navigation', { name: '표지판' });
-  await expect(nav.getByRole('button', { name: '외 4곡 — 88번가 피아노홀 앞으로 가기', exact: true })).toBeVisible();
+  await expect(nav.getByRole('button', { name: '외 5곡 — 88번가 피아노홀 앞으로 가기', exact: true })).toBeVisible();
   await expect(nav.locator('[data-line="more-bar"]')).toHaveCount(0);
-  await nav.getByRole('button', { name: '외 4곡 — 88번가 피아노홀 앞으로 가기', exact: true }).click();
+  await nav.getByRole('button', { name: '외 5곡 — 88번가 피아노홀 앞으로 가기', exact: true }).click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'hall');
   await expect(page).toHaveURL(/\/piano-hall$/);

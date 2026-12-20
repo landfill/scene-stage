@@ -10,7 +10,7 @@ function shading(variant: Portrait) {
 
 const irisColor: Record<Portrait, string> = {
   0: '#945032', 1: '#ae6c38', 2: '#516480', corridor: '#78422a', waltz: '#956232',
-  lamp: '#78413a', bells: '#647586', letter: '#914720', window: '#7c843c',
+  lamp: '#78413a', bells: '#647586', letter: '#914720', window: '#7c843c', valse: '#5c3a2c',
 };
 
 // 얼굴 좌표계(mm)에서 목과 뒤통수의 명암을 한 번에 정의한다.

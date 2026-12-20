@@ -245,7 +245,7 @@ test.describe('곡별 연출 대본 규칙·구도·표현', { tag: '@unit' }, (
     expect(waltzSpotDx, '느린 오후의 왈츠 55.250→55.267s 중앙 건반 이동(px)').toBeLessThan(8);
     expect(maxWaltzDx, '느린 오후의 왈츠 전 구간 최대 이동(px)').toBeLessThan(8);
 
-    // 2) 일곱 곡 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
+    // 2) 여덟 곡 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
     for (const slug of Object.keys(STAGING)) {
       const piece = loadPiece(slug);
       const dir = compileDirection(piece, STAGING[slug]);

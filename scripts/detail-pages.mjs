@@ -59,7 +59,7 @@ for (const work of works) {
     // 거리 모드의 건물(src/street/layout.ts의 VenueId): 피아노 독주는 88번가 피아노홀, 그 밖의 음악은 12번가 재즈바
     !['hall', 'bar', 'cinema', 'gallery'].includes(work.venue) ||
     work.experienceType !== 'embedded' ||
-    new URL(work.originalUrl).protocol !== 'https:' ||
+    (work.originalUrl !== undefined && new URL(work.originalUrl).protocol !== 'https:') ||
     !(work.runtime > 0) ||
     !work.relatedIds.every((id) => ids.has(id))
   )

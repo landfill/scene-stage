@@ -141,3 +141,63 @@ test('페달 구간이 없는 곡은 그대로: 떼어 두는 구간이 비어 �
   expect(pedalAt(P, l, lastNote)).toBe(0);
   expect(pedalAt(P, l + 0.5, lastNote)).toBe(1);
 });
+
+// 접어 둔 무도회(#187): MIDI 트랙 0은 템포, 1은 오른손 보표, 2는 왼손 보표
+const VALSE_MIDI = '../integration/sources/valse-en-re-mineur/valse-en-re-mineur.mid';
+
+test('접어 둔 무도회: 곡 데이터의 음표·손이 원본 MIDI와 같고, 템포 변화(♩=108→100→92→84)와 마지막 화음 시각이 맞는다', ({ isMobile }) => {
+  test.skip(isMobile, '곡 데이터 계산: 데스크톱 한 번');
+  const data = raw('valse-en-re-mineur');
+  const rel = releases(VALSE_MIDI, [0, 1, 0]);
+  // 음 하나하나가 시작·끝·손까지 MIDI와 같다(반올림 1ms)
+  expect(data.notes).toHaveLength(rel.length);
+  const used = new Set();
+  for (const r of rel) {
+    const i = data.notes.findIndex(([midi, t, d, hand], k) =>
+      !used.has(k) && midi === r.midi && hand === r.hand && Math.abs(t - r.on) < 0.0011 && Math.abs(t + d - r.off) < 0.0021);
+    expect(i, `${r.midi} @${r.on.toFixed(3)}`).toBeGreaterThanOrEqual(0);
+    used.add(i);
+  }
+  // 첫 타건은 0초 왼손 D3, 81마디 코다(♩=100)·85마디 poco più lento(♩=92)·87마디 calando(♩=84)
+  expect(data.notes[0]).toEqual([50, 0, 0.556, 0]);
+  expect(data.bars).toHaveLength(88);
+  expect(data.bars[80]).toBeCloseTo(133.333, 3);
+  expect(data.bars[81] - data.bars[80]).toBeCloseTo(1.8, 3);
+  expect(data.bars[84]).toBeCloseTo(140.533, 3);
+  expect(data.bars[85] - data.bars[84]).toBeCloseTo(1.957, 3);
+  expect(data.bars[86]).toBeCloseTo(144.446, 3);
+  // 마지막 화음(88마디 D–A / F–A–D)은 146.589초에 치고 MIDI의 늘임(+4박)까지 151.589초에 놓는다
+  const last = data.notes.filter(([, t]) => Math.abs(t - data.bars[87]) < 1e-6).map(([midi]) => midi).sort((a, b) => a - b);
+  expect(last).toEqual([38, 45, 65, 69, 74]);
+  expect(data.duration).toBeCloseTo(151.589, 3);
+  const P = readPiece(data);
+  expect(P.length).toBeCloseTo(151.589, 3);
+});
+
+test('접어 둔 무도회: 마디마다 끝에서 페달을 떼어 두고, 그 사이 놓은 음은 다음 마디로 번지지 않는다', ({ isMobile }) => {
+  test.skip(isMobile, '곡 데이터 계산: 데스크톱 한 번');
+  const data = raw('valse-en-re-mineur');
+  const P = readPiece(data);
+  // 페달 갈이 없이 88마디 모두 '밟기 → 셋째 박 무렵 떼기'이고, 마지막만 곡 끝까지 뗀다
+  expect(data.lifts).toEqual([]);
+  expect(data.pedalUp).toHaveLength(88);
+  expect(data.pedalUp.at(-1)).toEqual([151.232, null]);
+  for (const [a, b] of data.pedalUp.slice(0, -1)) {
+    expect(data.bars.some((t) => Math.abs(t - b) < 0.002), `${a}→${b}`).toBe(true);
+  }
+  const rel = releases(VALSE_MIDI, [0, 1, 0]);
+  const dry = rel.filter((r) => !r.pedal);
+  expect(dry.length).toBeGreaterThan(100);
+  for (const r of dry) {
+    const n = P.notes.find((x) => x.midi === r.midi && x.hand === r.hand && Math.abs((x.scoreT ?? x.t) - r.on) < 0.002);
+    expect(n, `${r.midi} @${r.on.toFixed(3)}`).toBeTruthy();
+    expect(n.ring, `${r.midi} @${r.on.toFixed(3)} 놓음 ${r.off.toFixed(3)}`).toBeLessThanOrEqual(r.off + 0.003);
+  }
+  const lastNote = Math.max(...P.notes.map((n) => n.t + n.d));
+  for (const [a, b] of P.pedalUp) {
+    const end = Math.min(b, lastNote + 1.5);
+    for (let m = a + 0.01; m < end; m += 0.05) expect(pedalAt(P, m, lastNote), `${m.toFixed(2)}초`).toBe(0);
+  }
+  // 마디 가운데(둘째 박)는 밟고 있다
+  expect(pedalAt(P, data.bars[40] + 0.8, lastNote)).toBe(1);
+});

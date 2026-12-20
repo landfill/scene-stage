@@ -201,7 +201,31 @@ function swallows(m: Mural, t: number) {
   }
 }
 
+// 접어 둔 무도회: 왈츠의 세 박에 맞춰 촛불이 차례로 밝아지는 샹들리에가 천천히 흔들린다.
+function chandelier(m: Mural, t: number) {
+  const swing = .1 * Math.sin(t * 1.3), beat = (t * 1.8) % 3;
+  m.pose();
+  m.glow(0, .02, .5, .22);
+  m.pose(0, .06, swing);
+  m.line(0, .5, 0, .15, .012, .7);
+  m.leaf(0, .15, 0, -.13, -.05, 0, .05, 0, .9);
+  for (let i = -2; i <= 2; i++) {
+    const x = i * .115, lift = .03 * (2 - Math.abs(i));
+    m.line(0, -.02, x * .55, -.09 + lift * .3, .012, .85);
+    m.line(x * .55, -.09 + lift * .3, x, .01 + lift, .012, .85);
+    m.line(x, .01 + lift, x, .065 + lift, .016, .95);
+    // 첫 박에는 가운데, 둘째·셋째 박에는 바깥 초가 밝아진다
+    const turn = Math.abs(i) === Math.min(2, Math.floor(beat)) ? 1 : 0;
+    const k = .62 + .3 * turn + .08 * Math.sin(t * 9 + i * 2.3);
+    m.glow(x, .1 + lift, .075, k);
+    m.line(x, .07 + lift, x, .115 + lift, .01, 1.2 * k);
+    m.spark(x * .72, -.075 + lift * .2, .018, .55 + .25 * turn);
+  }
+  m.spark(0, -.17, .026, .9);
+}
+
 const motifs = new Map<string, [number, (m: Mural, t: number) => void]>([
+  ['valse-en-re-mineur', [0xffcf8a, chandelier]],
   ['after-the-rain-corridor', [0x81dfff, rain]],
   ['slow-afternoon-waltz', [0x327fff, butterfly]],
   ['la-lampe', [0xffcb81, moon]],

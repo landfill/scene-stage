@@ -20,6 +20,7 @@ const portraitSlug = portrait => typeof portrait === 'number' ? slug : ({
   bells: 'evening-chorale',
   letter: 'sunlight-in-the-fold',
   window: 'window-light',
+  valse: 'valse-en-re-mineur',
 })[portrait];
 
 function fixture(portrait, high, comic = true) {
@@ -143,7 +144,7 @@ for (const [portrait, moments] of [
   });
 }
 
-test('기억의 거리의 세 시안을 다른 인물과 구분하고 코믹 모드를 끄면 일곱 곡 모두 기존 모델로 돌아간다', () => {
+test('기억의 거리의 세 시안을 다른 인물과 구분하고 코믹 모드를 끄면 여덟 곡 모두 기존 모델로 돌아간다', () => {
   expect(Object.keys(STAGING).filter(k => typeof STAGING[k].look.portrait === 'number')).toEqual([slug]);
   expect(STAGING['after-the-rain-corridor'].look.portrait).toBe('corridor');
   expect(stage.look.portrait).toBe(0);

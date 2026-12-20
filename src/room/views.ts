@@ -235,7 +235,7 @@ export function inspect(w: Work, related: Work[]) {
         <button class="btn-insert" id="ins-play"><i class="tri" aria-hidden="true"></i><span>데크에 넣고 감상</span></button>
         <button class="text-btn" id="ins-flip" aria-pressed="false">${icon('flip')}<span>뒷면 보기</span></button>
       </div>
-      <p class="ins-fine">${e(w.rights)} <a href="${e(w.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 서비스 ↗</a><br>아카이브 표지는 AI로 제작했습니다.</p>
+      <p class="ins-fine">${e(w.rights)}${w.originalUrl ? ` <a href="${e(w.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 서비스 ↗</a>` : ''}<br>아카이브 표지는 AI로 제작했습니다.</p>
       ${
         related.length
           ? `<div class="ins-related"><p class="mini-head">함께 빌려 간 테이프</p><div class="related-row">${related

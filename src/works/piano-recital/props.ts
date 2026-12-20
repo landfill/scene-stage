@@ -3,6 +3,7 @@
 // · 등(창가의 등불): 연주자 왼쪽 뒤에 선 스탠드 등. 갓 안이 빛나고 둘레를 데운다
 // · 창살 빛(창가에 접어 둔 햇살): 나뭇가지 아래로 제비 한 쌍이 날아가는 아침
 // · 종(저녁 종소리): 피아노 뒤쪽 높이 매단 종 셋. 악구에 맞춰 종과 추가 다른 속도로 흔들린다
+// · 샹들리에(접어 둔 무도회): 피아노 뒤쪽 높이 매단 놋쇠 샹들리에. 단락마다 켜 둔 초의 수가 다르다
 // · 가로등과 황혼의 거리, 왈츠의 커튼과 햇살, 복도의 빗방울은 각 곡 전용 세트로 만든다.
 import { buildWaltzWindow } from './waltz-window';
 import { buildMorningWindow } from './morning-window';
@@ -16,7 +17,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Beat, Mood, SetPiece } from './sets';
 import type { Materials } from './styles';
 
-export type PropKind = 'letter' | 'lamp' | 'window' | 'bells' | 'streetlamp' | 'waltz' | 'puddles';
+export type PropKind = 'letter' | 'lamp' | 'window' | 'bells' | 'streetlamp' | 'waltz' | 'puddles' | 'ballroom';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -190,6 +191,114 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
           light.material.opacity = (.23 + .62 * decay + .18 * b.accent) * on(b);
         });
         light.intensity = (7 + 2 * b.accent) * on(b);
+      };
+      break;
+    }
+    case 'ballroom': {
+      // 객석에서 보면 연주자 너머(피아노 뚜껑 왼쪽) 높이 매단 놋쇠 샹들리에: 아래 여덟 가지, 위 다섯 가지의 초와 수정 방울.
+      // 라단조 단락에서는 초 다섯만 켜 둔 '접어 둔' 무도회장이고, 바장조 B에서 셋이 더 켜지며,
+      // 라장조 C(53~68마디)에서 열세 개가 모두 타오른다. 코다(85~88마디)에서는 하나씩 꺼지고 하나만 남는다
+      const brass = mats.get('#b88a48', 'metal');
+      const wax = new THREE.MeshBasicMaterial({ color: '#f4e6cc' });
+      const crystal = new THREE.MeshBasicMaterial({ color: '#fff4e4', transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      // 불꽃 심지: 꺼진 초에서는 사라져 켜 둔 초의 수가 멀리서도 보인다
+      const fire = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd48a').multiplyScalar(2.6), toneMapped: false });
+      const wick = new THREE.ConeGeometry(.011, .036, 6).translate(0, .018, 0);
+      own.push(wax, crystal, fire, wick);
+      const at = V(-2.1, 2.06, -.75);
+      const hang = new THREE.Group();
+      hang.name = 'ballroom-chandelier';
+      hang.position.copy(at);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 2.6, 6), brass);
+      rod.position.set(at.x, at.y + 1.6, at.z);
+      g.add(keep(rod));
+      // 가운데 기둥: 아래가 불룩한 항아리, 위로 가늘어진다
+      const column = new THREE.LatheGeometry([
+        [0, -.34], [.03, -.33], [.07, -.27], [.09, -.18], [.075, -.1], [.035, -.05], [.04, .02],
+        [.055, .07], [.03, .14], [.022, .24], [.03, .29], [.012, .32], [0, .33],
+      ].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+      const parts: THREE.BufferGeometry[] = [column];
+      const candles: { flame: THREE.Sprite; core: THREE.Mesh }[] = [];
+      const glow = tex(poolTex());
+      const tiers = [
+        { n: 8, r: .42, y: -.06, drop: .16, phase: 0 },
+        { n: 5, r: .25, y: .17, drop: .1, phase: .5 },
+      ];
+      for (const { n, r, y, drop, phase } of tiers) {
+        for (let i = 0; i < n; i++) {
+          const a = (i + phase) * 2 * Math.PI / n, c = Math.cos(a), s = Math.sin(a);
+          // S자로 처졌다 올라오는 팔
+          const arm = new THREE.CatmullRomCurve3([
+            V(.05 * c, y - drop * .9, .05 * s), V(r * .45 * c, y - drop, r * .45 * s),
+            V(r * .85 * c, y - drop * .55, r * .85 * s), V(r * c, y, r * s),
+          ]);
+          parts.push(new THREE.TubeGeometry(arm, 10, .009, 5));
+          // 초받침과 초
+          parts.push(new THREE.CylinderGeometry(.03, .016, .022, 10).translate(r * c, y + .011, r * s));
+          const candle = new THREE.Mesh(new THREE.CylinderGeometry(.013, .014, .075, 8), wax);
+          candle.position.set(r * c, y + .06, r * s);
+          hang.add(candle);
+          const core = new THREE.Mesh(wick, fire);
+          core.position.set(r * c, y + .1, r * s);
+          const flame = halo(glow, '#ffb860', .3, .7);
+          flame.position.set(r * c, y + .12, r * s);
+          hang.add(core, flame);
+          candles.push({ flame, core });
+        }
+      }
+      const frame = new THREE.Mesh(mergeGeometries(parts), brass);
+      parts.forEach((p) => p.dispose());
+      frame.castShadow = true;
+      hang.add(frame);
+      // 수정 방울: 아래 팔마다 둘, 항아리 밑에 고리 하나
+      const drops: THREE.BufferGeometry[] = [];
+      const gem = (x: number, y: number, z: number, s: number) => drops.push(new THREE.OctahedronGeometry(s).scale(.7, 1.5, .7).translate(x, y, z));
+      for (let i = 0; i < 8; i++) {
+        const a = i * 2 * Math.PI / 8, c = Math.cos(a), s = Math.sin(a);
+        gem(.3 * c, -.25, .3 * s, .016);
+        if (high) gem(.42 * c, -.12, .42 * s, .012);
+      }
+      for (let i = 0; i < (high ? 12 : 6); i++) {
+        const a = i * 2 * Math.PI / (high ? 12 : 6);
+        gem(.1 * Math.cos(a), -.37 - .02 * (i % 2), .1 * Math.sin(a), .013);
+      }
+      gem(0, -.43, 0, .022);
+      const sparkle = new THREE.Mesh(mergeGeometries(drops), crystal);
+      drops.forEach((d) => d.dispose());
+      hang.add(sparkle);
+      g.add(keep(hang));
+      const light = new THREE.PointLight('#ffcf8a', 2, 4.5, 2);
+      light.position.copy(at);
+      g.add(light);
+      const smooth = THREE.MathUtils.smoothstep;
+      // 단락마다 켜 두는 초(아래 0~7, 위 8~12)
+      const always = [0, 3, 5, 9, 11], inB = [2, 6, 10];
+      const lastLit = 3;
+      update = (b) => {
+        const m = b.bar - 1 + b.phase;
+        // 단락 앞 마디의 셋째 박에서 불을 붙여 다음 단락의 첫 박에 다 켜지게 한다
+        const B = smooth(m, 19.66, 20.1) * (1 - smooth(m, 35.66, 36.6));
+        const C = smooth(m, 51.66, 52.1) * (1 - smooth(m, 67.66, 68.6));
+        let sum = 0;
+        candles.forEach(({ flame, core }, i) => {
+          let lit = always.includes(i) ? 1 : inB.includes(i) ? Math.max(B, C) : C;
+          // 85마디부터 하나씩 끈다. 마지막 하나는 끝까지 남긴다
+          if (i !== lastLit && always.includes(i)) lit *= 1 - smooth(m, 84 + always.indexOf(i) * .7, 84.4 + always.indexOf(i) * .7);
+          const flicker = b.motion ? 1 + .07 * Math.sin(b.t * 13 + i * 2.1) + .04 * Math.sin(b.t * 31 + i) : 1;
+          flame.material.opacity = lit * (.55 + .3 * b.level) * flicker * on(b);
+          flame.scale.setScalar(.17 + .08 * lit);
+          core.visible = lit > .02;
+          core.scale.set(.6 + .4 * lit, (.35 + .65 * lit) * flicker, .6 + .4 * lit);
+          sum += lit;
+        });
+        const k = sum / candles.length;
+        light.intensity = (1.2 + 7 * k) * on(b);
+        crystal.opacity = (.35 + .55 * k + .12 * b.accent) * on(b);
+        // 두 마디에 한 번 오가는 느린 흔들림(동작 줄이기에서는 멈춘다)
+        const swing = b.motion ? Math.sin(Math.PI * m) * (.008 + .012 * C) : 0;
+        hang.rotation.z = swing;
+        hang.rotation.x = .4 * swing;
+        hang.rotation.y = b.motion ? .05 * Math.sin(m * .21) : 0;
       };
       break;
     }
