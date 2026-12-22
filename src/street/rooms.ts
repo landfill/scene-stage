@@ -1,6 +1,7 @@
 // 건물 안(감상실)을 거리와 같은 렌더러·재질·조명으로 짓는다.
 // · 88번가 피아노홀: 강판 프로시니엄과 붉은 벨벳 막, 비탈진 객석, 무대 조명(공기 속 빛줄기), 나무 살 벽, 비상구 표시등
 // · 24번가 극장: 가파른 계단식 객석, 검은 마스킹의 큰 스크린, 영사실 창에서 뻗는 빛줄기, 통로 계단 등
+//   영사실(booth.ts): 상영관 뒤에서 올라가, 관람 창 너머로 같은 객석과 스크린을 내려다본다. 방을 옮겨도 작품은 이어서 돈다(#46)
 // · 12번가 재즈바: 벽돌 벽과 톱니 지붕 트러스, 낮은 무대(그랜드 피아노·콘트라베이스·드럼), 촛불 켠 작은 테이블들, 옆벽 바
 // · 1번가 갤러리: 흰 전시실, 눈높이의 액자(매트·명판)와 트랙 조명, 옆벽에 같은 전시의 다른 작품, 벤치
 // 작품은 손대지 않는다. 방의 스크린(screen) 자리에 작품 화면(DOM)을 정확히 겹쳐 둔다.
@@ -10,8 +11,9 @@ import * as THREE from 'three';
 import type { StreetTime } from './local-time';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { Batch, box, glowQuad, panel } from './kit';
-import { yawToward, type VenueId } from './layout';
+import { BOOTH, boothMats, fitBooth } from './booth';
+import { Batch, additive, box, glowQuad, panel } from './kit';
+import { yawToward, type SpotId, type VenueId } from './layout';
 import type { Quad } from './district';
 
 export interface RoomCtx {
@@ -23,6 +25,9 @@ export interface RoomCtx {
   prints?: THREE.Texture[];
   /** 12번가 재즈바: 무대 뒤 벽돌에 단 네온(거리 간판과 같은 그림) */
   neon?: THREE.Texture | null;
+  /** 24번가 극장 영사실: 벽에 단 PROJECTION 표지와 오늘의 상영표 */
+  sign?: THREE.Texture | null;
+  sheet?: THREE.Texture | null;
 }
 interface Dimmer {
   set(k: number): void;
@@ -37,13 +42,20 @@ interface Spec {
   /** 스크린이 화면 너비에서 차지할 몫: [가로 화면, 세로 화면] */
   fill: [number, number];
   entry: { pos: THREE.Vector3; yaw: number };
+  /** 앉을 자리를 스스로 정하는 방(영사실): 화면 비율마다 선 자리·화각과, 스크린을 놓을 화면 자리(-1..1, 렌즈 시프트) */
+  seatFor?(aspect: number): { pos: THREE.Vector3; fov: number; at: { x: number; y: number } };
+  /** 상영하는 동안 도는 것(영사기 릴): 상영한 몫과 돌릴 시간(초). 돌리지 않고 자리만 맞출 때는 dt 0 */
+  reels?(progress: number, dt: number): void;
   house: Dimmer[];
   stage: Dimmer[];
   curtains?: (open: number) => void;
   screenMat: THREE.MeshBasicMaterial;
-  screenLight: THREE.RectAreaLight;
+  /** 스크린이 방에 던지는 빛: 객석은 스크린 크기의 면광원, 멀리서 내려다보는 영사실은 점광원 */
+  screenLight: THREE.RectAreaLight | THREE.PointLight;
   screenK: number;
   beams: THREE.MeshBasicMaterial[];
+  /** 작품 색을 읽지 못하거나 화면이 아주 어두워도 빛줄기가 남을 밝기(0..1). 영사기 곁에서는 등이 켜져 있으면 빛이 보인다 */
+  beamMin?: number;
   levels: { staged: number; playing: number; paused: number };
 }
 interface Tween {
@@ -55,6 +67,9 @@ interface Tween {
 }
 
 const WARM = new THREE.Color('#ffc890');
+const BEAM = new THREE.Color('#dfe6ff');
+/** 한 걸음(m) */
+export const STRIDE = 0.78;
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const at = (x: number, y: number, z: number, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
 const dimLight = (l: THREE.Light, base: number): Dimmer => ({ set: (k) => (l.intensity = base * k) });
@@ -96,10 +111,16 @@ export class Room {
   }
   private stageK = 0;
   private curtainK = 0;
+  /** 영사기 릴: 상영한 몫, 돌아야 하는가, 지금 빠르기(0..1). 움직임을 줄이면 감긴 양만 바뀌고 돌지 않는다 */
+  private progress = 0;
+  private running = false;
+  private reelK = 0;
+  private calm = false;
 
   constructor(
     readonly id: VenueId,
     private s: Spec,
+    readonly spot: SpotId = 'seat',
   ) {
     this.scene = s.scene;
     this.entrance.position.copy(s.entry.pos).y += 1.1;
@@ -120,6 +141,20 @@ export class Room {
     this.needsRender = true;
     const cam = this.camera;
     cam.aspect = aspect;
+    if (this.s.seatFor) {
+      const { pos, fov, at: put } = this.s.seatFor(aspect);
+      cam.fov = fov;
+      // 렌즈 시프트: 카메라는 수평으로 정면을 본 채(스크린이 반듯한 직사각형) 스크린만 화면의 정한 자리로 옮긴다
+      const { cx, cy, z } = this.s.S;
+      const t = Math.tan((fov * Math.PI) / 360),
+        d = pos.z - z;
+      const x = (cx - pos.x) / (d * t * aspect),
+        y = (cy - pos.y) / (d * t);
+      cam.setViewOffset(aspect, 1, ((x - put.x) * aspect) / 2, (put.y - y) / 2, aspect, 1);
+      this.seat.copy(pos);
+      this.sit();
+      return;
+    }
     cam.fov = aspect < 0.8 ? 68 : aspect < 1.25 ? 58 : 50;
     cam.updateProjectionMatrix();
     const { S, eyeAt, zMax, fill, rows } = this.s;
@@ -132,22 +167,72 @@ export class Room {
     // 줄에 앉는다(가장 가까운, 스크린에서 너무 가깝지 않은 줄)
     if (rows?.length) z = rows.reduce((best, r) => (r >= z - 0.2 && Math.abs(r - z) < Math.abs(best - z) ? r : best), rows[rows.length - 1]) + 0.25;
     this.seat.set(S.cx, eyeAt(z), z);
-    if (this.arrived && !this.moving) {
-      cam.position.copy(this.seat);
-      cam.rotation.set(0, 0, 0, 'YXZ');
-    }
+    this.sit();
+  }
+  private sit() {
+    if (!this.arrived || this.moving) return;
+    this.camera.position.copy(this.seat);
+    this.camera.rotation.set(0, 0, 0, 'YXZ');
+  }
+  private still = new THREE.PerspectiveCamera();
+  /**
+   * 자리에 앉아 정면을 보는 카메라. 작품 화면은 걷는 중에도 이 카메라가 보는 스크린 자리에 둔다:
+   * 뒤돌아 걷는 카메라로 재면 스크린이 화면의 수십 배로 늘어, 작품이 그 크기로 그리기 버퍼를 다시 잡는다
+   */
+  seated() {
+    const cam = this.still;
+    cam.position.copy(this.seat);
+    cam.projectionMatrix.copy(this.camera.projectionMatrix);
+    cam.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
+    cam.updateMatrixWorld();
+    return cam;
+  }
+  /** 카메라가 한 걸음(0.78m)만큼 움직일 때마다 부른다. 걸음이 멈추거나 건너뛰면 발소리도 함께 멈춘다 */
+  onStep?: () => void;
+  private stride = 0;
+  private foot = new THREE.Vector3();
+  private paced() {
+    const p = this.camera.position;
+    this.stride += Math.hypot(p.x - this.foot.x, p.z - this.foot.z);
+    this.foot.copy(p);
+    if (this.stride < STRIDE) return;
+    this.stride %= STRIDE;
+    this.onStep?.();
+  }
+  /** 움직임 줄이기가 상영 도중 바뀌면 바로 따른다: 켜면 릴이 그 자리에서 서고, 끄면 다시 돈다 */
+  setMotion(on: boolean) {
+    this.calm = !on;
+    if (this.calm) this.reelK = 0;
+    this.needsRender = true;
   }
 
-  /** 문에서 자리까지 걸어간다 */
-  arrive(reduced: boolean) {
+  /** 문에서 자리까지 걸어간다. live는 상영 중에 다른 방에서 옮겨 온 것: 조명과 스크린 빛이 이미 상영 중의 모습이다 */
+  arrive(reduced: boolean, live?: { phase: string; from: Room }) {
     this.needsRender = true;
+    this.calm = reduced;
     this.cancel('cam', 'house', 'stage', 'curtain', 'intermission');
-    this.setHouse(1);
-    this.setStage(0);
-    this.setCurtains(0);
-    this.col.setRGB(0.02, 0.02, 0.025);
-    this.colWant.setRGB(0.02, 0.02, 0.025);
-    this.level = this.levelWant = 0;
+    if (live) {
+      const L = this.s.levels;
+      this.setHouse(live.phase === 'playing' ? L.playing : live.phase === 'paused' ? L.paused : 1);
+      this.setStage(live.phase === 'ended' && this.s.reels ? 0 : 1);
+      this.setCurtains(live.phase === 'ended' ? 0 : 1);
+      this.col.copy(live.from.col);
+      this.colWant.copy(live.from.colWant);
+      this.level = live.from.level;
+      this.levelWant = live.from.levelWant;
+      this.running = live.phase === 'playing';
+      this.reelK = this.running && !reduced ? 1 : 0;
+      this.setProgress(live.from.progress);
+    } else {
+      this.setHouse(1);
+      this.setStage(0);
+      this.setCurtains(0);
+      this.col.setRGB(0.02, 0.02, 0.025);
+      this.colWant.setRGB(0.02, 0.02, 0.025);
+      this.level = this.levelWant = 0;
+      this.running = false;
+      this.reelK = 0;
+    }
     return new Promise<void>((ok) => {
       const cam = this.camera;
       const from = this.s.entry.pos.clone(),
@@ -160,12 +245,14 @@ export class Room {
         return ok();
       }
       this.moving = true;
+      this.foot.copy(from);
       this.tween(
         2.6,
         (k) => {
           const e = ease(k);
           cam.position.lerpVectors(from, this.seat, e);
           cam.position.y += Math.sin(k * Math.PI * 7) * 0.025 * (1 - k); // 걸음
+          this.paced();
           cam.rotation.set(0, y0 * (1 - ease(Math.min(1, k * 1.3))), 0, 'YXZ');
         },
         () => {
@@ -180,9 +267,49 @@ export class Room {
     });
   }
 
+  /** 다른 방으로: 자리에서 일어나 들어온 쪽으로 돌아서 걸어간다(그다음은 부르는 쪽이 방을 바꾼다) */
+  depart(reduced: boolean) {
+    this.needsRender = true;
+    if (reduced) return Promise.resolve();
+    return new Promise<void>((ok) => {
+      const cam = this.camera;
+      const from = cam.position.clone();
+      const to = this.s.entry.pos;
+      const turn = yawToward(to.x - from.x, to.z - from.z);
+      this.moving = true;
+      this.arrived = false;
+      this.foot.copy(from);
+      this.tween(
+        1.5,
+        (k) => {
+          const e = ease(k);
+          cam.position.lerpVectors(from, to, e * 0.8);
+          cam.position.y += Math.sin(k * Math.PI * 5) * 0.025;
+          this.paced();
+          cam.rotation.set(0, turn * ease(Math.min(1, k * 1.5)), 0, 'YXZ');
+        },
+        () => {
+          this.moving = false;
+          ok();
+        },
+        'cam',
+      );
+    });
+  }
+
+  /** 상영한 몫(0..1): 영사기의 두 릴에 감긴 필름이 그만큼 옮겨 간다. 릴이 없는 객석도 적어 두었다가 올라갈 때 넘긴다 */
+  setProgress(p: number) {
+    if (Math.abs(p - this.progress) < 5e-4) return;
+    this.progress = p;
+    if (!this.s.reels) return;
+    this.s.reels(p, 0);
+    this.needsRender = true;
+  }
+
   /** 같은 방에서 다음 작품으로 넘어갈 때: 막이 닫히고 객석 불이 잠깐 켜진다 */
   intermission(reduced: boolean) {
     this.needsRender = true;
+    this.running = false;
     this.colWant.setRGB(0.02, 0.02, 0.025);
     this.levelWant = 0;
     return new Promise<void>((ok) => {
@@ -237,10 +364,17 @@ export class Room {
 
   setPhase(p: string) {
     const L = this.s.levels;
+    this.running = p === 'playing';
     const h0 = this.houseK;
     const to = p === 'playing' ? L.playing : p === 'paused' ? L.paused : p === 'ended' ? 1 : null;
     if (to === null) return;
     this.tween(1.6, (k) => this.setHouse(h0 + (to - h0) * ease(k)), undefined, 'house');
+    // 영사실에서는 끝나면 영사기 등이 꺼지고, 다시 틀면 켜진다
+    if (this.s.reels) {
+      const s0 = this.stageK,
+        lit = p === 'ended' ? 0 : 1;
+      if (s0 !== lit) this.tween(0.9, (k) => this.setStage(s0 + (lit - s0) * ease(k)), undefined, 'stage');
+    }
     if (this.s.curtains) {
       const c0 = this.curtainK;
       if (p === 'ended' && c0 > 0) this.tween(2.4, (k) => this.setCurtains(c0 * (1 - ease(k))), undefined, 'curtain');
@@ -279,14 +413,24 @@ export class Room {
       if (Math.max(Math.abs(c.r - to.r), Math.abs(c.g - to.g), Math.abs(c.b - to.b)) < epsilon) c.copy(to);
       if (Math.abs(this.level - this.levelWant) < epsilon) this.level = this.levelWant;
     }
+    // 릴은 천천히 돌기 시작하고 천천히 멈춘다. 다 멈출 때까지는 움직이는 중으로 셈한다
+    let slowing = false;
+    if (this.s.reels && !this.calm && (this.running || this.reelK > 0)) {
+      this.reelK += ((this.running ? 1 : 0) - this.reelK) * Math.min(1, dt * 2.4);
+      if (!this.running && this.reelK < 0.02) this.reelK = 0;
+      this.s.reels(this.progress, dt * this.reelK);
+      this.needsRender = true;
+      slowing = !this.running && this.reelK > 0;
+    }
     if (!this.needsRender) return false;
     const lum = this.col.r * 0.3 + this.col.g * 0.55 + this.col.b * 0.15;
     const glow = (0.35 + 0.65 * this.stageK) * (0.8 + 0.4 * this.level);
     this.s.screenMat.color.copy(this.col).multiplyScalar(0.9 * this.stageK + 0.05);
     this.s.screenLight.color.copy(this.col).lerp(WARM, 0.15);
     this.s.screenLight.intensity = this.s.screenK * glow * Math.min(1.5, lum * 2.2 + 0.05) * this.stageK;
-    for (const m of this.s.beams) m.color.copy(this.col).multiplyScalar((0.02 + 0.05 * lum) * glow * this.stageK);
-    return this.tweens.length > 0;
+    const dim = this.s.beamMin ? Math.max(0, 1 - lum / this.s.beamMin) : 0;
+    for (const m of this.s.beams) m.color.copy(this.col).lerp(BEAM, dim * 0.4).multiplyScalar((0.02 + 0.05 * Math.max(lum, this.s.beamMin ?? 0)) * glow * this.stageK);
+    return this.tweens.length > 0 || slowing;
   }
 
   dispose() {
@@ -331,7 +475,7 @@ export class Room {
 }
 
 // ── 공통 조각 ────────────────────────────────────────────────
-function roomMats(ctx: RoomCtx) {
+export function roomMats(ctx: RoomCtx) {
   const base = ctx.mats;
   const houseLamp = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd9a8').multiplyScalar(1.8) });
   const stageLamp = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf8c').multiplyScalar(2.6) });
@@ -419,11 +563,17 @@ function exitSign(scene: THREE.Scene, b: Batch, tex: THREE.Texture, x: number, y
   m.applyMatrix4(at(x, y, z, ry).multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.032)));
   scene.add(m);
 }
-function screenParts(scene: THREE.Scene, S: Spec['S'], k: number) {
-  const screenMat = new THREE.MeshBasicMaterial({ color: '#050506' });
+/** overBeam: 빛줄기를 따라 내려다보는 방에서는 스크린을 빛줄기보다 나중에 그린다(더해진 빛에 화면이 하얗게 뜨지 않게) */
+function screenFace(scene: THREE.Scene, S: Spec['S'], overBeam = false) {
+  const screenMat = new THREE.MeshBasicMaterial({ color: '#050506', transparent: overBeam });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), screenMat);
   sm.position.set(S.cx, S.cy, S.z);
+  if (overBeam) sm.renderOrder = 1;
   scene.add(sm);
+  return screenMat;
+}
+function screenParts(scene: THREE.Scene, S: Spec['S'], k: number) {
+  const screenMat = screenFace(scene, S);
   if (!uniformsReady) {
     RectAreaLightUniformsLib.init();
     uniformsReady = true;
@@ -435,12 +585,13 @@ function screenParts(scene: THREE.Scene, S: Spec['S'], k: number) {
   return { screenMat, screenLight, screenK: k };
 }
 /** 두 점 사이의 공기 속 빛줄기(원뿔 옆면) */
-function beamCone(b: Batch, key: string, from: THREE.Vector3, to: THREE.Vector3, r0: number, r1: number) {
+function beamCone(b: Batch, key: string, from: THREE.Vector3, to: THREE.Vector3, r0: number, r1: number, bright = 1) {
   const d = new THREE.Vector3().subVectors(to, from);
   const g = new THREE.CylinderGeometry(r0, r1, d.length(), 28, 1, true);
   // 원기둥은 +y가 위(r0). from→to 방향으로 세우고 가운데에 둔다
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.clone().normalize()));
   g.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+  if (bright !== 1) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(bright), 3));
   b.put(key, g);
 }
 
@@ -570,14 +721,12 @@ function hallSpec(ctx: RoomCtx): Spec {
 }
 
 // ── 24번가 극장 ─────────────────────────────────────────────
-function cinemaSpec(ctx: RoomCtx): Spec {
-  const scene = new THREE.Scene();
-  const R = roomMats(ctx);
-  const b = new Batch(R.mats);
-  const S = { w: 12.8, h: 7.2, cx: 0, cy: 5.1, z: -13.9 };
+const CINEMA = { w: 12.8, h: 7.2, cx: 0, cy: 5.1, z: -13.9 };
+/** 극장 객석과 스크린 둘레. seatMat이 없으면 객석 단과 의자를 놓지 않는다(영사실에서는 창턱에 가려 보이지 않는다) */
+function cinemaHall(scene: THREE.Scene, b: Batch, ctx: RoomCtx, seatMat?: THREE.Material) {
+  const S = CINEMA;
   const rake = (z: number) => (z < -7.5 ? 0 : Math.min(8.4, 0.52 * (z + 7.5)));
   b.put('blackout', box(19.6, 11.4, 0.3), at(0, 5.7, -14.2));
-  b.put('fabric', box(19.6, 11.4, 0.3), at(0, 5.7, 12.2));
   for (const s of [-1, 1]) b.put('fabricBlue', box(0.3, 11.4, 26.4), at(s * 9.75, 5.7, -1));
   b.put('ceiling', panel(19.6, 26.4).rotateX(Math.PI / 2), at(0, 11.4, -1));
   b.put('carpet', panel(19.6, 26.4).rotateX(-Math.PI / 2), at(0, 0.004, -1));
@@ -605,7 +754,7 @@ function cinemaSpec(ctx: RoomCtx): Spec {
   // 계단식 객석과 통로 계단 등
   const rows: number[] = [];
   const chairs: THREE.Matrix4[] = [];
-  for (let z = -6.8; z <= 10.6; z += 1.05) {
+  for (let z = -6.8; seatMat && z <= 10.6; z += 1.05) {
     rows.push(z);
     const y = rake(z);
     if (y > 0.01) b.put('carpet', box(19.2, y, 1.05), at(0, y / 2, z));
@@ -615,10 +764,18 @@ function cinemaSpec(ctx: RoomCtx): Spec {
     }
     for (const ax of [-5.25, -3.95, 3.95, 5.25]) b.put('stepLamp', box(0.1, 0.022, 0.02), at(ax, y + 0.04, z - 0.526));
   }
-  seats(scene, R.mats.seat, chairs);
+  if (seatMat) seats(scene, seatMat, chairs);
   // 천장 흡음 구름과 등
   for (let z = -10; z <= 10; z += 5) b.put('fabric', box(16, 0.2, 3.6), at(0, 10.6, z));
   for (let x = -6; x <= 6; x += 4) for (let z = -8; z <= 10; z += 6) b.put('houseLamp', new THREE.CircleGeometry(0.11, 14).rotateX(Math.PI / 2), at(x, 10.48, z));
+  return { S, rake, rows };
+}
+function cinemaSpec(ctx: RoomCtx): Spec {
+  const scene = new THREE.Scene();
+  const R = roomMats(ctx);
+  const b = new Batch(R.mats);
+  const { S, rake, rows } = cinemaHall(scene, b, ctx, R.mats.seat);
+  b.put('fabric', box(19.6, 11.4, 0.3), at(0, 5.7, 12.2));
   // 영사실 창과 빛줄기
   const booth = new THREE.Vector3(0, 10.0, 12.02);
   b.put('stageLamp', box(1.4, 0.7, 0.02), at(booth.x, booth.y, booth.z - 0.02));
@@ -657,6 +814,67 @@ function cinemaSpec(ctx: RoomCtx): Spec {
     ...sp,
     beams: [R.beam],
     levels: { staged: 0.08, playing: 0.04, paused: 0.3 },
+  };
+}
+
+// ── 24번가 극장 영사실 ───────────────────────────────────
+// 계단을 올라와 관람 창 앞에 선다. 창 너머로 아래층 객석과 스크린이 내려다보이고, 오른쪽에서 영사기가 돈다.
+// 스크린은 화면 왼쪽 가운데(세로 화면은 가운데)에 두고 오른쪽을 영사기에 내준다: 카메라를 기울이지 않고 렌즈 시프트로만 옮긴다
+function boothSpec(ctx: RoomCtx): Spec {
+  const scene = new THREE.Scene();
+  const R = roomMats(ctx);
+  const lampMat = (c: string, k: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
+  const wash = (ctx.mats.pool as THREE.MeshBasicMaterial).map!;
+  const mats: Record<string, THREE.Material> = { ...R.mats, ...boothMats(), deskLamp: lampMat('#ffd08a', 2.4), leak: lampMat('#eaf0ff', 1.5), deskWash: additive(wash) };
+  const b = new Batch(mats);
+  const { S } = cinemaHall(scene, b, ctx);
+  const kit = fitBooth(scene, b, mats, ctx);
+  // 렌즈에서 영사 창까지는 가늘게, 창을 나가면 스크린까지 퍼진다(빛줄기를 따라 내려다보는 자리라 객석에서 볼 때보다 짙다)
+  beamCone(b, 'beam', kit.lens, kit.out, 0.045, 0.06, 6);
+  beamCone(b, 'beam', kit.out, new THREE.Vector3(S.cx, S.cy, S.z + 0.2), 0.06, 6.4, 3);
+  const hemi = new THREE.HemisphereLight('#7a7468', '#1a1410', 1);
+  scene.add(hemi);
+  const { desk, lamphouse, bulb } = kit.lights;
+  const leak = mats.leak as THREE.MeshBasicMaterial,
+    leakOn = leak.color.clone();
+  desk.intensity = 2.2;
+  // 눈앞의 벽과 영사기를 먼저 그려, 그 뒤에 가린 극장 안은 칠하지 않고 넘어가게 한다
+  const near = ['enamel', 'boothCream', 'boothGreen', 'boothFloor', 'boothCeiling'];
+  for (const m of b.build(scene)) if (near.includes(m.name)) m.renderOrder = -1;
+  scene.environment = ctx.env;
+  scene.environmentIntensity = 0.3;
+  // 방의 등은 다섯뿐이다: 창 너머 객석은 벽등 무늬와 스크린 빛이면 된다
+  const screenLight = new THREE.PointLight('#ffffff', 0, 34, 1.2);
+  screenLight.position.set(S.cx, S.cy, S.z + 2.5);
+  scene.add(screenLight);
+  R.beam.color.set('#000000');
+  kit.reels(0, 0);
+  const eye = BOOTH.floor + 1.62;
+  return {
+    scene,
+    S,
+    eyeAt: () => eye,
+    zMax: BOOTH.back,
+    // 스크린이 화면 너비에서 차지할 몫. 옆으로 아주 긴 화면에서는 위아래가 넘치지 않게 seatFor가 더 줄인다
+    fill: [0.41, 0.84],
+    seatFor(aspect) {
+      const tall = aspect < 1;
+      const pos = new THREE.Vector3(BOOTH.view.x, eye, BOOTH.front + 3.45);
+      const fill = tall ? this.fill[1] : Math.min(this.fill[0], 0.72 / aspect);
+      const t = S.w / 2 / ((pos.z - S.z) * fill * aspect);
+      return { pos, fov: (Math.atan(t) * 360) / Math.PI, at: tall ? { x: 0, y: 0.08 } : { x: -0.29, y: -0.02 } };
+    },
+    reels: kit.reels,
+    // 계단참은 방 뒤쪽 오른편. 올라서며 왼쪽 벽의 창과 선반을 지나쳐 보고 관람 창으로 돌아선다
+    entry: { pos: new THREE.Vector3(1.5, eye - 0.5, BOOTH.back - 0.5), yaw: yawToward(-4.2, -3.2) },
+    house: [...R.dims.house, { set: (k) => (hemi.intensity = 0.28 + 0.6 * k) }, dimLight(bulb, 7)],
+    stage: [...R.dims.stage, dimLight(lamphouse, 0.8), { set: (k) => leak.color.copy(leakOn).multiplyScalar(0.02 + 0.98 * k) }],
+    screenMat: screenFace(scene, S, true),
+    screenLight,
+    screenK: 26,
+    beams: [R.beam],
+    beamMin: 0.3,
+    levels: { staged: 0.3, playing: 0.22, paused: 0.5 },
   };
 }
 
@@ -934,7 +1152,9 @@ function gallerySpec(ctx: RoomCtx): Spec {
   };
 }
 
-export function buildRoom(id: VenueId, ctx: RoomCtx): Room | null {
+/** spot: seat는 감상실, 그 밖은 감상실 곁의 방(layout.ts의 Venue.sideRooms) */
+export function buildRoom(id: VenueId, ctx: RoomCtx, spot: SpotId = 'seat'): Room | null {
+  if (spot !== 'seat') return id === 'cinema' ? new Room(id, boothSpec(ctx), spot) : null;
   const spec = id === 'hall' ? hallSpec(ctx) : id === 'bar' ? barSpec(ctx) : id === 'cinema' ? cinemaSpec(ctx) : id === 'gallery' ? gallerySpec(ctx) : null;
   return spec ? new Room(id, spec) : null;
 }

@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import type { Work } from '../catalog';
+import { clock, type Work } from '../catalog';
 import { softwareRenderer } from '../player/stage-frames';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
@@ -16,7 +16,8 @@ import { buildClocks } from './clocks';
 import { streetLighting } from './daylight';
 import { CABINETS } from './layout';
 import { Mirror, wetGround, lightStreaks, type WetUniforms } from './wet';
-import { buildRoom, type Room } from './rooms';
+import { buildRoom, type Room, type RoomCtx } from './rooms';
+import { Lobby } from './lobby';
 import { lampHaze } from './props';
 import { Crowd } from './people';
 import { loadCloseAssets } from './npc-close';
@@ -27,10 +28,10 @@ import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
 import { buildHalos, buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
+import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, boothSign, filmBoard, lobbySign, showSheet, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
-import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
+import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, spotName, standWorks, venueById, walkable, type Slot, type SpotId, type VenueId } from './layout';
 
 export interface WorkSpec {
   work: Work;
@@ -74,6 +75,7 @@ export class StreetWorld {
     const time = localTime(new Date(second * 1000));
     this.daylight(time);
     this.room?.setDaylight(time);
+    this.lobby?.setDaylight(time);
     return time;
   }
   private district!: DistrictOut;
@@ -151,8 +153,13 @@ export class StreetWorld {
     const ready = Promise.all(loaded.values()).then(() => perf.end('covers'));
     return { textures, loaded, ready };
   }
-  /** 지금 들어가 있는 감상실 */
+  /** 지금 들어가 있는 감상실(또는 그 곁방) */
   room: Room | null = null;
+  /** 지금 지나는 로비(감상실이 위층인 건물). 걷는 동안에만 있다 */
+  lobby: Lobby | null = null;
+  private lobbyBuilt: Lobby | null = null;
+  /** 작품 화면을 놓을 방: 로비를 걷는 동안에는 곧 들어갈 감상실 */
+  private seatRoom: Room | null = null;
   /** 높음: MSAA·원래 크기 재질·젖은 포장 반사·가로등 그림자. 낮음(휴대폰·소프트웨어 GPU): 빛 무늬로 대신한다 */
   readonly high: boolean;
   private dpr: number;
@@ -766,6 +773,9 @@ export class StreetWorld {
   /** 흔들림(나무·별·사람). photo: 기준 화면처럼 걷던 사람도 그 자세로 멈춘다 */
   setMotion(on: boolean, photo = false) {
     this.motion = on;
+    this.room?.setMotion(on);
+    // 걷는 도중 움직임 줄이기를 켜면 바로 자리로 간다
+    if (!on) this.lobby?.skip();
     if (!on) this.clearAfterglow();
     this.crowd?.setMode(on ? 'live' : photo ? 'photo' : 'still');
   }
@@ -797,6 +807,7 @@ export class StreetWorld {
     this.camera.updateProjectionMatrix();
     this.mirror?.setSize((w * this.dpr) / 2, (h * this.dpr) / 2);
     for (const r of this.rooms.values()) r.resize(w / h);
+    this.lobbyBuilt?.resize(w / h);
     for (const p of this.points) {
       if (p.uniforms.uPix) p.uniforms.uPix.value = this.dpr;
       if (p.uniforms.uHeight) p.uniforms.uHeight.value = h * this.dpr;
@@ -969,11 +980,60 @@ export class StreetWorld {
   /** 세계의 사각형 → 화면 사각형(뒤에 있거나 너무 비스듬하면 null) */
   // ── 감상실 ───────────────────────────────────────────────
   get inRoom() {
-    return !!this.room;
+    return !!(this.room || this.lobby);
+  }
+  private roomCtx(): RoomCtx {
+    return { mats: this.roomMats, env: this.scene.environment, exit: (this.exitTex ??= exitSign()) };
+  }
+  private othersOf(id: VenueId, slug: string) {
+    return this.specs.filter((s) => s.venue === id && s.work.slug !== slug).map((s) => this.coverOf.get(s.work.slug)!).filter(Boolean);
+  }
+  private filmsOf(id: VenueId) {
+    return this.specs.filter((s) => s.venue === id).map((s) => ({ title: s.work.title, time: clock(s.work.runtime, false) }));
+  }
+  /** 로비로 들어선다: 고른 작품의 포스터를 걸고, 그리기를 로비로 바꾼다. 곧 들어갈 감상실은 이 틈에 짓고 셰이더를 준비한다 */
+  enterLobby(id: VenueId, slug: string, spot: SpotId) {
+    const venue = venueById(id)!;
+    const seat = (this.seatRoom = this.makeRoom(id, slug, spot));
+    if (seat) {
+      seat.resize(this.camera.aspect);
+      const r = this.renderer;
+      const prev = r.getRenderTarget();
+      r.setRenderTarget(this.composer.readBuffer);
+      void r.compileAsync(seat.scene, seat.camera).catch(() => {});
+      r.setRenderTarget(prev);
+    }
+    const hall = spotName(venue, 'seat');
+    const lobby = (this.lobbyBuilt ??= new Lobby(this.roomCtx(), {
+      office: lobbySign('매표소', 'BOX OFFICE', 1.5, 0.36),
+      snack: lobbySign('매점', 'SNACK BAR', 1.5, 0.36),
+      hall: lobbySign(hall, venue.en.toUpperCase(), 2, 0.4, true),
+      now: lobbySign('지금 상영', '', 1.1, 0.25, true),
+      board: filmBoard(hall, this.filmsOf(id)),
+    }));
+    lobby.show(this.coverOf.get(slug) ?? null, this.othersOf(id, slug));
+    lobby.setDaylight(localTime());
+    lobby.resize(this.camera.aspect);
+    this.room = null;
+    this.lobby = lobby;
+    this.renderPass.scene = lobby.scene;
+    this.renderPass.camera = lobby.camera;
+    return lobby;
   }
   /** 그 건물 안으로: 방을 짓거나 꺼내고, 그리기를 방 장면·카메라로 바꾼다 */
-  enterRoom(id: VenueId, slug: string) {
-    const key = id === 'gallery' ? `gallery:${slug}` : id;
+  enterRoom(id: VenueId, slug: string, spot: SpotId = 'seat') {
+    const room = this.makeRoom(id, slug, spot);
+    if (!room) return null;
+    this.lobby = null;
+    this.room = this.seatRoom = room;
+    room.setDaylight(localTime());
+    room.resize(this.camera.aspect);
+    this.renderPass.scene = room.scene;
+    this.renderPass.camera = room.camera;
+    return room;
+  }
+  private makeRoom(id: VenueId, slug: string, spot: SpotId) {
+    const key = id === 'gallery' ? `gallery:${slug}` : spot === 'seat' ? id : `${id}:${spot}`;
     let room = this.rooms.get(key);
     if (!room) {
       if (id === 'gallery') {
@@ -983,25 +1043,18 @@ export class StreetWorld {
             this.rooms.delete(k);
           }
       }
-      this.exitTex ??= exitSign();
-      const others = this.specs.filter((s) => s.venue === id && s.work.slug !== slug).map((s) => this.coverOf.get(s.work.slug)!).filter(Boolean);
       const built = buildRoom(id, {
-        mats: this.roomMats,
-        env: this.scene.environment,
-        exit: this.exitTex,
+        ...this.roomCtx(),
         label: this.district.posters.get(slug)?.label.material.map ?? null,
-        prints: others,
+        prints: this.othersOf(id, slug),
         neon: this.barNeon,
-      });
+        // 영사실에 처음 올라갈 때만 그린다
+        ...(spot === 'booth' ? { sign: boothSign(), sheet: showSheet(this.filmsOf(id)) } : {}),
+      }, spot);
       if (!built) return null;
       room = built;
       this.rooms.set(key, room);
     }
-    this.room = room;
-    room.setDaylight(localTime());
-    room.resize(this.camera.aspect);
-    this.renderPass.scene = room.scene;
-    this.renderPass.camera = room.camera;
     return room;
   }
   clearAfterglow() {
@@ -1009,7 +1062,9 @@ export class StreetWorld {
     this.afterglow = null;
   }
   leaveRoom(endedSlug?: string) {
-    this.room = null;
+    const lobby = this.lobby;
+    this.room = this.lobby = this.seatRoom = null;
+    lobby?.skip();
     // 방을 그리는 사이에 해의 위치가 바뀌었으면 첫 거리 프레임에서 그림자를 갱신한다.
     this.renderer.shadowMap.needsUpdate = true;
     this.renderPass.scene = this.scene;
@@ -1020,9 +1075,10 @@ export class StreetWorld {
     this.afterglow = memoryLamp(endedSlug, this.motion, this.scene, this.district, pool, start)
       ?? recitalAfterglow(endedSlug, this.motion, this.scene, this.district, pool, start);
   }
-  /** 방 스크린이 화면에서 차지하는 사각형(카메라가 스크린을 정면으로 볼 때 반듯한 직사각형) */
+  /** 앉은 자리에서 방 스크린이 화면에서 차지하는 사각형(정면이라 반듯한 직사각형). 걸어 들어오거나 층을 옮기는 중에도 그대로다 */
   roomRect(W: number, H: number) {
-    return this.room ? this.project(this.room.screen, W, H, this.room.camera) : null;
+    const r = this.seatRoom;
+    return r ? this.project(r.screen, W, H, r.seated()) : null;
   }
 
   project(q: Quad, W: number, H: number, cam: THREE.Camera = this.camera): ScreenRect | null {
@@ -1108,8 +1164,8 @@ export class StreetWorld {
       gl.deleteSync(this.frameFence);
       this.frameFence = null;
     }
-    this.renderer.toneMappingExposure = this.room ? 1.32 : this.streetExposure;
-    if (this.mirror && !this.room) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
+    this.renderer.toneMappingExposure = this.inRoom ? 1.32 : this.streetExposure;
+    if (this.mirror && !this.inRoom) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
     this.composer.render();
     if (gl) this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     return true;

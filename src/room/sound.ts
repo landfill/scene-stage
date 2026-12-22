@@ -34,6 +34,21 @@ export function wake(): Bus {
 }
 export const current = () => bus;
 
+let tone: BiquadFilterNode | null = null;
+/** 유리창 너머로 듣는 소리(극장 영사실): 작품 출력의 높은 소리를 조금 눌러 둔다. 처음 쓸 때만 출력 사이에 끼운다 */
+export function setBehindGlass(on: boolean) {
+  if (!bus || (!tone && !on)) return;
+  if (!tone) {
+    tone = bus.ctx.createBiquadFilter();
+    tone.type = 'highshelf';
+    tone.frequency.value = 2400;
+    tone.gain.value = 0;
+    bus.work.disconnect(bus.analyser);
+    bus.work.connect(tone).connect(bus.analyser);
+  }
+  tone.gain.setTargetAtTime(on ? -9 : 0, bus.ctx.currentTime, 0.25);
+}
+
 export function setMuted(muted: boolean) {
   if (!bus) return;
   bus.work.gain.setTargetAtTime(muted ? 0 : 1, bus.ctx.currentTime, 0.03);
