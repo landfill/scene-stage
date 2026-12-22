@@ -1,35 +1,137 @@
-// 건물 안의 다른 층(#46): 24번가 극장 1층 객석 ↔ 2층 영사실.
-// 작품은 멈추거나 다시 올리지 않고 방만 바뀐다. 주소에는 ?floor=2가 붙고, 뒤로 가기·Esc 한 번이면 건물 앞이다.
+// 24번가 극장 안(#46): 1층 로비 → 계단 → 2층 상영관, 그리고 상영관 ↔ 영사실.
+// 로비를 걷는 동안 작품이 준비되고, 언제든 자리로 바로 갈 수 있다. 움직임 줄이기에서는 로비 없이 바로 앉는다.
+// 영사실로 옮겨도 작품은 멈추거나 다시 올리지 않는다. 주소에는 ?room=booth가 붙고, 뒤로 가기·Esc 한 번이면 건물 앞이다.
 import { expect, test } from '@playwright/test';
 import * as THREE from 'three';
 import { BOOTH, filmRadii } from '../src/street/booth.ts';
-import { VENUES, floorName, readFloor, venueById } from '../src/street/layout.ts';
-import { Room, buildRoom } from '../src/street/rooms.ts';
+import { VENUES, readSpot, spotName, venueById } from '../src/street/layout.ts';
+import { LOBBY, LOBBY_SECONDS, Lobby, lobbyDistance, lobbyEye, lobbyFloor } from '../src/street/lobby.ts';
+import { Room, STRIDE, buildRoom } from '../src/street/rooms.ts';
 
 const street = (page) => page.locator('#street');
 const venue = (page) => page.locator('#venue');
-const floorButton = (page) => page.locator('#venue .v-floor');
+const spotButton = (page) => page.locator('#venue .v-side');
 
 /** 텍스처 없이 방만 짓는다(배치와 움직임 계산용) */
-function booth() {
+function plainMats() {
   const names = ['brick', 'concrete', 'corten', 'wood', 'steel', 'bronze', 'glass', 'lamp', 'ceiling', 'haze', 'pool', 'wash', 'down'];
-  const mats = Object.fromEntries(names.map((n) => [n, new THREE.MeshBasicMaterial()]));
-  return buildRoom('cinema', { mats, env: null, exit: new THREE.Texture() }, 2);
+  return Object.fromEntries(names.map((n) => [n, new THREE.MeshBasicMaterial()]));
+}
+function booth() {
+  return buildRoom('cinema', { mats: plainMats(), env: null, exit: new THREE.Texture() }, 'booth');
 }
 
-test('층 주소와 이름: 있는 층만 읽고, 나머지는 1층', { tag: '@unit' }, () => {
+test('자리 주소와 이름: 있는 방만 읽고, 나머지는 감상실', { tag: '@unit' }, () => {
   const cinema = venueById('cinema');
-  expect(readFloor(cinema, '?floor=2')).toBe(2);
-  expect(readFloor(cinema, '?q=low&floor=2')).toBe(2);
-  for (const q of ['', '?floor=', '?floor=1', '?floor=3', '?floor=-1', '?floor=x', '?floor=2.5']) expect(readFloor(cinema, q), q).toBe(1);
-  expect(readFloor(venueById('hall'), '?floor=2')).toBe(1);
-  expect(readFloor(null, '?floor=2')).toBe(1);
-  expect(floorName(cinema.floors[0])).toBe('2층 영사실');
-  expect(floorName({ level: -1, name: '클럽' })).toBe('지하 1층 클럽');
-  // 적어 둔 층은 모두 방이 있다
-  expect(VENUES.flatMap((v) => (v.floors ?? []).map((f) => `${v.id}:${f.level}`))).toEqual(['cinema:2']);
-  expect(booth().floor).toBe(2);
-  expect(buildRoom('hall', {}, 2)).toBeNull();
+  expect(readSpot(cinema, '?room=booth')).toBe('booth');
+  expect(readSpot(cinema, '?q=low&room=booth')).toBe('booth');
+  for (const q of ['', '?room=', '?room=seat', '?room=lobby', '?floor=2', '?room=Booth']) expect(readSpot(cinema, q), q).toBe('seat');
+  expect(readSpot(venueById('hall'), '?room=booth')).toBe('seat');
+  expect(readSpot(null, '?room=booth')).toBe('seat');
+  expect(spotName(cinema, 'seat')).toBe('2층 상영관');
+  expect(spotName(cinema, 'booth')).toBe('영사실');
+  expect(spotName(venueById('hall'), 'seat')).toBe('객석');
+  // 적어 둔 곁방은 모두 방이 있다
+  expect(VENUES.flatMap((v) => (v.sideRooms ?? []).map((r) => `${v.id}:${r.id}`))).toEqual(['cinema:booth']);
+  expect(booth().spot).toBe('booth');
+  expect(buildRoom('hall', {}, 'booth')).toBeNull();
+});
+
+test('로비에서 상영관까지 걷는 길: 벽·난간·판매대를 비켜 가고, 눈높이와 시선이 튀지 않는다', { tag: '@unit' }, () => {
+  const { first, second, back, end, front } = LOBBY;
+  const landing = first.from - LOBBY.steps * LOBBY.run;
+  const total = lobbyDistance(LOBBY_SECONDS);
+  let last = null;
+  let far = 0;
+  for (let t = 0; t <= LOBBY_SECONDS; t += 1 / 60) {
+    const s = lobbyDistance(t);
+    expect(s).toBeGreaterThanOrEqual(far);
+    far = s;
+    const { pos, yaw, pitch } = lobbyEye(s);
+    const at = `${t.toFixed(2)}초 (${pos.x.toFixed(2)}, ${pos.z.toFixed(2)})`;
+    // 로비에서는 판매대 사이 가운데, 첫 계단은 난간 안쪽, 계단참부터는 둘째 계단 난간 안쪽
+    if (pos.z > first.from) expect(Math.abs(pos.x), at).toBeLessThan(1.3);
+    else if (pos.z > landing - 0.3) expect(Math.abs(pos.x), at).toBeLessThan(first.half - 0.4);
+    else {
+      expect(pos.z, at).toBeGreaterThan(back + 0.6);
+      if (pos.x > second.from - 0.35) expect(pos.z, at).toBeLessThan(landing - 0.4);
+    }
+    expect(pos.z, at).toBeLessThan(front - 0.3);
+    expect(pos.x, at).toBeLessThan(end);
+    expect(Math.abs(pos.y - lobbyFloor(pos.x, pos.z) - 1.62), at).toBeLessThan(0.1);
+    expect(Math.abs(pitch), at).toBeLessThan(0.4);
+    if (last) {
+      expect(Math.abs(yaw - last.yaw) * 60, at).toBeLessThan(2.2); // rad/s
+      expect(pos.distanceTo(last.pos) * 60, at).toBeLessThan(3.8); // m/s
+    }
+    last = { pos, yaw };
+  }
+  // 1층에서 2층으로 3.4m 오르고, 상영관 문을 정면으로 본다
+  const start = lobbyEye(0).pos;
+  expect(lobbyFloor(start.x, start.z)).toBe(0);
+  expect(last.pos.y - 1.62).toBeCloseTo(LOBBY.rise * 2, 1);
+  expect(last.yaw).toBeCloseTo(-Math.PI / 2, 2);
+  expect(LOBBY_SECONDS).toBeGreaterThan(5.5);
+  expect(LOBBY_SECONDS).toBeLessThan(7.5);
+  expect(total).toBeGreaterThan(14);
+});
+
+test('로비 걷기: 걸은 만큼 발소리가 나고, 건너뛰면 그 자리에서 멈춘다', { tag: '@unit' }, async () => {
+  const art = Object.fromEntries(['office', 'snack', 'hall', 'now', 'board'].map((k) => [k, new THREE.Texture()]));
+  const lobby = new Lobby({ mats: plainMats(), env: null, exit: new THREE.Texture() }, art);
+  lobby.show(null, []);
+  lobby.resize(1.6);
+  let steps = 0;
+  let door = null;
+  let clock = 0;
+  lobby.onStep = () => steps++;
+  lobby.onDoor = () => (door = clock);
+  const run = (seconds) => {
+    for (let t = 0; t < seconds; t += 1 / 60, clock += 1 / 60) lobby.update(1 / 60);
+  };
+  let how = null;
+  void lobby.walk().then((h) => (how = h));
+  run(LOBBY_SECONDS + 0.1);
+  await null;
+  expect(how).toBe('end');
+  expect(steps).toBe(Math.floor(lobbyDistance(LOBBY_SECONDS) / STRIDE));
+  // 다 걷기 전에 문이 열리며 어두워지기 시작한다
+  expect(LOBBY_SECONDS - door).toBeGreaterThan(0.8);
+  expect(LOBBY_SECONDS - door).toBeLessThan(1.1);
+
+  void lobby.walk().then((h) => (how = h));
+  run(2);
+  const taken = steps;
+  lobby.skip();
+  await null;
+  expect(how).toBe('skip');
+  lobby.needsRender = false;
+  run(3);
+  expect(steps).toBe(taken);
+  expect(lobby.needsRender).toBe(false);
+  lobby.dispose();
+});
+
+test('방을 옮길 때의 발소리도 걸음을 따른다: 도착 연출이 바로 끝나면 이어지지 않는다', { tag: '@unit' }, async () => {
+  const room = booth();
+  await room.arrive(true);
+  let steps = 0;
+  room.onStep = () => steps++;
+  const tick = async (seconds) => {
+    for (let t = 0; t < seconds; t += 1 / 60) room.update(1 / 60);
+    await null;
+  };
+  void room.depart(false);
+  await tick(1.6);
+  expect(steps).toBeGreaterThan(1);
+  // 걷는 도중 움직임 줄이기를 켜면 도착은 바로 끝난다. 그 뒤로 새 발소리가 없다
+  steps = 0;
+  await room.arrive(true, { phase: 'playing', from: room });
+  await tick(3);
+  expect(steps).toBe(0);
+  void room.arrive(false, { phase: 'playing', from: room });
+  await tick(3);
+  expect(steps).toBeGreaterThan(2);
 });
 
 test('영사실: 어느 화면 비율에서도 스크린이 반듯한 직사각형으로 관람 창 안에 다 들어온다', { tag: '@unit' }, async () => {
@@ -144,15 +246,64 @@ async function enter(page, path) {
   await page.goto(path);
   await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
   await page.locator('#enter').click();
+  // 일반 모션이면 로비를 지난다: 여기서는 자리로 바로 간다
+  if (!(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))) await skipLobby(page);
   await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+}
+async function skipLobby(page) {
+  await expect(venue(page)).toHaveAttribute('data-walk', '1', { timeout: 60_000 });
+  // 아주 느린 기기에서는 누르기 전에 저절로 자리로 가기도 한다: 단추가 아직 있을 때만 누른다
+  await page.evaluate(() => document.querySelector('#venue[data-walk] .v-skip')?.click());
+  await expect(venue(page)).not.toHaveAttribute('data-walk', '1', { timeout: 30_000 });
 }
 const seconds = (s) => s.split(':').reduce((a, v) => a * 60 + Number(v), 0);
 const now = async (page) => seconds(await page.locator('#venue .v-now').textContent());
 
-test.describe('극장 층 이동', () => {
+test.describe('극장 안', () => {
   test.describe.configure({ timeout: 240_000 });
 
-  test('상영을 끊지 않고 영사실로 올라갔다 내려오고, 링크에 층이 담기며, Esc 한 번으로 건물 앞에 선다', async ({ page }) => {
+  test('상영작을 누르면 1층 로비에서 계단을 올라 2층 상영관에 앉고, 그동안 나가거나 자리로 바로 갈 수 있다', async ({ page, isMobile }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/works/1917?q=low&npc=0');
+    await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+    const title = page.locator('#venue .v-title');
+    const buttons = page.locator('#venue .v-bar button:visible');
+
+    // 걷는 도중 Esc로 나가면 건물 앞이다
+    await page.locator('#enter').click();
+    await expect(venue(page)).toHaveAttribute('data-walk', '1', { timeout: 60_000 });
+    await expect(title).toContainText('1층 로비');
+    await expect(buttons).toHaveText(['자리로 바로 가기', '나가기']);
+    await expect(page).toHaveURL(/\/works\/1917\/play/);
+    await page.keyboard.press('Escape');
+    await expect(street(page)).toHaveAttribute('data-mode', 'front');
+    await expect(venue(page)).toBeHidden();
+    await expect(page.locator('#curtain')).not.toHaveClass(/on/, { timeout: 15_000 });
+
+    // 다시 들어가 끝까지 걷는다: 2층 상영관에 앉아 상영이 시작된다
+    await page.locator('#enter').click();
+    await expect(venue(page)).toHaveAttribute('data-walk', '1', { timeout: 60_000 });
+    await expect(venue(page)).not.toHaveAttribute('data-phase', 'playing');
+    await expect(venue(page)).not.toHaveAttribute('data-walk', '1', { timeout: 90_000 });
+    await expect(title).toContainText('2층 상영관');
+    await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+    await expect(page.locator('#venue .v-skip')).toBeHidden();
+    await expect(spotButton(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(street(page)).toHaveAttribute('data-mode', 'front');
+
+    // 화면 아무 데나 누르거나 스페이스를 눌러도 자리로 바로 간다
+    await page.locator('#enter').click();
+    await expect(venue(page)).toHaveAttribute('data-walk', '1', { timeout: 60_000 });
+    if (isMobile) await page.touchscreen.tap(page.viewportSize().width / 2, page.viewportSize().height / 3);
+    else await page.keyboard.press('Space');
+    await expect(venue(page)).not.toHaveAttribute('data-walk', '1', { timeout: 20_000 });
+    await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test('상영을 끊지 않고 영사실로 올라갔다 내려오고, 링크에 방이 담기며, Esc 한 번으로 건물 앞에 선다', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => {
@@ -161,19 +312,19 @@ test.describe('극장 층 이동', () => {
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await enter(page, '/works/1917?q=low&npc=0');
-    await expect(floorButton(page)).toHaveAccessibleName('2층 영사실로 올라가기');
+    await expect(spotButton(page)).toHaveAccessibleName('영사실로 올라가기');
     await page.evaluate(() => (window.__film = document.querySelector('#venue .v-host').firstElementChild));
     const entries = await page.evaluate(() => history.length);
     const before = await now(page);
 
-    await floorButton(page).focus();
+    await spotButton(page).focus();
     await page.keyboard.press('Enter');
-    await expect(venue(page)).toHaveAttribute('data-floor', '2');
+    await expect(venue(page)).toHaveAttribute('data-spot', 'booth');
     await expect(venue(page)).not.toHaveAttribute('data-moving', '1');
-    await expect(page).toHaveURL(/\/works\/1917\/play\?.*floor=2$/);
-    await expect(page.locator('#venue .v-title')).toContainText('2층 영사실');
-    await expect(floorButton(page)).toHaveAccessibleName('1층 객석으로 내려가기');
-    await expect(floorButton(page)).toBeFocused();
+    await expect(page).toHaveURL(/\/works\/1917\/play\?.*room=booth$/);
+    await expect(page.locator('#venue .v-title')).toContainText('영사실');
+    await expect(spotButton(page)).toHaveAccessibleName('2층 상영관으로 내려가기');
+    await expect(spotButton(page)).toBeFocused();
     // 같은 작품이 멈추지 않고 이어진다
     expect(await page.evaluate(() => window.__film === document.querySelector('#venue .v-host').firstElementChild)).toBe(true);
     await expect(venue(page)).toHaveAttribute('data-phase', 'playing');
@@ -189,58 +340,59 @@ test.describe('극장 층 이동', () => {
     expect(frame.y + frame.height).toBeLessThan(bar.y);
 
     await page.locator('#venue .v-link').click();
-    expect(await page.evaluate(() => window.__copied.at(-1))).toMatch(/\/works\/1917\/play\?t=\d+&floor=2$/);
+    expect(await page.evaluate(() => window.__copied.at(-1))).toMatch(/\/works\/1917\/play\?t=\d+&room=booth$/);
 
     await page.keyboard.press('u');
-    await expect(venue(page)).not.toHaveAttribute('data-floor', '2');
-    await expect(page).toHaveURL(/\/works\/1917\/play\?(?!.*floor)/);
+    await expect(venue(page)).not.toHaveAttribute('data-spot', 'booth');
+    await expect(page).toHaveURL(/\/works\/1917\/play\?(?!.*room=)/);
     await expect(page.locator('#venue .v-title')).not.toContainText('영사실');
     await page.keyboard.press('u');
-    await expect(venue(page)).toHaveAttribute('data-floor', '2');
+    await expect(venue(page)).toHaveAttribute('data-spot', 'booth');
     await expect(venue(page)).not.toHaveAttribute('data-moving', '1');
 
     await page.keyboard.press('Escape');
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
-    await expect(page).toHaveURL(/\/works\/1917\?(?!.*floor)/);
+    await expect(page).toHaveURL(/\/works\/1917\?(?!.*room=)/);
     await expect(venue(page)).toBeHidden();
     expect(errors).toEqual([]);
   });
 
-  test('층 링크로 오면 입장 버튼이 그 층을 알리고 바로 영사실로 들어간다', async ({ page }) => {
+  test('영사실 링크로 오면 입장 버튼이 그 방을 알리고 바로 영사실로 들어간다', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/works/1917/play?floor=2&q=low&npc=0');
+    await page.goto('/works/1917/play?room=booth&q=low&npc=0');
     await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
-    await expect(page).toHaveURL(/\/works\/1917\?(?!.*floor)/);
-    await expect(page.locator('#enter')).toContainText('2층 영사실에서');
+    await expect(page).toHaveURL(/\/works\/1917\?(?!.*room=)/);
+    await expect(page.locator('#enter')).toContainText('영사실에서');
     await page.locator('#enter').click();
     await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
-    await expect(venue(page)).toHaveAttribute('data-floor', '2');
-    await expect(page).toHaveURL(/floor=2$/);
+    await expect(venue(page)).toHaveAttribute('data-spot', 'booth');
+    await expect(page).toHaveURL(/room=booth$/);
     await page.goBack();
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
-    // 링크의 층은 한 번만 쓴다
+    // 링크의 방은 한 번만 쓴다
     await expect(page.locator('#enter')).not.toContainText('영사실');
   });
 
-  test('계단을 오르는 중에 나가도 안전하고, 다시 들어가면 1층 객석에서 층 버튼이 그대로 듣는다', async ({ page }) => {
+  test('계단을 오르는 중에 나가도 안전하고, 다시 들어가면 상영관에서 영사실 버튼이 그대로 듣는다', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await enter(page, '/works/1917?q=low&npc=0');
-    await floorButton(page).click();
+    await spotButton(page).click();
     await expect(venue(page)).toHaveAttribute('data-moving', '1');
-    await expect(floorButton(page)).toBeDisabled();
+    await expect(spotButton(page)).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
-    await expect(page).toHaveURL(/\/works\/1917\?(?!.*floor)/);
+    await expect(page).toHaveURL(/\/works\/1917\?(?!.*room=)/);
     await page.waitForTimeout(1500);
     await expect(page.locator('#curtain')).not.toHaveClass(/on/);
 
     await page.locator('#enter').click();
+    await skipLobby(page);
     await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
-    await expect(venue(page)).not.toHaveAttribute('data-floor', '2');
+    await expect(venue(page)).not.toHaveAttribute('data-spot', 'booth');
     await expect(venue(page)).not.toHaveAttribute('data-moving', '1');
-    await floorButton(page).click();
-    await expect(venue(page)).toHaveAttribute('data-floor', '2', { timeout: 30_000 });
+    await spotButton(page).click();
+    await expect(venue(page)).toHaveAttribute('data-spot', 'booth', { timeout: 30_000 });
     await expect(venue(page)).not.toHaveAttribute('data-moving', '1', { timeout: 30_000 });
     expect(errors).toEqual([]);
   });
@@ -261,11 +413,11 @@ test.describe('극장 층 이동', () => {
       new MutationObserver(note).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
     });
     const before = await page.evaluate(() => window.__sizes.canvas);
-    for (const floor of ['2', null]) {
-      await floorButton(page).click();
+    for (const spot of ['booth', null]) {
+      await spotButton(page).click();
       await expect(venue(page)).toHaveAttribute('data-moving', '1');
-      if (floor) await expect(venue(page)).toHaveAttribute('data-floor', floor, { timeout: 60_000 });
-      else await expect(venue(page)).not.toHaveAttribute('data-floor', '2', { timeout: 60_000 });
+      if (spot) await expect(venue(page)).toHaveAttribute('data-spot', spot, { timeout: 60_000 });
+      else await expect(venue(page)).not.toHaveAttribute('data-spot', 'booth', { timeout: 60_000 });
       await expect(venue(page)).not.toHaveAttribute('data-moving', '1', { timeout: 60_000 });
     }
     const { frame, canvas } = await page.evaluate(() => window.__sizes);
@@ -276,11 +428,11 @@ test.describe('극장 층 이동', () => {
     expect(canvas).toBeLessThanOrEqual(before);
   });
 
-  test('다른 영화를 먼저 보고 와도 링크의 장면과 층이 함께 남아 있다', async ({ page }) => {
+  test('다른 영화를 먼저 보고 와도 링크의 장면과 방이 함께 남아 있다', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/works/1917/play?t=95&floor=2&q=low&npc=0');
+    await page.goto('/works/1917/play?t=95&room=booth&q=low&npc=0');
     await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
-    await expect(page.locator('#enter')).toContainText('1:35 장면부터 · 2층 영사실에서');
+    await expect(page.locator('#enter')).toContainText('1:35 장면부터 · 영사실에서');
     const pick = async (slug) => {
       await page.locator(`.poster[data-work="${slug}"]`).evaluate((b) => b.click());
       await expect(page).toHaveURL(new RegExp(`/works/${slug}\\?`));
@@ -290,30 +442,30 @@ test.describe('극장 층 이동', () => {
     await expect(page.locator('#enter')).not.toContainText('영사실');
     await page.locator('#enter').click();
     await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
-    await expect(venue(page)).not.toHaveAttribute('data-floor', '2');
+    await expect(venue(page)).not.toHaveAttribute('data-spot', 'booth');
     await page.keyboard.press('Escape');
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
 
     await pick('1917');
-    await expect(page.locator('#enter')).toContainText('1:35 장면부터 · 2층 영사실에서');
+    await expect(page.locator('#enter')).toContainText('1:35 장면부터 · 영사실에서');
     await page.locator('#enter').click();
     await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
-    await expect(venue(page)).toHaveAttribute('data-floor', '2');
+    await expect(venue(page)).toHaveAttribute('data-spot', 'booth');
     await expect(venue(page)).toHaveAttribute('data-from', 'link');
   });
 
-  test('다른 건물에는 층 버튼이 없고, 가장 좁은 휴대폰에서도 극장 조작 줄이 넘치지 않는다', async ({ page, isMobile }) => {
+  test('다른 건물에는 영사실 버튼이 없고, 가장 좁은 휴대폰에서도 극장 조작 줄이 넘치지 않는다', async ({ page, isMobile }) => {
     test.skip(!isMobile, '휴대폰 화면 배치');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await enter(page, '/works/parting-stone?q=low&npc=0&floor=2');
-    await expect(floorButton(page)).toHaveCount(0);
+    await enter(page, '/works/parting-stone?q=low&npc=0&room=booth');
+    await expect(spotButton(page)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
 
     await page.setViewportSize({ width: 320, height: 640 });
     await enter(page, '/works/love-affair?q=low&npc=0');
     for (let k = 0; k < 2; k++) {
-      const rows = await page.locator('#venue .v-bar > .v-icon, #venue .v-bar > .v-floor, #venue .v-bar > .v-exit').evaluateAll((els) => els.map((el) => {
+      const rows = await page.locator('#venue .v-bar > .v-icon, #venue .v-bar > .v-side, #venue .v-bar > .v-exit').evaluateAll((els) => els.map((el) => {
         const r = el.getBoundingClientRect();
         return { mid: Math.round(r.top + r.height / 2), left: r.left, right: r.right };
       }));
@@ -322,8 +474,8 @@ test.describe('극장 층 이동', () => {
       rows.slice(1).forEach((r, i) => expect(r.left).toBeGreaterThanOrEqual(rows[i].right - 0.5));
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       if (k) break;
-      await floorButton(page).click();
-      await expect(venue(page)).toHaveAttribute('data-floor', '2');
+      await spotButton(page).click();
+      await expect(venue(page)).toHaveAttribute('data-spot', 'booth');
       await expect(venue(page)).not.toHaveAttribute('data-moving', '1');
     }
   });

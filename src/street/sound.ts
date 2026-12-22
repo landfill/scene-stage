@@ -238,7 +238,7 @@ export class StreetSound {
   /** 감상실의 기다림. 88번가 피아노홀(피아노 독주회)은 객석의 낮은 웅성거림과 시작을 알리는 차임,
    *  12번가 재즈바는 손님들 웅성거림과 잔 소리 사이로 베이스 주자가 줄을 고른다, 극장은 영사기.
    *  돌려준 함수를 부르면 잦아들며 멈춘다. 소리 스위치(효과음 줄)를 따른다. */
-  roomWait(kind: 'hall' | 'bar' | 'cinema' | 'booth') {
+  roomWait(kind: 'hall' | 'bar' | 'cinema' | 'booth' | 'lobby') {
     const b = wake();
     const ctx = b.ctx;
     const out = ctx.createGain();
@@ -300,6 +300,14 @@ export class StreetSound {
         timer = window.setTimeout(chime, 9000);
       };
       chime();
+    } else if (kind === 'lobby') {
+      // 극장 로비: 넓은 곳에 낮게 깔린 말소리, 매점에서 가끔 잔 소리
+      const crowd = ctx.createGain();
+      crowd.gain.value = 0.42;
+      crowd.connect(out);
+      crowd.connect(room(0.13, 0.35, 0.3));
+      nodes.push(...this.murmur(ctx, crowd, 0.6));
+      for (let k = 0; k < 3; k++) this.clink(ctx, out, t0 + 0.8 + Math.random() * 3.4, 0.01);
     } else if (kind === 'bar') {
       const dly = room(0.09, 0.3, 0.25);
       const crowd = ctx.createGain();

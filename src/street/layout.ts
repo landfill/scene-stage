@@ -15,9 +15,10 @@ export interface Slot {
   ly?: number;
 }
 
-/** 건물 안에서 계단으로 오르내리는 층. 문을 열면 나오는 1층 감상실은 적지 않는다(지하는 음수) */
-export interface Floor {
-  level: number;
+/** 건물 안에서 머무는 자리: seat는 작품을 보는 감상실, 그 밖은 감상실에서 오갈 수 있는 방 */
+export type SpotId = 'seat' | 'booth';
+export interface SideRoom {
+  id: Exclude<SpotId, 'seat'>;
   name: string;
 }
 export interface Venue {
@@ -49,8 +50,10 @@ export interface Venue {
   doorInset: number;
   /** 작품 대신 들어가서 하는 게임(52번가 카드룸) */
   game?: 'holdem';
-  /** 감상실 말고도 들어가 볼 수 있는 층(#46). 방은 rooms.ts의 buildRoom이 층마다 짓는다 */
-  floors?: Floor[];
+  /** 감상실이 위층에 있는 건물(#46): 문을 지나 1층 로비에서 계단으로 올라간다(lobby.ts) */
+  upstairs?: { level: number; name: string };
+  /** 감상하다가 오갈 수 있는 곁방(#46). 방은 rooms.ts의 buildRoom이 자리마다 짓는다 */
+  sideRooms?: SideRoom[];
 }
 
 export const EYE = 1.62;
@@ -194,7 +197,8 @@ export const VENUES: Venue[] = [
     label: { y: 1.2, w: 1.1, h: 0.73 },
     stand: 6.4,
     doorInset: -0.3,
-    floors: [{ level: 2, name: '영사실' }],
+    upstairs: { level: 2, name: '상영관' },
+    sideRooms: [{ id: 'booth', name: '영사실' }],
   },
   {
     // 사무동 1층 유리 진열창 안쪽(유리에서 0.4m 안)에 전시벽을 세우고 작품을 건다. 바닥은 테라스 높이(0.45m)
@@ -296,13 +300,14 @@ export const placeUrl = (v: Venue | null, work?: string | null, inside = false) 
   const base = work ? `/works/${work}` : v ? `/${v.path}` : '/';
   return inside && base !== '/' ? base + '/play' : base;
 };
-/** 감상 주소 뒤에 붙는 층(?floor=2). 그 건물에 없는 층이면 1(감상실) */
-export const readFloor = (v: Venue | null, search: string) => {
-  const n = Number(new URLSearchParams(search).get('floor'));
-  return v?.floors?.some((f) => f.level === n) ? n : 1;
+/** 감상 주소 뒤에 붙는 곁방(?room=booth). 그 건물에 없는 방이면 감상실 */
+export const readSpot = (v: Venue | null, search: string): SpotId => {
+  const id = new URLSearchParams(search).get('room');
+  return v?.sideRooms?.find((r) => r.id === id)?.id ?? 'seat';
 };
-/** '2층 영사실', '지하 1층 클럽' */
-export const floorName = (f: Floor) => `${f.level < 0 ? `지하 ${-f.level}` : f.level}층 ${f.name}`;
+/** 자리의 이름: '2층 상영관', '영사실' */
+export const spotName = (v: Venue, spot: SpotId) =>
+  v.sideRooms?.find((r) => r.id === spot)?.name ?? (v.upstairs ? `${v.upstairs.level}층 ${v.upstairs.name}` : '객석');
 export interface Place {
   /** 건물 주소로 왔을 때의 건물(작품 주소면 작품의 건물을 부르는 쪽이 찾는다) */
   venue: Venue | null;

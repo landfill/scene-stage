@@ -1366,6 +1366,69 @@ export function boothSign() {
   }
   return texOf(c);
 }
+/** 극장 로비의 불 켜진 간판: 한글 이름과 옆의 영문(없으면 가운데에 이름만) */
+export function lobbySign(name: string, en: string, w: number, h: number, dark = false) {
+  const H = 144,
+    W = Math.round((H * w) / h),
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, dark ? '#7a1622' : '#fff0cf');
+  gr.addColorStop(1, dark ? '#560d17' : '#f3d79c');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = dark ? '#e9b765' : '#8a2f22';
+  g.lineWidth = 4;
+  g.strokeRect(10, 10, W - 20, H - 20);
+  g.fillStyle = dark ? '#ffe6b4' : '#3a1a12';
+  g.textBaseline = 'middle';
+  g.font = `700 74px ${SERIF}`;
+  if (!en) {
+    g.textAlign = 'center';
+    g.fillText(name, W / 2, H / 2 + 4);
+    return texOf(c);
+  }
+  g.textAlign = 'left';
+  g.fillText(name, 38, H / 2 + 4);
+  g.font = `600 44px ${CAPS}`;
+  spaced(g, en, W - 38, H / 2 + 4, 5, 'right');
+  return texOf(c);
+}
+/** 매표소 위 글판: 검은 홈판에 흰 글자를 끼운 상영 안내. 상영관 이름과 상영작마다 상영 시간 */
+export function filmBoard(hall: string, films: { title: string; time: string }[]) {
+  const W = 900,
+    H = 540,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#17120f';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,235,200,0.05)';
+  for (let y = 0; y < H; y += 18) g.fillRect(0, y, W, 2);
+  g.textBaseline = 'middle';
+  g.fillStyle = '#ffcf8c';
+  g.font = `700 54px ${SERIF}`;
+  g.textAlign = 'left';
+  g.fillText('오늘의 상영', 48, 74);
+  g.textAlign = 'right';
+  g.font = `400 38px ${SERIF}`;
+  g.fillText(hall, W - 48, 76);
+  g.fillStyle = '#b5522f';
+  g.fillRect(48, 122, W - 96, 5);
+  const rows = Math.max(4, films.length);
+  const step = (H - 170) / rows;
+  films.forEach((f, i) => {
+    const y = 146 + step * (i + 0.5);
+    const size = Math.min(50, step * 0.56);
+    g.fillStyle = '#f6ecd8';
+    g.textAlign = 'left';
+    g.font = `400 ${size}px ${SERIF}`;
+    g.fillText(f.title, 48, y, W - 270);
+    g.textAlign = 'right';
+    g.font = `600 ${size}px ${CAPS}`;
+    g.fillText(f.time, W - 48, y);
+  });
+  return texOf(c);
+}
 /** 영사실 벽의 상영표: 극장에 걸린 작품과 상영 시간(작품이 늘면 줄도 는다) */
 export function showSheet(films: { title: string; time: string }[]) {
   const W = 440,
