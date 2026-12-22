@@ -172,6 +172,25 @@ export class Room {
     this.camera.position.copy(this.seat);
     this.camera.rotation.set(0, 0, 0, 'YXZ');
   }
+  private still = new THREE.PerspectiveCamera();
+  /**
+   * 자리에 앉아 정면을 보는 카메라. 작품 화면은 걷는 중에도 이 카메라가 보는 스크린 자리에 둔다:
+   * 뒤돌아 걷는 카메라로 재면 스크린이 화면의 수십 배로 늘어, 작품이 그 크기로 그리기 버퍼를 다시 잡는다
+   */
+  seated() {
+    const cam = this.still;
+    cam.position.copy(this.seat);
+    cam.projectionMatrix.copy(this.camera.projectionMatrix);
+    cam.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
+    cam.updateMatrixWorld();
+    return cam;
+  }
+  /** 움직임 줄이기가 상영 도중 바뀌면 바로 따른다: 켜면 릴이 그 자리에서 서고, 끄면 다시 돈다 */
+  setMotion(on: boolean) {
+    this.calm = !on;
+    if (this.calm) this.reelK = 0;
+    this.needsRender = true;
+  }
 
   /** 문에서 자리까지 걸어간다. live는 상영 중에 다른 층에서 옮겨 온 것: 조명과 스크린 빛이 이미 상영 중의 모습이다 */
   arrive(reduced: boolean, live?: { phase: string; from: Room }) {

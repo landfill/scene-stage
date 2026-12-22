@@ -1375,8 +1375,9 @@ function enter() {
   sound.wake();
   sound.door();
   world.ghost?.suspend();
+  // 링크의 층은 장면 시각(sceneLink)과 함께 그 작품에 처음 들어갈 때 쓴다. 다른 작품을 먼저 보고 와도 둘 다 남아 있다
   floor = w && floorLink?.slug === w.slug ? floorLink.level : 1;
-  floorLink = null;
+  if (w && floorLink?.slug === w.slug) floorLink = null;
   setMode('venue');
   pushPlay({ street: 'venue' }, frontUrl(v, w, true, floor));
   // 문이 열리고 한 걸음 들어선다. 감상실은 제스처 안에서 바로 연다(작품 소리·녹음 재생 잠금 해제)
@@ -1456,6 +1457,7 @@ function switchVenueWork(next: Work) {
   const stage = new Promise<void>((ok) => (staged = ok));
   const start = startFor(next);
   if (sceneLink?.slug === next.slug) sceneLink = null;
+  if (floorLink?.slug === next.slug) floorLink = null; // 이미 앉은 층에서 이어 본다
   room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true, start, floor });
   if (!r) return;
   void (async () => {
@@ -1511,7 +1513,7 @@ async function changeFloor() {
   const r = next ?? from;
   r.resize(innerWidth / innerHeight);
   roomStill = false;
-  const arrived = r.arrive(calm, { phase: room.state, from });
+  const arrived = r.arrive(reduced(), { phase: room.state, from });
   roomFrame(performance.now(), 0);
   requestAnimationFrame(() => !gone() && curtain.classList.remove('on'));
   await arrived;

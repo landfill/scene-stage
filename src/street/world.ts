@@ -766,6 +766,7 @@ export class StreetWorld {
   /** 흔들림(나무·별·사람). photo: 기준 화면처럼 걷던 사람도 그 자세로 멈춘다 */
   setMotion(on: boolean, photo = false) {
     this.motion = on;
+    this.room?.setMotion(on);
     if (!on) this.clearAfterglow();
     this.crowd?.setMode(on ? 'live' : photo ? 'photo' : 'still');
   }
@@ -1024,9 +1025,9 @@ export class StreetWorld {
     this.afterglow = memoryLamp(endedSlug, this.motion, this.scene, this.district, pool, start)
       ?? recitalAfterglow(endedSlug, this.motion, this.scene, this.district, pool, start);
   }
-  /** 방 스크린이 화면에서 차지하는 사각형(카메라가 스크린을 정면으로 볼 때 반듯한 직사각형) */
+  /** 앉은 자리에서 방 스크린이 화면에서 차지하는 사각형(정면이라 반듯한 직사각형). 걸어 들어오거나 층을 옮기는 중에도 그대로다 */
   roomRect(W: number, H: number) {
-    return this.room ? this.project(this.room.screen, W, H, this.room.camera) : null;
+    return this.room ? this.project(this.room.screen, W, H, this.room.seated()) : null;
   }
 
   project(q: Quad, W: number, H: number, cam: THREE.Camera = this.camera): ScreenRect | null {

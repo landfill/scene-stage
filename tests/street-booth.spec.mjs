@@ -112,6 +112,23 @@ test('영사기 릴: 필름은 상영한 만큼 옮겨 감기고, 상영할 때�
   expect(films[0]).toBeCloseTo(filmRadii(0.7).supply, 6);
   expect(films[1]).toBeCloseTo(filmRadii(0.7).takeup, 6);
 
+  // 상영 도중 움직임 줄이기를 켜면 그 자리에서 서고, 감긴 양은 계속 바뀐다. 다시 끄면 돈다
+  const switched = booth();
+  void switched.arrive(false, { phase: 'playing', from });
+  run(switched, 3);
+  switched.setMotion(false);
+  const held = spin(switched);
+  const wound = () => switched.scene.children.filter((o) => o.isGroup).map((o) => o.children[1].scale.y);
+  const thick = wound();
+  switched.setProgress(0.4);
+  run(switched, 1);
+  expect(spin(switched)).toEqual(held);
+  expect(wound()[0]).toBeLessThan(thick[0]);
+  expect(wound()[1]).toBeGreaterThan(thick[1]);
+  switched.setMotion(true);
+  run(switched, 1);
+  expect(spin(switched)[0]).toBeGreaterThan(held[0]);
+
   // 움직임 줄이기: 돌지는 않고 감긴 양만 바뀐다
   const calm = booth();
   await calm.arrive(true, { phase: 'playing', from });
@@ -226,6 +243,63 @@ test.describe('극장 층 이동', () => {
     await expect(venue(page)).toHaveAttribute('data-floor', '2', { timeout: 30_000 });
     await expect(venue(page)).not.toHaveAttribute('data-moving', '1', { timeout: 30_000 });
     expect(errors).toEqual([]);
+  });
+
+  test('일반 모션으로 오르내려도 작품 화면은 두 자리의 크기로만 바뀐다(뒤돌아 걷는 카메라를 따라 커지지 않는다)', async ({ page }) => {
+    await enter(page, '/works/love-affair?q=low&npc=0');
+    // 놓인 크기를 하나도 빠뜨리지 않고 적는다
+    await page.evaluate(() => {
+      const frame = document.querySelector('#venue .v-frame');
+      const canvas = frame.querySelector('.v-host canvas');
+      const log = (window.__sizes = { frame: [], canvas: 0 });
+      const note = () => {
+        log.frame.push(`${frame.style.width} ${frame.style.height}`);
+        log.canvas = Math.max(log.canvas, canvas.width, canvas.height);
+      };
+      note();
+      new MutationObserver(note).observe(frame, { attributes: true, attributeFilter: ['style'] });
+      new MutationObserver(note).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+    });
+    const before = await page.evaluate(() => window.__sizes.canvas);
+    for (const floor of ['2', null]) {
+      await floorButton(page).click();
+      await expect(venue(page)).toHaveAttribute('data-moving', '1');
+      if (floor) await expect(venue(page)).toHaveAttribute('data-floor', floor, { timeout: 60_000 });
+      else await expect(venue(page)).not.toHaveAttribute('data-floor', '2', { timeout: 60_000 });
+      await expect(venue(page)).not.toHaveAttribute('data-moving', '1', { timeout: 60_000 });
+    }
+    const { frame, canvas } = await page.evaluate(() => window.__sizes);
+    // 왼쪽·위를 고치는 사이의 중간 기록까지 너비·높이는 두 방의 것뿐이다
+    const [widths, heights] = [0, 1].map((i) => new Set(frame.map((s) => s.split(' ')[i])));
+    expect(widths.size, [...widths].join(', ')).toBe(2);
+    expect(heights.size, [...heights].join(', ')).toBe(2);
+    expect(canvas).toBeLessThanOrEqual(before);
+  });
+
+  test('다른 영화를 먼저 보고 와도 링크의 장면과 층이 함께 남아 있다', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/works/1917/play?t=95&floor=2&q=low&npc=0');
+    await expect(street(page)).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+    await expect(page.locator('#enter')).toContainText('1:35 장면부터 · 2층 영사실에서');
+    const pick = async (slug) => {
+      await page.locator(`.poster[data-work="${slug}"]`).evaluate((b) => b.click());
+      await expect(page).toHaveURL(new RegExp(`/works/${slug}\\?`));
+      await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 30_000 });
+    };
+    await pick('love-affair');
+    await expect(page.locator('#enter')).not.toContainText('영사실');
+    await page.locator('#enter').click();
+    await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+    await expect(venue(page)).not.toHaveAttribute('data-floor', '2');
+    await page.keyboard.press('Escape');
+    await expect(street(page)).toHaveAttribute('data-mode', 'front');
+
+    await pick('1917');
+    await expect(page.locator('#enter')).toContainText('1:35 장면부터 · 2층 영사실에서');
+    await page.locator('#enter').click();
+    await expect(venue(page)).toHaveAttribute('data-phase', 'playing', { timeout: 120_000 });
+    await expect(venue(page)).toHaveAttribute('data-floor', '2');
+    await expect(venue(page)).toHaveAttribute('data-from', 'link');
   });
 
   test('다른 건물에는 층 버튼이 없고, 가장 좁은 휴대폰에서도 극장 조작 줄이 넘치지 않는다', async ({ page, isMobile }) => {
