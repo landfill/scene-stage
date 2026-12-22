@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import type { Work } from '../catalog';
+import { clock, type Work } from '../catalog';
 import { softwareRenderer } from '../player/stage-frames';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
@@ -27,7 +27,7 @@ import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
 import { buildHalos, buildHills, buildMotes, buildNature, buildSky } from './nature';
 import { hallPoster } from './hall-posters';
-import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
+import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, boothSign, showSheet, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
 import { SCULPTURE, SIGN, SIGNS, VENUES, WALK, assignVenueWorks, directoryEntries, newest, onFacade, route, signFront, signNormal, standWorks, walkable, type Slot, type VenueId } from './layout';
@@ -972,8 +972,8 @@ export class StreetWorld {
     return !!this.room;
   }
   /** 그 건물 안으로: 방을 짓거나 꺼내고, 그리기를 방 장면·카메라로 바꾼다 */
-  enterRoom(id: VenueId, slug: string) {
-    const key = id === 'gallery' ? `gallery:${slug}` : id;
+  enterRoom(id: VenueId, slug: string, floor = 1) {
+    const key = id === 'gallery' ? `gallery:${slug}` : floor === 1 ? id : `${id}:${floor}`;
     let room = this.rooms.get(key);
     if (!room) {
       if (id === 'gallery') {
@@ -992,7 +992,11 @@ export class StreetWorld {
         label: this.district.posters.get(slug)?.label.material.map ?? null,
         prints: others,
         neon: this.barNeon,
-      });
+        // 영사실에 처음 올라갈 때만 그린다
+        ...(id === 'cinema' && floor === 2
+          ? { sign: boothSign(), sheet: showSheet(this.specs.filter((s) => s.venue === id).map((s) => ({ title: s.work.title, time: clock(s.work.runtime, false) }))) }
+          : {}),
+      }, floor);
       if (!built) return null;
       room = built;
       this.rooms.set(key, room);

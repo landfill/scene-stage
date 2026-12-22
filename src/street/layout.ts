@@ -15,6 +15,11 @@ export interface Slot {
   ly?: number;
 }
 
+/** 건물 안에서 계단으로 오르내리는 층. 문을 열면 나오는 1층 감상실은 적지 않는다(지하는 음수) */
+export interface Floor {
+  level: number;
+  name: string;
+}
 export interface Venue {
   id: VenueId;
   /** 건물 앞 주소(/piano-hall). 간판 이름이 바뀌어도 그대로 둔다 */
@@ -44,6 +49,8 @@ export interface Venue {
   doorInset: number;
   /** 작품 대신 들어가서 하는 게임(52번가 카드룸) */
   game?: 'holdem';
+  /** 감상실 말고도 들어가 볼 수 있는 층(#46). 방은 rooms.ts의 buildRoom이 층마다 짓는다 */
+  floors?: Floor[];
 }
 
 export const EYE = 1.62;
@@ -187,6 +194,7 @@ export const VENUES: Venue[] = [
     label: { y: 1.2, w: 1.1, h: 0.73 },
     stand: 6.4,
     doorInset: -0.3,
+    floors: [{ level: 2, name: '영사실' }],
   },
   {
     // 사무동 1층 유리 진열창 안쪽(유리에서 0.4m 안)에 전시벽을 세우고 작품을 건다. 바닥은 테라스 높이(0.45m)
@@ -288,6 +296,13 @@ export const placeUrl = (v: Venue | null, work?: string | null, inside = false) 
   const base = work ? `/works/${work}` : v ? `/${v.path}` : '/';
   return inside && base !== '/' ? base + '/play' : base;
 };
+/** 감상 주소 뒤에 붙는 층(?floor=2). 그 건물에 없는 층이면 1(감상실) */
+export const readFloor = (v: Venue | null, search: string) => {
+  const n = Number(new URLSearchParams(search).get('floor'));
+  return v?.floors?.some((f) => f.level === n) ? n : 1;
+};
+/** '2층 영사실', '지하 1층 클럽' */
+export const floorName = (f: Floor) => `${f.level < 0 ? `지하 ${-f.level}` : f.level}층 ${f.name}`;
 export interface Place {
   /** 건물 주소로 왔을 때의 건물(작품 주소면 작품의 건물을 부르는 쪽이 찾는다) */
   venue: Venue | null;

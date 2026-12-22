@@ -1333,6 +1333,72 @@ export function exitSign() {
   return texOf(c);
 }
 
+/** 24번가 극장 영사실 벽의 법랑 표지: 바깥 위층 창으로도 보이는 PROJECTION */
+export function boothSign() {
+  const W = 672,
+    H = 144,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#ded4bd';
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#7c2f22';
+  g.lineWidth = 5;
+  g.strokeRect(11, 11, W - 22, H - 22);
+  g.fillStyle = '#2b241d';
+  g.textBaseline = 'middle';
+  g.font = `700 60px ${SERIF}`;
+  g.fillText('영사실', 44, H / 2 + 3);
+  g.font = `600 46px ${CAPS}`;
+  spaced(g, 'PROJECTION', W - 44, H / 2 + 3, 7, 'right');
+  // 모서리 나사와 이가 빠진 자리
+  for (const [x, y] of [[24, 24], [W - 24, 24], [24, H - 24], [W - 24, H - 24]]) {
+    g.fillStyle = '#6d6252';
+    g.beginPath();
+    g.arc(x, y, 5, 0, Math.PI * 2);
+    g.fill();
+  }
+  const r = rng(24);
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = 'rgba(70,40,24,0.5)';
+    g.beginPath();
+    g.ellipse(r() < 0.5 ? r() * 40 : W - r() * 40, r() * H, 2 + r() * 5, 1 + r() * 4, r() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  return texOf(c);
+}
+/** 영사실 벽의 상영표: 극장에 걸린 작품과 상영 시간(작품이 늘면 줄도 는다) */
+export function showSheet(films: { title: string; time: string }[]) {
+  const W = 440,
+    H = 600,
+    c = canvas(W, H),
+    g = c.getContext('2d')!;
+  g.fillStyle = '#e9e0c9';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#8a2f22';
+  g.font = `700 44px ${SERIF}`;
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  g.fillText('오늘의 상영', W / 2, 66);
+  g.fillRect(36, 108, W - 72, 4);
+  const rows = Math.max(6, films.length);
+  const step = (H - 170) / rows;
+  for (let i = 0; i < rows; i++) {
+    const y = 122 + step * (i + 0.5);
+    g.fillStyle = 'rgba(60,40,24,0.28)';
+    g.fillRect(36, y + step / 2, W - 72, 1.5);
+    const f = films[i];
+    if (!f) continue;
+    g.fillStyle = '#2b241d';
+    g.textAlign = 'left';
+    g.font = `400 ${Math.min(34, step * 0.5)}px ${SERIF}`;
+    g.fillText(f.title, 40, y, W - 170);
+    g.textAlign = 'right';
+    g.font = `600 ${Math.min(34, step * 0.5)}px ${CAPS}`;
+    g.fillText(f.time, W - 40, y);
+  }
+  return texOf(c);
+}
+
 // ── 재즈바 Twelve Bar ─────────────────────────────────────
 /** 네온관 하나를 그린다: 넓게 번지는 빛, 관의 색, 하얀 심 */
 function neonTube(g: CanvasRenderingContext2D, H: number, color: string, draw: () => void, k = 1) {

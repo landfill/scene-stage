@@ -7,14 +7,14 @@ import { clock, escape as e, runtimeText, works as catalogWorks, type Work } fro
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { gacha } from './gacha';
-import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, SHORTS_POSTERS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, ro, route, signFront, signNormal, sightBlocked, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
+import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, SHORTS_POSTERS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, floorName, newest, onFacade, overviewPose, placeUrl, reach, readFloor, readPlace, ro, route, signFront, signNormal, sightBlocked, slide, standWorks, venueById, venueOf, walkable, yawToward, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap } from './labels';
 import { ScenePicker } from './scene-picker';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
 import { parseSceneTime, resumeAt, sceneStart } from '../player/resume';
 import { HOLDEM } from '../games/holdem/meta';
 import { StreetSound } from './sound';
-import { wake } from '../room/sound';
+import { setBehindGlass, wake } from '../room/sound';
 import { lastStamp, watchedMap, watchedText } from '../room/rental';
 import { CORNER, ghostSeen } from './ghost';
 import { loading } from './loading';
@@ -228,9 +228,12 @@ const room = new VenueRoom($('#venue'), {
     roomStill = false;
     world?.room?.setPhase(p);
     if (p === 'error') stopRoomHush(enterToken);
+    syncFloorSound();
   },
   onNext: (w) => switchVenueWork(w),
   onStamped: (w) => syncWatchedWork(w.slug),
+  onFloor: () => void changeFloor(),
+  onMute: () => syncFloorSound(),
 });
 
 function syncWatchedDom() {
@@ -294,6 +297,8 @@ let at: Venue | null = null; // 지금 서 있는 건물 앞
 let chosen: Work | null = null; // 고른 포스터
 /** 장면 시각 링크(/works/{slug}/play?t=95)로 들어왔을 때: 그 작품에 처음 들어갈 때 이 시각부터 튼다(#123) */
 let sceneLink: { slug: string; t: number } | null = null;
+/** 층 링크(/works/{slug}/play?floor=2)로 들어왔을 때: 그 작품에 처음 들어갈 때 그 층으로 바로 간다(#46) */
+let floorLink: { slug: string; level: number } | null = null;
 // 들머리 안내판과 뽑기 기계 사이로 광장을 본다. 좁은 화면은 한 걸음 뒤에서 둘을 담는다.
 const startPose = () => {
   const aspect = innerWidth / innerHeight;
@@ -340,6 +345,8 @@ async function boot() {
   // 링크가 적어 둔 이어 보기 자리보다 앞선다: 값을 읽을 수 없어도 링크로 들어온 것이니 처음부터 튼다
   const linkT = new URLSearchParams(location.search).get('t');
   if (named && linkT !== null) sceneLink = { slug: named.slug, t: parseSceneTime(linkT) };
+  const level = readFloor(v, location.search);
+  if (named && place.inside && level !== 1) floorLink = { slug: named.slug, level };
   // 감상 주소(…/play)로 들어오면 건물 앞에 선다: 작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있다.
   // 옛 주소(/street?at=&work=)나 남은 쿼리는 지금 주소로 고쳐 쓴다
   const here = atCabinet ? cabinetUrl(cabinetVenue) : placeUrl(v, named?.slug) + options();
@@ -565,6 +572,7 @@ function roomFrame(now: number, dt: number) {
   if (now - roomSampleAt > 200) {
     roomSampleAt = now;
     r.setScreen(room.sample(), room.level());
+    r.setProgress(room.progress);
   }
   const busy = r.update(dt);
   // 마지막 조명과 막까지 그린 뒤에는 다시 재생하거나 화면 크기를 바꿀 때까지 그대로 둔다.
@@ -1020,7 +1028,10 @@ function options() {
   for (const k of OPTIONS) if (now.has(k)) keep.set(k, now.get(k)!);
   return keep.size ? '?' + keep : '';
 }
-const frontUrl = (v: Venue, w: Work | null, inside = false) => placeUrl(v, w?.slug, inside) + options();
+const frontUrl = (v: Venue, w: Work | null, inside = false, level = 1) => {
+  const q = options();
+  return placeUrl(v, w?.slug, inside) + q + (inside && level !== 1 ? `${q ? '&' : '?'}floor=${level}` : '');
+};
 const cabinetUrl = (id: VenueId, play = false) => {
   const q = new URLSearchParams(options().slice(1));
   if (id !== 'bar') q.set('at', id);
@@ -1118,15 +1129,13 @@ function startFor(w: Work): StartAt | undefined {
   const t = resumeAt(w.slug);
   return t === null ? undefined : { t, from: 'resume' };
 }
-/** 입장 버튼 끝에 붙일 시작 시각: '3:12부터 이어서', '1:35 장면부터'. 처음부터면 빈 글 */
+/** 입장 버튼 끝에 붙일 시작 시각: '3:12부터 이어서', '1:35 장면부터'. 처음부터면 빈 글. 층 링크로 왔으면 그 층도 적는다 */
 function doorFrom(w: Work) {
   const s = startFor(w);
-  if (!s) return '';
-  if (s.from === 'link') {
-    const t = sceneStart(s.t, w.runtime);
-    return t > 0 ? `${clock(t, false)} 장면부터` : '';
-  }
-  return `${clock(s.t, false)}부터 이어서`;
+  const t = s?.from === 'link' ? sceneStart(s.t, w.runtime) : 0;
+  const when = !s ? '' : s.from === 'link' ? (t > 0 ? `${clock(t, false)} 장면부터` : '') : `${clock(s.t, false)}부터 이어서`;
+  const up = floorLink?.slug === w.slug ? at?.floors?.find((f) => f.level === floorLink!.level) : undefined;
+  return [when, up && `${floorName(up)}에서`].filter(Boolean).join(' · ');
 }
 /** 입장 버튼의 글: 고른 작품과 그 작품을 어디서부터 트는지 */
 function syncDoor() {
@@ -1366,8 +1375,10 @@ function enter() {
   sound.wake();
   sound.door();
   world.ghost?.suspend();
+  floor = w && floorLink?.slug === w.slug ? floorLink.level : 1;
+  floorLink = null;
   setMode('venue');
-  pushPlay({ street: 'venue' }, frontUrl(v, w, true));
+  pushPlay({ street: 'venue' }, frontUrl(v, w, true, floor));
   // 문이 열리고 한 걸음 들어선다. 감상실은 제스처 안에서 바로 연다(작품 소리·녹음 재생 잠금 해제)
   world.setDoorOpen(v.id);
   const d = world.doorInfo(v.id);
@@ -1395,7 +1406,7 @@ function enter() {
   const start = w ? startFor(w) : undefined;
   if (w && sceneLink?.slug === w.slug) sceneLink = null;
   if (v.game) room.openGame(v);
-  else if (w) room.open(w, v, { stage: three ? stage : undefined, nextWork: nextWorkOf(v, w), start });
+  else if (w) room.open(w, v, { stage: three ? stage : undefined, nextWork: nextWorkOf(v, w), start, floor });
   root.classList.add('inside');
   curtain.classList.add('on');
   setTimeout(async () => {
@@ -1406,7 +1417,7 @@ function enter() {
       stop();
       return;
     }
-    const r = world.enterRoom(v.id, w.slug);
+    const r = world.enterRoom(v.id, w.slug, floor);
     if (!r) return staged();
     if (!document.hidden) startRendering();
     root.dataset.render = 'room';
@@ -1438,14 +1449,14 @@ function switchVenueWork(next: Work) {
   stopRoomHush();
   venueSwitched = true;
   select(next, false);
-  history.replaceState(history.state, '', frontUrl(v, next, true));
+  history.replaceState(history.state, '', frontUrl(v, next, true, floor));
   streetPageChanged();
   const r = world.room;
   let staged: () => void = () => {};
   const stage = new Promise<void>((ok) => (staged = ok));
   const start = startFor(next);
   if (sceneLink?.slug === next.slug) sceneLink = null;
-  room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true, start });
+  room.open(next, v, { stage: r ? stage : undefined, nextWork: nextWorkOf(v, next), switching: true, start, floor });
   if (!r) return;
   void (async () => {
     if (!room.failed && (v.id === 'hall' || v.id === 'bar')) startRoomHush(token, v.id);
@@ -1462,6 +1473,64 @@ function switchVenueWork(next: Work) {
     }
     staged();
   })();
+}
+/** 지금 있는 층(1은 감상실)과, 계단을 오르내리는 중인지 */
+let floor = 1;
+let climbing = false;
+/**
+ * 상영 중에 다른 층으로(24번가 극장 1층 객석 ↔ 2층 영사실): 작품은 멈추지 않고, 자리에서 일어나 계단참까지 걸은 뒤
+ * 어두워진 사이 방만 바꾼다. 주소는 지금 기록을 고쳐 쓴다(뒤로 가기 한 번이면 그대로 건물 앞이다)
+ */
+async function changeFloor() {
+  const v = at,
+    w = chosen,
+    from = world.room;
+  if (mode !== 'venue' || climbing || !v?.floors || !w || !from) return;
+  const to = floor === 1 ? v.floors[0] : null;
+  const token = enterToken;
+  const gone = () => mode !== 'venue' || token !== enterToken;
+  const calm = reduced();
+  climbing = true;
+  roomStill = false;
+  const goal = to ? floorName(to) : '1층 객석';
+  room.startMove(`${goal}${ro(goal)} ${(to?.level ?? 1) > floor ? '올라' : '내려'}갑니다`);
+  let steps = 0;
+  const feet = calm ? 0 : window.setInterval(() => (gone() || ++steps > 11 ? clearInterval(feet) : sound.step(2.2)), 330);
+  if (!calm) window.setTimeout(() => !gone() && climbing && curtain.classList.add('on'), 550);
+  await from.depart(calm);
+  if (gone()) return;
+  const level = to?.level ?? 1;
+  const next = world.enterRoom(v.id, w.slug, level);
+  if (next) {
+    floor = level;
+    room.setFloor(floor);
+    history.replaceState(history.state, '', frontUrl(v, w, true, floor));
+    syncFloorSound();
+  }
+  // 방을 짓지 못했으면 있던 방으로 돌아가 앉는다
+  const r = next ?? from;
+  r.resize(innerWidth / innerHeight);
+  roomStill = false;
+  const arrived = r.arrive(calm, { phase: room.state, from });
+  roomFrame(performance.now(), 0);
+  requestAnimationFrame(() => !gone() && curtain.classList.remove('on'));
+  await arrived;
+  if (gone()) return;
+  climbing = false;
+  const here = v.floors.find((f) => f.level === floor);
+  room.endMove(here ? `${floorName(here)}입니다.` : '1층 객석입니다.');
+}
+/** 영사실에서는 작품 소리가 유리창 너머로 조금 먹먹하고, 상영하는 동안 영사기가 돈다(음소거하면 함께 조용해진다) */
+let projector: (() => void) | null = null;
+function syncFloorSound() {
+  const up = mode === 'venue' && floor === 2;
+  setBehindGlass(up);
+  const on = up && room.playing && !room.silent;
+  if (on && !projector) projector = sound.roomWait('booth');
+  else if (!on && projector) {
+    projector();
+    projector = null;
+  }
 }
 let enterToken = 0;
 let roomHush: { token: number; stop: () => void; timer: number } | null = null;
@@ -1504,6 +1573,9 @@ function leaveVenue(destination: 'street' | 'front' | 'history') {
   }
   const endedSlug = room.endedSlug;
   room.close();
+  floor = 1;
+  climbing = false;
+  syncFloorSound();
   // 나올 때 적은 이어 보기 자리를 입장 버튼에 보인다
   syncDoor();
   world.leaveRoom(endedSlug);

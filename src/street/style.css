@@ -362,6 +362,9 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .v-next:hover:not(:disabled), .v-restart:hover:not(:disabled) { color: #fff2d6; background: rgba(255, 207, 143, 0.24); box-shadow: inset 0 0 0 1px rgba(255, 228, 180, 0.7); }
 .v-next[hidden], .v-restart[hidden] { display: none; }
 .v-exit { margin-left: auto; }
+/* 층(극장 2층 영사실 ↔ 객석): 방을 옮기는 단추라 나가기 곁의 글자 단추와 달리 옅은 테를 두른다 */
+.v-floor { white-space: nowrap; color: var(--lamp); box-shadow: inset 0 0 0 1px rgba(255, 207, 143, 0.28); }
+.v-floor:hover:not(:disabled) { color: #fff2d6; box-shadow: inset 0 0 0 1px rgba(255, 228, 180, 0.6); }
 /* 아이콘 단추(10초 뒤·앞, 소리, 전체 화면): 손가락으로 누를 만한 둥근 단추 */
 .v-icon { min-width: 40px; padding: 0 8px; display: inline-grid; place-items: center; }
 .v-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
@@ -398,8 +401,17 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .venue[data-d3] .v-leader span, .venue[data-d3] .v-leader i { animation-play-state: paused; }
 .venue[data-d3].staged .v-leader span, .venue[data-d3].staged .v-leader i { animation-play-state: running; }
 .venue[data-d3][data-phase='ended'] .v-host { opacity: 0; }
+/* 계단을 오르내리는 동안: 스크린이 비스듬해 작품 화면을 겹칠 수 없다. 방의 스크린이 작품의 평균색으로 대신 빛난다 */
+.venue[data-d3] .v-frame { transition: opacity 0.35s ease; }
+.venue[data-d3][data-moving] .v-frame { opacity: 0; pointer-events: none; transition-duration: 0.15s; }
+.venue[data-moving] .v-over { visibility: hidden; }
+/* 영사실은 벽이 밝아 제목과 상태 글에 그림자를 받친다 */
+.venue[data-floor] .v-title, .venue[data-floor] .v-status { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.75); }
+.venue[data-floor] .v-status { color: rgba(243, 233, 210, 0.85); }
+.venue[data-floor] .v-over-line { font-size: clamp(15px, 2.2vw, 26px); }
+@media (max-width: 420px) { .v-place { display: none; } }
 /* 3D 방: 글줄은 스크린 안 아래쪽(venue.ts의 placeOver가 --over-pad로 준다). 밝은 스크린(재즈바·갤러리)에서도 읽히게 옅은 어두운 바탕 */
-.venue[data-d3] .v-over-line { padding: 4px 20px; border-radius: 999px; background: rgba(12, 10, 20, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.venue[data-d3] .v-over-line { translate: var(--over-x, 0px); padding: 4px 20px; border-radius: 999px; background: rgba(12, 10, 20, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .venue[data-d3] .v-over { background: none; align-content: end; padding-bottom: var(--over-pad, calc(var(--bar-h, 0px) + max(16px, env(safe-area-inset-bottom)) + max(28px, 4vh))); }
 .v-credits { position: absolute; inset: 0; display: none; overflow: hidden; background: #000; color: #e9e2d4; text-align: center; font-family: var(--display); }
 .v-credits > div { position: absolute; left: 12%; right: 12%; top: 100%; display: grid; gap: 1.1em; font-size: clamp(11px, 1.5vw, 17px); line-height: 1.6; animation: credits 18s linear 1s forwards; }
@@ -457,6 +469,12 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-ctrls { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
   .v-group { flex: none; }
   .v-opt { min-height: 32px; padding: 0 8px; }
+}
+/* 층 단추가 있는 극장: 가장 좁은 휴대폰에서도 아이콘 다섯과 층·나가기가 한 줄에 들게 좁힌다 */
+@media (max-width: 380px) {
+  .v-bar:has(.v-floor) { column-gap: 2px; padding-inline: 5px; }
+  .v-bar:has(.v-floor) .v-icon { min-width: 33px; padding: 0 4px; }
+  .v-bar:has(.v-floor) .v-floor, .v-bar:has(.v-floor) .v-exit { padding: 0 5px; }
 }
 /* 낮은 가로 화면: 버튼과 작품 조작을 한 줄에 붙인다 */
 @media (orientation: landscape) and (max-height: 560px) {

@@ -238,14 +238,15 @@ export class StreetSound {
   /** 감상실의 기다림. 88번가 피아노홀(피아노 독주회)은 객석의 낮은 웅성거림과 시작을 알리는 차임,
    *  12번가 재즈바는 손님들 웅성거림과 잔 소리 사이로 베이스 주자가 줄을 고른다, 극장은 영사기.
    *  돌려준 함수를 부르면 잦아들며 멈춘다. 소리 스위치(효과음 줄)를 따른다. */
-  roomWait(kind: 'hall' | 'bar' | 'cinema') {
+  roomWait(kind: 'hall' | 'bar' | 'cinema' | 'booth') {
     const b = wake();
     const ctx = b.ctx;
     const out = ctx.createGain();
     out.gain.value = 0;
     out.connect(b.sfx);
     const t0 = ctx.currentTime;
-    out.gain.setTargetAtTime(1, t0, 0.6);
+    // 영사실에서는 상영 내내 돌므로 작품 소리 뒤로 물러나게 작게
+    out.gain.setTargetAtTime(kind === 'booth' ? 0.4 : 1, t0, 0.6);
     const nodes: AudioScheduledSourceNode[] = [];
     let timer = 0;
     let live = true;
