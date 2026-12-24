@@ -18,7 +18,17 @@ export const streetCanvas = document.createElement('canvas');
 streetCanvas.id = 'view';
 streetCanvas.className = 'view';
 streetCanvas.setAttribute('aria-hidden', 'true');
-const accelerated = streetCanvas.getContext('webgl2', { powerPreference: 'high-performance', alpha: true, stencil: false });
+function supportsStreet() {
+  if (new URLSearchParams(location.search).get('view') === '2d') return false;
+  try {
+    return !!streetCanvas.getContext('webgl2', { powerPreference: 'high-performance', alpha: true, stencil: false });
+  } catch {
+    // 일부 브라우저에서는 그래픽 가속을 차단하면 null 대신 예외가 발생한다.
+    return false;
+  }
+}
+const accelerated = supportsStreet();
+if (accelerated) loading.offerStill();
 // 2D 들머리 사진은 이 길로 들어올 때만 번들과 함께 받는다. 3D 방문에서는 쓰지 않는다.
 if (!accelerated && location.pathname === '/') {
   const photo = new Image();
@@ -27,5 +37,5 @@ if (!accelerated && location.pathname === '/') {
 }
 (accelerated ? import('./main') : import('./flat')).catch((err) => {
   console.error(err);
-  loading.fail('거리를 불러오지 못했습니다. 새로고침해 주세요.');
+  loading.fail('거리를 불러오지 못했습니다.');
 });

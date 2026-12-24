@@ -11,6 +11,7 @@ export interface Loading {
   set(p: number): void;
   /** 다 지었다: 남은 불을 다 켜고 막을 걷는다(now: 기다리지 않고 바로 걷는다, 기준 화면용) */
   done(now?: boolean): Promise<void>;
+  offerStill(): void;
   fail(text: string): void;
 }
 
@@ -285,6 +286,13 @@ function mount(): Loading {
   const lights = [...el.querySelectorAll<SVGGElement>('.ld-lt')].map((g) => ({ g, at: Number(g.dataset.at) })).sort((a, b) => a.at - b.at);
   const thread = el.querySelector<HTMLElement>('.ld-thread b')!;
   const text = el.querySelector<HTMLElement>('.ld-text')!;
+  const actions = document.createElement('div');
+  actions.className = 'ld-actions';
+  const offer = () => {
+    if (actions.isConnected) return;
+    el.querySelector('.ld-copy')!.append(actions);
+  };
+  let slow = 0;
   const t0 = performance.now();
   const intro = program.opening && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lightUp = 1500;
@@ -323,11 +331,22 @@ function mount(): Loading {
   raf = requestAnimationFrame(tick);
   perf.end('mask-mount');
   return {
+    offerStill() {
+      // 3D 초기화가 길어져도 같은 주소와 장면 시각을 유지하며 사진 거리로 건너갈 수 있다.
+      const url = new URL(location.href);
+      url.searchParams.set('view', '2d');
+      const link = document.createElement('a');
+      link.href = url.href;
+      link.textContent = '사진 거리로 열기';
+      actions.append(link);
+      slow = window.setTimeout(offer, 8000);
+    },
     set(p) {
       building = true;
       target = Math.max(target, shown, FETCH + (1 - FETCH) * clamp(p, 0, 1));
     },
     async done(now) {
+      clearTimeout(slow);
       perf.start('loading-done');
       const animate = !now && !matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (animate && intro) {
@@ -346,11 +365,23 @@ function mount(): Loading {
       perf.end('loading-done');
     },
     fail(t) {
+      clearTimeout(slow);
       input.abort();
       cancelAnimationFrame(raf);
+      el.classList.remove('done');
       el.classList.add('fail');
       program.fail();
       text.textContent = t;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = '다시 시도';
+      retry.onclick = () => location.reload();
+      const shop = document.createElement('a');
+      shop.href = '/video';
+      shop.textContent = '비디오 가게';
+      actions.prepend(retry);
+      actions.append(shop);
+      offer();
     },
   };
 }

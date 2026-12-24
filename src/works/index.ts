@@ -29,8 +29,8 @@ export function loadWork(slug: string) {
   let p = cache.get(slug);
   if (!p) {
     p = loaders[slug]();
-    p.then((m) => loaded.set(slug, m));
-    p.catch(() => cache.delete(slug));
+    // 같은 체인에서 성공·실패를 모두 처리한다. 예열 실패가 별도 거부로 남지 않게 한다.
+    p.then((m) => loaded.set(slug, m), () => cache.delete(slug));
     cache.set(slug, p);
   }
   return p;
