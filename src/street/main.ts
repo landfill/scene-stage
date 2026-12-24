@@ -26,6 +26,7 @@ import { icon } from './marquees';
 import { perf } from './perf';
 import { StreetSpeech, speechLines, speechPreview } from './speech';
 import type { Quad } from './district';
+import type { Matrix4 } from 'three';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -154,6 +155,13 @@ const root = $('#street');
 const machine = $<HTMLButtonElement>('#dots-machine');
 let dotsClose = 0;
 const cabinets = [...document.querySelectorAll<HTMLButtonElement>('.cabinet')];
+// 거리의 물건과 겹치는 버튼은 처음에 한 번 만든다. 투영할 때마다 DOM을 다시 찾지 않는다.
+const signHeads = root.querySelectorAll<HTMLElement>('#sign .head');
+const signLines = root.querySelectorAll<HTMLElement>('#sign .line');
+const facades = root.querySelectorAll<HTMLElement>('.facade');
+const posters = root.querySelectorAll<HTMLElement>('.poster');
+const chalkLines = root.querySelectorAll<HTMLElement>('.chalk-line');
+const features = root.querySelectorAll<HTMLElement>('.feature');
 const arcade = $('#arcade');
 // 거리와 감상실 층은 스크롤되지 않는다: 화면 밖에 걸친 버튼에 초점이 가거나 눌릴 때 브라우저가 층을 밀면
 // 캔버스와 그 위에 겹친 버튼·작품 화면이 어긋난다(overflow: clip이 없는 브라우저를 위한 되돌림)
@@ -558,10 +566,6 @@ function frame(now: number) {
   }
   sound.update(cam.position);
   sound.sigh(now / 1000, world.nearBustedPlayer && !reduced());
-  root.dataset.x = rig.x.toFixed(2);
-  root.dataset.z = rig.z.toFixed(2);
-  root.dataset.yaw = rig.yaw.toFixed(3);
-  program.bearing(rig.yaw);
 }
 
 // ── 감상실(3D 방) ────────────────────────────────────────────
@@ -644,9 +648,11 @@ function walk(dt: number) {
   // 방향키는 거리에서도 건물 앞에서도 같은 뜻이다: ↑↓ 앞뒤로 걷기, ←→ 돌기(포스터 고르기는 [ ]와 화면 버튼)
   const turning = (has('ArrowLeft', 'q') ? 1 : 0) - (has('ArrowRight', 'e') ? 1 : 0);
   rig.turn += (turning * 1.7 - rig.turn) * Math.min(1, dt * 8);
+  if (Math.abs(rig.turn) < 0.0001) rig.turn = 0;
   rig.yaw += rig.turn * dt;
   if (!dragging) rig.yaw += yawFling * dt;
   yawFling *= Math.exp(-dt * 5);
+  if (Math.abs(yawFling) < 0.0001) yawFling = 0;
   // 거리에서 키로 걷거나 돌면 시선을 눈높이 가까이로 천천히 내린다: 건물 앞에서 높이 걸린 포스터를 올려보던
   // 고개 그대로 걸어 나가면 다음 건물의 포스터·문이 화면 아래로 빠진다(키보드에는 고개를 드는·숙이는 키가 없다)
   if (mode === 'street' && !dragging && (fwd || strafe || turning)) rig.pitch += (clamp(rig.pitch, -0.1, 0.12) - rig.pitch) * Math.min(1, dt * 2);
@@ -1809,7 +1815,7 @@ function leaveArcade(fromHistory = false, home = false) {
 // ── 장면 위 버튼 맞추기 ──────────────────────────────────────
 function put(el: HTMLElement, r: ScreenRect | null, pad = 0) {
   if (!r || r.w < 8 || r.h < 6 || r.x > innerWidth || r.y > innerHeight || r.x + r.w < 0 || r.y + r.h < 0) {
-    el.hidden = true;
+    if (!el.hidden) el.hidden = true;
     return;
   }
   el.hidden = false;
@@ -1845,15 +1851,15 @@ function pickSign() {
  * 화면에 놓인 띠의 높이(px, 윗변에 수직)를 돌려준다. 숨기면 0
  */
 function putQuad(el: HTMLElement, q: Quad | null) {
-  const p = q ? world.project(q, innerWidth, innerHeight) && world.projectPts(q, innerWidth, innerHeight) : null;
+  const p = q ? world.projectPts(q, innerWidth, innerHeight) : null;
   if (!p) {
-    el.hidden = true;
+    if (!el.hidden) el.hidden = true;
     return 0;
   }
   const [bl, , tr, tl] = p;
   const area = Math.abs((tr.x - tl.x) * (bl.y - tl.y) - (tr.y - tl.y) * (bl.x - tl.x));
   if (area < 60 || Math.max(tl.x, tr.x, bl.x) < 0 || Math.min(tl.x, tr.x, bl.x) > innerWidth) {
-    el.hidden = true;
+    if (!el.hidden) el.hidden = true;
     return 0;
   }
   el.hidden = false;
@@ -1871,10 +1877,28 @@ function placeChannel(link: HTMLAnchorElement, q: Quad | null) {
   const corners = world.projectPts(q, innerWidth, innerHeight)!;
   link.style.clipPath = `polygon(${corners.map(p => `${(p.x - rect.x).toFixed(1)}px ${(p.y - rect.y).toFixed(1)}px`).join(',')})`;
 }
+// 보행자와 조명은 계속 움직이지만 버튼이 붙은 표지판·정면·문은 고정이다.
+// 눈높이 흔들림, 렌즈 시프트, 화면 회전, 걸음이 끝난 순간과 작품 전환도 구분한다.
+let placed: { camera: Matrix4; lens: Matrix4; width: number; height: number; mode: Mode;
+  at: Venue | null; chosen: Work | null; step: boolean } | undefined;
 function place() {
   if (!world) return;
   const W = innerWidth,
     H = innerHeight;
+  const { matrixWorld, projectionMatrix } = world.camera;
+  if (placed && placed.width === W && placed.height === H && placed.mode === mode
+    && placed.at === at && placed.chosen === chosen && placed.step === stepping()
+    && placed.camera.equals(matrixWorld) && placed.lens.equals(projectionMatrix)) return;
+  placed = {
+    camera: placed ? placed.camera.copy(matrixWorld) : matrixWorld.clone(),
+    lens: placed ? placed.lens.copy(projectionMatrix) : projectionMatrix.clone(),
+    width: W, height: H, mode, at, chosen, step: stepping(),
+  };
+  const x = rig.x.toFixed(2), z = rig.z.toFixed(2), yaw = rig.yaw.toFixed(3);
+  if (root.dataset.x !== x) root.dataset.x = x;
+  if (root.dataset.z !== z) root.dataset.z = z;
+  if (root.dataset.yaw !== yaw) root.dataset.yaw = yaw;
+  program.bearing(rig.yaw);
   const A = world.anchors;
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
   cabinets.forEach((button, i) => {
@@ -1890,23 +1914,23 @@ function place() {
   signAt = live ? pickSign() : -1;
   world.setActiveSign(signAt);
   const S = signAt >= 0 ? world.signAnchors(signAt) : null;
-  root.querySelectorAll<HTMLElement>('#sign .head').forEach((b) => putQuad(b, S ? S.heads.get(b.dataset.go!)! : null));
+  signHeads.forEach((b) => putQuad(b, S ? S.heads.get(b.dataset.go!)! : null));
   let row = Infinity;
-  root.querySelectorAll<HTMLElement>('#sign .line').forEach((b) => {
+  signLines.forEach((b) => {
     const h = putQuad(b, S ? S.lines.get(b.dataset.line!)! : null);
     if (h) row = Math.min(row, h);
   });
   signRow = row;
   putQuad(signOpen, coarse && S && (mode === 'street' || mode === 'front') ? S.board : null);
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
-  root.querySelectorAll<HTMLElement>('.facade').forEach((b) => {
+  facades.forEach((b) => {
     const id = b.dataset.go as VenueId;
     const q = A.facades.get(id)!;
     put(b, mode === 'street' && near(q, 60) && !near(q, 13) ? world.project(q, W, H) : null);
   });
   // 가까이 선 건물의 포스터와 문
   const docked = { left: 0, right: 0 };
-  root.querySelectorAll<HTMLElement>('.poster').forEach((b) => {
+  posters.forEach((b) => {
     const q = A.posters.get(b.dataset.work!);
     const v = venueById(b.dataset.venue)!;
     const show = q && live && near(q, 16) && facing(v);
@@ -1928,14 +1952,14 @@ function place() {
   if (barChalk.length) {
     const jump = $<HTMLButtonElement>('#set-list-jump');
     jump.hidden = mode !== 'front' || at?.id !== 'bar' || !!(chosen && barChalkSet.has(chosen.slug));
-    root.querySelectorAll<HTMLButtonElement>('.chalk-line').forEach((b) => {
+    chalkLines.forEach((b) => {
       const q = A.chalkLines.get(b.dataset.work!);
       const visible = !!q && live && near(q, 6) && inFrontOfBarBoard(rig.x, rig.z);
       putQuad(b, visible ? q : null);
     });
   }
   // 입간판과 차양 위 큰 포스터: 그 건물을 바라보고 가까우면(큰 포스터는 멀리서도) 눌러서 그 작품으로
-  root.querySelectorAll<HTMLElement>('.feature').forEach((b) => {
+  features.forEach((b) => {
     const q = A.features.get(b.dataset.feature!);
     const fv = venueById(b.dataset.venue)!;
     const distance = fv.id === 'cinema' ? 30 : fv.id === 'bar' ? 19 : 16;
@@ -1952,9 +1976,11 @@ function place() {
   // 입장 버튼은 건물 앞에 서 있으면 늘 화면 아래 가운데에. 장면 속 문은 투명한 버튼으로 겹쳐 눌러도 들어간다
   // 포스터를 바꾸며 옮겨 서는 동안에도 아래 줄(이전·입장·다음)을 그대로 둔다
   const standing = mode === 'front' || stepping();
-  door.hidden = !(v && standing && (chosen || v.game));
+  const showDoor = !!(v && standing && (chosen || v.game));
+  if (door.hidden === showDoor) door.hidden = !showDoor;
   // 이전·다음 작품: 벽 포스터가 둘 이상인 건물 앞에서(52번가 카드룸은 고를 작품이 없다)
-  posterPrev.hidden = posterNext.hidden = !(v && standing && chosen && venueAssignment.get(v.id)!.wall.length > 1);
+  const showSteps = !!(v && standing && chosen && venueAssignment.get(v.id)!.wall.length > 1);
+  if (posterPrev.hidden === showSteps) posterPrev.hidden = posterNext.hidden = !showSteps;
   put(doorSpot, dr, 4);
   const chalkOrigin = !!(chosen && v && mode === 'front' && barChalkSet.has(chosen.slug) && chosen.originalUrl);
   const linkQ = !chalkOrigin && chosen && v && mode === 'front' ? A.links.get(chosen.slug) : null;

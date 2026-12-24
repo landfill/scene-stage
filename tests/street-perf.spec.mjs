@@ -39,6 +39,32 @@ const EXPECTED_ENV = ['gpu', 'quality', 'dpr', 'viewport', 'parallel', 'programs
 
 test.describe.configure({ timeout: 120_000 });
 
+test('멈춘 거리의 안내판을 다시 배치하지 않고 회전·화면 크기 변경은 바로 반영한다', async ({ page }) => {
+  const photos = [];
+  page.on('request', req => { if (/\/street\/opening(-tall)?\.webp$/.test(req.url())) photos.push(req.url()); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?npc=0');
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  expect(photos).toEqual([]);
+  const sign = page.locator('#sign .head').first();
+  await expect(sign).toBeVisible();
+  const before = await sign.getAttribute('style');
+  expect(await page.locator('#sign').evaluate(async nav => {
+    let writes = 0;
+    const observer = new MutationObserver(changes => { writes += changes.length; });
+    observer.observe(nav, { subtree: true, attributes: true });
+    for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
+    observer.disconnect();
+    return writes;
+  })).toBe(0);
+  await page.setViewportSize({ width: 850, height: 580 });
+  await expect(sign).not.toHaveAttribute('style', before);
+  const resized = await sign.getAttribute('style');
+  await page.keyboard.down('ArrowRight');
+  await expect(sign).not.toHaveAttribute('style', resized);
+  await page.keyboard.up('ArrowRight');
+});
+
 test('일반 방문(?perf 없음)에서는 계측 표와 콘솔 출력이 없고 동기 GPU 대기를 건너뛴다', async ({ page }) => {
   const logs = [];
   const errors = [];

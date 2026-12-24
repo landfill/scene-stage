@@ -1,8 +1,5 @@
 // 거리 진입점: 불 켜는 막(loading.ts)을 먼저 띄우고 거리 번들(three.js와 main.ts)을 받는다.
 // 글꼴과 스타일도 여기서 받아, 큰 번들을 받는 동안에도 막이 제 모습으로 보인다.
-import '@fontsource/gowun-batang/400.css';
-import '@fontsource/gowun-batang/700.css';
-import '@fontsource/gowun-dodum/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/cormorant-garamond/500-italic.css';
@@ -22,6 +19,12 @@ streetCanvas.id = 'view';
 streetCanvas.className = 'view';
 streetCanvas.setAttribute('aria-hidden', 'true');
 const accelerated = streetCanvas.getContext('webgl2', { powerPreference: 'high-performance', alpha: true, stencil: false });
+// 2D 들머리 사진은 이 길로 들어올 때만 번들과 함께 받는다. 3D 방문에서는 쓰지 않는다.
+if (!accelerated && location.pathname === '/') {
+  const photo = new Image();
+  photo.fetchPriority = 'high';
+  photo.src = matchMedia('(max-aspect-ratio:4/5)').matches ? '/street/opening-tall.webp' : '/street/opening.webp';
+}
 (accelerated ? import('./main') : import('./flat')).catch((err) => {
   console.error(err);
   loading.fail('거리를 불러오지 못했습니다. 새로고침해 주세요.');

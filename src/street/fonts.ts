@@ -1,9 +1,14 @@
 // 거리용 부분 글꼴(src/street/fonts, #102)을 FontFace로 등록하고 받기 시작한다.
-// CSS의 @fontsource 글꼴보다 뒤에 등록되어, 같은 이름(고운바탕·고운돋움)에서 이 글꼴이 덮는 글자는 이 한 장에서 온다.
+// 고운바탕·고운돋움의 전체 CSS는 이 글꼴을 쓸 수 없을 때와 원작에서만 받는다.
 // 진입점(entry.ts)이 일찍 불러 번들을 받는 동안 함께 받고, 간판을 그리기 전에 fontsReady(labels.ts)가 기다린다.
 import { STREET_FONTS } from './fonts/street-fonts';
 
 let ready: Promise<unknown> | null = null;
+const fallback = () => Promise.all([
+  import('@fontsource/gowun-batang/400.css'),
+  import('@fontsource/gowun-batang/700.css'),
+  import('@fontsource/gowun-dodum/400.css'),
+]).catch(() => {});
 export function streetFonts() {
   if (ready) return ready;
   try {
@@ -11,10 +16,10 @@ export function streetFonts() {
       (f) => new FontFace(f.family, `url(${f.url}) format('woff2')`, { weight: f.weight, unicodeRange: f.unicodeRange, display: 'swap' }),
     );
     for (const f of faces) document.fonts.add(f);
-    ready = Promise.all(faces.map((f) => f.load())).catch(() => {});
+    ready = Promise.all(faces.map((f) => f.load())).catch(fallback);
   } catch {
     // FontFace가 없는 브라우저: @fontsource 조각으로 그린다
-    ready = Promise.resolve();
+    ready = fallback();
   }
   return ready;
 }

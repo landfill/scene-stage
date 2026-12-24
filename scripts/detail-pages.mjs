@@ -98,10 +98,7 @@ async function put(path, html) {
 // ── 거리 ──
 const site = streetTpl.match(/<title>(.*?)<\/title>/)[1].split(' · ')[0];
 const home = page(streetTpl, { url: abs('/') });
-// 첫 화면만 거리 사진을 미리 받는다. 작품 링크를 열 때는 필요 없다.
-await put('/', home.replace('</head>', `<link rel="preload" as="image" media="(aspect-ratio > 4/5)" href="/street/opening.webp" fetchpriority="high">
-    <link rel="preload" as="image" media="(max-aspect-ratio:4/5)" href="/street/opening-tall.webp" fetchpriority="high">
-  </head>`));
+await put('/', home);
 // 옛 주소(/street?at=&work=): 배포에서는 vercel.json이 영구 리다이렉트하고, 그 밖에서는 거리가 열려 주소를 고쳐 쓴다
 await put('/street', home);
 const cabinet = page(streetTpl, { title: `StepChase · ${site}`, desc: '광장 서쪽 오락기에서 하는 3D 계단 추격전.', url: abs(CABINET_PATH) });
