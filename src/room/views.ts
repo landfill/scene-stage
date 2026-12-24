@@ -26,8 +26,8 @@ export const icon = (name: keyof typeof paths | string) =>
 
 const vars = (w: Work) => `--ink:${e(w.ink)};--paper:${e(w.paper)}`;
 export const coverSource = (w: Work) => w.cover.replace(/\.jpg$/, '.webp');
-const art = (w: Work, alt = '') =>
-  `<picture><source type="image/webp" srcset="${e(coverSource(w))}"><img src="${e(w.cover)}" alt="${e(alt)}" draggable="false"></picture>`;
+const art = (w: Work, alt = '', eager = false) =>
+  `<picture><source type="image/webp" srcset="${e(coverSource(w))}"><img src="${e(w.cover)}" alt="${e(alt)}" decoding="async"${eager ? ' fetchpriority="high"' : ''} draggable="false"></picture>`;
 
 /** VHS 슬리브 앞면 */
 export function cover(w: Work, alt = '') {
@@ -85,7 +85,7 @@ export function row(cat: Exclude<Category, 'all'>, count: number) {
       <button class="row-nav next" data-dir="1" aria-label="${categories[cat]} 칸 오른쪽 보기" tabindex="-1" hidden>${icon('right')}</button>
     </div>
     <div class="rail">
-      <button class="rail-tag filter" id="filter-${cat}" data-category="${cat}" aria-pressed="false"><span>${categories[cat]}</span><small>${String(count).padStart(2, '0')}</small><i aria-hidden="true"></i></button>
+      <button class="rail-tag filter" id="filter-${cat}" data-category="${cat}" aria-pressed="false" title="${categories[cat]} 칸만 펼치기"><span>${categories[cat]}</span><small>${String(count).padStart(2, '0')}</small><i aria-hidden="true"></i></button>
     </div>
   </section>`;
 }
@@ -131,6 +131,7 @@ export const shell = () => `
           </div>
           <div class="vfd" aria-hidden="true">
             <span class="vfd-mode" id="vfd-channel"></span>
+            <span class="vfd-pos" id="vfd-pos"></span>
             <span class="vfd-mode" id="vfd-mode">NO TAPE</span>
             <span class="vfd-count" id="vfd-count">12:00</span>
             <span class="vfd-reels"><i class="reel" id="reel-a"></i><i class="reel" id="reel-b"></i></span>
@@ -164,7 +165,10 @@ export const shell = () => `
         <h1 id="rack-title">오늘 밤, 어떤 장면을 빌려 갈까요?</h1>
       </div>
       <div class="rack-tools">
-        <label class="ask">${icon('search')}<input id="ask" type="search" placeholder="제목, 아티스트, 태그" maxlength="60" aria-label="테이프 찾기" autocomplete="off" enterkeyhint="search" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>
+        <div class="ask">
+          <label class="ask-field">${icon('search')}<input id="ask" type="search" placeholder="제목, 아티스트, 태그" maxlength="60" aria-label="테이프 찾기" autocomplete="off" enterkeyhint="search" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd></label>
+          <button type="button" class="ask-clear" id="ask-clear" aria-label="검색어 지우기" hidden>${icon('close')}</button>
+        </div>
         <div class="sorts" role="group" aria-label="정렬">${Object.entries(sorts).map(([k, v]) => `<button class="sort" data-sort="${k}" aria-pressed="${k === 'shelf'}">${v}</button>`).join('')}</div>
       </div>
       <p class="rack-state" id="rack-state" hidden><span id="rack-state-text"></span><button class="filter text-btn" id="filter-all" data-category="all">전체 선반 보기</button></p>
@@ -182,7 +186,13 @@ export const shell = () => `
         </section>
         <div class="rows" id="rows"></div>
       </div>
-      <p class="rack-empty" id="rack-empty" hidden>그런 테이프는 선반에 없네요. 다른 말로 물어보세요.</p>
+      <div class="rack-empty" id="rack-empty" hidden>
+        <p>그런 테이프는 선반에 없네요. 다른 말로 물어보세요.</p>
+        <div class="rack-suggest" role="group" aria-label="추천 검색어">
+          <span class="suggest-label">이런 말로 찾아보세요</span>
+          ${['피아노', '재즈', '복셀', '영화 장면', '시 낭송'].map((q) => `<button type="button" class="suggest-chip" data-suggest="${q}">${q}</button>`).join('')}
+        </div>
+      </div>
     </section>
   </main>
   <footer class="foot"><span>Scene &amp; Stage — 심야 비디오 아카이브</span><span>원본 작품과 저장소는 각 제작처에서 그대로 운영됩니다.</span></footer>
@@ -250,8 +260,8 @@ export function inspect(w: Work, related: Work[]) {
   </div>`;
 }
 
-export function previewCard(w: Work) {
-  return `${art(w)}<span class="pv-channel">CH ${e(w.id.slice(-2))}<small>${categoryName(w)}</small></span><span class="pv-time">${clock(w.runtime, false)}</span><span class="pv-card"><b${w.title.length > 15 ? ' class="long"' : ''}>${e(w.title)}</b><span>${e(w.subtitle)}</span></span>`;
+export function previewCard(w: Work, watched?: string) {
+  return `${art(w, '', true)}<span class="pv-channel">CH ${e(w.id.slice(-2))}<small>${categoryName(w)}</small>${watched ? '<em class="pv-watched">반납</em>' : ''}</span><span class="pv-time">${clock(w.runtime, false)}</span><span class="pv-card"><b${w.title.length > 15 ? ' class="long"' : ''}>${e(w.title)}</b><span>${e(w.subtitle)}</span></span>`;
 }
 
 export function cassette(w: Work) {

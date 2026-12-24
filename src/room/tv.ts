@@ -7,6 +7,17 @@ export type ScreenState = 'off' | 'preview' | 'blue' | 'loading' | 'playing';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+// 실제 픽셀과 같은 바이트 순서로 색을 미리 계산한다. 밝은 띠는 채널마다 255에서 잘린다.
+function noisePalette(band: boolean) {
+  const bytes = new Uint8ClampedArray(256 * 4);
+  for (let n = 0; n < 256; n++) {
+    const v = n * (band ? 1.5 : .85);
+    bytes.set([v, band ? v * 1.2 : v, band ? v * 1.4 : v, 255], n * 4);
+  }
+  return new Uint32Array(bytes.buffer);
+}
+const grey = noisePalette(false), tracking = noisePalette(true);
+
 export class TV {
   screen = $('screen');
   host = $('work-host');
@@ -14,12 +25,15 @@ export class TV {
   private canvas = $<HTMLCanvasElement>('static');
   private g = this.canvas.getContext('2d')!;
   private img = this.g.createImageData(192, 108);
+  private pixels = new Uint32Array(this.img.data.buffer);
+  private seed = 0x9e3779b9;
   private noise = 0; // 0…1
   private noiseTarget = 0;
   private lastDraw = 0;
   private raf = 0;
   private osdTimers = new Map<string, number>();
   private previewSlug = '';
+  private previewWatched = '';
   private stateVersion = 0;
   constructor(private reduced: () => boolean) {}
 
@@ -63,22 +77,22 @@ export class TV {
       this.canvas.style.opacity = '0';
       return;
     }
-    const d = this.img.data,
+    const p = this.pixels,
       t = now / 1000;
     // 굵은 가로 띠(트래킹)가 천천히 내려간다
     const band = ((t * 0.35) % 1.4) * 108 - 20;
+    let s = this.seed;
     for (let y = 0; y < 108; y++) {
-      const inBand = Math.abs(y - band) < 7;
-      const row = inBand ? 1.5 : .85;
+      const row = Math.abs(y - band) < 7 ? tracking : grey;
+      const offset = y * 192;
       for (let x = 0; x < 192; x++) {
-        const v = Math.random() * 255 * row;
-        const i = (y * 192 + x) * 4;
-        d[i] = v;
-        d[i + 1] = inBand ? v * 1.2 : v;
-        d[i + 2] = inBand ? v * 1.4 : v;
-        d[i + 3] = 255;
+        s ^= s << 13;
+        s ^= s >>> 17;
+        s ^= s << 5;
+        p[offset + x] = row[s & 255];
       }
     }
+    this.seed = s;
     this.g.putImageData(this.img, 0, 0);
     this.canvas.style.opacity = String(Math.min(1, this.noise));
     this.raf = requestAnimationFrame(this.draw);
@@ -97,12 +111,14 @@ export class TV {
   }
 
   /** 미리보기 채널 바꾸기: 짧은 노이즈와 함께 표지가 비친다 */
-  showPreview(w: Work, quiet = false) {
-    if (this.previewSlug === w.slug) return;
+  showPreview(w: Work, quiet = false, watched?: string) {
+    const watchKey = watched ?? '';
+    if (this.previewSlug === w.slug && this.previewWatched === watchKey) return;
     this.previewSlug = w.slug;
+    this.previewWatched = watchKey;
     const next = document.createElement('div');
     next.className = 'pv';
-    next.innerHTML = previewCard(w);
+    next.innerHTML = previewCard(w, watched);
     const old = this.preview.lastElementChild;
     // 빠르게 선반을 훑어도 현재 채널과 다음 채널의 화면만 겹친다.
     if (this.preview.childElementCount > 1) this.preview.firstElementChild?.remove();

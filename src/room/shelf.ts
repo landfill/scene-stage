@@ -17,6 +17,7 @@ import { coverSource, faceOut, row, spineOut, tapeLabel } from './views';
 const CORNER = 3; // 신작 코너에 세우는 수
 type Cat = Exclude<Category, 'all'>;
 const cats = (Object.keys(categories) as Category[]).filter((c): c is Cat => c !== 'all');
+const bySlug = new Map(works.map((w) => [w.slug, w]));
 
 export interface ShelfHooks {
   /** 가리키거나 포커스가 오면: TV 미리보기 */
@@ -31,10 +32,12 @@ export class Shelf {
   current: Work = works[0];
   private faces = document.getElementById('faces')!;
   private rows = document.getElementById('rows')!;
-  private ro = new ResizeObserver(() => this.updateNavs());
+  private ro = new ResizeObserver(() => this.scheduleNavs());
   private covers: Work[] = [];
   private page = 0;
   private preloadTimer = 0;
+  private navRaf = 0;
+  private watched = new Map<string, string>();
 
   constructor(
     private root: HTMLElement,
@@ -42,11 +45,11 @@ export class Shelf {
   ) {
     root.addEventListener('pointerover', (ev) => {
       const t = (ev.target as Element).closest<HTMLElement>('.tape[data-tape]');
-      if (t && (ev as PointerEvent).pointerType === 'mouse') this.hover(t.dataset.tape!);
+      if (t && ev.pointerType === 'mouse' && !t.contains(ev.relatedTarget as Node | null)) this.hover(t.dataset.tape!);
     });
     root.addEventListener('focusin', (ev) => {
       const t = (ev.target as Element).closest<HTMLElement>('.tape[data-tape]');
-      const w = t && works.find((x) => x.slug === t.dataset.tape);
+      const w = t && bySlug.get(t.dataset.tape!);
       if (w) this.hooks.onFocus(w);
     });
     root.addEventListener('keydown', (ev) => this.key(ev));
@@ -78,7 +81,7 @@ export class Shelf {
     return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   }
 
-  private turnPage(step: number) {
+  private turnPage(step: number, focusEdge: 'first' | 'last' | false = false) {
     const pages = Math.ceil(this.covers.length / CORNER);
     if (pages < 2) return;
     this.showPage((this.page + step + pages) % pages);
@@ -88,10 +91,11 @@ export class Shelf {
         { duration: 230, easing: 'ease-out' },
       );
     }
-    const first = this.covers[this.page * CORNER];
-    this.hooks.onFocus(first);
-    this.revealSpine(first);
-    this.hooks.announce(`테이프 표지 ${this.page + 1} / ${pages}. ${first.title}`);
+    const pageWorks = this.covers.slice(this.page * CORNER, (this.page + 1) * CORNER);
+    const picked = focusEdge === 'last' ? pageWorks[pageWorks.length - 1] : pageWorks[0];
+    this.hooks.onFocus(picked);
+    if (focusEdge) this.faces.querySelector<HTMLElement>(`#face-${picked.slug}`)?.focus({ preventScroll: true });
+    this.hooks.announce(`테이프 표지 ${this.page + 1} / ${pages}. ${picked.title}`);
   }
 
   private showPage(index: number) {
@@ -132,13 +136,24 @@ export class Shelf {
 
   /** 거리와 공유하는 반납 기록을 선반에도 표시한다. */
   refreshStamps() {
-    const watched = watchedMap();
+    this.watched = watchedMap();
     for (const b of this.root.querySelectorAll<HTMLElement>('.tape[data-tape]')) {
-      const w = works.find((x) => x.slug === b.dataset.tape)!;
-      const date = watched.get(w.slug);
+      const w = bySlug.get(b.dataset.tape!)!;
+      const date = this.watchedAt(w);
       b.toggleAttribute('data-watched', !!date);
       b.setAttribute('aria-label', tapeLabel(w, date));
     }
+  }
+
+  watchedAt(w: Work) {
+    return this.watched.get(w.slug);
+  }
+
+  /** 현재 표시 목록에서의 순서(1부터)와 전체 개수 */
+  positionOf(w: Work): { index: number; total: number } {
+    const total = this.covers.length;
+    const i = this.covers.indexOf(w);
+    return { index: i >= 0 ? i + 1 : 0, total };
   }
 
   /** 데크에서 채널을 바꿀 때는 전체 페이지를 스크롤하지 않는다. */
@@ -160,12 +175,11 @@ export class Shelf {
     if (page !== this.page) this.showPage(page);
     const w = this.covers[index];
     this.hooks.onFocus(w);
-    this.revealSpine(w);
     this.hooks.announce(`${categoryName(w)}, ${w.title}, ${index + 1} / ${n}`);
   }
 
   private hover(slug: string) {
-    const w = works.find((x) => x.slug === slug);
+    const w = bySlug.get(slug);
     if (w) this.hooks.onHover(w);
   }
 
@@ -183,7 +197,22 @@ export class Shelf {
       if (!ul) continue;
       const mine = list.filter((w) => w.category === c);
       ul.innerHTML = mine.map((w) => spineOut(w, query.sort)).join('');
-      ul.addEventListener('scroll', () => this.updateNavs(), { passive: true });
+      ul.addEventListener('scroll', () => this.scheduleNavs(), { passive: true });
+      ul.addEventListener(
+        'wheel',
+        (ev) => {
+          if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ul.closest('.row.focused')) return;
+          const max = ul.scrollWidth - ul.clientWidth;
+          if (max <= 2 || Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
+          const canForward = ev.deltaY > 0 && ul.scrollLeft < max - 1;
+          const canBack = ev.deltaY < 0 && ul.scrollLeft > 1;
+          if (!canForward && !canBack) return;
+          ev.preventDefault();
+          const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? ul.clientWidth : 1;
+          ul.scrollLeft += ev.deltaY * unit;
+        },
+        { passive: false },
+      );
       this.ro.observe(ul);
     }
     // 옆면을 다시 꽂으면 같은 표지 조합이라도 반납 기록을 함께 새로 읽는다.
@@ -198,7 +227,7 @@ export class Shelf {
     const total = this.covers.length;
     this.showPage(0);
     for (const slot of this.rows.querySelectorAll<HTMLElement>('.slot[data-slug]')) {
-      const w = works.find((x) => x.slug === slot.dataset.slug)!;
+      const w = bySlug.get(slot.dataset.slug!)!;
       const ok = matches(w, query);
       slot.classList.toggle('off', !ok);
       slot.toggleAttribute('inert', !ok);
@@ -210,7 +239,9 @@ export class Shelf {
       r.classList.toggle('focused', focused);
       r.classList.toggle('collapsed', query.category !== 'all' && !focused);
       r.classList.toggle('empty', hits === 0);
-      r.querySelector('.rail-tag')!.setAttribute('aria-pressed', String(focused));
+      const tag = r.querySelector<HTMLButtonElement>('.rail-tag')!;
+      tag.setAttribute('aria-pressed', String(focused));
+      tag.title = focused ? '전체 선반 보기' : `${categories[c]} 칸만 펼치기`;
       r.querySelector('small')!.textContent = String(hits).padStart(2, '0');
     }
     this.root.hidden = !total;
@@ -228,14 +259,14 @@ export class Shelf {
     }
     document.getElementById('screen')!.classList.toggle('no-results', !total);
     this.select(this.current, false);
-    requestAnimationFrame(() => this.updateNavs());
+    this.scheduleNavs();
     return this.visible();
   }
 
   /** 지금 고를 수 있는 테이프(칸 순서대로) */
   visible(): Work[] {
     return [...this.rows.querySelectorAll<HTMLElement>('.row:not(.collapsed) .slot[data-slug]:not(.off)')].map(
-      (s) => works.find((w) => w.slug === s.dataset.slug)!,
+      (s) => bySlug.get(s.dataset.slug!)!,
     );
   }
 
@@ -256,6 +287,8 @@ export class Shelf {
     if (focus && usable) {
       usable.focus({ preventScroll: true });
       usable.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: this.motion() });
+    } else if (!this.rows.hidden && target && !target.closest('.off,.collapsed')) {
+      this.revealSpine(w);
     }
   }
   private firstSpine() {
@@ -266,6 +299,34 @@ export class Shelf {
   }
 
   private key(ev: KeyboardEvent) {
+    if (ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const face = (ev.target as Element).closest<HTMLElement>('.faceout[data-tape]');
+    if (face) {
+      const list = [...this.faces.querySelectorAll<HTMLElement>('.faceout[data-tape]')];
+      const i = list.indexOf(face);
+      if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        if (i < list.length - 1) list[i + 1].focus({ preventScroll: true });
+        else if (this.covers.length > CORNER) this.turnPage(1, 'first');
+      } else if (ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        if (i > 0) list[i - 1].focus({ preventScroll: true });
+        else if (this.covers.length > CORNER) this.turnPage(-1, 'last');
+      } else if (ev.key === 'Home') {
+        ev.preventDefault();
+        list[0]?.focus({ preventScroll: true });
+      } else if (ev.key === 'End') {
+        ev.preventDefault();
+        list[list.length - 1]?.focus({ preventScroll: true });
+      } else if (ev.key === 'ArrowDown' && !this.rows.hidden) {
+        ev.preventDefault();
+        const match = this.spineOf(face.dataset.tape!);
+        const target = match && !match.closest('.off,.collapsed') ? match : this.firstSpine();
+        const w = target && bySlug.get(target.dataset.tape!);
+        if (w) this.select(w, true);
+      }
+      return;
+    }
     const t = (ev.target as Element).closest<HTMLElement>('.spine[data-tape]');
     if (!t) return;
     const rowsEl = [...this.rows.querySelectorAll<HTMLElement>('.row:not(.collapsed):not(.empty)')];
@@ -285,24 +346,44 @@ export class Shelf {
       if (other) {
         const list = live(other);
         next = list[Math.min(i, list.length - 1)];
+      } else if (ev.key === 'ArrowUp' && !this.faces.parentElement!.hidden) {
+        ev.preventDefault();
+        const match = this.faces.querySelector<HTMLElement>(`#face-${t.dataset.tape}`);
+        (match ?? this.faces.querySelector<HTMLElement>('.faceout'))?.focus({ preventScroll: true });
+        return;
       }
     } else return;
     ev.preventDefault();
     if (!next) return;
-    const w = works.find((x) => x.slug === next!.dataset.tape)!;
+    const w = bySlug.get(next!.dataset.tape!)!;
     this.select(w, true);
     const all = live(next.closest('.row')!);
     this.hooks.announce(`${categoryName(w)} 칸, ${w.title}, ${all.indexOf(next) + 1} / ${all.length}`);
   }
 
-  /** 칸이 넘칠 때만 좌우 화살표를 보인다 */
+  private scheduleNavs() {
+    if (this.navRaf) return;
+    this.navRaf = requestAnimationFrame(() => {
+      this.navRaf = 0;
+      this.updateNavs();
+    });
+  }
+
+  /** 칸이 넘칠 때만 좌우 화살표를 보인다(읽기·쓰기를 분리해 강제 레이아웃을 피한다) */
   private updateNavs() {
-    for (const ul of this.rows.querySelectorAll<HTMLElement>('.spines')) {
-      const body = ul.parentElement!;
-      const max = ul.scrollWidth - ul.clientWidth;
-      body.querySelector<HTMLElement>('.prev')!.hidden = ul.scrollLeft <= 2;
-      body.querySelector<HTMLElement>('.next')!.hidden = ul.scrollLeft >= max - 2;
+    const items = [...this.rows.querySelectorAll<HTMLElement>('.spines')].map((ul) => ({
+      body: ul.parentElement!,
+      left: ul.scrollLeft,
+      max: ul.scrollWidth - ul.clientWidth,
+    }));
+    for (const { body, left, max } of items) {
+      const hasPrev = left > 2;
+      const hasNext = left < max - 2;
+      body.querySelector<HTMLElement>('.prev')!.hidden = !hasPrev;
+      body.querySelector<HTMLElement>('.next')!.hidden = !hasNext;
       body.classList.toggle('overflow', max > 2);
+      body.classList.toggle('fade-l', max > 2 && hasPrev);
+      body.classList.toggle('fade-r', max > 2 && hasNext);
     }
   }
 }

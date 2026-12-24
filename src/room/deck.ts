@@ -76,7 +76,10 @@ export class Deck {
     el.full.onclick = () => this.fullscreen();
     el.seek.addEventListener('input', () => {
       this.seeking = true;
-      el.now.textContent = clock(+el.seek.value, false);
+      const val = +el.seek.value;
+      const max = +el.seek.max || this.work?.runtime || 1;
+      el.now.textContent = clock(val, false);
+      el.seek.style.setProperty('--p', String(Math.min(1, val / max)));
     });
     el.seek.addEventListener('change', () => {
       this.seeking = false;
@@ -409,7 +412,8 @@ export class Deck {
       el.seek.value = String(t);
       el.now.textContent = clock(t, false);
     }
-    const p = dur ? Math.min(1, t / dur) : 0;
+    const shown = this.seeking ? +el.seek.value : t;
+    const p = dur ? Math.min(1, shown / dur) : 0;
     el.seek.style.setProperty('--p', String(p));
     // 릴: 재생 중엔 천천히, 되감을 땐 거꾸로 빠르게. 테이프 양은 진행률을 따라 옮겨 간다.
     const speed = this.state === 'playing' ? 90 : this.state === 'rewinding' ? -1100 : 0;

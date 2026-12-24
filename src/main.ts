@@ -52,6 +52,7 @@ const deck = new Deck(tv, {
     // 손에 들었을 때 보이는 대여 카드도 새 도장으로 바꿔 둔다
     if (current.name !== 'missing' && 'work' in current && current.work.slug === w.slug) inspectWork = null;
     shelf.refreshStamps();
+    if (tv.state === 'preview' && selected.slug === w.slug) tv.showPreview(w, true, shelf.watchedAt(w));
   },
 });
 
@@ -84,12 +85,22 @@ const shelf = new Shelf($('shelf'), {
   onFocus: (w) => choose(w, { quiet: true, url: true }),
 });
 const ask = $<HTMLInputElement>('ask');
+const askClear = $<HTMLButtonElement>('ask-clear');
 const sortBtns = [...document.querySelectorAll<HTMLButtonElement>('.sort[data-sort]')];
 const syncSort = () => sortBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === shelf.query.sort)));
+const syncAskClear = () => {
+  askClear.hidden = !ask.value.length;
+};
+const syncVfdChannel = (w: Work) => {
+  const { index, total } = shelf.positionOf(w);
+  $('vfd-channel').textContent = total ? 'CH ' + w.id.slice(-2) : 'CH --';
+  $('vfd-pos').textContent = total ? `${String(index).padStart(2, '0')}/${String(total).padStart(2, '0')}` : 'NO SIG';
+};
 /** 선반 상태를 주소에서 읽어 다시 꽂는다 */
 function drawShelf() {
   shelf.query = readQuery();
   ask.value = shelf.query.q;
+  syncAskClear();
   syncSort();
   shelf.render();
 }
@@ -97,10 +108,10 @@ function choose(w: Work, opts: { focus?: boolean; url?: boolean; quiet?: boolean
   if (selected !== w && !opts.quiet) sfx.slide();
   selected = w;
   if (shelf.current !== w || opts.focus) shelf.select(w, !!opts.focus);
-  if (tv.state === 'preview') tv.showPreview(w);
+  if (tv.state === 'preview') tv.showPreview(w, false, shelf.watchedAt(w));
   $('preview-open').setAttribute('aria-label', `${w.title} 꺼내 보기`);
   $('preview-play').setAttribute('aria-label', `${w.title} 바로 재생`);
-  $('vfd-channel').textContent = 'CH ' + w.id.slice(-2);
+  syncVfdChannel(w);
   if (opts.url && current.name === 'room') history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
   room.style.setProperty('--tint', w.ink);
 }
@@ -111,6 +122,7 @@ function setQuery(patch: Partial<typeof shelf.query>, push: boolean) {
   if (list.length && !list.includes(selected)) choose(list[0], { quiet: true });
   else if (list.length === 1) choose(list[0], { quiet: true });
   shelf.select(selected, false);
+  syncVfdChannel(selected);
   const url = roomUrl(shelf.query, selected.slug);
   if (push) history.pushState({}, '', url);
   else history.replaceState(history.state, '', url);
@@ -385,7 +397,7 @@ async function ejectSequence(w: Work) {
   await setMode('room');
   window.scrollTo(0, shelfScroll);
   tv.set('preview');
-  tv.showPreview(selected, true);
+  tv.showPreview(selected, true, shelf.watchedAt(selected));
   const target = document.getElementById(`face-${w.slug}`)?.getBoundingClientRect() ?? shelf.spineOf(w.slug)?.getBoundingClientRect() ?? slot;
   await flyCassette(w, slot, target, false);
   busy = false;
@@ -440,7 +452,7 @@ async function apply(r: Route, fromPop = false) {
   else await setMode('room');
   if (current !== r) return;
   tv.set('preview');
-  tv.showPreview(selected, true);
+  tv.showPreview(selected, true, shelf.watchedAt(selected));
 
   if (r.name === 'inspect') await openInspect(r.work, document.getElementById(`tape-${r.work.slug}`));
   else if (r.name === 'missing') await openInspect(null);
@@ -481,10 +493,23 @@ document.addEventListener('click', (ev) => {
     const category = pick === shelf.query.category ? 'all' : pick;
     sfx.click();
     // '전체 선반 보기'는 찾기어까지 비운다
-    if (pick === 'all') ask.value = '';
+    if (pick === 'all') {
+      ask.value = '';
+      syncAskClear();
+    }
     const list = setQuery(pick === 'all' ? { category, q: '' } : { category }, true);
     (category === 'all' ? $(`filter-${pick === 'all' ? shelf.current.category : pick}`) : f)?.focus();
     announce(category === 'all' ? `선반 전체, 테이프 ${list.length}개` : `${f.firstChild?.textContent} 칸, 테이프 ${list.length}개`);
+    return;
+  }
+  const chip = t.closest<HTMLButtonElement>('.suggest-chip[data-suggest]');
+  if (chip && current.name === 'room') {
+    sfx.click();
+    ask.value = chip.dataset.suggest!;
+    syncAskClear();
+    const list = setQuery({ q: ask.value }, false);
+    ask.focus();
+    announce(`“${ask.value}” 테이프 ${list.length}개를 찾았습니다`);
     return;
   }
   if (t.closest('#k-eject')) {
@@ -521,16 +546,42 @@ $('preview-open').onclick = () => takeTape(selected, $('preview-open'));
 $('preview-play').onclick = () => void insertTape(selected, true);
 $('preview-prev').onclick = () => shelf.channel(-1);
 $('preview-next').onclick = () => shelf.channel(1);
-window.addEventListener('pageshow', (ev) => { if (ev.persisted) shelf.refreshStamps(); });
-window.addEventListener('storage', (ev) => { if (!ev.key || ev.key === 'ss-rental') shelf.refreshStamps(); });
+const refreshWatched = () => {
+  shelf.refreshStamps();
+  if (tv.state === 'preview') tv.showPreview(selected, true, shelf.watchedAt(selected));
+};
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) refreshWatched(); });
+window.addEventListener('storage', (ev) => { if (!ev.key || ev.key === 'ss-rental') refreshWatched(); });
 
 // 찾기와 정렬
 ask.addEventListener('input', () => {
+  syncAskClear();
   const list = setQuery({ q: ask.value }, false);
   announce(ask.value.trim() ? (list.length ? `테이프 ${list.length}개를 찾았습니다` : '찾는 테이프가 없습니다') : '선반 전체');
 });
+askClear.addEventListener('click', () => {
+  sfx.click();
+  ask.value = '';
+  syncAskClear();
+  setQuery({ q: '' }, false);
+  ask.focus();
+  announce('찾기를 비웠습니다');
+});
 ask.addEventListener('keydown', (ev) => {
   if (ev.isComposing) return;
+  if (ev.key === 'Escape') {
+    ev.preventDefault();
+    if (ask.value) {
+      ask.value = '';
+      syncAskClear();
+      setQuery({ q: '' }, false);
+      announce('찾기를 비웠습니다');
+    } else {
+      ask.blur();
+      shelf.select(selected, true);
+    }
+    return;
+  }
   if (ev.key === 'Enter' || ev.key === 'ArrowDown') {
     ev.preventDefault();
     const first = shelf.visible()[0];
@@ -556,6 +607,9 @@ dialog.addEventListener('click', (ev) => {
 guide.addEventListener('click', (ev) => {
   if (ev.target === guide) guide.close();
 });
+guide.addEventListener('close', () => {
+  $('help').focus({ preventScroll: true });
+});
 
 // 감상 중 단축키
 document.addEventListener('keydown', (ev) => {
@@ -578,9 +632,13 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // 벽시계: 영업 중 표시
+let lastClock = '';
 function tickClock() {
   const d = new Date();
-  $('wall-clock').textContent = `OPEN   ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const next = `OPEN   ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (next === lastClock) return;
+  lastClock = next;
+  $('wall-clock').textContent = next;
 }
 tickClock();
 setInterval(tickClock, 20_000);
@@ -603,7 +661,7 @@ if (first.name === 'play') {
   void tv.power(true).then(() => { if (current === first) void deck.insert(first.work, false); });
 } else {
   tv.set('preview');
-  tv.showPreview(selected, true);
+  tv.showPreview(selected, true, shelf.watchedAt(selected));
   if (first.name === 'room') void tv.power(true);
   if (first.name === 'inspect') void openInspect(first.work, $(`tape-${first.work.slug}`));
   else if (first.name === 'missing') void openInspect(null);

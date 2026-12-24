@@ -79,15 +79,25 @@ export function roomUrl(query: ShelfQuery, slug?: string) {
   if (slug) p.set('tape', slug);
   return p.size ? `${BASE}?${p}` : BASE;
 }
-const fold = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, '');
-const haystack = new Map(
-  works.map((w) => [
-    w.slug,
-    fold([w.title, w.byline, w.subtitle, w.artist ?? '', w.sourceTitle, w.spine, categoryName(w), ...w.tags, w.description].join(' ')),
-  ]),
-);
-/** 가게 주인에게 묻기: 제목·시인명·부제·아티스트·원작·분류·태그·소개에서 찾는다. 띄어쓰기는 무시한다. */
-export const matchesText = (w: Work, q: string) => !q.trim() || haystack.get(w.slug)!.includes(fold(q));
+// 영문 부호·악센트와 띄어쓰기를 무시한다. 한글은 분해한 뒤 다시 음절로 합친다.
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
+const initials = (s: string) => s.replace(/[가-힣]/g, c => 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0) - 0xac00) / 588)]);
+
+/** 두 가게에서 쓰는 검색. 초성은 제목·이름에서만 찾고, 여러 단어는 서로 다른 항목에 걸쳐도 된다. */
+export function textIndex(w?: Work, extra: string[] = []) {
+  const fields = w ? [w.title, w.byline, w.subtitle, w.artist, w.sourceTitle, w.spine] : [];
+  const names = fold([...extra, ...fields].join(' '));
+  const short = initials(names);
+  const text = names + (w ? fold([categoryName(w), ...w.tags, w.description].join(' ')) : '');
+  const has = (term: string) => /^[ㄱ-ㅎ]{2,}$/.test(term) ? short.includes(term) : text.includes(term);
+  return (q: string) => {
+    if (!q.trim()) return true;
+    const terms = q.split(/\s+/).map(fold).filter(Boolean);
+    return terms.length > 0 && terms.every(has);
+  };
+}
+const haystack = new Map(works.map(w => [w.slug, textIndex(w)]));
+export const matchesText = (w: Work, q: string) => haystack.get(w.slug)!(q);
 export const matches = (w: Work, query: ShelfQuery) =>
   (query.category === 'all' || w.category === query.category) && matchesText(w, query.q);
 export function ordered(list: Work[], sort: Sort) {
