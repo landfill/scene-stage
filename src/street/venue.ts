@@ -11,7 +11,7 @@ import { pianoSound } from '../works/piano-recital/sound-choice';
 import { clock, escape as e, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
 import { syncControls } from '../player/controls';
-import { keyFocusIn, swallow, trackInput } from '../player/touch';
+import { horizontalWheel, keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
 import { stamp } from '../room/rental';
@@ -37,6 +37,14 @@ type Phase = 'enter' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 export type StartAt = { t: number; from: 'link' | 'resume' };
 /** 재생 중 이어 보기 자리를 적는 간격(ms) */
 const SAVE_EVERY = 5000;
+
+/** 스크린리더용 한국어 시각 표기 */
+function speakTime(sec: number) {
+  const t = Math.max(0, Math.floor(sec));
+  const m = Math.floor(t / 60),
+    s = t % 60;
+  return m ? (s ? `${m}분 ${s}초` : `${m}분`) : `${s}초`;
+}
 
 /** 클립보드에 글을 넣는다. 클립보드 API를 쓸 수 없으면(보안 문맥·권한) 숨은 입력 칸으로 복사를 시도한다 */
 async function copyText(text: string) {
@@ -84,6 +92,7 @@ export class VenueRoom {
   private introTimer = 0;
   private token = 0;
   private raf = 0;
+  private ctrlsRaf = 0;
   private muted = false;
   private phase: Phase = 'enter';
   private playback?: ReturnType<typeof observePlayback>;
@@ -180,6 +189,7 @@ export class VenueRoom {
     );
     el.addEventListener('focusin', show);
     document.addEventListener('fullscreenchange', () => this.syncFull());
+    document.addEventListener('fullscreenerror', () => this.syncFull());
     // 탭을 닫거나 다른 창으로 넘어가도 이어 볼 자리를 남긴다
     addEventListener('pagehide', () => this.persist());
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.persist());
@@ -312,6 +322,8 @@ export class VenueRoom {
     this.introTimer = 0;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    cancelAnimationFrame(this.ctrlsRaf);
+    this.ctrlsRaf = 0;
     this.barSize?.disconnect();
     this.barSize = null;
     // 이전 작품 자원을 확실히 정리한 뒤 다음 작품을 올린다
@@ -343,6 +355,7 @@ export class VenueRoom {
     el.classList.remove('staged', 'lit');
     if (opts?.switching && !d3) el.classList.remove('dim');
     el.innerHTML = this.template(work, venue, d3, this.nextWork);
+    this.renderMarkers(work, work.runtime);
     const reduced = this.hooks.reduced();
     this.scenes.setWork(work, reduced);
     if (!this.scenes.el.hidden) el.querySelector('.v-link')!.after(this.scenes.el);
@@ -419,7 +432,10 @@ export class VenueRoom {
       }
       if (token !== this.token) return;
       el.querySelector<HTMLElement>('.v-end-time')!.textContent = clock(inst.duration, false);
-      el.querySelector<HTMLInputElement>('.v-seek')!.max = String(inst.duration);
+      const seek = el.querySelector<HTMLInputElement>('.v-seek')!;
+      seek.max = String(inst.duration);
+      this.renderMarkers(work, inst.duration);
+      this.syncSeekVisual(seek, inst.time(), inst.duration);
       el.classList.add('lit');
       await this.play();
     };
@@ -475,6 +491,8 @@ export class VenueRoom {
     this.introTimer = 0;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    cancelAnimationFrame(this.ctrlsRaf);
+    this.ctrlsRaf = 0;
     removeEventListener('keydown', this.keyHandler);
     removeEventListener('keydown', this.gameKey, true);
     this.barSize?.disconnect();
@@ -550,7 +568,11 @@ export class VenueRoom {
       <button class="v-btn v-restart" data-act="restart" aria-label="처음부터 보기" title="처음부터 보기" hidden>처음부터</button>
       ${nextBtn}
       <span class="v-time"><span class="v-now">0:00</span><span aria-hidden="true"> / </span><span class="v-end-time">${clock(w.runtime, false)}</span></span>
-      <input class="v-seek" type="range" min="0" max="${w.runtime}" step="0.1" value="0" aria-label="재생 위치" disabled>
+      <div class="v-seek-wrap">
+        <span class="v-markers" aria-hidden="true"></span>
+        <input class="v-seek" type="range" min="0" max="${w.runtime}" step="0.1" value="0" aria-label="재생 위치" aria-valuetext="${e(`${speakTime(0)} / ${speakTime(w.runtime)}`)}" disabled>
+        <span class="v-tip" aria-hidden="true" hidden></span>
+      </div>
       <button class="v-btn v-icon" data-act="back" aria-label="10초 뒤로" title="10초 뒤로 (←)">${ICON.back}</button>
       <button class="v-btn v-icon" data-act="fwd" aria-label="10초 앞으로" title="10초 앞으로 (→)">${ICON.fwd}</button>
       <button class="v-btn v-icon v-mute" data-act="mute" aria-label="소리 끄기" aria-pressed="false" title="소리 끄기 (M)">${ICON.mute}</button>
@@ -558,7 +580,11 @@ export class VenueRoom {
       <button class="v-btn v-icon v-link" data-act="link" aria-label="이 장면 링크 복사" title="이 장면 링크 복사" disabled>${ICON.link}</button>
       ${spotBtn}
       ${skipBtn}
-      <div class="v-ctrls" role="group" aria-label="작품 조작"></div>
+      <div class="v-ctrls-row" hidden>
+        <button class="v-btn v-ctrls-nav prev" type="button" data-cnav="-1" aria-label="작품 조작 왼쪽 보기" tabindex="-1" hidden>‹</button>
+        <div class="v-ctrls" role="group" aria-label="작품 조작" hidden></div>
+        <button class="v-btn v-ctrls-nav next" type="button" data-cnav="1" aria-label="작품 조작 오른쪽 보기" tabindex="-1" hidden>›</button>
+      </div>
       <button class="v-btn v-exit" data-act="exit" title="거리로 나가기">나가기</button>
     </div>
     <p class="v-status" aria-hidden="true"></p>
@@ -572,24 +598,131 @@ export class VenueRoom {
   private bind() {
     const el = this.el;
     const seek = el.querySelector<HTMLInputElement>('.v-seek')!;
+    const tip = el.querySelector<HTMLElement>('.v-tip')!;
+    const showTip = (t: number, dur: number, ratio: number) => {
+      if (!(dur > 0)) return;
+      const pct = Math.max(0, Math.min(1, ratio));
+      const scene = this.work && recitalScenes.get(this.work.slug)?.find(([at]) => Math.abs(at - t) <= Math.max(2.5, dur * 0.032));
+      tip.textContent = scene ? `${clock(t, false)} · ${scene[1]}` : clock(t, false);
+      tip.style.setProperty('--x', `${(pct * 100).toFixed(2)}%`);
+      tip.hidden = false;
+    };
+    const hideTip = () => {
+      tip.hidden = true;
+    };
     seek.addEventListener('input', () => {
       this.seeking = true;
-      el.querySelector('.v-now')!.textContent = clock(+seek.value, false);
+      const val = +seek.value;
+      const dur = +seek.max || this.inst?.duration || this.work?.runtime || 0;
+      el.querySelector('.v-now')!.textContent = clock(val, false);
+      this.syncSeekVisual(seek, val, dur);
+      if (dur > 0) showTip(val, dur, val / dur);
+      this.showBar();
     });
     seek.addEventListener('change', () => {
       this.seeking = false;
-      void this.inst?.seek(+seek.value);
+      hideTip();
+      const val = +seek.value;
+      const dur = +seek.max || this.inst?.duration || this.work?.runtime || 0;
+      this.syncSeekVisual(seek, val, dur);
+      void this.inst?.seek(val);
       if (this.phase === 'ended') this.setPhase('paused');
-      if (this.phase === 'paused') this.persist(+seek.value);
+      if (this.phase === 'paused') this.persist(val);
     });
+    seek.addEventListener('pointermove', (ev) => {
+      if (seek.disabled || ev.pointerType !== 'mouse') return;
+      const dur = +seek.max || this.inst?.duration || this.work?.runtime || 0;
+      if (!(dur > 0)) return;
+      const r = seek.getBoundingClientRect();
+      if (!(r.width > 0)) return;
+      const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      showTip(ratio * dur, dur, ratio);
+    });
+    seek.addEventListener('pointerleave', () => {
+      if (!this.seeking) hideTip();
+    });
+    const cancelSeek = () => {
+      hideTip();
+      if (!this.seeking) return;
+      this.seeking = false;
+      const t = this.inst?.time() ?? 0;
+      seek.value = String(t);
+      el.querySelector('.v-now')!.textContent = clock(t, false);
+      this.syncSeekVisual(seek, t, +seek.max);
+    };
+    seek.addEventListener('pointercancel', cancelSeek);
+    seek.addEventListener('blur', cancelSeek);
+
+    const ctrlsRow = el.querySelector<HTMLElement>('.v-ctrls-row')!;
+    const ctrls = el.querySelector<HTMLElement>('.v-ctrls')!;
+    ctrls.addEventListener('scroll', () => this.scheduleCtrlsScroll(), { passive: true });
+    horizontalWheel(ctrls);
+    ctrls.addEventListener('focusin', (ev) => {
+      const target = (ev.target as Element).closest<HTMLElement>('.v-opt');
+      if (!target || ctrls.scrollWidth <= ctrls.clientWidth) return;
+      target.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: this.hooks.reduced() ? 'instant' : 'smooth' });
+    });
+    ctrlsRow.addEventListener('click', (ev) => {
+      const nav = (ev.target as Element).closest<HTMLButtonElement>('.v-ctrls-nav[data-cnav]');
+      if (!nav) return;
+      const dir = Number(nav.dataset.cnav);
+      ctrls.scrollBy({
+        left: dir * Math.max(120, ctrls.clientWidth * 0.65),
+        behavior: this.hooks.reduced() ? 'instant' : 'smooth',
+      });
+      this.showBar();
+    });
+
     const bar = el.querySelector<HTMLElement>('.v-bar')!;
     this.barSize?.disconnect();
     this.barSize = new ResizeObserver(() => {
       el.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+      this.scheduleCtrlsScroll();
       if (this.phase === 'ended') this.placeOver();
     });
     this.barSize.observe(bar);
     this.showBar();
+  }
+
+  private renderMarkers(work: Work, dur: number) {
+    const box = this.el.querySelector<HTMLElement>('.v-markers');
+    if (!box) return;
+    const list = recitalScenes.get(work.slug);
+    if (!list?.length || !(dur > 0)) {
+      box.replaceChildren();
+      return;
+    }
+    box.innerHTML = list
+      .filter(([at]) => at > 0 && at < dur)
+      .map(([at]) => `<i style="left:${((at / dur) * 100).toFixed(2)}%"></i>`)
+      .join('');
+  }
+
+  private syncSeekVisual(seek: HTMLInputElement, t: number, dur: number) {
+    const p = dur > 0 ? Math.max(0, Math.min(1, t / dur)) : 0;
+    seek.style.setProperty('--p', String(p));
+    const v = `${speakTime(t)} / ${speakTime(dur)}`;
+    if (seek.getAttribute('aria-valuetext') !== v) seek.setAttribute('aria-valuetext', v);
+  }
+
+  private scheduleCtrlsScroll() {
+    if (this.ctrlsRaf) return;
+    this.ctrlsRaf = requestAnimationFrame(() => {
+      this.ctrlsRaf = 0;
+      const row = this.el.querySelector<HTMLElement>('.v-ctrls-row');
+      const ctrls = this.el.querySelector<HTMLElement>('.v-ctrls');
+      if (!row || !ctrls || row.hidden) return;
+      const left = ctrls.scrollLeft;
+      const max = ctrls.scrollWidth - ctrls.clientWidth;
+      const hasL = max > 2 && left > 2;
+      const hasR = max > 2 && left < max - 2;
+      const prev = row.querySelector<HTMLButtonElement>('.v-ctrls-nav.prev');
+      const next = row.querySelector<HTMLButtonElement>('.v-ctrls-nav.next');
+      if (prev) prev.hidden = !hasL;
+      if (next) next.hidden = !hasR;
+      const mode = hasL && hasR ? 'lr' : hasL ? 'l' : hasR ? 'r' : '';
+      if (ctrls.dataset.scroll !== mode) ctrls.dataset.scroll = mode;
+    });
   }
 
   private showBar(ms = 2600) {
@@ -598,7 +731,11 @@ export class VenueRoom {
   }
 
   private onKey(ev: KeyboardEvent) {
-    if (ev.target instanceof HTMLInputElement && ev.key !== 'Escape') return;
+    if (ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey || ev.defaultPrevented) return;
+    if (ev.target instanceof HTMLInputElement && ev.key !== 'Escape') {
+      this.showBar();
+      return;
+    }
     if (this.walking && (ev.key === ' ' || ev.key === 'Enter') && !(ev.target instanceof HTMLButtonElement)) {
       ev.preventDefault();
       this.hooks.onSkip?.();
@@ -613,8 +750,15 @@ export class VenueRoom {
     else if (ev.key === 'm' || ev.key === 'M') this.toggleMute();
     else if (ev.key === 'f' || ev.key === 'F') this.fullscreen();
     else if (ev.key === 'u' || ev.key === 'U') this.goSpot();
-    else if (ev.key === 'Escape' && !document.fullscreenElement) {
+    else if (ev.key === 'Escape') {
+      if (document.fullscreenElement) return;
       ev.preventDefault();
+      if (this.el.classList.contains('maxed')) {
+        this.el.classList.remove('maxed');
+        this.syncFull();
+        this.showBar();
+        return;
+      }
       this.hooks.onExit('front');
       return;
     }
@@ -674,6 +818,11 @@ export class VenueRoom {
     this.fromKind = start.from;
     this.el.dataset.from = start.from;
     this.el.querySelector('.v-now')!.textContent = clock(t, false);
+    const seek = this.el.querySelector<HTMLInputElement>('.v-seek');
+    if (seek) {
+      seek.value = String(t);
+      this.syncSeekVisual(seek, t, d);
+    }
   }
   /** 연출 시점으로 옮기되 빠르기·연주 손·일시정지는 유지한다. 끝 화면에서는 다시 시작한다. */
   private jumpToScene(t: number) {
@@ -716,6 +865,11 @@ export class VenueRoom {
     if (this.work) clearResume(this.work.slug);
     void inst.seek(0);
     this.el.querySelector('.v-now')!.textContent = clock(0, false);
+    const seek = this.el.querySelector<HTMLInputElement>('.v-seek');
+    if (seek) {
+      seek.value = '0';
+      this.syncSeekVisual(seek, 0, inst.duration);
+    }
     this.noteUntil = 0;
     this.setPhase(this.phase);
     this.el.querySelector<HTMLButtonElement>('.v-play')?.focus({ preventScroll: true });
@@ -771,7 +925,14 @@ export class VenueRoom {
   private skip(d: number) {
     const inst = this.inst;
     if (!inst || this.phase === 'enter' || this.phase === 'loading') return;
-    void inst.seek(Math.max(0, Math.min(inst.duration - 0.5, inst.time() + d)));
+    const next = Math.max(0, Math.min(inst.duration - 0.5, inst.time() + d));
+    void inst.seek(next);
+    this.el.querySelector('.v-now')!.textContent = clock(next, false);
+    const seek = this.el.querySelector<HTMLInputElement>('.v-seek');
+    if (seek) {
+      seek.value = String(next);
+      this.syncSeekVisual(seek, next, inst.duration);
+    }
     if (this.phase === 'ended') this.setPhase('paused');
   }
   private toggleMute() {
@@ -869,13 +1030,34 @@ export class VenueRoom {
     this.el.classList.add('lit');
     void this.play();
   }
-  /** 전체 화면: 작품 화면만 화면 가득(조작 줄은 그대로 뜬다). 요소 전체 화면이 없는 기기(아이폰 사파리)는 창 가득으로 */
+  /** 전체 화면: 작품 화면만 화면 가득(조작 줄은 그대로 뜬다). 요소 전체 화면이 없거나 거부된 기기는 창 가득으로 */
   private fullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else if (this.el.classList.contains('maxed')) this.el.classList.remove('maxed');
-    else if (this.el.requestFullscreen) void this.el.requestFullscreen().catch(() => this.el.classList.add('maxed'));
-    else this.el.classList.add('maxed');
-    this.syncFull();
+    const token = this.token;
+    if (document.fullscreenElement) {
+      void document
+        .exitFullscreen()
+        .catch(() => {})
+        .finally(() => {
+          if (token === this.token) this.syncFull();
+        });
+    } else if (this.el.classList.contains('maxed')) {
+      this.el.classList.remove('maxed');
+      this.syncFull();
+    } else if (this.el.requestFullscreen) {
+      void this.el.requestFullscreen().then(
+        () => {
+          if (token === this.token) this.syncFull();
+        },
+        () => {
+          if (token !== this.token) return;
+          this.el.classList.add('maxed');
+          this.syncFull();
+        },
+      );
+    } else {
+      this.el.classList.add('maxed');
+      this.syncFull();
+    }
   }
   private syncFull() {
     const on = !!document.fullscreenElement || this.el.classList.contains('maxed');
@@ -898,6 +1080,8 @@ export class VenueRoom {
       /* 정리 중 예외는 무시 */
     }
     host?.replaceChildren();
+    const ctrlsRow = this.el.querySelector<HTMLElement>('.v-ctrls-row');
+    if (ctrlsRow) ctrlsRow.hidden = true;
     const ctrls = this.el.querySelector<HTMLElement>('.v-ctrls');
     if (ctrls) {
       ctrls.hidden = true;
@@ -951,9 +1135,11 @@ export class VenueRoom {
   }
 
   private renderControls() {
+    const row = this.el.querySelector<HTMLElement>('.v-ctrls-row');
     const box = this.el.querySelector<HTMLElement>('.v-ctrls')!;
     const ctrls = this.inst?.controls ?? [];
     box.hidden = !ctrls.length;
+    if (row) row.hidden = !ctrls.length;
     box.innerHTML = ctrls
       .map((c) =>
         c.kind === 'choice'
@@ -972,6 +1158,7 @@ export class VenueRoom {
       else c.set(!c.value());
       syncControls(box, ctrls);
     };
+    this.scheduleCtrlsScroll();
   }
 
   private loop() {
@@ -982,19 +1169,28 @@ export class VenueRoom {
     const bar = this.el.querySelector('.v-bar');
     const controls = this.el.querySelector('.v-ctrls');
     let lastTime = -1;
+    let lastSec = -1;
     const step = (now: number) => {
       this.raf = requestAnimationFrame(step);
       const inst = this.inst;
       if (!inst) return;
       this.playback?.frame(now, this.phase === 'playing');
       const t = inst.time();
-      if (this.seeking) lastTime = -1;
-      else if (lastTime !== t) {
+      if (this.seeking) {
+        lastTime = -1;
+        lastSec = -1;
+      } else if (lastTime !== t) {
         lastTime = t;
-        const text = clock(t, false);
-        if (counter.textContent !== text) counter.textContent = text;
+        const sec = Math.floor(t);
+        if (lastSec !== sec) {
+          lastSec = sec;
+          const text = clock(t, false);
+          if (counter.textContent !== text) counter.textContent = text;
+          const v = `${speakTime(t)} / ${speakTime(inst.duration)}`;
+          if (seek.getAttribute('aria-valuetext') !== v) seek.setAttribute('aria-valuetext', v);
+        }
         seek.value = String(t);
-        seek.style.setProperty('--p', String(inst.duration ? t / inst.duration : 0));
+        seek.style.setProperty('--p', String(inst.duration ? Math.min(1, t / inst.duration) : 0));
       }
       if (now - this.statusAt > 300 && now > this.noteUntil) {
         this.statusAt = now;
@@ -1008,9 +1204,9 @@ export class VenueRoom {
       }
       // 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
       if (controls && inst.controls?.length) syncControls(controls, inst.controls);
-      // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있으면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
+      // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있거나 탐색 중이면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
       const focusIn = keyFocusIn(bar);
-      if (this.phase === 'playing' && now > this.hideAt && !focusIn && !this.scenes.open && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
+      if (this.phase === 'playing' && now > this.hideAt && !this.seeking && !focusIn && !this.scenes.open && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
       const ended = inst.isEnded();
       if (!ended) this.stamped = false;
       if (this.phase === 'playing' && ended) {

@@ -30,3 +30,16 @@ export function keyFocusIn(box: Element | null) {
     return false;
   }
 }
+
+/** 한 줄을 넘기는 동안에만 세로 휠을 받아 쓴다. 양 끝, 트랙패드 가로 입력, 확대 동작은 브라우저가 처리한다. */
+export function horizontalWheel(el: HTMLElement, disabled?: () => boolean) {
+  el.addEventListener('wheel', ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || disabled?.()) return;
+    if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
+    const max = el.scrollWidth - el.clientWidth;
+    if (max <= 2 || (ev.deltaY > 0 ? el.scrollLeft >= max - 1 : el.scrollLeft <= 1)) return;
+    ev.preventDefault();
+    const unit = ev.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : ev.deltaMode === WheelEvent.DOM_DELTA_PAGE ? el.clientWidth : 1;
+    el.scrollLeft += ev.deltaY * unit;
+  }, { passive: false });
+}

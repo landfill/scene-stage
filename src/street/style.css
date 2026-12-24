@@ -362,7 +362,8 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .v-bar {
   position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(980px, calc(100% - 24px));
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 6px; padding: 10px 14px; border-radius: 22px;
-  background: rgba(14, 11, 22, 0.62); border: 1px solid rgba(255, 220, 160, 0.09); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  background: rgba(14, 11, 22, 0.72); border: 1px solid rgba(255, 220, 160, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 198, 0.08), 0 12px 40px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15);
   transition: opacity 0.5s, transform 0.5s var(--ease); z-index: 5;
 }
@@ -397,13 +398,73 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .v-icon svg text { fill: currentColor; stroke: none; font-family: var(--label); font-size: 7.5px; font-weight: 600; text-anchor: middle; letter-spacing: 0; }
 .v-icon .off, .v-icon[aria-pressed='true'] .on { display: none; }
 .v-icon[aria-pressed='true'] .off { display: inline; }
-.v-time { font-family: var(--label); font-size: 15px; letter-spacing: 0.06em; color: var(--fg-2); min-width: 86px; }
-.v-seek { flex: 1 1 160px; min-width: 120px; accent-color: var(--lamp); }
-.v-ctrls { display: flex; flex-wrap: wrap; gap: 6px; }
+.v-time { font-family: var(--label); font-size: 15px; letter-spacing: 0.06em; color: var(--fg-2); min-width: 86px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v-time .v-now { color: var(--fg); }
+.v-seek-wrap { position: relative; flex: 1 1 160px; min-width: 120px; display: grid; align-items: center; }
+.v-seek {
+  --p: 0; position: relative; z-index: 2; width: 100%; height: 32px; margin: 0; padding: 0;
+  background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: none;
+}
+.v-seek:disabled { opacity: 0.4; cursor: default; }
+.v-seek::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(90deg, var(--lamp) calc(var(--p) * 100%), rgba(241, 233, 216, 0.22) 0);
+  transition: height 0.16s var(--ease);
+}
+.v-seek::-moz-range-track {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(90deg, var(--lamp) calc(var(--p) * 100%), rgba(241, 233, 216, 0.22) 0);
+}
+.v-seek:hover:not(:disabled)::-webkit-slider-runnable-track,
+.v-seek:focus-visible::-webkit-slider-runnable-track { height: 6px; }
+.v-seek::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
+  background: #fff4df; border: 2px solid var(--lamp);
+  box-shadow: 0 0 0 2px rgba(14, 11, 22, 0.65), 0 0 10px rgba(255, 207, 143, 0.55);
+  transition: transform 0.15s var(--ease), margin-top 0.16s var(--ease);
+}
+.v-seek:hover:not(:disabled)::-webkit-slider-thumb,
+.v-seek:focus-visible::-webkit-slider-thumb { margin-top: -4px; transform: scale(1.14); }
+.v-seek:active:not(:disabled)::-webkit-slider-thumb { transform: scale(1.24); }
+.v-seek::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #fff4df; border: 2px solid var(--lamp);
+  box-shadow: 0 0 0 2px rgba(14, 11, 22, 0.65), 0 0 10px rgba(255, 207, 143, 0.55);
+}
+.v-markers { position: absolute; left: 7px; right: 7px; top: 50%; height: 0; pointer-events: none; z-index: 1; }
+.v-markers i {
+  position: absolute; top: 0; width: 5px; height: 5px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: rgba(255, 235, 198, 0.92); box-shadow: 0 0 0 1.5px rgba(14, 11, 22, 0.85);
+}
+.v-tip {
+  position: absolute; left: clamp(12%, var(--x, 50%), 88%); bottom: calc(100% + 4px); transform: translateX(-50%);
+  padding: 3px 9px; border-radius: 999px; pointer-events: none; z-index: 6; white-space: nowrap;
+  background: rgba(16, 12, 22, 0.94); border: 1px solid rgba(255, 214, 158, 0.36); color: var(--paper);
+  font-family: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.v-tip[hidden] { display: none; }
+.v-ctrls-row { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; max-width: 100%; min-width: 0; }
+.v-ctrls-row[hidden] { display: none; }
+.v-ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .v-ctrls[hidden] { display: none; }
+.v-ctrls-nav {
+  flex: none; min-width: 28px; min-height: 32px; padding: 0; display: inline-grid; place-items: center;
+  border-radius: 999px; background: rgba(255, 207, 143, 0.12); color: var(--lamp);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 143, 0.28); font-family: var(--display); font-size: 18px; line-height: 1;
+}
+.v-ctrls-nav:hover { color: #fff4df; background: rgba(255, 207, 143, 0.24); box-shadow: inset 0 0 0 1px rgba(255, 228, 180, 0.55); }
+.v-ctrls-nav[hidden] { display: none; }
 .v-group { display: inline-flex; align-items: center; gap: 4px; }
-.v-label { font-family: var(--label); font-size: 12px; letter-spacing: 0.14em; color: var(--fg-2); margin-right: 2px; }
-.v-opt { min-height: 34px; font-size: 13px; padding: 0 12px; background: rgba(241, 233, 216, 0.06); white-space: nowrap; }
+.v-group + .v-group { padding-left: 8px; border-left: 1px solid rgba(241, 233, 216, 0.14); }
+.v-label { font-family: var(--label); font-size: 12px; letter-spacing: 0.12em; color: rgba(241, 233, 216, 0.76); margin-right: 2px; white-space: nowrap; }
+.v-opt { min-height: 34px; font-size: 13px; padding: 0 12px; background: rgba(241, 233, 216, 0.07); white-space: nowrap; }
+.v-opt[aria-pressed='true'] { box-shadow: inset 0 0 0 1px rgba(255, 207, 143, 0.36); }
+@media (pointer: coarse) {
+  .v-seek { height: 36px; }
+  .v-seek::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; }
+  .v-seek::-moz-range-thumb { width: 16px; height: 16px; }
+}
 .v-status { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); margin: 0; font-family: var(--label); font-size: 13px; letter-spacing: 0.1em; color: var(--fg-2); transition: opacity 0.6s; }
 .venue[data-ui='hide'] .v-status { opacity: 0; }
 .v-start { position: absolute; inset: 0; margin: auto; width: max-content; height: 56px; padding: 0 26px; z-index: 3; border: 1px solid var(--lamp); background: rgba(12, 10, 20, 0.8); color: var(--paper); font-family: var(--display); font-size: 18px; }
@@ -453,8 +514,13 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 .venue[data-d3][data-venue='cinema'][data-phase='ended'] .v-credits { display: block; }
 @keyframes credits { from { top: 100%; } to { top: -90%; } }
 @media (prefers-reduced-motion: reduce) { .v-credits > div { animation: none; top: 18%; } }
-.venue[data-d3]:fullscreen, .venue[data-d3].maxed { background: #000; }
-.venue[data-d3]:fullscreen .v-frame, .venue[data-d3].maxed .v-frame { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; visibility: visible !important; }
+.venue:is(:fullscreen,.maxed) { background: #000; }
+.venue:is(:fullscreen,.maxed) .v-stage { display:block; padding:0; }
+.venue:is(:fullscreen,.maxed) .v-frame {
+  left:0 !important; top:0 !important; width:100% !important; height:100% !important;
+  aspect-ratio:auto; box-shadow:none; visibility:visible !important;
+}
+.venue:is(:fullscreen,.maxed) :is(.v-house,.v-footlights,.v-seats,.v-beam,.v-spot) { display:none; }
 .venue.maxed { position: fixed; inset: 0; z-index: 50; }
 /* 전체 화면에서는 작품이 제 제목을 보인다: 감상실 제목은 숨긴다 */
 .venue:fullscreen .v-title, .venue.maxed .v-title { display: none; }
@@ -486,22 +552,30 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-frame { width: 100%; }
   .v-time { min-width: 0; }
 }
+@media (max-width:720px), (orientation:landscape) and (max-height:560px) {
+  .v-ctrls { flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
+  .v-ctrls::-webkit-scrollbar { display: none; }
+  /* 실제로 넘치는 쪽만 부드럽게 흐린다 */
+  .v-ctrls[data-scroll='r'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+  .v-ctrls[data-scroll='l'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px); mask-image: linear-gradient(90deg, transparent, #000 18px); }
+  .v-ctrls[data-scroll='lr'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+}
 /* 좁은 화면: 조작 줄을 세 줄로 줄인다(재생·시각·탐색 / 건너뛰기·소리·전체 화면·나가기 / 작품 조작은 옆으로 밀어 보는 한 줄) */
 @media (max-width: 720px) {
-  .v-bar { gap: 6px; padding: 8px; width: calc(100% - 16px); bottom: max(8px, env(safe-area-inset-bottom)); }
+  .v-bar { gap: 5px 6px; padding: 8px 9px; width: calc(100% - 16px); bottom: max(8px, env(safe-area-inset-bottom)); }
   .v-btn { min-height: 36px; padding: 0 8px; font-size: 13px; }
-  .v-play { min-width: 76px; }
+  .v-play { min-width: 74px; }
   .v-time { font-size: 13px; }
-  .v-seek { flex-basis: 80px; min-width: 80px; }
+  .v-bar:has(.scene-picker) .v-time { margin-inline:4px; }
+  .v-seek-wrap { order: 0; flex: 1 1 80px; min-width: 80px; }
   .v-bar::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
   .v-bar > [data-act] { order: 2; }
   .v-bar > .v-play, .v-bar > .v-next, .v-bar > .v-restart { order: 0; }
-  .v-ctrls { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
-  .v-ctrls::-webkit-scrollbar { display: none; }
-  /* 옆으로 더 있음을 알리게 오른쪽 끝을 흐리게 */
-  .v-ctrls { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+  .v-ctrls-row { order: 3; width: 100%; padding-top: 4px; border-top: 1px solid rgba(255, 224, 178, 0.09); }
   .v-group { flex: none; }
-  .v-opt { min-height: 32px; padding: 0 8px; }
+  .v-group + .v-group { padding-left: 7px; }
+  .v-opt { min-height: 32px; padding: 0 9px; }
+  .v-ctrls-nav { min-width: 26px; min-height: 32px; }
 }
 /* 곁방 단추가 있는 극장: 가장 좁은 휴대폰에서도 아이콘 다섯과 곁방·나가기가 한 줄에 들게 좁힌다 */
 @media (max-width: 380px) {
@@ -511,13 +585,12 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 }
 /* 낮은 가로 화면: 버튼과 작품 조작을 한 줄에 붙인다 */
 @media (orientation: landscape) and (max-height: 560px) {
-  .v-bar { gap: 6px 8px; padding: 6px 10px; bottom: max(6px, env(safe-area-inset-bottom)); width: min(980px, calc(100% - 16px)); }
+  .v-bar { gap: 5px 8px; padding: 6px 10px; bottom: max(6px, env(safe-area-inset-bottom)); width: min(980px, calc(100% - 16px)); }
   .v-btn { min-height: 34px; }
   .v-bar::before { display: none; }
   /* 작품 조작은 옆으로 밀어 보는 한 줄로 두고 나가기를 같은 줄 끝에(나가기 하나가 한 줄을 다 차지하지 않게) */
-  .v-ctrls { width: auto; flex: 1 1 60%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x;
-    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
-  .v-ctrls::-webkit-scrollbar { display: none; }
+  .v-ctrls-row { width: auto; flex: 1 1 60%; min-width: 0; padding-top: 0; border-top: 0; }
+  .v-bar > .v-exit { order: 4; }
   .v-group { flex: none; }
   .v-opt { white-space: nowrap; }
 }

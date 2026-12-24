@@ -11,6 +11,7 @@ import {
   type ShelfQuery,
   type Work,
 } from '../catalog';
+import { horizontalWheel } from '../player/touch';
 import { watchedMap } from './rental';
 import { coverSource, faceOut, row, spineOut, tapeLabel } from './views';
 
@@ -198,21 +199,7 @@ export class Shelf {
       const mine = list.filter((w) => w.category === c);
       ul.innerHTML = mine.map((w) => spineOut(w, query.sort)).join('');
       ul.addEventListener('scroll', () => this.scheduleNavs(), { passive: true });
-      ul.addEventListener(
-        'wheel',
-        (ev) => {
-          if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ul.closest('.row.focused')) return;
-          const max = ul.scrollWidth - ul.clientWidth;
-          if (max <= 2 || Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
-          const canForward = ev.deltaY > 0 && ul.scrollLeft < max - 1;
-          const canBack = ev.deltaY < 0 && ul.scrollLeft > 1;
-          if (!canForward && !canBack) return;
-          ev.preventDefault();
-          const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? ul.clientWidth : 1;
-          ul.scrollLeft += ev.deltaY * unit;
-        },
-        { passive: false },
-      );
+      horizontalWheel(ul, () => !!ul.closest('.row.focused'));
       this.ro.observe(ul);
     }
     // 옆면을 다시 꽂으면 같은 표지 조합이라도 반납 기록을 함께 새로 읽는다.
