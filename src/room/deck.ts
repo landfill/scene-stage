@@ -4,7 +4,7 @@
 // 손을 대면 나타나고 재생 중 잠시 두면 사라진다(화면을 다시 누르면 바로 숨는다). 멈춰 있을 때는 늘 보인다.
 import { clock, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
-import { syncControls } from '../player/controls';
+import { bindControls, speakTime } from '../player/controls';
 import { keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { icon } from './views';
@@ -26,10 +26,13 @@ export class Deck {
   private inst: WorkInstance | null = null;
   private raf = 0;
   private muted = false;
-  private state: 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | 'rewinding' | 'ended' = 'empty';
+  private state: 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | 'rewinding' | 'ended' | 'error' = 'empty';
   private rot = 0;
   private last = 0;
   private statusAt = 0;
+  private lastSec = -1;
+  private shown = -1;
+  private duration = -1;
   private seeking = false;
   private token = 0;
   private wantPlay = false;
@@ -78,8 +81,7 @@ export class Deck {
       this.seeking = true;
       const val = +el.seek.value;
       const max = +el.seek.max || this.work?.runtime || 1;
-      el.now.textContent = clock(val, false);
-      el.seek.style.setProperty('--p', String(Math.min(1, val / max)));
+      this.showPosition(val, max);
     });
     el.seek.addEventListener('change', () => {
       this.seeking = false;
@@ -87,6 +89,13 @@ export class Deck {
       this.tv.static(0.5, true);
       this.showUi();
     });
+    const cancelSeek = () => {
+      if (!this.seeking) return;
+      this.seeking = false;
+      this.shown = -1;
+    };
+    el.seek.addEventListener('pointercancel', cancelSeek);
+    el.seek.addEventListener('blur', cancelSeek);
     this.landscape.addEventListener('change', () => this.syncFull());
     document.addEventListener('fullscreenchange', () => {
       if (!document.fullscreenElement) this.manualFull = false;
@@ -167,33 +176,29 @@ export class Deck {
     this.el.end.textContent = clock(work.runtime, false);
     this.el.seek.max = String(work.runtime);
     this.el.track.hidden = false;
-    let mod = peekWork(work.slug);
+    let inst: WorkInstance;
     try {
-      mod ??= await loadWork(work.slug);
-    } catch {
-      if (token === this.token) this.fail('테이프를 읽지 못했습니다');
-      return;
-    }
-    if (token !== this.token) return;
-    const host = this.tv.host;
-    const inst = mod.mount(host, {
-      audio: bus.ctx,
-      output: bus.work,
-      screenReady: gate,
-      reducedMotion: this.hooks.reduced(),
-      onProgress: (p) => {
-        if (token === this.token && this.state === 'loading' && this.screenReady) this.tv.osd('tl', 'TRACKING ' + '▮'.repeat(Math.round(p * 8)).padEnd(8, '▯'));
-      },
-    });
-    this.inst = inst;
-    if (autoplay) inst.unlock?.();
-    this.renderRemote();
-    this.el.seek.max = String(inst.duration || work.runtime);
-    this.loop();
-    try {
+      const mod = peekWork(work.slug) ?? await loadWork(work.slug);
+      if (token !== this.token) return;
+      const host = this.tv.host;
+      inst = mod.mount(host, {
+        audio: bus.ctx,
+        output: bus.work,
+        screenReady: gate,
+        reducedMotion: this.hooks.reduced(),
+        onProgress: (p) => {
+          if (token === this.token && this.state === 'loading' && this.screenReady) this.tv.osd('tl', 'TRACKING ' + '▮'.repeat(Math.round(p * 8)).padEnd(8, '▯'));
+        },
+      });
+      this.inst = inst;
+      if (autoplay) inst.unlock?.();
+      this.el.seek.max = String(inst.duration || work.runtime);
+      this.loop(this.renderRemote());
       await Promise.all([inst.ready, gate]);
     } catch {
-      if (token === this.token) this.fail('테이프를 읽지 못했습니다');
+      // 카세트가 들어가고 전원이 켜진 다음에만 실패 안내와 조작을 띄운다.
+      await gate;
+      if (token === this.token) this.fail();
       return;
     }
     if (token !== this.token) return;
@@ -247,7 +252,11 @@ export class Deck {
   }
   toggle() {
     sfx.click();
-    if (this.state === 'playing') this.pause();
+    if (this.state === 'error' && this.work) {
+      // 실패한 모듈은 브라우저가 문서 단위로 캐시한다. 모듈이 있으면 데크만 다시 준비한다.
+      if (peekWork(this.work.slug)) void this.insert(this.work, true);
+      else location.reload();
+    } else if (this.state === 'playing') this.pause();
     else void this.play();
   }
   skip(d: number) {
@@ -259,6 +268,12 @@ export class Deck {
     this.tv.static(0.55, true);
     this.tv.osd('tl', d < 0 ? '◀◀ REW' : '▶▶ FF', 1200);
     this.rot += d * 40;
+    this.rotateReels();
+  }
+  private rotateReels() {
+    const angle = this.rot.toFixed(1) + 'deg';
+    this.el.reelA.style.setProperty('--rot', angle);
+    this.el.reelB.style.setProperty('--rot', angle);
   }
   toggleMute() {
     sfx.click();
@@ -295,46 +310,67 @@ export class Deck {
     this.token++;
     if (!this.work) return;
     if (!quiet) sfx.eject();
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    this.inst?.dispose();
-    this.inst = null;
+    this.clearPlayback();
     this.work = null;
     this.wantPlay = false;
     this.manualFull = false;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     this.syncFull();
     this.el.screenPlay.hidden = true;
-    this.el.track.hidden = true;
-    this.el.remote.hidden = true;
-    this.el.remote.replaceChildren();
-    this.el.status.textContent = '';
     delete this.tv.screen.dataset.stamp;
-    this.el.light.style.removeProperty('--level');
-    this.tv.clearOsd();
-    this.tv.static(0);
     this.setState('empty');
     this.idleClock();
   }
 
-  private fail(msg: string) {
-    this.tv.static(0.9);
+  private clearPlayback() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.seeking = false;
+    const prev = this.inst;
+    this.inst = null;
+    try {
+      prev?.dispose();
+    } catch {
+      // 초기화 도중에 실패한 작품의 DOM도 아래에서 비운다.
+    }
+    this.tv.host.replaceChildren();
+    this.el.track.hidden = true;
+    this.el.remote.hidden = true;
+    this.el.remote.onclick = null;
+    this.el.remote.replaceChildren();
+    this.el.status.textContent = '';
+    this.el.light.style.removeProperty('--level');
+    this.tv.clearOsd();
+    this.tv.static(0);
+  }
+
+  private fail() {
+    this.clearPlayback();
     this.tv.set('blue');
-    this.tv.osd('c', msg);
     this.tv.osd('tl', 'NO SIGNAL');
-    this.setState('ready');
+    this.tv.osd('bl', '테이프를 읽지 못했습니다');
+    this.setState('error');
+    this.el.count.textContent = '–:––:––';
+    this.el.count.classList.remove('blink');
+    this.el.screenPlay.hidden = false;
+    this.el.screenPlay.focus({ preventScroll: true });
+    this.hooks.announce('테이프를 읽지 못했습니다. 다시 시도하거나 꺼낼 수 있습니다.');
   }
 
   private setState(s: Deck['state']) {
+    if (this.state === 'playing' && s !== 'playing') this.el.light.style.removeProperty('--level');
     this.state = s;
     const loaded = s !== 'empty';
     const { el } = this;
-    for (const b of [el.rew, el.ff, el.mute, el.full, el.eject]) b.disabled = !loaded;
-    el.play.disabled = !loaded;
-    el.seek.disabled = s === 'loading' || s === 'rewinding' || !loaded;
+    const error = s === 'error';
+    for (const b of [el.mute, el.full, el.eject, el.play]) b.disabled = !loaded;
+    el.rew.disabled = el.ff.disabled = !loaded || error;
+    el.seek.disabled = s === 'loading' || s === 'rewinding' || !loaded || error;
+    el.screenPlay.textContent = error ? '↻ 다시 시도' : '▶ PLAY';
+    el.screenPlay.classList.toggle('retry', error);
     el.play.querySelector('.cap')!.innerHTML = icon(s === 'playing' ? 'pause' : 'play');
-    el.play.querySelector('small')!.textContent = s === 'playing' ? 'Pause' : 'Play';
-    el.play.setAttribute('aria-label', s === 'playing' ? '일시정지' : '재생');
+    el.play.querySelector('small')!.textContent = error ? 'Retry' : s === 'playing' ? 'Pause' : 'Play';
+    el.play.setAttribute('aria-label', error ? '다시 시도' : s === 'playing' ? '일시정지' : '재생');
     el.mode.textContent = {
       empty: 'NO TAPE',
       loading: 'LOAD',
@@ -343,6 +379,7 @@ export class Deck {
       paused: 'PAUSE',
       rewinding: '◀◀ REW',
       ended: 'END ■',
+      error: 'ERROR',
     }[s];
     document.getElementById('deck')!.dataset.state = s;
     // 멈추면 조작이 다시 보인다
@@ -375,29 +412,38 @@ export class Deck {
           : `<button class="rc rc-toggle" data-c="${c.id}" aria-pressed="${c.value()}">${c.label}</button>`,
       )
       .join('');
-    r.onclick = (ev) => {
-      const b = (ev.target as Element).closest<HTMLButtonElement>('button.rc');
-      if (!b) return;
-      const c = ctrls.find((x) => x.id === b.dataset.c);
-      if (!c) return;
-      sfx.click();
-      if (c.kind === 'choice') c.set(b.dataset.v!);
-      else c.set(!c.value());
-      // 다시 그리지 않고 눌림 표시만 고친다(초점도 그대로). 재생을 따라가는 표시는 tick()에서
-      syncControls(r, ctrls);
-    };
+    return bindControls(r, ctrls, () => sfx.click());
   }
 
-  private loop() {
+  private loop(sync?: () => void) {
     if (this.raf) return;
+    this.el.count.classList.remove('blink');
+    this.lastSec = this.shown = -1;
     this.last = performance.now();
     const step = (now: number) => {
       this.raf = requestAnimationFrame(step);
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.tick(dt, now);
+      sync?.();
     };
     this.raf = requestAnimationFrame(step);
+  }
+
+  private showPosition(t: number, dur: number) {
+    if (t === this.shown && dur === this.duration) return;
+    const { el } = this;
+    if (Math.floor(t) !== Math.floor(this.shown) || dur !== this.duration) {
+      el.now.textContent = clock(t, false);
+      el.seek.setAttribute('aria-valuetext', `${speakTime(t)} / ${speakTime(dur)}`);
+    }
+    this.shown = t;
+    this.duration = dur;
+    if (!this.seeking) el.seek.value = String(t);
+    const p = dur ? Math.min(1, t / dur) : 0;
+    el.seek.style.setProperty('--p', String(p));
+    el.reelA.style.setProperty('--pack', (1 - p).toFixed(3));
+    el.reelB.style.setProperty('--pack', p.toFixed(3));
   }
 
   private tick(dt: number, now: number) {
@@ -406,33 +452,23 @@ export class Deck {
     const { el } = this;
     const dur = inst.duration || this.work!.runtime;
     const t = this.state === 'rewinding' ? this.rewindT : inst.time();
-    el.count.classList.remove('blink');
-    el.count.textContent = clock(t);
-    if (!this.seeking) {
-      el.seek.value = String(t);
-      el.now.textContent = clock(t, false);
+    if (Math.floor(t) !== this.lastSec) {
+      this.lastSec = Math.floor(t);
+      el.count.textContent = clock(t);
     }
-    const shown = this.seeking ? +el.seek.value : t;
-    const p = dur ? Math.min(1, shown / dur) : 0;
-    el.seek.style.setProperty('--p', String(p));
-    // 릴: 재생 중엔 천천히, 되감을 땐 거꾸로 빠르게. 테이프 양은 진행률을 따라 옮겨 간다.
+    if (!this.seeking) this.showPosition(t, dur);
+    // 멈춰 있을 때에는 릴·시계·탐색 막대를 다시 쓰지 않는다.
     const speed = this.state === 'playing' ? 90 : this.state === 'rewinding' ? -1100 : 0;
-    if (!this.hooks.reduced()) this.rot += speed * dt;
-    for (const [reel, pack] of [
-      [el.reelA, 1 - p],
-      [el.reelB, p],
-    ] as const) {
-      reel.style.setProperty('--rot', this.rot.toFixed(1) + 'deg');
-      reel.style.setProperty('--pack', pack.toFixed(3));
+    if (speed && !this.hooks.reduced()) {
+      this.rot += speed * dt;
+      this.rotateReels();
     }
-    // TV 빛이 방에 번진다: 작품 소리의 크기를 따라 숨 쉰다
-    el.light.style.setProperty('--level', this.state === 'playing' ? level().toFixed(3) : '0');
+    if (this.state === 'playing') el.light.style.setProperty('--level', level().toFixed(3));
     if (now - this.statusAt > 250) {
       this.statusAt = now;
-      el.status.textContent = inst.status?.() ?? '';
+      const status = inst.status?.() ?? '';
+      if (el.status.textContent !== status) el.status.textContent = status;
     }
-    // 리모컨의 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
-    if (inst.controls?.length) syncControls(el.remote, inst.controls);
     // 전체 화면에서 재생 중 잠시 손을 놓으면 조작이 사라진다(키보드 초점이 데크에 있거나 탐색 중이면 둔다)
     if (this.full && this.state === 'playing' && this.room.dataset.ui === 'show' && now > this.hideAt && !this.seeking && !keyFocusIn(document.getElementById('deck')!)) this.hideUi();
     if (this.state === 'playing' && inst.isEnded()) void this.finish();

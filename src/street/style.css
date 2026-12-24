@@ -507,6 +507,15 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 /* 3D 방: 글줄은 스크린 안 아래쪽(venue.ts의 placeOver가 --over-pad로 준다). 밝은 스크린(재즈바·갤러리)에서도 읽히게 옅은 어두운 바탕 */
 .venue[data-d3] .v-over-line { translate: var(--over-x, 0px); padding: 4px 20px; border-radius: 999px; background: rgba(12, 10, 20, 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .venue[data-d3] .v-over { background: none; align-content: end; padding-bottom: var(--over-pad, calc(var(--bar-h, 0px) + max(16px, env(safe-area-inset-bottom)) + max(28px, 4vh))); }
+.venue[data-phase='error'] .v-over {
+  align-content: center; gap: 16px; padding-bottom: var(--bar-h, 0px); background: rgba(9, 7, 14, .66);
+}
+.venue[data-phase='error'] .v-over-line { translate: none; font-size: clamp(16px, 3.5vw, 26px); word-break: keep-all; }
+.v-retry {
+  pointer-events: auto; min-height: 44px; padding: 8px 18px; background: var(--lamp); color: #201523;
+  font-size: 15px; font-weight: 700; border: 1px solid #ffedc1; border-radius: 6px;
+}
+.v-retry:hover, .v-retry:focus-visible { background: #ffedc1; }
 .v-credits { position: absolute; inset: 0; display: none; overflow: hidden; background: #000; color: #e9e2d4; text-align: center; font-family: var(--display); }
 .v-credits > div { position: absolute; left: 12%; right: 12%; top: 100%; display: grid; gap: 1.1em; font-size: clamp(11px, 1.5vw, 17px); line-height: 1.6; animation: credits 18s linear 1s forwards; }
 .v-credits small { font-family: var(--label); letter-spacing: 0.24em; color: var(--lamp); }

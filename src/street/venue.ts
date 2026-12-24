@@ -10,7 +10,7 @@ import { pianoSound } from '../works/piano-recital/sound-choice';
 // 이어 보기(#123): 재생 중 몇 초마다와 나갈 때 작품별 자리를 적고, 다시 들어오면 그 자리(또는 링크의 ?t=)부터 튼다.
 import { clock, escape as e, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
-import { syncControls } from '../player/controls';
+import { bindControls, speakTime } from '../player/controls';
 import { horizontalWheel, keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
@@ -37,14 +37,6 @@ type Phase = 'enter' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 export type StartAt = { t: number; from: 'link' | 'resume' };
 /** 재생 중 이어 보기 자리를 적는 간격(ms) */
 const SAVE_EVERY = 5000;
-
-/** 스크린리더용 한국어 시각 표기 */
-function speakTime(sec: number) {
-  const t = Math.max(0, Math.floor(sec));
-  const m = Math.floor(t / 60),
-    s = t % 60;
-  return m ? (s ? `${m}분 ${s}초` : `${m}분`) : `${s}초`;
-}
 
 /** 클립보드에 글을 넣는다. 클립보드 API를 쓸 수 없으면(보안 문맥·권한) 숨은 입력 칸으로 복사를 시도한다 */
 async function copyText(text: string) {
@@ -394,7 +386,7 @@ export class VenueRoom {
       try {
         mod ??= await loadWork(work.slug);
       } catch {
-        if (token === this.token) this.fail();
+        if (token === this.token) this.fail(opts?.start);
         return;
       }
       if (token !== this.token) return;
@@ -420,13 +412,12 @@ export class VenueRoom {
             this.readyRes();
           })
           .catch(() => {});
-        this.renderControls();
-        this.loop();
+        this.loop(this.renderControls());
         await Promise.all([inst.ready, intro]);
       } catch {
         if (token === this.token) {
           this.cleanupWork(host);
-          this.fail();
+          this.fail(opts?.start);
         }
         return;
       }
@@ -1085,16 +1076,32 @@ export class VenueRoom {
     const ctrls = this.el.querySelector<HTMLElement>('.v-ctrls');
     if (ctrls) {
       ctrls.hidden = true;
+      ctrls.onclick = null;
       ctrls.replaceChildren();
     }
   }
-  private fail() {
+  private fail(start?: StartAt) {
     this.setPhase('error');
     this.readyRes();
     const over = this.el.querySelector<HTMLElement>('.v-over')!;
     over.hidden = false;
     over.querySelector('.v-over-line')!.textContent = '작품을 불러오지 못했습니다';
-    this.say('작품을 불러오지 못했습니다. 나갈 수 있습니다.');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'v-retry';
+    retry.textContent = '작품 다시 불러오기';
+    retry.onclick = () => {
+      // 실패한 모듈 요청도 문서 안에 캐시된다. 새 문서에서 같은 장면의 입장 버튼을 보여 준다.
+      if (start) {
+        const url = new URL(location.href);
+        url.searchParams.set('t', String(start.t));
+        history.replaceState(history.state, '', url);
+      }
+      location.reload();
+    };
+    over.append(retry);
+    this.say('작품을 불러오지 못했습니다. 다시 불러오거나 나갈 수 있습니다.');
+    if (!this.walking && document.activeElement?.classList.contains('v-title')) retry.focus({ preventScroll: true });
     this.showBar();
   }
 
@@ -1149,25 +1156,16 @@ export class VenueRoom {
           : `<button class="v-btn v-opt" data-c="${e(c.id)}" aria-pressed="${c.value()}">${e(c.label)}</button>`,
       )
       .join('');
-    // 누른 뒤에는 다시 그리지 않고 눌림 표시만 고친다(초점도 그대로). 재생을 따라가는 표시는 loop()에서
-    box.onclick = (ev) => {
-      const b = (ev.target as Element).closest<HTMLButtonElement>('button[data-c]');
-      const c = b && ctrls.find((x) => x.id === b.dataset.c);
-      if (!b || !c) return;
-      if (c.kind === 'choice') c.set(b.dataset.v!);
-      else c.set(!c.value());
-      syncControls(box, ctrls);
-    };
     this.scheduleCtrlsScroll();
+    return bindControls(box, ctrls);
   }
 
-  private loop() {
+  private loop(sync: () => void) {
     if (this.raf) return;
     const counter = this.el.querySelector('.v-now')!;
     const seek = this.el.querySelector<HTMLInputElement>('.v-seek')!;
     const status = this.el.querySelector('.v-status')!;
     const bar = this.el.querySelector('.v-bar');
-    const controls = this.el.querySelector('.v-ctrls');
     let lastTime = -1;
     let lastSec = -1;
     const step = (now: number) => {
@@ -1203,7 +1201,7 @@ export class VenueRoom {
         this.persist();
       }
       // 구간·장면 표시가 재생과 탐색을 따라간다(작품이 스스로 바꾼 값까지)
-      if (controls && inst.controls?.length) syncControls(controls, inst.controls);
+      sync();
       // 재생 중 잠시 손을 놓으면 조작 줄이 사라진다(키보드 초점이 줄에 있거나 탐색 중이면 둔다. 터치로 누른 뒤 남은 초점은 셈하지 않는다)
       const focusIn = keyFocusIn(bar);
       if (this.phase === 'playing' && now > this.hideAt && !this.seeking && !focusIn && !this.scenes.open && this.el.dataset.ui !== 'hide') this.el.dataset.ui = 'hide';
