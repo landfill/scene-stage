@@ -6,7 +6,7 @@ import { parseSceneTime, sceneStart, resumeAt } from '../player/resume';
 import { wake } from '../room/sound';
 import { flatGacha } from './flat-gacha';
 import { photoWalk } from './flat-walk';
-import { CABINET_PATH, CABINET_PLAY_PATH, isCabinetPath, readPlace, placeUrl, venueById, venueOf, type Venue } from './layout';
+import { CABINET_PATH, CABINET_PLAY_PATH, START, isCabinetPath, overviewPose, readPlace, placeUrl, venueById, venueOf, type Venue } from './layout';
 import { loading } from './loading';
 import { arrivedAtStreet, exitToStreet, pushPlay, streetPageChanged } from './play-history';
 import { icon } from './marquees';
@@ -27,6 +27,7 @@ app.innerHTML = `
       <h1></h1><div class="still-byline"></div><p></p>
       <div class="still-controls">
         <button type="button" id="enter">${icon('play')}<span></span></button>
+        <button type="button" class="still-note" aria-haspopup="dialog">작품 소개</button>
         <button type="button" class="still-list">다른 작품</button>
       </div>
     </div>
@@ -45,9 +46,9 @@ const { show, sound } = photoWalk(scene, outside, inspect, reduced);
 const room = new VenueRoom(app.querySelector('#venue')!, {
   reduced, onExit: destination => destination === 'street' ? exitToStreet() : exit(),
   onNext(w) {
-    history.replaceState(history.state, '', placeUrl(venue, w.slug, true));
-    streetPageChanged();
     selected = w.slug;
+    history.replaceState(history.state, '', address(true));
+    streetPageChanged();
     playWork(w, true);
   },
 });
@@ -57,12 +58,17 @@ let inside = false;
 let session = 0;
 let game: ReturnType<typeof import('../games/stepchase').mountStepChase> | null = null;
 let link = new URLSearchParams(location.search).get('t');
-const linkSlug = readPlace(location.pathname, location.search).work;
+let linkSlug = readPlace(location.pathname, location.search).work;
 const find = (slug?: string | null) => works.find(w => w.slug === slug);
 const order = (v: Venue) => works.filter(w => venueOf(w) === v.id).sort((a, b) => b.featuredOrder - a.featuredOrder);
-const address = (play = false) => selected === 'stepchase'
-  ? (play ? CABINET_PLAY_PATH : CABINET_PATH) + (venue && venue.id !== 'cafe' ? '?at=' + venue.id : '')
-  : placeUrl(venue, find(selected)?.slug, play);
+const chosePhoto = new URLSearchParams(location.search).get('view') === '2d';
+const home = chosePhoto ? '/?view=2d' : '/';
+const address = (play = false) => {
+  const path = selected === 'stepchase'
+    ? (play ? CABINET_PLAY_PATH : CABINET_PATH) + (venue && venue.id !== 'cafe' ? '?at=' + venue.id : '')
+    : placeUrl(venue, find(selected)?.slug, play);
+  return chosePhoto ? path + (path.includes('?') ? '&' : '?') + 'view=2d' : path;
+};
 function startFor(w: Work): StartAt | undefined {
   if (link !== null && w.slug === linkSlug) return { t: sceneStart(parseSceneTime(link), w.runtime), from: 'link' };
   const t = resumeAt(w.slug, w.runtime);
@@ -98,7 +104,9 @@ function poster(v: Venue, slug?: string) {
   front.querySelector('.still-byline')!.textContent = w?.byline ?? '';
   front.querySelector('p')!.textContent = w ? w.subtitle + '  ·  ' + clock(w.runtime, false) : stairs ? '2D 계단 오르기' : HOLDEM.line;
   const start = w && startFor(w);
+  enter.toggleAttribute('data-from', !!start?.t);
   enter.querySelector('span')!.textContent = !w ? '게임하기' : start?.t ? clock(start.t, false) + '부터 보기' : '감상하기';
+  front.querySelector<HTMLButtonElement>('.still-note')!.hidden = !w;
   front.querySelector('.still-list')!.textContent = v.game || stairs ? '게임 목록' : '작품 목록';
 }
 function playWork(w: Work, switching = false) {
@@ -142,7 +150,7 @@ function exit() {
 function back() {
   if (history.state?.street === 'front') history.back();
   else {
-    history.replaceState({}, '', '/');
+    history.replaceState({}, '', home);
     streetPageChanged();
     outside(venue);
   }
@@ -169,7 +177,7 @@ function choose(c: Choice) {
   if (inside) return;
   if (c === 'dots') {
     if (!front.hidden) {
-      history.replaceState({}, '', '/');
+      history.replaceState({}, '', home);
       streetPageChanged();
     }
     outside(null);
@@ -177,6 +185,7 @@ function choose(c: Choice) {
     return;
   }
   const v = venueById(c.venue)!;
+  if (c.walk && c.slug) return inspect(v, c.slug);
   if (c.walk) {
     sound.wake();
     sound.step(3);
@@ -186,17 +195,22 @@ function choose(c: Choice) {
       history.back();
     } else {
       if (!front.hidden) {
-        history.replaceState({}, '', '/');
+        history.replaceState({}, '', home);
         streetPageChanged();
       }
       outside(v);
     }
     return;
   }
+  if (c.time !== undefined && c.slug) {
+    linkSlug = c.slug;
+    link = String(c.time);
+  }
   inspect(v, c.slug);
   play();
 }
 front.querySelector<HTMLButtonElement>('#back')!.onclick = back;
+front.querySelector<HTMLButtonElement>('.still-note')!.onclick = () => program.details(selected);
 front.querySelector<HTMLButtonElement>('.still-list')!.onclick = () => { if (venue) program.browse(selected === 'stepchase' ? 'cafe' : venue.id); };
 enter.onclick = play;
 addEventListener('keydown', ev => {
@@ -216,7 +230,7 @@ addEventListener('popstate', () => {
     arcade.hidden = true;
   }
   sound.pause(false);
-  if (arrivedAtStreet('/')) return outside(venue);
+  if (arrivedAtStreet(home)) return outside(venue);
   history.replaceState(history.state, '', address());
   poster(venue!, selected);
   enter.focus({ preventScroll: true });
@@ -228,5 +242,6 @@ if (program.opening) show(null); // 막이 걷히기 전에 첫 사진을 받는
 void loading.done(!program.opening).then(() => {
   route();
   street.dataset.ready = '1';
-  program.ready(choose, () => {}, () => { sound.wake(); sound.toggle(); show(venue); });
+  program.ready(choose, () => {}, () => { sound.wake(); sound.toggle(); show(venue); },
+    () => venue ? overviewPose(venue) : START);
 });

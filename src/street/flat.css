@@ -44,8 +44,19 @@ main.still { background:#101021; }
 .still-controls button { min-height:48px; padding:0 22px; display:flex; align-items:center; gap:8px; border-radius:28px; font-size:16px; }
 .still-controls #enter { background:#ffde9e; color:#271b18; border:1px solid #ffe2ab; }
 .still-controls #enter:hover { background:#ffedc7; }
-.still-controls .still-list { background:#12111be8; border:1px solid #fce5c370; }
-.still-controls .still-list:hover { background:#352937; }
+.still-controls :is(.still-list,.still-note) { background:#12111be8; border:1px solid #fce5c370; }
+.still-controls :is(.still-list,.still-note):hover { background:#352937; }
+.still-controls .still-note[hidden] { display:none; }
+@media(max-width:550px) {
+  .still-controls { gap:6px; flex-wrap:wrap; }
+  .still-controls button { font-size:14px; padding:0 11px; gap:4px; }
+  .still-controls .st-icon { width:15px; }
+}
+@media(max-width:370px) {
+  .still-controls:has(#enter[data-from]) { display:grid; grid-template-columns:1fr 1fr; }
+  .still-controls:has(#enter[data-from]) button { justify-content:center; }
+  .still-controls #enter[data-from] { grid-column:1 / -1; }
+}
 @media(max-height:500px) {
   .still-info p { margin:3px 0 10px; }
   .still-info h1 { font-size:26px; }

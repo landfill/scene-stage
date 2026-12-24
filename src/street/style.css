@@ -150,16 +150,17 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .spot:focus-visible { outline: 2px solid rgba(255, 214, 160, 0.9); outline-offset: 3px; }
 .street:not([data-mode='street']) .facade { visibility: hidden; }
 .street[data-mode='venue'] .spots, .street[data-mode='venue'] .front { visibility: hidden; }
-/* 건물 앞에 섰는데 화면 밖에 걸린 포스터: 가장자리의 작은 이름표 */
-.edge-label { display: none; }
+/* 화면 밖에 있는 포스터만 벽과 같은 순서로 한 줄에 놓는다. */
+.edge-cover { display:none; }
 .spot.edge {
-  width: auto; height: auto; min-height: 36px; padding: 0 12px; display: flex; align-items: center; border-radius: 18px;
-  background: rgba(10, 9, 16, 0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  font-family: var(--display); font-size: 13px; color: rgba(255, 236, 205, 0.9); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
+  top:calc(max(clamp(14px,3vh,30px),env(safe-area-inset-top)) + 52px); height:clamp(46px,7vh,56px);
+  z-index:1; display:grid; justify-items:center; border-radius:6px;
 }
-.spot.edge .edge-label { display: inline; }
-.spot.edge[data-edge='right'] .edge-label::after { content: ' →'; color: var(--lamp); }
-.spot.edge[data-edge='left'] .edge-label::before { content: '← '; color: var(--lamp); }
+.spot.edge .edge-cover {
+  display:block; height:100%; aspect-ratio:2/3; max-width:calc(100% - 3px); border:1px solid #ffe1ae9e;
+  background:#191723 var(--cover) center/cover; border-radius:5px; box-shadow:0 3px 10px #07041585;
+}
+.spot.edge:is(:hover,:focus-visible,[aria-pressed=true]) .edge-cover { border:2px solid var(--lamp); }
 
 .set-list-jump, .link.chalk-origin {
   position: absolute; left: auto; right: 16px; top: calc(max(clamp(14px, 3vh, 30px), env(safe-area-inset-top)) + 52px); width: auto; height: auto; padding: 9px 14px; pointer-events: auto; cursor: pointer;
@@ -186,6 +187,24 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .poster-step[hidden] { display: none; }
 .poster-step:hover, .poster-step:focus-visible { background: rgba(48, 38, 24, 0.78); border-color: rgba(255, 228, 180, 0.9); }
 .poster-step:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }
+.front-info {
+  position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 6px); display:flex; align-items:center;
+  gap:10px; padding:0 16px; min-height:44px; white-space:nowrap; pointer-events:auto; color:#ffe1a8; font-size:14px;
+  border:1px solid #ffe4b454; border-radius:24px; background:#100f1cd9;
+}
+.front-info[hidden], .front-count:empty, .street[data-mode=front]:not([data-at=cafe]) .hint { display:none; }
+.front-info:hover { border-color:var(--lamp); background:#312833; }
+.front-info span { font:500 16px/1 var(--label); color:#fff4df; }
+.front-info .front-count { color:#e1c591; }
+.front-info .front-count:not(:empty)::after { content:'·'; margin-left:10px; }
+.front-info .front-duration { padding-right:12px; border-right:1px solid #ffe4b465; }
+.front-info .st-icon { width:15px; }
+@media (max-height:520px) and (min-width:520px) {
+  .front-bar { bottom:max(10px,env(safe-area-inset-bottom)); }
+  .front-info { position:static; transform:none; padding:0 12px; }
+  .front-info span { display:none; }
+  .street[data-mode=front] .hint { display:none; }
+}
 /* 입장: 건물 앞에 서 있으면 화면 아래 가운데에 늘 보이는 불 켜진 버튼(장면 속 문을 눌러도 들어간다) */
 .go-in {
   position: relative; min-width: 0; pointer-events: auto;
@@ -207,6 +226,10 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 @media (max-width: 480px) {
   .go-in[data-from] .go-title:not(:has(small)) { display: none; }
   .go-in[data-from]:has(.go-title small) { padding: 0 12px; gap: 6px; }
+  .front-bar:not(:has(.scene-picker:not([hidden]))) .go-in { gap:7px; padding:4px 12px; font-size:14px; }
+  .go-in .go-label { flex:none; }
+  .go-in .go-title { white-space:normal; line-height:1.28; }
+  .go-in .go-title:not(:empty, :has(small))::before { display:none; }
 }
 .go-in:hover, .go-in:focus-visible { background: linear-gradient(180deg, #ffe2b4, #f7bf72); }
 .go-in:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }

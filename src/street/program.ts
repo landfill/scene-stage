@@ -1,25 +1,17 @@
 // 거리를 짓는 중에도 열어 볼 수 있는 프로그램. Three.js나 개별 작품을 가져오지 않는다.
-import { clock, escape as e, matchesText, works, type Work } from '../catalog';
-import { HOLDEM } from '../games/holdem/meta';
-import { resumeAt } from '../player/resume';
-import { watchedMap, watchedText } from '../room/rental';
+import { works } from '../catalog';
+import { resumePositions } from '../player/resume';
+import { watchedMap } from '../room/rental';
 import { setSfx, sfxEnabled, wake } from '../room/sound';
-import { VENUES, venueById, venueOf, type VenueId } from './layout';
+import { VENUES, venueById, type VenueId } from './layout';
 import { facade, icon, identity } from './marquees';
 import { gacha } from './gacha';
+import { drawGuideMap, type Location } from './guide-map';
+import { items, programItems, programNote, programRow } from './program-items';
 import './program.css';
 
-export type Choice = 'dots' | { venue: VenueId; slug?: string; walk?: boolean };
+export type Choice = 'dots' | { venue: VenueId; slug?: string; walk?: boolean; time?: number };
 type Group = VenueId | 'all' | 'saved' | 'resume';
-type Item = { slug: string; title: string; caption: string; venue: VenueId; work?: Work };
-const items: Item[] = [
-  ...[...works].reverse().map(w => ({
-    slug: w.slug, title: w.title, caption: w.subtitle, venue: venueOf(w), work: w,
-  })),
-  { slug: HOLDEM.slug, title: HOLDEM.title, caption: HOLDEM.line, venue: 'cafe' },
-  { slug: 'stepchase', title: 'StepChase', caption: '거리 오락기 · 스텝체이스', venue: 'cafe' },
-];
-
 const key = 'ss-program-saved';
 function readSaved(): Set<string> {
   try {
@@ -37,35 +29,62 @@ panel.className = 'night-guide';
 panel.dataset.mode = 'loading';
 panel.hidden = !opening;
 panel.innerHTML = `
+  <button type="button" class="st-button st-map" aria-haspopup="dialog" aria-keyshortcuts="M" aria-label="거리 지도" title="거리 지도 (M)">${icon('compass')}<span><span class="st-street-word">거리 </span>지도</span><kbd>M</kbd></button>
   <div class="st-actions">
     <button type="button" class="st-button st-sound" id="sound">${icon('sound')}</button>
-    <button type="button" class="st-button st-find" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="거리 안내와 작품 찾기" title="거리 안내와 작품 찾기 (/)">${icon('compass')}</button>
+    <button type="button" class="st-button st-find" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="거리 안내와 작품 찾기" title="거리 안내와 작품 찾기 (/)">${icon('glass')}작품 찾기<kbd>/</kbd></button>
   </div>
   <div class="st-help" aria-hidden="true"></div>
-  <button class="st-skip st-button" type="button" hidden>${icon('jump')}바로 도착</button>
+  <div class="st-journey" hidden>
+    <span aria-hidden="true"><b></b><small></small></span>
+    <button class="st-skip st-button" type="button">${icon('jump')}바로 도착</button>
+  </div>
   <div class="st-wait" role="status" hidden><span></span><button type="button">취소</button></div>`;
 const dialog = document.createElement('dialog');
 dialog.className = 'st-program';
 dialog.setAttribute('aria-labelledby', 'program-name');
 dialog.innerHTML = `<div class="st-panel">
-  <div class="st-phead">
+  <header class="st-phead">
     <div class="st-brand">${identity}</div>
     <h2 class="sr" id="program-name">거리 안내와 작품 찾기</h2>
+    <button type="button" class="st-switch"></button>
     <button type="button" class="st-button st-close" aria-label="거리 안내 닫기">${icon('close')}</button>
-    <nav class="st-dock" aria-label="장소 선택">${VENUES.map(v =>
-      `<button type="button" data-place="${v.id}" data-filter="${v.id}" aria-label="${v.name} 프로그램">
-        ${facade(v.id)}<span>${v.name.split(' ')[1]}</span>
-      </button>`).join('')}</nav>
-    <label class="st-input">${icon('glass')}<input type="search" autocomplete="off" placeholder="작품, 아티스트, 장소 검색" aria-label="작품, 아티스트, 장소 검색" maxlength="80"></label>
+  </header>
+  <div class="st-atlas">
+    <div class="st-atlas-head"><h3>거리 지도</h3><span>아트스트리트</span></div>
+    <nav class="st-dock" aria-label="장소 선택">
+      <div class="st-plan-wrap"></div>
+      ${VENUES.map(v =>
+        `<button type="button" data-place="${v.id}" data-filter="${v.id}" aria-label="${v.name} 프로그램">
+          ${facade(v.id)}<span><small>${v.number}번가</small>${v.sign}</span>
+        </button>`).join('')}
+    </nav>
+    <div class="st-location"><span>내 위치</span><b aria-live="polite"></b></div>
+    <div class="st-preview"></div>
+  </div>
+  <div class="st-search">
+    <h3>작품 찾기</h3>
+    <label class="st-input">${icon('glass')}<input type="search" enterkeyhint="search" autocomplete="off" placeholder="제목, 초성, 아티스트, 장소" aria-label="작품, 아티스트, 장소 검색" maxlength="80"></label>
     <div class="st-filters">
-      <button type="button" data-filter="resume">이어 보기</button>
-      <button type="button" data-filter="saved">${icon('bookmark')}저장</button>
-      <button type="button" class="st-dots">닷츠 기계</button>
-      <a href="/video" class="st-shop">${icon('tv')}비디오 가게</a>
+      <button type="button" data-filter="all">전체</button>
+      <button type="button" data-filter="resume">이어 보기 <span></span></button>
+      <button type="button" data-filter="saved">${icon('bookmark')}저장 <span></span></button>
     </div>
   </div>
-  <div class="st-summary"><span role="status"></span><button type="button" class="st-visit" hidden>건물 앞으로 ${icon('forward')}</button></div>
-  <div class="st-results"></div>
+  <div class="st-summary">
+    <span role="status"></span>
+    <button type="button" class="st-view">작품 보기</button>
+    <button type="button" class="st-visit" hidden>건물 앞으로 ${icon('forward')}</button>
+    <select aria-label="작품 정렬">
+      <option value="tour">둘러보기</option><option value="new">최신순</option><option value="short">짧은 순</option>
+    </select>
+  </div>
+  <div class="st-results" role="region" aria-label="작품 목록"></div>
+  <section class="st-note" aria-labelledby="st-note-title" hidden></section>
+  <div class="st-links">
+    <button type="button" class="st-dots">${icon('game')}닷츠 기계</button>
+    <a href="/video" class="st-shop">${icon('tv')}비디오 가게 ${icon('forward')}</a>
+  </div>
 </div>`;
 panel.querySelector('.st-actions')!.prepend(gacha.shortcut);
 document.body.append(panel, dialog);
@@ -80,6 +99,9 @@ const total = dialog.querySelector<HTMLElement>('[role="status"]')!;
 const visit = dialog.querySelector<HTMLButtonElement>('.st-visit')!;
 const sound = panel.querySelector<HTMLButtonElement>('#sound')!;
 const skip = panel.querySelector<HTMLButtonElement>('.st-skip')!;
+const journey = panel.querySelector<HTMLElement>('.st-journey')!;
+const distance = journey.querySelector('small')!;
+let remaining = -1;
 const wait = panel.querySelector<HTMLDivElement>('.st-wait')!;
 let group: Group = 'all';
 let pending: Choice | null = null;
@@ -89,46 +111,83 @@ let failed = false;
 let syncing = false;
 let afterBack: (() => void) | undefined;
 
-const fold = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, '');
-function render() {
-  const q = input.value, find = fold(q);
-  const watched = watchedMap();
-  const positions = new Map(works.map(w => [w.slug, resumeAt(w.slug, w.runtime)]));
+const atlas = dialog.querySelector<HTMLElement>('.st-plan-wrap')!;
+const legend = dialog.querySelector<HTMLElement>('.st-location b')!;
+const order = dialog.querySelector('select')!;
+const switchView = dialog.querySelector<HTMLButtonElement>('.st-switch')!;
+const note = dialog.querySelector<HTMLElement>('.st-note')!;
+const dock = dialog.querySelector<HTMLElement>('.st-dock')!;
+let locate: (() => Location) | undefined;
+let positions = new Map<string, number>();
+let watched = new Map<string, string>();
+let detail: string | undefined;
+let scroll = 0;
+
+function refreshMap() {
   const v = venueById(group);
-  const visible = items.filter(i => {
+  const distance = drawGuideMap(atlas, locate?.(), v ?? undefined);
+  legend.textContent = v ? [v.name, distance].filter(Boolean).join(' · ') : '장소를 눌러 작품을 살펴보세요';
+  const preview = dialog.querySelector<HTMLElement>('.st-preview')!;
+  const selection = v ? items.filter(i => i.venue === v.id) : [];
+  const titles = selection.slice(0, 3).map(i => i.title).join(' · ');
+  preview.textContent = titles ? titles + (selection.length > 3 ? ` 외 ${selection.length - 3}편` : '')
+    : '건물을 고르면 그곳의 작품을 바로 보거나, 건물 앞으로 이동할 수 있어요.';
+}
+function updateCounts() {
+  dialog.querySelector('[data-filter=saved] span')!.textContent = String(saved.size);
+  dialog.querySelector('[data-filter=resume] span')!.textContent = String(positions.size);
+}
+function render() {
+  const v = venueById(group);
+  const visible = programItems(order.value, input.value).filter(i => {
     if (failed && !i.work) return false;
     if (v && i.venue !== v.id) return false;
-    if (group === 'saved' && !saved.has(i.slug)) return false;
-    if (group === 'resume' && !positions.get(i.slug)) return false;
-    const place = venueById(i.venue)!;
-    return !find || fold([place.name, place.en, place.kind, i.title, i.caption].join(' ')).includes(find)
-      || (i.work && matchesText(i.work, q));
+    if (group === 'saved') return saved.has(i.slug);
+    if (group === 'resume') return positions.has(i.slug);
+    return true;
   });
   dialog.querySelectorAll<HTMLElement>('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(group === b.dataset.filter)));
   visit.hidden = !v || failed;
-  total.textContent = `${v?.name ?? (group === 'saved' ? '저장한 작품' : group === 'resume' ? '이어 볼 작품' : '전체')} · ${visible.length}`;
-  list.innerHTML = visible.map(i => {
-    const w = i.work, t = positions.get(i.slug), stamp = watched.get(i.slug);
-    const label = i.slug === 'stepchase' ? '거리 오락기' : venueById(i.venue)!.name;
-    const info = w ? (t ? `${clock(t, false)}부터 이어서` : stamp ? watchedText(stamp) : i.caption) : i.caption;
-    const name = e(i.title);
-    const byline = w?.byline ? e(w.byline) : '';
-    return `<div class="st-row" data-place="${i.venue}">
-      <button type="button" class="st-item" data-play="${i.slug}" aria-label="${name}${byline ? ', ' + byline + ',' : ''} ${w ? t ? '이어 보기' : '재생' : '게임하기'}">
-        <span class="st-cover">${w ? `<img alt="" src="${e(w.cover.replace(/\.jpg$/, '.webp'))}" loading="lazy">` : icon('game')}
-          ${w && t ? `<i style="width:${100 * t / w.runtime}%"></i>` : ''}</span>
-        <span class="st-descr"><small>${label}${w ? ' &nbsp;·&nbsp; ' + clock(w.runtime, false) : ''}</small><strong>${name}</strong>
-          ${byline ? `<span>${byline}</span>` : ''}<span${t ? ' class="st-continue"' : ''}>${e(info)}</span></span>
-        ${icon('play')}
-      </button>
-      <button type="button" class="st-save" data-save="${i.slug}" aria-label="${name} 저장" aria-pressed="${saved.has(i.slug)}">${icon('bookmark')}</button>
-    </div>`;
-  }).join('') || `<div class="st-empty">${find ? '검색 결과가 없습니다.' : group === 'saved' ? '책갈피를 눌러 마음에 드는 작품을 저장하세요.' : '감상하다 멈춘 작품이 여기에 표시됩니다.'}<button type="button" data-clear>전체 보기</button></div>`;
+  total.textContent = `${v?.name ?? (group === 'saved' ? '저장한 작품' : group === 'resume' ? '이어 볼 작품' : '전체')} · ${visible.length}`;
+  dialog.querySelector('.st-view')!.textContent = `작품 ${visible.length}개 보기`;
+  list.innerHTML = visible.map(i => programRow(i, saved.has(i.slug), positions.get(i.slug), watched.get(i.slug))).join('') ||
+    `<div class="st-empty">${input.value.trim() ? '검색 결과가 없습니다.' : group === 'saved' ? '책갈피를 눌러 마음에 드는 작품을 저장하세요.' : '감상하다 멈춘 작품이 여기에 표시됩니다.'}<button type="button" data-clear>전체 보기</button></div>`;
 }
 function filter(next: Group) {
   group = next;
+  input.value = '';
   render();
   list.scrollTop = 0;
+  refreshMap();
+}
+function mapView(show: boolean) {
+  dialog.classList.toggle('st-map-view', show);
+  switchView.innerHTML = show ? `${icon('glass')}작품` : `${icon('compass')}지도`;
+}
+function showNote(slug: string) {
+  const item = items.find(i => i.slug === slug)!;
+  scroll = list.scrollTop;
+  detail = slug;
+  note.dataset.place = item.venue;
+  note.innerHTML = programNote(item, saved.has(slug), positions.get(slug));
+  note.hidden = false;
+  dialog.classList.add('st-detail');
+  note.scrollTop = 0;
+  note.querySelector('h3')!.focus({ preventScroll: true });
+}
+function dismissNote() {
+  detail = undefined;
+  note.hidden = true;
+  note.replaceChildren();
+  dialog.classList.remove('st-detail');
+}
+function backToList() {
+  const slug = detail;
+  dismissNote();
+  render();
+  list.scrollTop = scroll;
+  const button = list.querySelector<HTMLButtonElement>(`[data-note="${slug}"]`) ?? list.querySelector('button');
+  (button ?? input).focus();
 }
 function choose(choice: Choice) {
   if (failed) {
@@ -143,16 +202,21 @@ function choose(choice: Choice) {
     wait.hidden = false;
   }
 }
-function open(place?: VenueId) {
+function open(place?: VenueId, showMap = false, slug?: string) {
   if (gacha.open || gacha.busy || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
   gacha.hideToast();
   pending = null;
   wait.hidden = true;
-  input.value = '';
+  watched = watchedMap();
+  positions = resumePositions(works);
+  updateCounts();
+  dismissNote();
+  mapView(showMap);
   filter(place ?? 'all');
   history.pushState({ street: 'program' }, '', location.href);
   dialog.showModal();
-  if (place) dialog.querySelector<HTMLButtonElement>(`[data-filter="${place}"]`)?.focus();
+  if (slug) showNote(slug);
+  else if (place || showMap) dock.querySelector<HTMLButtonElement>(place ? `[data-filter="${place}"]` : 'button')?.focus();
   else if (matchMedia('(pointer: coarse)').matches) dialog.querySelector<HTMLButtonElement>('.st-close')!.focus();
   else input.focus();
 }
@@ -178,39 +242,71 @@ sound.onclick = () => {
   syncSound();
 };
 panel.querySelector<HTMLButtonElement>('.st-find')!.onclick = () => open();
+panel.querySelector<HTMLButtonElement>('.st-map')!.onclick = () => open(undefined, true);
 wait.querySelector('button')!.onclick = () => { pending = null; wait.hidden = true; };
 input.oninput = () => { render(); list.scrollTop = 0; };
 input.onkeydown = ev => {
-  if (ev.key === 'Enter' && !ev.isComposing) list.querySelector<HTMLButtonElement>('[data-play]')?.click();
+  if (ev.isComposing || ev.keyCode === 229) return;
+  const first = list.querySelector<HTMLButtonElement>('[data-play]');
+  if (ev.key === 'Enter') first?.click();
+  if (ev.key === 'ArrowDown' && first) { ev.preventDefault(); first.focus(); }
 };
+list.onkeydown = ev => {
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  const result = (ev.target as Element).closest('.st-row');
+  if (!result) return;
+  ev.preventDefault();
+  const next = ev.key === 'ArrowDown' ? result.nextElementSibling : result.previousElementSibling;
+  if (next) next.querySelector<HTMLButtonElement>('[data-play]')!.focus();
+  else if (ev.key === 'ArrowUp') input.focus();
+};
+order.onchange = () => { render(); list.scrollTop = 0; };
 visit.onclick = () => close({ venue: group as VenueId, walk: true });
-dialog.oncancel = ev => { ev.preventDefault(); close(); };
+switchView.onclick = () => mapView(!dialog.classList.contains('st-map-view'));
+dialog.querySelector<HTMLButtonElement>('.st-view')!.onclick = () => {
+  mapView(false);
+  list.querySelector('button')?.focus();
+};
+dialog.oncancel = ev => { ev.preventDefault(); if (detail) backToList(); else close(); };
 dialog.onclick = ev => {
   const el = ev.target as Element;
   if (el.closest('.st-dots')) return close('dots');
   if (el === dialog || el.closest('.st-close')) return close();
   const button = el.closest('button');
   if (!button) return;
-  const { filter: f, save, play, clear } = button.dataset;
+  const { filter: f, save, play, clear, note: slug, start, time, walk } = button.dataset;
+  if (button.hasAttribute('data-return')) return backToList();
+  if (slug) return showNote(slug);
   if (f) {
-    input.value = '';
+    dismissNote();
     filter(group === f ? 'all' : f as Group);
   }
-  if (clear !== undefined) { input.value = ''; filter('all'); input.focus(); }
+  if (clear !== undefined) { filter('all'); input.focus(); }
   if (save) {
     if (saved.has(save)) saved.delete(save);
     else saved.add(save);
     try { localStorage.setItem(key, JSON.stringify([...saved])); } catch { /* 이번 방문만 */ }
-    if (group === 'saved') { render(); (list.querySelector('button') ?? input).focus({ preventScroll: true }); }
-    else button.setAttribute('aria-pressed', String(saved.has(save)));
+    button.setAttribute('aria-pressed', String(saved.has(save)));
+    updateCounts();
+    if (group === 'saved' && !detail) {
+      const index = Array.from(list.querySelectorAll('[data-save]')).indexOf(button);
+      render();
+      const remaining = list.querySelectorAll<HTMLButtonElement>('[data-save]');
+      (remaining[index] ?? remaining[index - 1] ?? list.querySelector('button') ?? input).focus();
+    }
   }
-  if (play) close({ venue: items.find(i => i.slug === play)!.venue, slug: play });
+  if (play || start || walk) {
+    const item = items.find(i => i.slug === (play || start || walk))!;
+    close({ venue: item.venue, slug: item.slug, walk: !!walk, time: time ? +time : undefined });
+  }
 };
 addEventListener('keydown', ev => {
-  if (ev.key === '/' && panel.dataset.mode !== 'travel' && !dialog.open && !panel.hidden && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !document.querySelector('#sign-sheet:not([hidden])')) {
-    ev.preventDefault();
-    open();
-  }
+  if (ev.defaultPrevented || ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  const map = ev.key.toLowerCase() === 'm' || ev.code === 'KeyM';
+  if ((!map && ev.key !== '/') || dialog.open || panel.hidden || panel.dataset.mode === 'travel') return;
+  if (document.querySelector('#sign-sheet:not([hidden])') || (ev.target as Element).matches?.('input,textarea,select,[contenteditable]')) return;
+  ev.preventDefault();
+  open(undefined, map);
 });
 addEventListener('popstate', ev => {
   if (syncing || dialog.open) {
@@ -229,6 +325,10 @@ addEventListener('popstate', ev => {
 export const program = {
   get open() { return gacha.open || dialog.open || syncing; },
   browse: open,
+  details(slug: string) {
+    const item = items.find(i => i.slug === slug);
+    if (item) open(item.venue, false, slug);
+  },
   useStillView() {
     panel.classList.add('st-still');
     help.textContent = matchMedia('(pointer: coarse)').matches
@@ -241,14 +341,27 @@ export const program = {
     const rotation = `rotate(${(yaw * 180 / Math.PI).toFixed(1)}deg)`;
     if (needle.style.transform !== rotation) needle.style.transform = rotation;
   },
-  mode(mode: string, walking = false) {
+  mode(mode: string, destination?: string) {
     panel.dataset.mode = mode;
     if (mode !== 'street') gacha.hideToast();
     panel.hidden = params.has('shot') || mode === 'venue' || mode === 'arcade';
-    skip.hidden = !walking;
+    journey.hidden = !destination;
+    if (destination) {
+      journey.querySelector('b')!.textContent = destination;
+      remaining = -1;
+      distance.textContent = '';
+    }
     if (mode !== 'street') panel.classList.add('st-compact');
   },
-  ready(pick: (c: Choice) => void, jump: () => void, toggle: () => void) {
+  distance(metres: number) {
+    const n = Math.ceil(metres);
+    if (journey.hidden || n === remaining) return;
+    remaining = n;
+    distance.textContent = n > 1 ? n + ' m' : '도착';
+  },
+  ready(pick: (c: Choice) => void, jump: () => void, toggle: () => void, position: () => Location) {
+    locate = position;
+    if (dialog.open) refreshMap();
     toggleSound = toggle;
     skip.onclick = jump;
     onPick = pick;

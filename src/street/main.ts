@@ -114,7 +114,7 @@ document.querySelector('#app')!.innerHTML = `
       ${VENUES.flatMap((v) => venueAssignment.get(v.id)!.wall)
         .map(
           (w) =>
-            `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-label" aria-hidden="true">${e(w.title)}</span></button>`,
+            `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-cover" aria-hidden="true" style="--cover:url('${e(w.cover.replace(/\.jpg$/, '.webp'))}')"></span></button>`,
         )
         .join('')}
       ${barChalk
@@ -136,6 +136,9 @@ document.querySelector('#app')!.innerHTML = `
       <button class="poster-step" id="poster-prev" aria-keyshortcuts="[" hidden><span class="sr">이전 작품</span><span aria-hidden="true">‹</span></button>
       <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span><span class="go-from" aria-hidden="true" hidden></span></button>
       <button class="poster-step" id="poster-next" aria-keyshortcuts="]" hidden><span class="sr">다음 작품</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="front-info" aria-haspopup="dialog" hidden>
+        <span class="front-count"></span><span class="front-duration"></span>작품 소개 ${icon('forward')}
+      </button>
     </div>
     <article class="sr" id="bill" aria-live="polite"></article>
     <button class="back" id="back">${icon('back')}거리로 돌아가기</button>
@@ -183,6 +186,8 @@ door.after(frontScenes.el);
 /** 건물 앞의 이전·다음 작품 버튼(키보드는 [ ]) */
 const posterPrev = $<HTMLButtonElement>('#poster-prev');
 const posterNext = $<HTMLButtonElement>('#poster-next');
+const frontInfo = $<HTMLButtonElement>('.front-info');
+frontInfo.onclick = () => { if (chosen) program.details(chosen.slug); };
 /** 장면 속 문 위에 겹친 투명한 버튼(문을 눌러도 들어간다). 입장 버튼(#enter)은 화면 아래 가운데에 늘 보인다 */
 const doorSpot = $<HTMLButtonElement>('#door-spot');
 const origin = $<HTMLAnchorElement>('#origin');
@@ -202,7 +207,9 @@ const setMode = (m: Mode) => {
   if (m !== 'front') frontScenes.close();
   if (root.dataset.ready) {
     root.dataset.mode = m;
-    program.mode(m, m === 'travel' && !!travel && !travel.free && !stepping());
+    const walking = m === 'travel' && travel && !travel.free && !travel.glide && !stepping();
+    const destination = at?.name ?? (travel?.to === GACHA_POSE ? '닷츠 기계' : '거리로 돌아가기');
+    program.mode(m, walking ? destination : undefined);
   }
   if (m === 'venue' || m === 'arcade') world.clearAfterglow();
   if (m === 'front' || m === 'venue' || m === 'arcade') speech?.clear(performance.now() / 1000);
@@ -411,7 +418,13 @@ async function boot() {
   if (!document.hidden) startRendering();
   program.mode(mode);
   if (atCabinet || speechKind || forcedGhost) program.compact();
-  program.ready(openChoice, skipTravel, () => { sound.wake(); sound.toggle(); });
+  program.ready(openChoice, skipTravel, () => { sound.wake(); sound.toggle(); }, () => ({
+    x: rig.x, z: rig.z, yaw: rig.yaw,
+    path(v) {
+      const to = overview(v);
+      return route(rig.x, rig.z, to.x, to.z);
+    },
+  }));
 
 }
 
@@ -985,7 +998,12 @@ function travelStep(dt: number) {
     const dx = target.x - rig.x,
       dz = target.z - rig.z;
     const d = Math.hypot(dx, dz);
-    const left = d + tr.pts.slice(tr.i + 1).reduce((s, p, k, arr) => s + Math.hypot(p.x - (k ? arr[k - 1] : target).x, p.z - (k ? arr[k - 1] : target).z), 0);
+    let left = d;
+    for (let i = tr.i + 1; i < tr.pts.length; i++) {
+      const p = tr.pts[i], prev = tr.pts[i - 1];
+      left += Math.hypot(p.x - prev.x, p.z - prev.z);
+    }
+    if (!tr.free) program.distance(left);
     // 걷는 쪽으로 먼저 고개를 돌린다
     const want = yawToward(dx, dz);
     const turn = wrapAngle(want - rig.yaw);
@@ -1068,7 +1086,7 @@ function openChoice(choice: Choice) {
     if (at) leaveFront(false);
     return approachDots(false);
   }
-  if (choice.walk) return pick(choice.venue);
+  if (choice.walk) return pick(choice.venue, choice.slug);
   if (choice.slug === 'stepchase') {
     activeCabinet = at?.id ?? 'cinema';
     if (!at) standAt(CABINET_POSES[activeCabinet]);
@@ -1078,6 +1096,7 @@ function openChoice(choice: Choice) {
   const v = venueById(choice.venue)!;
   const w = bySlug(choice.slug) ?? null;
   if (!w && !v.game) return;
+  if (w && choice.time !== undefined) sceneLink = { slug: w.slug, t: choice.time };
   if (at) history.replaceState(history.state, '', frontUrl(v, w));
   else history.pushState({ street: 'front' }, '', frontUrl(v, w));
   // 이미 이 건물 앞에 서 있다면 나침반에서 작품을 고를 때도 걸어온 자리를 지킨다.
@@ -1157,6 +1176,11 @@ function syncDoor() {
   const w = chosen;
   if (!w || !at) return;
   const from = doorFrom(w);
+  const wall = venuePosterOrder(at);
+  const position = wall.indexOf(w);
+  frontInfo.querySelector('.front-count')!.textContent = position >= 0 && wall.length > 1 ? `${position + 1} / ${wall.length}` : '';
+  frontInfo.querySelector('.front-duration')!.textContent = clock(w.runtime, false);
+  frontInfo.setAttribute('aria-label', `${w.title} 작품 소개, ${runtimeText(w.runtime)}`);
   door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} ${from ? `${from} ` : ''}보기`;
   door.querySelector('.go-label')!.textContent = '입장';
   const title = door.querySelector('.go-title')!;
@@ -1929,26 +1953,35 @@ function place() {
     put(b, mode === 'street' && near(q, 60) && !near(q, 13) ? world.project(q, W, H) : null);
   });
   // 가까이 선 건물의 포스터와 문
-  const docked = { left: 0, right: 0 };
+  const edges: { left: HTMLElement[]; right: HTMLElement[] } = { left: [], right: [] };
   posters.forEach((b) => {
     const q = A.posters.get(b.dataset.work!);
     const v = venueById(b.dataset.venue)!;
     const show = q && live && near(q, 16) && facing(v);
     const r = show ? world.project(q, W, H) : null;
-    // 건물 앞에 섰는데 화면 밖에 걸린 포스터는 가장자리에 작은 이름표로(눌러서 그쪽으로). 여럿이면 아래로 쌓는다
+    // 화면 밖 작품은 명판을 가리지 않도록 위쪽 한 줄에 작은 표지로 모은다.
     if (r && at === v && mode === 'front' && W < 700 && (r.x + r.w < 12 || r.x > W - 12)) {
-      const side = r.x > W / 2 ? 'right' : 'left';
-      const y = Math.round(H - 168 - docked[side]++ * 46);
-      b.hidden = false;
-      b.classList.add('edge');
-      b.dataset.edge = side;
-      b.style.width = b.style.height = '';
-      b.style.transform = `translate(${side === 'right' ? 'calc(' + W + 'px - 100% - 10px)' : '10px'}, ${y}px)`;
+      edges[r.x > W / 2 ? 'right' : 'left'].push(b);
     } else {
       b.classList.remove('edge');
       put(b, r, 4);
     }
   });
+  if (at && (edges.left.length || edges.right.length)) {
+    const order = venuePosterOrder(at).map(w => w.slug);
+    const width = Math.min(46, Math.floor((W - 20) / (edges.left.length + edges.right.length)));
+    for (const side of [edges.left, edges.right]) {
+      side.sort((a, b) => order.indexOf(a.dataset.work!) - order.indexOf(b.dataset.work!));
+      side.forEach((b, i) => {
+        const x = side === edges.left ? (10 + i * width) + 'px' : `calc(100vw - ${10 + (side.length - i) * width}px)`;
+        b.hidden = false;
+        b.classList.add('edge');
+        b.style.width = width + 'px';
+        b.style.height = '';
+        b.style.transform = `translateX(${x})`;
+      });
+    }
+  }
   if (barChalk.length) {
     const jump = $<HTMLButtonElement>('#set-list-jump');
     jump.hidden = mode !== 'front' || at?.id !== 'bar' || !!(chosen && barChalkSet.has(chosen.slug));
@@ -1978,6 +2011,8 @@ function place() {
   const standing = mode === 'front' || stepping();
   const showDoor = !!(v && standing && (chosen || v.game));
   if (door.hidden === showDoor) door.hidden = !showDoor;
+  const showInfo = mode === 'front' && !!chosen;
+  if (frontInfo.hidden === showInfo) frontInfo.hidden = !showInfo;
   // 이전·다음 작품: 벽 포스터가 둘 이상인 건물 앞에서(52번가 카드룸은 고를 작품이 없다)
   const showSteps = !!(v && standing && chosen && venueAssignment.get(v.id)!.wall.length > 1);
   if (posterPrev.hidden === showSteps) posterPrev.hidden = posterNext.hidden = !showSteps;
@@ -2252,5 +2287,5 @@ if (import.meta.env.DEV) (window as unknown as { __street: unknown }).__street =
 
 boot().catch((err) => {
   console.error(err);
-  loading.fail('거리를 불러오지 못했습니다. 새로고침해 주세요.');
+  loading.fail('거리를 불러오지 못했습니다.');
 });

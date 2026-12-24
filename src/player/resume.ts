@@ -40,6 +40,17 @@ export function resumeAt(slug: string, duration?: number): number | null {
   return t;
 }
 
+/** 프로그램을 열 때 저장소를 한 번만 읽고, 목록에 남아 있는 작품의 유효한 자리만 꺼낸다. */
+export function resumePositions(works: readonly { slug: string; runtime: number }[]) {
+  const book = read();
+  const positions = new Map<string, number>();
+  for (const w of works) {
+    const t = book[w.slug];
+    if (resumable(t, w.runtime)) positions.set(w.slug, t);
+  }
+  return positions;
+}
+
 /** 지금 자리를 적는다. 시작 15초 안이나 끝 10초 안이면 적어 둔 자리를 지운다 */
 export function saveResume(slug: string, t: number, duration: number) {
   const book = read();
