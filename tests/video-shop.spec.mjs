@@ -53,18 +53,29 @@ test('찾기·정렬·대여 기록을 표지와 옆면에 함께 표시한다',
   await expect(page.locator('#preview-next')).toBeEnabled();
 });
 
-test('모바일에서 표지를 옆으로 밀면 상세 화면을 열지 않고 다음 세 장을 보여 준다', async ({ page, isMobile }) => {
+test('모바일에서 표지를 옆으로 밀면 상세 화면을 열지 않고 다음 세 장을 보여 준다', async ({ page, isMobile, browserName }) => {
   test.skip(!isMobile, '터치 탐색은 모바일에서만 확인');
   await page.goto('/video');
   const b = await page.locator('#faces').boundingBox();
-  const touch = await page.context().newCDPSession(page);
+  const x = Math.round(b.x + b.width * .75);
   const y = Math.round(b.y + b.height / 2);
-  for (const [type, distance] of [['touchStart', 0], ['touchMove', 50], ['touchMove', 105], ['touchEnd', 105]]) {
-    const touchPoints = type === 'touchEnd' ? [] : [{ x: Math.round(b.x + b.width * .75) - distance, y }];
-    await touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+  if (browserName === 'chromium') {
+    const touch = await page.context().newCDPSession(page);
+    for (const [type, distance] of [['touchStart', 0], ['touchMove', 50], ['touchMove', 105], ['touchEnd', 105]]) {
+      const touchPoints = type === 'touchEnd' ? [] : [{ x: x - distance, y }];
+      await touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+    }
+  } else {
+    // WebKit에는 CDP가 없다. 같은 표지에 터치 포인터의 이동과 해제를 보낸다.
+    const face = page.locator('#faces .faceout').last();
+    for (const [type, distance] of [['pointerdown', 0], ['pointermove', 50], ['pointermove', 105], ['pointerup', 105]]) {
+      await face.dispatchEvent(type, { pointerType: 'touch', isPrimary: true, clientX: x - distance, clientY: y });
+    }
   }
   await expect(page.locator('#faces .faceout').first()).toHaveAttribute('data-tape', titles[3].slug);
   await expect(page.locator('#inspect')).not.toBeVisible();
+  await page.locator('#faces .faceout').first().tap();
+  await expect(page.locator('#inspect')).toBeVisible();
 });
 
 test('바로 재생에서 꺼내면 TV가 다시 켜지고 찾기와 키보드 초점이 남는다', async ({ page }) => {

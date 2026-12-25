@@ -889,9 +889,14 @@ html:has(.room.maxed) { overflow: hidden; overscroll-behavior: none; }
 .room.maxed .deck {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 810; margin: 0;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 22px; align-items: center;
-  padding: 30px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
-  background: linear-gradient(rgba(8, 6, 10, 0), rgba(8, 6, 10, 0.78) 30px, rgba(8, 6, 10, 0.9));
+  padding: 0 max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: linear-gradient(rgba(8, 6, 10, 0.78), rgba(8, 6, 10, 0.9));
   transition: opacity 0.3s, transform 0.3s var(--ease);
+}
+/* 위로 번지는 그늘이 화면 중앙의 재생 단추를 가로채지 않게 한다. */
+.room.maxed .deck::before {
+  content: ''; position: absolute; inset: -30px 0 100%; pointer-events: none;
+  background: linear-gradient(rgba(8, 6, 10, 0), rgba(8, 6, 10, 0.78));
 }
 .room.maxed[data-ui='hide'] .deck { opacity: 0; transform: translateY(14px); }
 /* 터치로 다룰 때 숨은 데크는 눌리지 않는다(보이려고 누른 손가락이 안 보이는 버튼을 누르지 않게). 마우스는 움직이면 보인다 */
@@ -901,7 +906,7 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
 .room.maxed .deck-left, .room.maxed .vfd, .room.maxed .deck-status { display: none; }
 .room.maxed .deck-keys { gap: 6px; }
 .room.maxed .key { width: 44px; flex: none; }
-.room.maxed .key .cap { height: 32px; }
+.room.maxed .key .cap { height: 44px; }
 .room.maxed .key small { display: none; }
 .room.maxed .key .led { top: -6px; }
 .room.maxed .track { grid-row: 1; margin: 0; gap: 12px; }
@@ -914,15 +919,24 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
   .room.maxed .track { grid-column: 1 / -1; }
 }
 @media (max-width: 599px) {
-  .room.maxed .deck-keys { justify-content: space-between; }
+  .room.maxed .deck-keys { gap: 5px; justify-content: space-between; }
   .room.maxed .key { flex: 1; width: auto; max-width: 64px; }
 }
+@media (max-height: 640px) and (orientation: portrait) {
+  .room.maxed .screen-play, .room.maxed .osd-c { top: 38%; }
+}
+@media (max-width: 529px) and (orientation: portrait) {
+  /* 장 표시와 표지, 1~14장을 고른 간격으로 두 줄에 놓는다. */
+  .room.maxed .rc-group:has([data-c='chapter']) {
+    display: grid; width: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; text-align: center;
+  }
+  .room.maxed .rc { min-height: 40px; gap: 5px; justify-content: center; }
+}
 @media (max-height: 560px) and (orientation: landscape) {
-  .room.maxed .screen-play, .room.maxed .osd-c { top: max(32%, calc(50% - 48px)); }
+  .room.maxed .screen-play, .room.maxed .osd-c { top: max(calc(24% + 32px), calc(50% - 48px)); }
   .room.maxed .remote { grid-column: 1 / -1; justify-content: center; }
   .room.maxed .rc-group { column-gap: 10px; }
   .room.maxed .rc { min-height: 40px; }
-  .room.maxed .key .cap { height: 44px; }
 }
 @media (max-height: 560px) and (orientation: landscape) and (min-width: 530px) {
   /* 탐색 막대와 데크 키를 한 줄에 맞춰 여러 줄의 작품 리모컨도 재생 단추를 가리지 않는다. */
@@ -930,6 +944,9 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
   .room.maxed .track { grid-column: 1; gap: 8px; }
   .room.maxed .deck-face { grid-area: 1 / 2; }
   .room.maxed .key { flex: none; width: 44px; }
+  /* 팝업북처럼 장 번호가 긴 리모컨은 좁은 데크부터 간격을 줄여 한 줄을 쓴다. */
+  .room.maxed .rc-group { column-gap: clamp(3px, 10vw - 50px, 10px); }
+  .room.maxed .rc { min-width: 26px; gap: 5px; justify-content: center; }
 }
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 529px) {
   .room.maxed .remote { overflow-x: auto; flex-wrap: nowrap; justify-content: start; }

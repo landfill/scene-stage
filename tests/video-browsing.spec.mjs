@@ -217,6 +217,32 @@ test('가로 전체 화면에서 피아노 리모컨과 탐색 막대가 제목�
   }
 });
 
+test('팝업북 리모컨에서 장 번호를 모두 누를 수 있고 화면을 돌려도 재생 단추가 가려지지 않는다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = () => Promise.reject(new Error('fullscreen unavailable'));
+  });
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto('/video/works/ai-popup-book/play');
+  const play = page.locator('#screen-play');
+  await expect(play).toBeVisible({ timeout: 30_000 });
+  await page.locator('#k-full').click();
+  const chapters = page.locator('#remote [data-c="chapter"]');
+  await expect(chapters).toHaveCount(15);
+  for (const [width, height] of [[320, 480], [390, 844], [530, 300], [568, 320], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    const keys = await page.locator('#deck .deck-keys .key').evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()));
+    expect(keys.every(key => key.width >= 44 && key.height >= 44), width + 'px').toBe(true);
+    const rows = await chapters.evaluateAll(list => new Set(list.map(el => el.getBoundingClientRect().top)).size);
+    expect(rows, width + 'px').toBeLessThanOrEqual(width > height ? 1 : 2);
+    await expect(chapters.last()).toBeInViewport({ ratio: 1 });
+    const box = await play.boundingBox();
+    const deck = await page.locator('#deck').boundingBox();
+    expect(box.y + box.height, width + 'px').toBeLessThan(deck.y);
+    await play.click({ trial: true });
+  }
+});
+
 test('선반 끝에 일부만 보이는 테이프를 가리켜도 같은 작품을 누를 수 있고, 세로 휠도 막히지 않는다', async ({ page, isMobile }) => {
   test.skip(isMobile, '마우스와 트랙패드 검사');
   await page.setViewportSize({ width: 1100, height: 670 });
