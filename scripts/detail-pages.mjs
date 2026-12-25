@@ -72,8 +72,11 @@ for (const work of works) {
   });
 }
 
+// 정식 주소만 한 번씩 싣고, 재생 상태와 옛 주소는 검색 목록에서 뺀다.
+const pages = new Set();
 /** 템플릿의 제목·소개·표지를 바꾸고(준 것만) 정식 주소를 단다 */
 function page(tpl, { title, desc, img, url }) {
+  if (!url.endsWith('/play')) pages.add(url);
   let html = tpl
     .replace(/\s*<link rel="canonical"[^>]*>/, '')
     .replace(/\s*<meta property="og:url"[^>]*>/, '');
@@ -145,6 +148,14 @@ for (const work of works) {
     );
   }
 }
+
+const links = [...pages].map(url => `  <url><loc>${escape(url)}</loc></url>`).join('\n');
+await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${links}
+</urlset>
+`);
+await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${abs('/sitemap.xml')}\n`);
 
 // 비교 화면은 프리뷰에만 싣는다. 측정 코드와 검수 기록은 저장소에 둔다.
 if (process.env.VERCEL_ENV === 'preview') {
