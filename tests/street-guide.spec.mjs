@@ -226,3 +226,29 @@ test('작은 휴대폰에서 화면 키보드 위에 검색 결과와 닫기를 
   await expect(page.locator('.still-cover')).toHaveAttribute('src', /after-the-rain-corridor.*\.webp/);
   await expect(page.locator('.still-list')).toHaveText('다른 작품');
 });
+
+test('소개에서 새로고침한 뒤에도 뒤로·앞으로 가기로 검색 결과와 소개를 오간다', async ({ page, isMobile }) => {
+  await open(page, isMobile ? '/?view=2d' : '/');
+  await page.locator('.st-find').click();
+  const dialog = page.locator('.st-program');
+  const search = dialog.getByRole('searchbox');
+  const sort = dialog.getByRole('combobox');
+  await sort.selectOption('short');
+  await search.fill('비가 그친');
+  const intro = dialog.locator('[data-note="after-the-rain-corridor"]');
+  await intro.click();
+  const heading = dialog.locator('#st-note-title');
+  await expect(heading).toHaveText('비가 그친 복도');
+  await page.reload();
+  await expect(heading).toBeVisible({ timeout: 30_000 });
+  await page.goBack();
+  await expect(intro).toBeFocused();
+  await expect(search).toHaveValue('비가 그친');
+  await expect(sort).toHaveValue('short');
+  await expect(dialog.locator('[data-play]')).toHaveCount(1);
+  await page.goForward();
+  await expect(heading).toBeVisible();
+  await dialog.locator('.st-close').click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => history.state?.street ?? '')).toBe('');
+});

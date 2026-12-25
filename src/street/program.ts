@@ -159,9 +159,9 @@ function render() {
   list.innerHTML = visible.map(i => programRow(i, saved.has(i.slug), positions.get(i.slug), watched.get(i.slug))).join('') ||
     `<div class="st-empty">${input.value.trim() ? '검색 결과가 없습니다.' : group === 'saved' ? '책갈피를 눌러 마음에 드는 작품을 저장하세요.' : '감상하다 멈춘 작품이 여기에 표시됩니다.'}<button type="button" data-clear>전체 보기</button></div>`;
 }
-function filter(next: Group) {
+function filter(next: Group, query = '') {
   group = next;
-  input.value = '';
+  input.value = query;
   render();
   list.scrollTop = 0;
   refreshMap();
@@ -235,8 +235,7 @@ function choose(choice: Choice) {
   if (onPick) onPick(choice);
   else setPending(choice);
 }
-function open(place?: VenueId, showMap = false, slug?: string) {
-  if (gacha.open || gacha.busy || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
+function prepareList(place: Group, showMap: boolean, query = '') {
   gacha.hideToast();
   if (pending && !failed) setPending(null);
   watched = watchedMap();
@@ -244,8 +243,12 @@ function open(place?: VenueId, showMap = false, slug?: string) {
   updateCounts();
   dismissNote();
   mapView(showMap);
-  filter(place ?? 'all');
-  history.pushState({ street: 'program' }, '', location.href);
+  filter(place, query);
+}
+function open(place?: VenueId, showMap = false, slug?: string) {
+  if (gacha.open || gacha.busy || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
+  prepareList(place ?? 'all', showMap);
+  history.pushState({ street: 'program', group, showMap }, '', location.href);
   dialog.showModal();
   fitKeyboard();
   if (slug) showNote(slug);
@@ -336,7 +339,10 @@ dialog.onclick = ev => {
   const { filter: f, save, play, clear, note: slug, start, time, walk } = button.dataset;
   if (button.hasAttribute('data-return')) return backToList();
   if (slug) {
-    history.pushState({ street: 'program', note: slug }, '', location.href);
+    // 입력할 때마다 기록을 고치지 않고, 목록을 떠날 때 같은 탭에서 돌아올 자리만 보관한다.
+    const view = { street: 'program', group, query: input.value, sort: order.value, top: list.scrollTop };
+    history.replaceState(view, '');
+    history.pushState({ ...view, note: slug }, '');
     return showNote(slug);
   }
   if (f) {
@@ -371,16 +377,25 @@ addEventListener('keydown', ev => {
   ev.preventDefault();
   open(undefined, map);
 });
+function restoreProgram() {
+  const state = history.state;
+  if (!dialog.open) {
+    // 새로고침이나 탭 복원 뒤에는 기록만 있고 목록·지도는 아직 만들어지지 않았다.
+    if (!list.childElementCount) {
+      if (state.sort) order.value = state.sort;
+      prepareList(state.group ?? 'all', !!state.showMap, state.query);
+    }
+    dialog.showModal();
+    fitKeyboard();
+    if (state.top) list.scrollTop = state.top;
+  }
+  if (state.note && items.some(i => i.slug === state.note)) showNote(state.note);
+  else if (detail) restoreList();
+}
 addEventListener('popstate', ev => {
   if (!syncing && history.state?.street === 'program') {
     ev.stopImmediatePropagation();
-    if (!dialog.open) {
-      dialog.showModal();
-      fitKeyboard();
-    }
-    const slug = history.state.note;
-    if (slug && items.some(i => i.slug === slug)) showNote(slug);
-    else if (detail) restoreList();
+    restoreProgram();
   } else if (syncing || dialog.open) {
     ev.stopImmediatePropagation();
     dialog.close();
@@ -439,6 +454,7 @@ export const program = {
   ready(pick: (c: Choice) => void, jump: () => void, toggle: () => void, position: () => Location) {
     locate = position;
     if (dialog.open) refreshMap();
+    else if (!syncing && history.state?.street === 'program') restoreProgram();
     toggleSound = toggle;
     skip.onclick = jump;
     onPick = pick;
