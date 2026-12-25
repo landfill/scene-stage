@@ -9,7 +9,18 @@ main.still { background:#101021; }
 .still-targets { pointer-events:none; }
 .still-targets button { position:absolute; pointer-events:auto; border-radius:3px; }
 .still-targets button:focus-visible { outline-offset:-3px; }
-.still-scene[inert] .still-steps, .still-scene[inert] .still-targets { display:none; }
+.still-scene[inert] :is(.still-steps,.still-targets,.still-missing) { display:none; }
+.still-missing:not([hidden]) {
+  position:absolute; inset:0; z-index:1; display:grid; align-content:center; justify-items:center; gap:14px;
+  background:#0f1023cc; color:#fff2d9; pointer-events:none;
+}
+.still-missing p { margin:0; font:700 clamp(16px,4vw,21px)/1.5 var(--display); }
+.still-missing button {
+  padding:0 20px; min-height:46px; border-radius:24px; background:#ffdfa6; color:#251b20; pointer-events:auto;
+}
+.still-missing button:hover { background:#ffedc1; }
+.still-scene:has(.still-missing:not([hidden])) .still-steps { z-index:2; }
+.still-scene:has(.still-missing:not([hidden])) ~ .still-machine { visibility:hidden; }
 .still-steps {
   position:absolute; inset:auto 0 0; display:flex; justify-content:space-between; pointer-events:none;
   padding:60px max(4vw,env(safe-area-inset-right)) max(clamp(14px,3.4vh,40px),env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left));

@@ -217,6 +217,35 @@ test('들머리에서 직접 걸어 들어가고, 나간 자리에서 끌어 이
   await expect.poll(() => photos.evaluateAll(images => images.map(img => img.dataset.view))).toEqual(['hall']);
 });
 
+test('사진이 끊기면 다른 장소의 문을 누르게 하지 않고 그 자리에서 다시 불러온다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  // 첫 사진은 2D 번들과 함께 미리 받아 두므로 예비 요청과 표시 요청을 모두 막는다.
+  const opening = /\/street\/opening(-tall)?\.webp$/;
+  await page.route(opening, route => route.abort());
+  await page.goto('/');
+  const retry = page.getByRole('button', { name: '사진 다시 불러오기' });
+  const front = page.locator('.still-targets');
+  await expect(retry).toBeVisible();
+  await expect(front).toBeHidden();
+  await page.unroute(opening);
+  await retry.click();
+  await expect(page.locator('[data-spot=hall]')).toBeVisible();
+  await page.route('**/street/hall.webp', route => route.abort(), { times: 1 });
+  await page.keyboard.press('ArrowUp');
+  await expect(retry).toBeVisible();
+  await expect(front).toBeHidden();
+  await expect(page.locator('.still-images img')).toHaveAttribute('data-view', /^opening/);
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(page.locator('.still-images img')).toHaveAttribute('data-view', 'hall');
+  await page.locator('[data-spot=door]').click();
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'front');
+  await expect(page.locator('#street')).toHaveAttribute('data-at', 'hall');
+  expect(errors).toEqual([]);
+});
+
 test('극장 앞 오락기 주소와 벽 포스터는 실제 위치로 돌아온다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/games/stepchase?at=cinema');

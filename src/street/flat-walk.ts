@@ -50,6 +50,10 @@ export function photoWalk(
   scene.innerHTML = `
     <div class="still-images" aria-hidden="true"></div>
     <div class="still-targets"></div>
+    <div class="still-missing" hidden>
+      <p>거리 사진을 불러오지 못했어요</p>
+      <button type="button">사진 다시 불러오기</button>
+    </div>
     <nav class="still-steps" aria-label="거리 걷기">
       <button type="button" data-step="-1">${icon('back')}<span></span></button>
       <button type="button" data-step="1"><span></span>${icon('forward')}</button>
@@ -57,6 +61,11 @@ export function photoWalk(
     <span class="sr" role="status"></span>`;
   const images = scene.querySelector<HTMLElement>('.still-images')!;
   const targets = scene.querySelector<HTMLElement>('.still-targets')!;
+  const missing = scene.querySelector<HTMLElement>('.still-missing')!;
+  missing.querySelector('button')!.onclick = () => {
+    scene.focus({ preventScroll: true });
+    show(here, 0, true);
+  };
   const steps = scene.querySelectorAll<HTMLButtonElement>('[data-step]');
   const status = scene.querySelector<HTMLElement>('[role=status]')!;
   let here: Venue | null = null;
@@ -76,7 +85,7 @@ export function photoWalk(
 
   // object-fit:cover로 가려진 물건은 키보드로도 누르지 않게 한다.
   function align() {
-    if (!frame) return;
+    if (!frame || targets.hidden) return;
     const w = scene.clientWidth, h = scene.clientHeight;
     const name = frame.dataset.view as keyof typeof spots;
     const ratio = name === 'opening-tall' ? 780 / 1688 : 1.6;
@@ -115,20 +124,21 @@ export function photoWalk(
   }
   new ResizeObserver(align).observe(scene);
 
-  function show(v: Venue | null, direction = 0) {
+  function show(v: Venue | null, direction = 0, retry = false) {
     here = v;
     sound.update(v ? onFacade(v, 0, 4) : START);
     program.bearing(v ? facingYaw(v) : START.yaw);
     const name = v?.id ?? (tall.matches ? 'opening-tall' : 'opening');
-    if (frame?.dataset.view === name) return;
+    if (!retry && frame?.dataset.view === name) return;
     const photo = new Image();
     photo.dataset.view = name;
     photo.src = '/street/' + name + '.webp';
     photo.alt = '';
     photo.draggable = false;
-    const last = frame;
     frame = photo;
-    align();
+    // 새 사진이 보이기 전에는 이전 건물 위에 다음 건물의 문을 놓지 않는다.
+    targets.hidden = true;
+    missing.hidden = true;
     status.textContent = v ? v.name + ' 앞' : '아트스트리트 들머리';
     scene.setAttribute('aria-label', status.textContent);
     for (const button of steps) {
@@ -137,10 +147,13 @@ export function photoWalk(
       button.querySelector('span')!.textContent = next.sign;
     }
     // 다음 사진을 받는 동안 현재 사진을 남긴다. 빠르게 연달아 걸으면 마지막 걸음만 반영한다.
-    if (!last) images.append(photo);
-    else void photo.decode().then(() => {
+    if (!images.childElementCount) images.append(photo);
+    void photo.decode().then(() => {
       if (photo !== frame) return;
+      targets.hidden = false;
+      align();
       const previous = images.lastElementChild;
+      if (previous === photo) return;
       if (previous) images.replaceChildren(previous);
       images.append(photo);
       if (reduced() || !previous) return previous?.remove();
@@ -150,7 +163,12 @@ export function photoWalk(
       previous.animate([{ transform: 'none' }, { transform: `translateX(${-turn}px) scale(1.17)` }], timing);
       photo.animate([{ opacity: 0, transform: `translateX(${turn}px) scale(1.13)` }, { opacity: 1, transform: 'none' }], timing)
         .onfinish = () => previous.remove();
-    }).catch(() => { if (photo === frame) images.replaceChildren(photo); });
+    }, () => {
+      photo.remove();
+      if (photo !== frame) return;
+      missing.hidden = false;
+      status.textContent = (v?.name ?? '들머리') + ' 사진을 불러오지 못했어요. 다시 불러오거나 다른 장소로 이동할 수 있어요.';
+    });
   }
   tall.onchange = () => { if (!here && frame) show(null); };
 
@@ -193,7 +211,7 @@ export function photoWalk(
     walk(!here && x > .31 && x < .69 ? 0 : x < .5 ? -1 : 1);
   }
   scene.onclick = ev => {
-    if (!(ev.target as Element).closest('button')) walkAt(ev.clientX);
+    if (!(ev.target as Element).closest('button') && !targets.hidden) walkAt(ev.clientX);
   };
   // 빠르게 민 뒤의 첫 탭은 브라우저가 click으로 바꾸지 않을 수 있다.
   // 짧은 탭은 직접 한 번만 처리하고, 뒤따르는 마우스 이벤트는 막는다.
@@ -202,7 +220,7 @@ export function photoWalk(
     ev.preventDefault();
     const button = (ev.target as Element).closest('button');
     if (button) button.click();
-    else walkAt(ev.changedTouches[0].clientX);
+    else if (!targets.hidden) walkAt(ev.changedTouches[0].clientX);
   }, { passive: false });
   addEventListener('keydown', ev => {
     if (scene.inert || program.open || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
