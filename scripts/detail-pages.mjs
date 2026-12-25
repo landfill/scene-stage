@@ -18,9 +18,12 @@ const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
 }
 // 첫 풍경은 opening.css가 HTML 안에 들어 있다. 나머지 스타일은 풍경 뒤에 두어
 // 첫 페인트를 막지 않으면서 모듈 실행 전에는 원래 순서대로 적용한다.
-const streetHtml = await readFile('dist/index.html', 'utf8');
-const styles = /<link\b[^>]*\brel="stylesheet"[^>]*>/g;
-const streetTpl = streetHtml.replace(styles, '').replace('</body>', () => (streetHtml.match(styles) ?? []).join('\n') + '\n  </body>');
+function afterFirstView(html) {
+  const styles = /<link\b[^>]*\brel="stylesheet"[^>]*>/g;
+  const links = html.match(styles) ?? [];
+  return html.replace(styles, '').replace('</body>', () => links.join('\n') + '\n  </body>');
+}
+const streetTpl = afterFirstView(await readFile('dist/index.html', 'utf8'));
 const videoTpl = await readFile('dist/video/index.html', 'utf8');
 const escape = (s) =>
   s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -139,6 +142,15 @@ for (const work of works) {
 }
 
 // ── 비디오 가게 ──
+// 가게 입구만 선반·TV 스타일을 같이 보낸다. 공용 글꼴과 각 작품 주소의 스타일은
+// 브라우저가 재사용할 수 있게 외부 파일로 둔다. 파일명이 바뀌면 원래 HTML을 쓴다.
+async function firstShop(html) {
+  const sheet = html.match(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="(\/assets\/video-[\w-]+\.css)"[^>]*>/);
+  if (!sheet) return html;
+  const css = await readFile('dist' + sheet[1], 'utf8');
+  return afterFirstView(html.replace(sheet[0], () => `<style>${css}</style>`));
+}
+
 // TV 첫 화면에 쓸 표지는 선반을 그리기 전부터 받는다. 검색·정렬·테이프를 지정한 주소는
 // 선반이 결과를 고를 때까지 기다리고, 바로 재생하는 주소에서는 표지를 미리 받지 않는다.
 function previewPage(work) {
@@ -157,7 +169,7 @@ const ordered = [...works].sort((a, b) => a.featuredOrder - b.featuredOrder);
 const firstTape = ordered.find(w => w.category === 'music') ?? ordered[0];
 // 딥링크를 열 때도 데크가 켜지기 전에 TV가 최종 위치에 있어야 한다.
 const playTpl = videoTpl.replace('id="room" data-mode="room"', 'id="room" data-mode="play"');
-await put('/video', page(previewPage(firstTape), { url: abs('/video') }));
+await put('/video', page(await firstShop(previewPage(firstTape)), { url: abs('/video') }));
 for (const work of works) {
   for (const [suffix, label] of [
     ['', ''],

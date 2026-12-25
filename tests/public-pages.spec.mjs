@@ -32,7 +32,7 @@ for (const path of ['/', '/video']) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     let release, before, spine;
     const waiting = new Promise(resolve => { release = resolve; });
-    await page.route('**/*.js', async route => { await waiting; await route.continue(); });
+    await page.route('**/*.{js,css}', async route => { await waiting; await route.continue(); });
     try {
       await page.goto(path, { waitUntil: 'commit' });
       if (path === '/') {

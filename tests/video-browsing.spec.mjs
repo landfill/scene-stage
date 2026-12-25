@@ -174,6 +174,25 @@ test('모바일 터치 크기와 가로 재생 OSD 겹침 방지', async ({ page
   }
 });
 
+test('데크 전용 글꼴이 없어도 검색 결과 표시와 투입구는 서로의 영역을 침범하지 않는다', async ({ page }) => {
+  await page.route(/\/(?:barlow-condensed|vt323)-[^/]*\.woff2?$/, route => route.abort());
+  await page.goto('/video');
+  await page.locator('#ask').fill('없는테이프-987654');
+  await expect(page.locator('#vfd-pos')).toHaveText('NO SIG');
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [300, 320, 362, 390, 396, 430, 514, 520, 800, 840]) {
+    await page.setViewportSize({ width, height: 844 });
+    const vfd = await page.locator('.vfd').boundingBox();
+    for (const selector of ['#vfd-channel', '#vfd-pos']) {
+      const r = await page.locator(selector).boundingBox();
+      expect(r.x, width + selector).toBeGreaterThanOrEqual(vfd.x);
+      expect(r.x + r.width, width + selector).toBeLessThanOrEqual(vfd.x + vfd.width);
+    }
+    const slot = await page.locator('#deck-slot').boundingBox();
+    if (slot) expect(slot.width, width + 'px VHS').toBeGreaterThanOrEqual(34);
+  }
+});
+
 test('가로 전체 화면에서 피아노 리모컨과 탐색 막대가 제목·재생 버튼을 가리지 않는다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 568, height: 320 });
