@@ -13,7 +13,7 @@ import {
   type Work,
 } from '../catalog';
 import { watchedMap } from './rental';
-import { faceOut, row, spineOut, tapeLabel } from './views';
+import { faceOut, row, spineOut, tapeInfo } from './views';
 
 const CORNER = 3; // 신작 코너에 세우는 수
 type Cat = Exclude<Category, 'all'>;
@@ -142,7 +142,9 @@ export class Shelf {
       const w = bySlug.get(b.dataset.tape!)!;
       const date = this.watchedAt(w);
       b.toggleAttribute('data-watched', !!date);
-      b.setAttribute('aria-label', tapeLabel(w, date));
+      const info = b.querySelector('.tape-info')!;
+      const text = tapeInfo(w, date);
+      if (info.textContent !== text) info.textContent = text;
     }
   }
 

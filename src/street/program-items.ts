@@ -44,11 +44,12 @@ export function programRow(i: Item, saved: boolean, t?: number, stamp?: string) 
   const name = e(i.title);
   const byline = w?.byline ? e(w.byline) : '';
   return `<div class="st-row" data-place="${i.venue}">
-    <button type="button" class="st-item" data-play="${i.slug}" aria-label="${name}${byline ? ', ' + byline + ',' : ''} ${w ? t ? '이어 보기' : '재생' : '게임하기'}">
+    <button type="button" class="st-item" data-play="${i.slug}">
       <span class="st-cover">${w ? `<img alt="" src="${coverUrl(w)}" loading="lazy" decoding="async">` : icon('game')}
         ${w && t ? `<i style="width:${100 * t / w.runtime}%"></i>` : ''}<span>${icon('play')}</span></span>
       <span class="st-descr"><small>${label(i)}</small><strong>${name}</strong>
         ${byline ? `<span>${byline}</span>` : ''}<span${t ? ' class="st-continue"' : ''}>${e(info)}</span></span>
+      <span class="sr">${w ? t ? '이어 보기' : '재생' : '게임하기'}</span>
     </button>
     <button type="button" class="st-more" data-note="${i.slug}" aria-label="${name} 소개">소개</button>
     ${saveButton(i, saved)}

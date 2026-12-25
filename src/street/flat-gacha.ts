@@ -8,7 +8,7 @@ export function flatGacha(street: HTMLElement) {
   const machine = document.createElement('button');
   machine.id = 'dots-machine';
   machine.className = 'still-machine';
-  machine.ariaLabel = '닷츠 키캡 뽑기';
+  machine.ariaLabel = 'Dots 닷츠 키캡 뽑기';
   machine.title = '한 번 눌러 키캡 뽑기';
   machine.innerHTML = `<b>Dots</b><div class="still-drum"></div>
     <div class="still-samples"></div><i class="still-grip"></i><i class="still-tray"></i>

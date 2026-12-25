@@ -453,9 +453,9 @@ export class VenueRoom {
     <div class="v-lamp" aria-hidden="true"></div>
     <div class="v-table"><div class="v-host"></div></div>
     <div class="v-top">
-      <h2 class="v-title" tabindex="-1"><small>${e(venue.en)} · ${e(venue.name)}</small><span class="sr">${e(HOLDEM.title)}</span></h2>
+      <h2 id="venue-title" class="v-title" tabindex="-1"><small>${e(venue.en)} · ${e(venue.name)}</small><span class="sr">${e(HOLDEM.title)}</span></h2>
       <a class="v-btn v-origin" href="${e(HOLDEM.originalUrl)}" target="_blank" rel="noopener noreferrer">원본 ↗</a>
-      <button class="v-btn v-exit" data-act="exit" title="거리로 나가기">나가기</button>
+      <button class="v-btn v-exit" data-act="exit" aria-keyshortcuts="Escape" title="거리로 나가기">나가기</button>
     </div>
     <p class="v-over-line v-fail" hidden>테이블을 펴지 못했습니다</p>
     <p class="sr v-live" aria-live="polite"></p>`;
@@ -557,9 +557,9 @@ export class VenueRoom {
       </div>
     </div>
     ${room}
-    <h2 class="v-title" tabindex="-1"><small>${e(v.name)}</small>${e(w.title)}</h2>
+    <h2 id="venue-title" class="v-title" tabindex="-1"><small>${e(v.name)}</small>${e(w.title)}</h2>
     <div class="v-bar" role="group" aria-label="감상 조작">
-      <button class="v-btn v-play" data-act="play" aria-label="재생" disabled>재생</button>
+      <button class="v-btn v-play" data-act="play" aria-keyshortcuts="Space" aria-label="재생" disabled>재생</button>
       <button class="v-btn v-restart" data-act="restart" aria-label="처음부터 보기" title="처음부터 보기" hidden>처음부터</button>
       ${nextBtn}
       <span class="v-time"><span class="v-now">0:00</span><span aria-hidden="true"> / </span><span class="v-end-time">${clock(w.runtime, false)}</span></span>
@@ -568,10 +568,10 @@ export class VenueRoom {
         <input class="v-seek" type="range" min="0" max="${w.runtime}" step="0.1" value="0" aria-label="재생 위치" aria-valuetext="${e(`${speakTime(0)} / ${speakTime(w.runtime)}`)}" disabled>
         <span class="v-tip" aria-hidden="true" hidden></span>
       </div>
-      <button class="v-btn v-icon" data-act="back" aria-label="10초 뒤로" title="10초 뒤로 (←)">${ICON.back}</button>
-      <button class="v-btn v-icon" data-act="fwd" aria-label="10초 앞으로" title="10초 앞으로 (→)">${ICON.fwd}</button>
-      <button class="v-btn v-icon v-mute" data-act="mute" aria-label="소리 끄기" aria-pressed="false" title="소리 끄기 (M)">${ICON.mute}</button>
-      <button class="v-btn v-icon v-full" data-act="full" aria-label="전체 화면" aria-pressed="false" title="전체 화면 (F)">${ICON.full}</button>
+      <button class="v-btn v-icon" data-act="back" aria-keyshortcuts="ArrowLeft" title="10초 뒤로 (←)">${ICON.back}<span class="sr">10초 뒤로</span></button>
+      <button class="v-btn v-icon" data-act="fwd" aria-keyshortcuts="ArrowRight" title="10초 앞으로 (→)">${ICON.fwd}<span class="sr">10초 앞으로</span></button>
+      <button class="v-btn v-icon v-mute" data-act="mute" aria-keyshortcuts="M" aria-label="소리 끄기" aria-pressed="false" title="소리 끄기 (M)">${ICON.mute}</button>
+      <button class="v-btn v-icon v-full" data-act="full" aria-keyshortcuts="F" aria-label="전체 화면" aria-pressed="false" title="전체 화면 (F)">${ICON.full}</button>
       <button class="v-btn v-icon v-link" data-act="link" aria-label="이 장면 링크 복사" title="이 장면 링크 복사" disabled>${ICON.link}</button>
       ${spotBtn}
       ${skipBtn}
@@ -580,7 +580,7 @@ export class VenueRoom {
         <div class="v-ctrls" role="group" aria-label="작품 조작" hidden></div>
         <button class="v-btn v-ctrls-nav next" type="button" data-cnav="1" aria-label="작품 조작 오른쪽 보기" tabindex="-1" hidden>›</button>
       </div>
-      <button class="v-btn v-exit" data-act="exit" title="거리로 나가기">나가기</button>
+      <button class="v-btn v-exit" data-act="exit" aria-keyshortcuts="Escape" title="거리로 나가기">나가기</button>
     </div>
     <p class="v-status" aria-hidden="true"></p>
     <!-- 끝 화면은 글줄만 띄운다. 다시 보기(재생 자리)·다음 곡·나가기는 조작 줄에 -->
@@ -748,9 +748,9 @@ export class VenueRoom {
       this.toggle();
     } else if (ev.key === 'ArrowLeft') this.skip(-10);
     else if (ev.key === 'ArrowRight') this.skip(10);
-    else if (ev.key === 'm' || ev.key === 'M') this.toggleMute();
-    else if (ev.key === 'f' || ev.key === 'F') this.fullscreen();
-    else if (ev.key === 'u' || ev.key === 'U') this.goSpot();
+    else if (ev.key.toLowerCase() === 'm' || ev.code === 'KeyM') this.toggleMute();
+    else if (ev.key.toLowerCase() === 'f' || ev.code === 'KeyF') this.fullscreen();
+    else if (ev.key.toLowerCase() === 'u' || ev.code === 'KeyU') this.goSpot();
     else if (ev.key === 'Escape') {
       if (document.fullscreenElement) return;
       ev.preventDefault();

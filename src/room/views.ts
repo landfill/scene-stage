@@ -30,7 +30,7 @@ const art = (w: Work, alt = '', eager = false) =>
 
 /** VHS 슬리브 앞면 */
 export function cover(w: Work, alt = '') {
-  return `<span class="sleeve-art">${art(w, alt)}</span><span class="sleeve-strip"><span>Scene / Stage</span><span>No. ${e(w.id)}</span></span><span class="sleeve-title"><span class="st-main${/[가-힣]/.test(w.title) ? ' ko' : w.title.length > 16 ? ' long' : ''}">${e(w.title)}</span><span class="st-sub">${e(w.subtitle)}</span></span><span class="sleeve-foot"><span class="fmt">Video</span><span>Hi-Fi Stereo</span><i class="barcode"></i></span>`;
+  return `<span class="sleeve-art">${art(w, alt)}</span><span class="sleeve-strip" aria-hidden="true"><span>Scene / Stage</span><span>No. ${e(w.id)}</span></span><span class="sleeve-title"><span class="st-main${/[가-힣]/.test(w.title) ? ' ko' : w.title.length > 16 ? ' long' : ''}">${e(w.title)}</span><span class="st-sub">${e(w.subtitle)}</span></span><span class="sleeve-foot" aria-hidden="true"><span class="fmt">Video</span><span>Hi-Fi Stereo</span><i class="barcode"></i></span>`;
 }
 
 /** VHS 슬리브 뒷면: 한 줄 문구, 장면 컷, 사양, 대여 카드 */
@@ -51,14 +51,16 @@ function spine(w: Work) {
   return `<span class="spine-id">${e(w.id)}</span><span class="spine-title">${e(w.spine)}</span><span class="spine-mark">S/S</span>`;
 }
 
-export const tapeLabel = (w: Work, date?: string) =>
-  `${w.title}, ${w.subtitle}. ${categoryName(w)}, ${runtimeText(w.runtime)}. ${date ? watchedText(date) + '. ' : ''}꺼내 보기`;
+// 표지와 옆면의 글을 그대로 읽고 분류·길이·대여 기록을 덧붙인다.
+export const tapeInfo = (w: Work, date?: string) =>
+  `${categoryName(w)}, ${runtimeText(w.runtime)}. ${date ? watchedText(date) + '. ' : ''}꺼내 보기`;
 
 /** 신작 코너: 앞면이 보이게 세워 둔 테이프 */
 export function faceOut(w: Work) {
   return `<li class="slot" data-slug="${w.slug}" style="${vars(w)}">
-    <button class="tape faceout" id="face-${w.slug}" data-tape="${w.slug}" aria-label="${e(tapeLabel(w))}">
+    <button class="tape faceout" id="face-${w.slug}" data-tape="${w.slug}">
       <span class="sleeve">${cover(w)}</span>
+      <span class="sr tape-info">${e(tapeInfo(w))}</span>
     </button>
   </li>`;
 }
@@ -68,10 +70,12 @@ export function spineOut(w: Work, sort: Sort = 'shelf') {
   // 짧은 순이면 번호 자리에 상영 시간을 적어 정렬 결과가 눈에 보이게 한다
   const tag = sort === 'runtime' ? clock(w.runtime, false) : w.id;
   return `<li class="slot" data-slug="${w.slug}" style="${vars(w)}">
-    <button class="tape spine" id="tape-${w.slug}" data-tape="${w.slug}" tabindex="-1" aria-label="${e(tapeLabel(w))}">
+    <button class="tape spine" id="tape-${w.slug}" data-tape="${w.slug}" tabindex="-1">
       <span class="sp-id${sort === 'runtime' ? ' time' : ''}" aria-hidden="true">${e(tag)}</span>
-      <span class="sp-label" aria-hidden="true"><span style="--letters:${w.spine.length}">${e(w.spine)}</span></span>
+      <span class="sp-label"><span style="--letters:${w.spine.length}">${e(w.spine)}</span></span>
       <span class="sp-mark" aria-hidden="true">VHS</span>
+      <span class="sr">${w.spine !== w.title ? e(w.title) + ', ' : ''}${e(w.subtitle)}.</span>
+      <span class="sr tape-info">${e(tapeInfo(w))}</span>
     </button>
   </li>`;
 }
@@ -93,7 +97,7 @@ export const shell = () => `
 <div class="room" id="room" data-mode="room">
   <div class="ambient" aria-hidden="true"><i class="window"></i><i class="lamp"></i><i class="tv-light" id="tv-light"></i></div>
   <header class="top">
-    <a class="sign" href="${BASE}" data-route aria-label="오늘의 장면과 오늘의 무대, 처음으로">
+    <a class="sign" href="${BASE}" data-route aria-label="오늘의 장면 &amp; 오늘의 무대, 처음으로">
       <span class="neon" aria-hidden="true">${icon('cassette')}<span class="n1">오늘의 장<i>면</i></span><span class="n2">&amp; 오늘의 무대</span></span>
     </a>
     <div class="tools">
@@ -105,6 +109,7 @@ export const shell = () => `
   </header>
   <main class="floor" id="main" tabindex="-1">
     <section class="set" aria-label="TV와 비디오 데크">
+      <h1 class="sr" id="deck-title" hidden></h1>
       <div class="tv" id="tv">
         <div class="tv-body">
           <div class="tv-bezel">
@@ -137,17 +142,17 @@ export const shell = () => `
             <span class="vfd-tags"><i>SP</i><i>HI-FI</i></span>
           </div>
           <div class="preview-keys" role="group" aria-label="TV 미리보기">
-            <button class="key" id="preview-prev" aria-label="이전 테이프 미리보기"><i class="cap">${icon('rew')}</i><small>Prev</small></button>
-            <button class="key" id="preview-play"><i class="cap">${icon('play')}바로 재생</i><small>Play</small></button>
-            <button class="key" id="preview-next" aria-label="다음 테이프 미리보기"><i class="cap">${icon('ff')}</i><small>Next</small></button>
+            <button class="key" id="preview-prev" aria-label="이전 테이프 미리보기 Prev"><i class="cap">${icon('rew')}</i><small>Prev</small></button>
+            <button class="key" id="preview-play"><i class="cap">${icon('play')}바로 재생</i><small>Play</small><span class="sr"></span></button>
+            <button class="key" id="preview-next" aria-label="다음 테이프 미리보기 Next"><i class="cap">${icon('ff')}</i><small>Next</small></button>
           </div>
           <div class="deck-keys" role="group" aria-label="데크 조작">
-            <button class="key" id="k-eject" aria-label="테이프 꺼내기" disabled><i class="cap">${icon('eject')}</i><small>Eject</small></button>
-            <button class="key" id="k-rew" aria-label="10초 뒤로" disabled><i class="cap">${icon('rew')}</i><small>Rew</small></button>
-            <button class="key key-play" id="k-play" aria-label="재생" disabled><i class="led"></i><i class="cap">${icon('play')}</i><small>Play</small></button>
-            <button class="key" id="k-ff" aria-label="10초 앞으로" disabled><i class="cap">${icon('ff')}</i><small>F.Fwd</small></button>
-            <button class="key" id="k-mute" aria-label="작품 소리 끄기" aria-pressed="false" disabled><i class="led"></i><i class="cap">${icon('sound')}</i><small>Mute</small></button>
-            <button class="key" id="k-full" aria-label="전체 화면" aria-pressed="false" disabled><i class="cap">${icon('full')}</i><small>Screen</small></button>
+            <button class="key" id="k-eject" aria-label="테이프 꺼내기 Eject" disabled><i class="cap">${icon('eject')}</i><small>Eject</small></button>
+            <button class="key" id="k-rew" aria-label="10초 뒤로 Rew" aria-keyshortcuts="ArrowLeft" disabled><i class="cap">${icon('rew')}</i><small>Rew</small></button>
+            <button class="key key-play" id="k-play" aria-label="재생 Play" aria-keyshortcuts="Space K" disabled><i class="led"></i><i class="cap">${icon('play')}</i><small>Play</small></button>
+            <button class="key" id="k-ff" aria-label="10초 앞으로 F.Fwd" aria-keyshortcuts="ArrowRight" disabled><i class="cap">${icon('ff')}</i><small>F.Fwd</small></button>
+            <button class="key" id="k-mute" aria-label="작품 소리 끄기 Mute" aria-keyshortcuts="M" aria-pressed="false" disabled><i class="led"></i><i class="cap">${icon('sound')}</i><small>Mute</small></button>
+            <button class="key" id="k-full" aria-label="전체 화면 Screen" aria-keyshortcuts="F" aria-pressed="false" disabled><i class="cap">${icon('full')}</i><small>Screen</small></button>
           </div>
         </div>
         <div class="track" id="track" hidden>

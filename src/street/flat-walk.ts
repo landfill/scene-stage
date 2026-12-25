@@ -133,7 +133,7 @@ export function photoWalk(
     scene.setAttribute('aria-label', status.textContent);
     for (const button of steps) {
       const next = neighbor(Number(button.dataset.step));
-      button.ariaLabel = next.name + ro(next.name) + ' 걷기';
+      button.ariaLabel = next.name + ' 앞으로 걷기';
       button.querySelector('span')!.textContent = next.sign;
     }
     // 다음 사진을 받는 동안 현재 사진을 남긴다. 빠르게 연달아 걸으면 마지막 걸음만 반영한다.

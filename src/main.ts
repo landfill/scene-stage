@@ -67,6 +67,9 @@ function meta(r: Route) {
   const w = 'work' in r ? r.work : undefined;
   const title = w ? `${w.title}${r.name === 'play' ? ' 감상' : ''} · ${siteTitle}` : siteTitle;
   document.title = title;
+  const heading = $('deck-title');
+  heading.hidden = r.name !== 'play';
+  heading.textContent = r.name === 'play' ? `${r.work.title} 감상` : '';
   const desc = w?.description || defaultDesc;
   document.querySelector('[name="description"]')?.setAttribute('content', desc);
   document.querySelector('[property="og:title"]')?.setAttribute('content', title);
@@ -108,7 +111,7 @@ function choose(w: Work, opts: { focus?: boolean; url?: boolean; quiet?: boolean
   if (shelf.current !== w || opts.focus) shelf.select(w, !!opts.focus, opts.reveal);
   if (tv.state === 'preview') tv.showPreview(w, false, shelf.watchedAt(w));
   $('preview-open').setAttribute('aria-label', `${w.title} 꺼내 보기`);
-  $('preview-play').setAttribute('aria-label', `${w.title} 바로 재생`);
+  $('preview-play').querySelector('.sr')!.textContent = w.title;
   syncVfdChannel(w);
   if (opts.url && current.name === 'room') history.replaceState(history.state, '', roomUrl(shelf.query, w.slug));
   room.style.setProperty('--tint', w.ink);
@@ -532,8 +535,10 @@ document.addEventListener('click', (ev) => {
 const syncSfx = (on: boolean) => {
   const b = $('sfx');
   b.setAttribute('aria-pressed', String(on));
-  b.querySelector('span')!.textContent = on ? '효과음 켬' : '효과음 끔';
-  b.setAttribute('aria-label', on ? '효과음 끄기' : '효과음 켜기');
+  const status = on ? '효과음 켬' : '효과음 끔';
+  b.querySelector('span')!.textContent = status;
+  b.setAttribute('aria-label', status);
+  b.title = on ? '효과음 끄기' : '효과음 켜기';
   b.classList.toggle('off', !on);
 };
 onSfxChange(syncSfx);
@@ -620,11 +625,12 @@ document.addEventListener('keydown', (ev) => {
   if (current.name !== 'play') return;
   const tag = (ev.target as HTMLElement).tagName;
   const onControl = tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'A';
-  if ((ev.key === ' ' || ev.key === 'k') && !onControl) deck.toggle();
+  // 한글 자판에서도 같은 물리 키가 동작한다. Space는 초점을 받은 버튼에 양보한다.
+  if ((ev.key === ' ' && !onControl) || ev.key.toLowerCase() === 'k' || ev.code === 'KeyK') deck.toggle();
   else if (ev.key === 'ArrowLeft' && tag !== 'INPUT') deck.skip(-10);
   else if (ev.key === 'ArrowRight' && tag !== 'INPUT') deck.skip(10);
-  else if (ev.key === 'm' || ev.key === 'M') deck.toggleMute();
-  else if (ev.key === 'f' || ev.key === 'F') deck.fullscreen();
+  else if (ev.key.toLowerCase() === 'm' || ev.code === 'KeyM') deck.toggleMute();
+  else if (ev.key.toLowerCase() === 'f' || ev.code === 'KeyF') deck.fullscreen();
   else if (ev.key !== 'Escape' || !deck.exitFull()) return;
   ev.preventDefault();
 });

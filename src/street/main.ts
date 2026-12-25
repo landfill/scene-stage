@@ -109,7 +109,7 @@ document.querySelector('#app')!.innerHTML = `
   <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
   <aside class="sign-caption" hidden aria-hidden="true"></aside>
   <section class="front" id="front" aria-labelledby="front-title">
-    <h2 class="sr" id="front-title"></h2>
+    <h2 class="sr" id="front-title">건물과 포스터</h2>
     <div class="spots" id="poster-spots" role="group" aria-label="포스터">
       ${VENUES.flatMap((v) => venueAssignment.get(v.id)!.wall)
         .map(
@@ -137,7 +137,7 @@ document.querySelector('#app')!.innerHTML = `
       <button class="go-in" id="enter" hidden><span class="sr">입장</span><span class="go-label" aria-hidden="true">입장</span><span class="go-title" aria-hidden="true"></span><span class="go-from" aria-hidden="true" hidden></span></button>
       <button class="poster-step" id="poster-next" aria-keyshortcuts="]" hidden><span class="sr">다음 작품</span><span aria-hidden="true">›</span></button>
       <button type="button" class="front-info" aria-haspopup="dialog" hidden>
-        <span class="front-count"></span><span class="front-duration"></span>작품 소개 ${icon('forward')}
+        <span class="front-count"></span><span class="front-duration"></span>작품 소개 <i class="sr"></i>${icon('forward')}
       </button>
     </div>
     <article class="sr" id="bill" aria-live="polite"></article>
@@ -151,7 +151,7 @@ document.querySelector('#app')!.innerHTML = `
   <p class="sr" id="announce" aria-live="polite" aria-atomic="true"></p>
 </main>
 <section class="sign-sheet" id="sign-sheet" role="dialog" aria-modal="true" aria-labelledby="sign-sheet-title" tabindex="-1" hidden></section>
-<section class="venue" id="venue" hidden></section>
+<section class="venue" id="venue" aria-labelledby="venue-title" hidden></section>
 <section class="arcade" id="arcade" role="dialog" aria-modal="true" aria-label="StepChase" tabindex="-1" hidden></section>`;
 
 const root = $('#street');
@@ -203,6 +203,7 @@ type Mode = 'loading' | 'street' | 'travel' | 'front' | 'venue' | 'arcade';
 let mode: Mode = 'loading';
 const setMode = (m: Mode) => {
   mode = m;
+  if (m === 'street') $('#front-title').textContent = '건물과 포스터';
   if (m !== 'street') releaseStick();
   if (m !== 'front') frontScenes.close();
   if (root.dataset.ready) {
@@ -1167,9 +1168,11 @@ function syncDoor() {
   const from = doorFrom(w);
   const wall = venuePosterOrder(at);
   const position = wall.indexOf(w);
-  frontInfo.querySelector('.front-count')!.textContent = position >= 0 && wall.length > 1 ? `${position + 1} / ${wall.length}` : '';
-  frontInfo.querySelector('.front-duration')!.textContent = clock(w.runtime, false);
-  frontInfo.setAttribute('aria-label', `${w.title} 작품 소개, ${runtimeText(w.runtime)}`);
+  const count = position >= 0 && wall.length > 1 ? `${position + 1} / ${wall.length}` : '';
+  const duration = clock(w.runtime, false);
+  frontInfo.querySelector('.front-count')!.textContent = count;
+  frontInfo.querySelector('.front-duration')!.textContent = duration;
+  frontInfo.querySelector('.sr')!.textContent = w.title;
   door.querySelector('.sr')!.textContent = `${at.name}에 들어가 ${w.title} ${from ? `${from} ` : ''}보기`;
   door.querySelector('.go-label')!.textContent = '입장';
   const title = door.querySelector('.go-title')!;

@@ -184,7 +184,7 @@ function refresh() {
   const returning = owned > 0 && available;
   shortcut.querySelector('b')!.textContent = owned + '/' + caps.length;
   shortcut.querySelector('small')!.hidden = !returning;
-  shortcut.setAttribute('aria-label', `내 키캡, ${caps.length}종 중 ${owned}종 수집` + (returning ? ', 오늘 뽑기 가능' : ''));
+  shortcut.setAttribute('aria-label', `내 키캡 ${owned}/${caps.length}` + (returning ? ' 오늘 뽑기 가능' : ' 수집'));
   clearTimeout(midnightTimer);
   if (!dialog.open) {
     if (owned && !available) {

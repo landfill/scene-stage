@@ -35,7 +35,7 @@ app.innerHTML = `
     </div>
   </section>
 </main>
-<section class="venue" id="venue" hidden></section>
+<section class="venue" id="venue" aria-labelledby="venue-title" hidden></section>
 <section class="arcade" id="arcade" tabindex="-1" hidden></section>`;
 const street = app.querySelector<HTMLElement>('#street')!;
 const front = street.querySelector<HTMLElement>('.still-front')!;

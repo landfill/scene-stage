@@ -285,7 +285,7 @@ export class Deck {
     setMuted(this.muted);
     this.el.mute.setAttribute('aria-pressed', String(this.muted));
     this.el.mute.querySelector('.cap')!.innerHTML = icon(this.muted ? 'muted' : 'sound');
-    this.el.mute.setAttribute('aria-label', this.muted ? '작품 소리 켜기' : '작품 소리 끄기');
+    this.el.mute.setAttribute('aria-label', this.muted ? '작품 소리 켜기 Mute' : '작품 소리 끄기 Mute');
     this.tv.osd('tr', this.muted ? 'MUTE' : 'VOL ▮▮▮▮▮▮', 1600);
   }
   /** SCREEN: 문서 전체를 전체 화면으로(작품 화면과 그 위에 뜬 데크). 요소 전체 화면이 없으면 창 가득으로만 */
@@ -374,7 +374,7 @@ export class Deck {
     el.screenPlay.classList.toggle('retry', error);
     el.play.querySelector('.cap')!.innerHTML = icon(s === 'playing' ? 'pause' : 'play');
     el.play.querySelector('small')!.textContent = error ? 'Retry' : s === 'playing' ? 'Pause' : 'Play';
-    el.play.setAttribute('aria-label', error ? '다시 시도' : s === 'playing' ? '일시정지' : '재생');
+    el.play.setAttribute('aria-label', error ? '다시 시도 Retry' : s === 'playing' ? '일시정지 Pause' : '재생 Play');
     el.mode.textContent = {
       empty: 'NO TAPE',
       loading: 'LOAD',

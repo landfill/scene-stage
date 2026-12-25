@@ -29,7 +29,7 @@ panel.className = 'night-guide';
 panel.dataset.mode = 'loading';
 panel.hidden = !opening;
 panel.innerHTML = `
-  <button type="button" class="st-button st-map" aria-haspopup="dialog" aria-keyshortcuts="M" aria-label="거리 지도" title="거리 지도 (M)">${icon('compass')}<span><span class="st-street-word">거리 </span>지도</span><kbd>M</kbd></button>
+  <button type="button" class="st-button st-map" aria-haspopup="dialog" aria-keyshortcuts="M" title="거리 지도 (M)">${icon('compass')}<span><span class="st-street-word">거리 </span>지도</span><kbd aria-hidden="true">M</kbd></button>
   <div class="st-actions">
     <button type="button" class="st-button st-sound" id="sound">${icon('sound')}</button>
     <button type="button" class="st-button st-find" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="거리 안내와 작품 찾기" title="거리 안내와 작품 찾기 (/)">${icon('glass')}작품 찾기<kbd>/</kbd></button>
@@ -56,7 +56,7 @@ dialog.innerHTML = `<div class="st-panel">
       <div class="st-plan-wrap"></div>
       ${VENUES.map(v =>
         `<button type="button" data-place="${v.id}" data-filter="${v.id}" aria-label="${v.name} 프로그램">
-          ${facade(v.id)}<span><small>${v.number}번가</small>${v.sign}</span>
+          ${facade(v.id)}<span><small>${v.number}번가</small> ${v.sign}</span>
         </button>`).join('')}
     </nav>
     <div class="st-location"><span>내 위치</span><b aria-live="polite"></b></div>
