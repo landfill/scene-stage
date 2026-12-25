@@ -62,7 +62,7 @@ async function sample(base, mode, run) {
       let start, last, changes = 0, draws = 0, drew = false;
       gl.clear = function (mask) { drew = true; return clear.call(this, mask); };
       const intervals = [];
-      const sign = document.querySelector('#sign');
+      const sign = document.querySelector('#sign-plane') ?? document.querySelector('#sign');
       const observer = new MutationObserver(records => { changes += records.length; });
       observer.observe(sign, { subtree: true, attributes: true });
       function step(now) {

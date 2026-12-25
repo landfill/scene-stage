@@ -79,6 +79,9 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
   border-radius: 2px; transform-origin: 0 0; will-change: transform; cursor: pointer; touch-action: none;
 }
 .spot[hidden] { display: none; }
+#sign-plane { transform-origin: 0 0; }
+#sign-plane .spot { will-change: auto; }
+#sign-open, #sign-zoom { width: 100%; height: 100%; }
 .street-channel:is(:hover, :focus-visible) { background: #ffd88f20; }
 .street-channel:focus-visible { box-shadow: inset 0 0 0 4px #ffd992; }
 

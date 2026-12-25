@@ -887,6 +887,7 @@ function roundBench(b: Batch, x: number, z: number) {
 // ── 안내판(들머리·건물 앞·광장) ─────────────────────────────────
 export interface SignOut {
   board: THREE.Mesh;
+  quad: Quad;
   place: Place;
   w: number;
   h: number;
@@ -901,10 +902,11 @@ function signBoard(b: Batch, scene: THREE.Scene, s: Sign, boardTex: THREE.Textur
   b.put('steel', box(0.08, bottom + 0.05, 0.08), P.m(w / 2 - 0.2, (bottom + 0.05) / 2, -0.07));
   b.put('pool', glowQuad(2.8, 1.8, SOFT, 0.45, true), P.m(0, 0.02, 0.8));
   const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: true }));
-  board.applyMatrix4(P.m(0, bottom + h / 2, 0.012));
+  const depth = 0.012;
+  board.applyMatrix4(P.m(0, bottom + h / 2, depth));
   board.name = `sign-${s.id}`;
   scene.add(board);
-  return { board, place: P, w, h, bottom };
+  return { board, quad: P.quad(-w / 2, w / 2, bottom, bottom + h, depth), place: P, w, h, bottom };
 }
 
 const STUB_ASPECT = 160 / 256;

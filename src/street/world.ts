@@ -106,8 +106,6 @@ export class StreetWorld {
   private dirs: Directory[] = [];
   /** 안내판마다 판에 적힌 것(지금 여기, 건물 줄, 작은 지도): 휴대폰에서 크게 펼친 안내판이 같은 글을 쓴다 */
   private signInfo: { here: string; groups: DirectoryGroup[]; map: SignMap }[] = [];
-  /** 안내판마다 판 전체·건물 이름·작품 줄이 세계에 놓인 자리(움직이지 않으므로 한 번만 셈) */
-  private signQuads: { board: Quad; title: Quad; heads: Map<string, Quad>; lines: Map<string, Quad> }[] = [];
   /** 버튼과 강조가 올라가는 안내판(가까이 마주 선 판, 없으면 -1) */
   private activeSign = -1;
   private specs: WorkSpec[] = [];
@@ -1024,27 +1022,6 @@ export class StreetWorld {
   signText(i: number) {
     return this.signInfo[i];
   }
-  /** 안내판 i의 판 전체·지도와 제목·건물 이름·작품 줄의 세계 자리 */
-  signAnchors(i: number) {
-    if (!this.signQuads.length) {
-      const d = this.dirs[0];
-      const firstRow = Math.min(...[...d.heads.values()].map(uv => uv.v0));
-      this.signQuads = this.district.signs.map((p) => {
-        const onBoard = (uv: UV): Quad => {
-          const x = (t: number) => (t - 0.5) * p.w,
-            y = (t: number) => p.bottom + p.h * (1 - t);
-          return [p.place.p(x(uv.u0), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v1), 0.01), p.place.p(x(uv.u1), y(uv.v0), 0.01), p.place.p(x(uv.u0), y(uv.v0), 0.01)];
-        };
-        return {
-          board: onBoard({ u0: 0, v0: 0, u1: 1, v1: 1 }),
-          title: onBoard({ u0: 0, v0: 0, u1: 1, v1: firstRow }),
-          heads: new Map([...d.heads].map(([k, uv]) => [k, onBoard(uv)])),
-          lines: new Map([...d.lines].map(([k, uv]) => [k, onBoard(uv)])),
-        };
-      });
-    }
-    return this.signQuads[i];
-  }
   setCursor(p: { x: number; z: number } | null) {
     if (!p && !this.cursorWant) return;
     this.needsRender = true;
@@ -1060,6 +1037,7 @@ export class StreetWorld {
   private makeAnchors() {
     const d = this.district;
     return {
+      signs: d.signs.map(s => s.quad),
       channel: d.channel,
       hallBanner: d.hallBanner,
       shorts: d.shorts,
@@ -1201,11 +1179,13 @@ export class StreetWorld {
   }
   /** 세계의 사각형 → 화면의 네 점(왼아래부터 시계 반대). 하나라도 뒤에 있으면 null */
   projectPts(q: Quad, W: number, H: number) {
-    const out: { x: number; y: number }[] = [];
+    const out: { x: number; y: number; depth: number }[] = [];
     for (const p of q) {
-      this.v.copy(p).project(this.camera);
+      this.v.copy(p).applyMatrix4(this.camera.matrixWorldInverse);
+      const depth = -this.v.z;
+      this.v.applyMatrix4(this.camera.projectionMatrix);
       if (this.v.z > 1 || this.v.z < -1) return null;
-      out.push({ x: ((this.v.x + 1) / 2) * W, y: ((1 - this.v.y) / 2) * H });
+      out.push({ x: ((this.v.x + 1) / 2) * W, y: ((1 - this.v.y) / 2) * H, depth });
     }
     return out;
   }

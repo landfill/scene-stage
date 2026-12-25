@@ -48,8 +48,9 @@ test('멈춘 거리의 안내판을 다시 배치하지 않고 회전·화면 �
   expect(photos).toEqual([]);
   const sign = page.locator('#sign .head').first();
   await expect(sign).toBeVisible();
-  const before = await sign.getAttribute('style');
-  expect(await page.locator('#sign').evaluate(async nav => {
+  const x = async () => (await sign.boundingBox())?.x;
+  const before = await x();
+  expect(await page.locator('#sign-plane').evaluate(async nav => {
     let writes = 0;
     const observer = new MutationObserver(changes => { writes += changes.length; });
     observer.observe(nav, { subtree: true, attributes: true });
@@ -58,11 +59,13 @@ test('멈춘 거리의 안내판을 다시 배치하지 않고 회전·화면 �
     return writes;
   })).toBe(0);
   await page.setViewportSize({ width: 850, height: 580 });
-  await expect(sign).not.toHaveAttribute('style', before);
-  const resized = await sign.getAttribute('style');
+  await expect.poll(x).not.toBe(before);
+  await expect(sign).toBeInViewport();
+  const resized = await x();
   await page.keyboard.down('ArrowRight');
-  await expect(sign).not.toHaveAttribute('style', resized);
+  await expect.poll(x).not.toBe(resized);
   await page.keyboard.up('ArrowRight');
+  await expect(sign).toBeInViewport();
 });
 
 test('움직임을 줄이면 정지한 거리는 쉬고 시계·초점·조작·모션 변경에 다시 그린다', async ({ page }) => {

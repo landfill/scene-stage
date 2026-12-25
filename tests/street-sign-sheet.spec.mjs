@@ -26,6 +26,20 @@ async function openSheet(page) {
 
 test.describe.configure({ timeout: 180_000 });
 
+test('들머리에서 안내판 제목이 첫 건물 이름을 덮지 않고 각 줄을 양쪽에서 누를 수 있다', async ({ page }) => {
+  await open(page);
+  const missed = await page.locator('#sign button').evaluateAll(buttons => buttons.flatMap(button => {
+    const r = button.getBoundingClientRect();
+    // 첫 건물 오른쪽 거리 숫자도 제목·지도의 크게 보기 버튼을 누르지 않아야 한다.
+    const samples = button === buttons[0] ? [0.25, 0.5, 0.75, 0.9] : [0.25, 0.5, 0.75];
+    return samples.flatMap(t => {
+      const hit = document.elementFromPoint(r.left + r.width * t, r.top + r.height / 2)?.closest('button');
+      return hit === button ? [] : [{ row: button.textContent, t, hit: hit?.textContent }];
+    });
+  }));
+  expect(missed).toEqual([]);
+});
+
 test('휴대폰: 손가락으로 누른 안내판이 크게 펼쳐지고, 모든 줄을 44px 넘는 자리로 눌러 그 작품 앞으로 간다', async ({ page, isMobile }) => {
   test.skip(!isMobile, '손가락으로 누르는 휴대폰');
   const errors = collectErrors(page);

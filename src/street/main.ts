@@ -9,6 +9,7 @@ import { StreetWorld, type ScreenRect } from './world';
 import { gacha } from './gacha';
 import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, SHORTS_POSTERS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, readSpot, ro, route, signFront, signNormal, sightBlocked, slide, spotName, standWorks, venueById, venueOf, walkable, yawToward, type SpotId, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap } from './labels';
+import { prepareSignPlane } from './sign-plane';
 import { ScenePicker } from './scene-picker';
 import { LOBBY_SECONDS } from './lobby';
 import { VenueRoom, preloadGame, type StartAt } from './venue';
@@ -80,25 +81,27 @@ document.querySelector('#app')!.innerHTML = `
   <div class="spots" id="venues">
     ${VENUES.map((v) => `<button class="spot facade" data-go="${v.id}" tabindex="-1"><span class="sr">${v.name} 앞으로 가기</span></button>`).join('')}
   </div>
-  <!-- 휴대폰에서 판의 글자·지도 자리를 눌러도 크게 펼친다(줄 버튼이 위에 겹친다). 키보드·화면 낭독기는 아래 표지판 줄로 다닌다 -->
-  <div class="spots"><button class="spot sign-open" id="sign-open" tabindex="-1" aria-hidden="true" hidden></button></div>
-  <nav class="spots" id="sign" aria-label="표지판">
-    <ul>${VENUES.map(
-      (v) => `<li>
-        <button class="spot head" data-go="${v.id}"><span class="sr">${v.name}(${v.kind})${ro(v.kind)} 가기</span></button>
-        <ul>${v.game
-          ? `<li><button class="spot line" data-go="${v.id}" data-line="${HOLDEM.slug}" data-work="${HOLDEM.slug}"><span class="sr">${HOLDEM.title} — ${v.name}에서 하기</span></button></li>`
-          : directoryEntries(v, worksAt(v.id))
-              .map((entry) =>
-                entry.work
-                  ? `<li><button class="spot line" data-go="${v.id}" data-line="${entry.key}" data-work="${entry.work.slug}"><span class="sr">${e(plateLabel(entry.work))} — ${v.name}에서 보기</span></button></li>`
-                  : `<li><button class="spot line" data-go="${v.id}" data-line="${entry.key}"><span class="sr">외 ${entry.more}곡 — ${v.name} 앞으로 가기</span></button></li>`,
-              )
-              .join('')}</ul>
-      </li>`,
-    ).join('')}</ul>
-  </nav>
-  <div class="spots"><button class="spot" id="sign-zoom" aria-haspopup="dialog" aria-controls="sign-sheet" aria-keyshortcuts="Z" hidden><span class="sr">안내판 크게 보기</span></button></div>
+  <div class="spots" id="sign-plane" hidden>
+    <!-- 휴대폰에서 판의 글자·지도 자리를 눌러도 크게 펼친다(줄 버튼이 위에 겹친다). 키보드·화면 낭독기는 아래 표지판 줄로 다닌다 -->
+    <button class="spot sign-open" id="sign-open" tabindex="-1" aria-hidden="true" hidden></button>
+    <nav class="spots" id="sign" aria-label="표지판">
+      <ul>${VENUES.map(
+        (v) => `<li>
+          <button class="spot head" data-go="${v.id}"><span class="sr">${v.name}(${v.kind})${ro(v.kind)} 가기</span></button>
+          <ul>${v.game
+            ? `<li><button class="spot line" data-go="${v.id}" data-line="${HOLDEM.slug}" data-work="${HOLDEM.slug}"><span class="sr">${HOLDEM.title} — ${v.name}에서 하기</span></button></li>`
+            : directoryEntries(v, worksAt(v.id))
+                .map((entry) =>
+                  entry.work
+                    ? `<li><button class="spot line" data-go="${v.id}" data-line="${entry.key}" data-work="${entry.work.slug}"><span class="sr">${e(plateLabel(entry.work))} — ${v.name}에서 보기</span></button></li>`
+                    : `<li><button class="spot line" data-go="${v.id}" data-line="${entry.key}"><span class="sr">외 ${entry.more}곡 — ${v.name} 앞으로 가기</span></button></li>`,
+                )
+                .join('')}</ul>
+        </li>`,
+      ).join('')}</ul>
+    </nav>
+    <button class="spot" id="sign-zoom" aria-haspopup="dialog" aria-controls="sign-sheet" aria-keyshortcuts="Z" hidden><span class="sr">안내판 크게 보기</span></button>
+  </div>
   <!-- 앞쪽 가차 기계와 작품 포스터가 거리의 채널 간판보다 먼저 터치를 받는다. -->
   <div class="spots">
     <a class="spot street-channel" id="hall-banner" href="${HALL_CHANNEL}" target="_blank" rel="noopener noreferrer" draggable="false" hidden><span class="sr">가로등 깃발 · 88번가 피아노홀 YouTube (새 탭)</span></a>
@@ -166,8 +169,6 @@ const machine = $<HTMLButtonElement>('#dots-machine');
 let dotsClose = 0;
 const cabinets = [...document.querySelectorAll<HTMLButtonElement>('.cabinet')];
 // 거리의 물건과 겹치는 버튼은 처음에 한 번 만든다. 투영할 때마다 DOM을 다시 찾지 않는다.
-const signHeads = root.querySelectorAll<HTMLElement>('#sign .head');
-const signLines = root.querySelectorAll<HTMLElement>('#sign .line');
 const facades = root.querySelectorAll<HTMLElement>('.facade');
 const posters = root.querySelectorAll<HTMLElement>('.poster');
 const chalkLines = root.querySelectorAll<HTMLElement>('.chalk-line');
@@ -1896,45 +1897,56 @@ const near = (q: Quad, max: number) => q.some((p) => Math.hypot(p.x - rig.x, p.z
 let signAt = -1;
 /** 그 판의 작품 줄 가운데 화면에서 가장 작은 줄 높이(px) */
 let signRow = Infinity;
-function pickSign() {
-  let best = -1,
-    bestD = 17;
-  SIGNS.forEach((sg, i) => {
+const signPlane = $('#sign-plane');
+let fitSign: ReturnType<typeof prepareSignPlane> | undefined;
+function placeSign(live: boolean, W: number, H: number) {
+  let best = -1, bestD = 17;
+  let corners: ReturnType<StreetWorld['projectPts']> = null;
+  for (let i = 0; live && i < SIGNS.length; i++) {
+    const sg = SIGNS[i];
     const d = Math.hypot(rig.x - sg.x, rig.z - sg.z);
-    if (d >= bestD) return;
+    if (d >= bestD) continue;
     const n = signNormal(sg);
-    if ((rig.x - sg.x) * n.x + (rig.z - sg.z) * n.z < 0.3) return;
-    const pts = world.projectPts(world.signAnchors(i).board, innerWidth, innerHeight);
-    if (!pts) return;
+    if ((rig.x - sg.x) * n.x + (rig.z - sg.z) * n.z < 0.3) continue;
+    const pts = world.projectPts(world.anchors.signs[i], W, H);
+    if (!pts) continue;
     const cx = pts.reduce((a, p) => a + p.x, 0) / 4,
       cy = pts.reduce((a, p) => a + p.y, 0) / 4;
-    if (cx < 0 || cx > innerWidth || cy < 0 || cy > innerHeight) return;
+    if (cx < 0 || cx > W || cy < 0 || cy > H) continue;
     best = i;
     bestD = d;
-  });
-  return best;
+    corners = pts;
+  }
+  signAt = best;
+  world.setActiveSign(best);
+  if (!corners) {
+    if (!signPlane.hidden) signPlane.hidden = true;
+    return;
+  }
+  if (signPlane.hidden) signPlane.hidden = false;
+  fitSign ??= prepareSignPlane(signPlane, world);
+  signRow = fitSign(corners, W, H);
+  const opener = coarse ? signOpen : signZoom;
+  const hide = mode !== 'street' && mode !== 'front';
+  if (opener.hidden !== hide) opener.hidden = hide;
 }
-/**
- * 비스듬히 선 판 위의 띠(안내판의 줄): 버튼을 그 평행사변형에 꼭 맞춘다(이웃 줄을 덮지 않게).
- * 화면에 놓인 띠의 높이(px, 윗변에 수직)를 돌려준다. 숨기면 0
- */
+/** 오락기·뽑기 기계의 앞면과 칠판의 줄에 버튼을 맞춘다. */
 function putQuad(el: HTMLElement, q: Quad | null) {
   const p = q ? world.projectPts(q, innerWidth, innerHeight) : null;
   if (!p) {
     if (!el.hidden) el.hidden = true;
-    return 0;
+    return;
   }
   const [bl, , tr, tl] = p;
   const area = Math.abs((tr.x - tl.x) * (bl.y - tl.y) - (tr.y - tl.y) * (bl.x - tl.x));
   if (area < 60 || Math.max(tl.x, tr.x, bl.x) < 0 || Math.min(tl.x, tr.x, bl.x) > innerWidth) {
     if (!el.hidden) el.hidden = true;
-    return 0;
+    return;
   }
   el.hidden = false;
   el.style.width = el.style.height = '100px';
   const f = (n: number) => (n / 100).toFixed(4);
   el.style.transform = `matrix(${f(tr.x - tl.x)}, ${f(tr.y - tl.y)}, ${f(bl.x - tl.x)}, ${f(bl.y - tl.y)}, ${tl.x.toFixed(1)}, ${tl.y.toFixed(1)})`;
-  return area / Math.hypot(tr.x - tl.x, tr.y - tl.y);
 }
 /** 비스듬히 볼 때도 바깥 벽이나 아래 작품을 누르면 채널이 열리지 않도록 네 모서리에 맞춘다. */
 function placeChannel(link: HTMLAnchorElement, q: Quad | null) {
@@ -1982,19 +1994,7 @@ function place() {
   const facingDots = dx * Math.sin(GACHA.yaw) + dz * Math.cos(GACHA.yaw);
   putQuad(machine, mode === 'street' && !params.has('shot') && facingDots > 0.62 && Math.hypot(dx, dz) < 10 ? world.gacha.bounds : null);
   // 안내판: 가까이 마주 선 판 하나에만 버튼을 겹친다(모든 판의 줄 짜임이 같다)
-  signAt = live ? pickSign() : -1;
-  world.setActiveSign(signAt);
-  const S = signAt >= 0 ? world.signAnchors(signAt) : null;
-  signHeads.forEach((b) => putQuad(b, S ? S.heads.get(b.dataset.go!)! : null));
-  let row = Infinity;
-  signLines.forEach((b) => {
-    const h = putQuad(b, S ? S.lines.get(b.dataset.line!)! : null);
-    if (h) row = Math.min(row, h);
-  });
-  signRow = row;
-  const board = mode === 'street' || mode === 'front' ? S : null;
-  putQuad(signOpen, coarse && board ? board.board : null);
-  putQuad(signZoom, !coarse && board ? board.title : null);
+  placeSign(live, W, H);
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
   facades.forEach((b) => {
     const id = b.dataset.go as VenueId;
