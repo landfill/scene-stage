@@ -453,7 +453,7 @@ html:has(dialog[open]) .room :is(.pv.in, .pv.in img, .glass) { animation-play-st
 #k-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 16px; margin-top: -7px; background: var(--cream); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5); }
 #k-seek::-moz-range-thumb { width: 6px; height: 16px; border: 0; border-radius: 0; background: var(--cream); }
 #k-seek:disabled { opacity: 0.4; }
-.deck-status { min-height: 1.4em; margin: 8px 0 0; font-family: var(--display); font-size: 14px; color: var(--fg-2); }
+.deck-status { min-height: 1.5em; margin: 8px 0 0; font-family: var(--display); font-size: 14px; line-height: 1.5; color: var(--fg-2); }
 .room[data-mode='room'] .deck-status { display: none; }
 /* 리모컨: 글자 토글 + 작은 사각 표시등 */
 .remote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair); }
@@ -839,7 +839,7 @@ html:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
 .guide-keys { margin: 20px 0 0; color: var(--fg-3); font-size: 12px; line-height: 2.3; }
 kbd { display: inline-block; min-width: 24px; margin: 0 3px 0 0; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; font-family: var(--label); font-weight: 500; font-size: 12px; letter-spacing: 0.06em; color: var(--fg-2); text-align: center; }
 
-.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding-block: 18px 24px; font-size: 12px; color: #a2958b; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding-block: 18px 24px; font-size: 12px; line-height: 1.45; color: #a2958b; }
 
 /* ── 감상 모드: 불이 낮아지고 TV가 방 한가운데로 ────────── */
 .room[data-mode='play'] .floor { grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: start; padding-top: 0; }
@@ -848,6 +848,10 @@ kbd { display: inline-block; min-width: 24px; margin: 0 3px 0 0; padding: 0 6px;
 .room[data-mode='play'] .top { padding-block: 14px 6px; }
 .room[data-mode='play'] .neon { opacity: 0.5; transition: opacity 1s; }
 .room[data-mode='play'] .foot { display: none; }
+/* 준비 중에도 탐색 막대와 리모컨 한 줄의 자리를 남겨 TV 위치를 유지한다. */
+.room[data-mode='play']:not(.maxed) .track[hidden] { display: grid; visibility: hidden; }
+.room[data-mode='play']:not(.maxed) .remote { min-height: 53px; }
+.room[data-mode='play']:not(.maxed) .remote[hidden] { display: flex; visibility: hidden; }
 ::view-transition-group(set), ::view-transition-group(deck) { animation-duration: .42s; animation-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1); }
 ::view-transition-old(rack) { animation: 0.35s ease-in both vt-out; }
 ::view-transition-new(rack) { animation: 0.35s ease-out .12s both vt-in; }
@@ -861,8 +865,14 @@ kbd { display: inline-block; min-width: 24px; margin: 0 3px 0 0; padding: 0 6px;
    데크는 탐색 막대 한 줄 + 버튼(아이콘만)과 리모컨 한 줄로 줄인다. 넓으면 버튼과 리모컨을 나란히 */
 html:has(.room.maxed) { overflow: hidden; overscroll-behavior: none; }
 .room.maxed .screen { position: fixed; inset: 0; z-index: 800; aspect-ratio: auto; border-radius: 0; touch-action: none; }
-.room.maxed .osd-bl { bottom: calc(106px + env(safe-area-inset-bottom)); transition: bottom .3s var(--ease), opacity 1s 3s; }
-.room.maxed[data-ui='hide'] .osd-bl { bottom: 8%; }
+/* 작품마다 리모컨 줄 수가 다르다. 첫 작품명과 오류는 상태 표시 바로 아래에 고정한다. */
+.room.maxed .osd { font-size: min(7cqh, 6cqw); }
+.room.maxed .osd-bl {
+  top: calc(8% + min(9cqh, 8cqw)); bottom: auto; max-width: 88%; font-size: min(6cqh, 4.8cqw);
+  white-space: normal; line-height: 1.16;
+}
+.room.maxed .screen-play { font-size: min(11cqh, 13cqw); white-space: nowrap; }
+.room.maxed .screen-play.retry { font-size: min(8cqh, 8cqw); }
 .room.maxed .deck {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 810; margin: 0;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 22px; align-items: center;
@@ -893,6 +903,24 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
 @media (max-width: 599px) {
   .room.maxed .deck-keys { justify-content: space-between; }
   .room.maxed .key { flex: 1; width: auto; max-width: 64px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .room.maxed .screen-play, .room.maxed .osd-c { top: max(32%, calc(50% - 48px)); }
+  .room.maxed .remote { grid-column: 1 / -1; justify-content: center; }
+  .room.maxed .rc-group { column-gap: 10px; }
+  .room.maxed .rc { min-height: 40px; }
+  .room.maxed .key .cap { height: 44px; }
+}
+@media (max-height: 560px) and (orientation: landscape) and (min-width: 530px) {
+  /* 탐색 막대와 데크 키를 한 줄에 맞춰 여러 줄의 작품 리모컨도 재생 단추를 가리지 않는다. */
+  .room.maxed .deck { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; }
+  .room.maxed .track { grid-column: 1; gap: 8px; }
+  .room.maxed .deck-face { grid-area: 1 / 2; }
+  .room.maxed .key { flex: none; width: 44px; }
+}
+@media (max-height: 560px) and (orientation: landscape) and (max-width: 529px) {
+  .room.maxed .remote { overflow-x: auto; flex-wrap: nowrap; justify-content: start; }
+  .room.maxed .remote > * { flex: none; }
 }
 
 /* ── 좁은 화면 ─────────────────────────────────────────────── */
@@ -942,6 +970,7 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
   .row .row-nav { width:34px; }
 }
 @container (max-width: 335px) {
+  .rack-head h1 { font-size: clamp(17px, 6.15cqw, 20px); }
   .rack-tools { flex-wrap: wrap; gap: 0; margin-bottom: 6px; }
   .ask { flex-basis: 100%; }
   .rows:not(:has(.collapsed, .empty)) { grid-template-columns:minmax(0,1fr); }
@@ -990,6 +1019,9 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
 @media (max-height: 560px) and (orientation: landscape) {
   .room[data-mode='play'] .set { width: min(100%, calc((100svh - 40px) * 16 / 9)); }
   .room[data-mode='play'] .top, .room[data-mode='play'] .foot { display: none; }
+  /* 바로 재생 주소에서 데크가 켜지기 전에도 가로 전체 화면으로 시작한다. */
+  .room[data-mode='play']:not(.maxed) .screen { position: fixed; inset: 0; z-index: 800; aspect-ratio: auto; border-radius: 0; }
+  .room[data-mode='play']:not(.maxed) .deck { visibility: hidden; }
 }
 @media (max-width: 799px) {
   .inspect { width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0; }
@@ -1024,7 +1056,7 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
 
 @media (prefers-reduced-motion: reduce) {
   .room.maxed[data-ui='hide'] .deck { transform: none; }
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
   .faceout:hover, .faceout.current { transform: rotateX(0deg); }
   .spine:hover, .spine.current { transform: none; }
 }

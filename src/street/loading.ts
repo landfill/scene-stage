@@ -25,7 +25,6 @@ function mount(): Loading {
   const el = document.getElementById('loading')!;
   const time = localTime();
   el.dataset.period = time.label;
-  el.classList.toggle('ld-street', program.opening);
   const lights = [...el.querySelectorAll<SVGGElement>('.ld-lt')].map((g) => ({ g, at: Number(g.dataset.at) })).sort((a, b) => a.at - b.at);
   const glow = el.querySelector<HTMLElement>('.ld-glow')!;
   const copy = el.querySelector<HTMLElement>('.ld-copy')!;

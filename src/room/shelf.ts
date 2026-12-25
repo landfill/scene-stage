@@ -13,11 +13,9 @@ import {
   type Work,
 } from '../catalog';
 import { watchedMap } from './rental';
-import { faceOut, row, spineOut, tapeInfo } from './views';
+import { CORNER, faceOut, spineOut, tapeInfo } from './views';
 
-const CORNER = 3; // 신작 코너에 세우는 수
 type Cat = Exclude<Category, 'all'>;
-const cats = (Object.keys(categories) as Category[]).filter((c): c is Cat => c !== 'all');
 const bySlug = new Map(works.map((w) => [w.slug, w]));
 
 export interface ShelfHooks {
@@ -33,6 +31,7 @@ export class Shelf {
   current: Work = works[0];
   private faces = document.getElementById('faces')!;
   private rows = document.getElementById('rows')!;
+  private renderedSort: ShelfQuery['sort'] = 'shelf';
   private ro = new ResizeObserver(() => this.scheduleNavs());
   private covers: Work[] = [];
   private page = 0;
@@ -44,6 +43,10 @@ export class Shelf {
     private root: HTMLElement,
     private hooks: ShelfHooks,
   ) {
+    for (const ul of this.rows.querySelectorAll<HTMLElement>('.spines')) {
+      ul.addEventListener('scroll', () => this.scheduleNavs(), { passive: true });
+      this.ro.observe(ul);
+    }
     root.addEventListener('pointerover', (ev) => {
       const t = (ev.target as Element).closest<HTMLElement>('.tape[data-tape]');
       if (t && ev.pointerType === 'mouse' && !t.contains(ev.relatedTarget as Node | null)) this.hover(t.dataset.tape!);
@@ -186,22 +189,18 @@ export class Shelf {
     if (w) this.hooks.onHover(w);
   }
 
-  /** 선반 전체를 다시 꽂는다(분류·정렬·찾기 상태 반영) */
+  /** 처음에는 HTML의 진열을 그대로 쓴다. 순서가 바뀔 때만 각 칸의 테이프를 다시 꽂는다. */
   render() {
-    const { query } = this;
-    const list = ordered(works, query.sort);
-    this.ro.disconnect();
-    this.rows.innerHTML = cats
-      .filter((c) => works.some((w) => w.category === c))
-      .map((c) => row(c, works.filter((w) => w.category === c).length))
-      .join('');
-    for (const c of cats) {
-      const ul = this.rows.querySelector<HTMLElement>(`#row-${c} .spines`);
-      if (!ul) continue;
-      const mine = list.filter((w) => w.category === c);
-      ul.innerHTML = mine.map((w) => spineOut(w, query.sort)).join('');
-      ul.addEventListener('scroll', () => this.scheduleNavs(), { passive: true });
-      this.ro.observe(ul);
+    const { sort } = this.query;
+    if (sort !== this.renderedSort) {
+      const list = ordered(works, sort);
+      for (const row of this.rows.querySelectorAll<HTMLElement>('.row')) {
+        const ul = row.querySelector<HTMLElement>('.spines')!;
+        const mine = list.filter(w => w.category === row.dataset.category);
+        ul.innerHTML = mine.map(w => spineOut(w, sort)).join('');
+        ul.scrollLeft = 0;
+      }
+      this.renderedSort = sort;
     }
     // 옆면을 다시 꽂으면 같은 표지 조합이라도 반납 기록을 함께 새로 읽는다.
     delete this.faces.dataset.group;

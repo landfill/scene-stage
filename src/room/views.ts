@@ -29,8 +29,8 @@ const art = (w: Work, alt = '', eager = false) =>
   `<picture><source type="image/webp" srcset="${e(coverSource(w))}"><img src="${e(w.cover)}" alt="${e(alt)}" decoding="async"${eager ? ' fetchpriority="high"' : ''} draggable="false"></picture>`;
 
 /** VHS 슬리브 앞면 */
-export function cover(w: Work, alt = '') {
-  return `<span class="sleeve-art">${art(w, alt)}</span><span class="sleeve-strip" aria-hidden="true"><span>Scene / Stage</span><span>No. ${e(w.id)}</span></span><span class="sleeve-title"><span class="st-main${/[가-힣]/.test(w.title) ? ' ko' : w.title.length > 16 ? ' long' : ''}">${e(w.title)}</span><span class="st-sub">${e(w.subtitle)}</span></span><span class="sleeve-foot" aria-hidden="true"><span class="fmt">Video</span><span>Hi-Fi Stereo</span><i class="barcode"></i></span>`;
+export function cover(w: Work, alt = '', withImage = true) {
+  return `<span class="sleeve-art">${withImage ? art(w, alt) : ''}</span><span class="sleeve-strip" aria-hidden="true"><span>Scene / Stage</span><span>No. ${e(w.id)}</span></span><span class="sleeve-title"><span class="st-main${/[가-힣]/.test(w.title) ? ' ko' : w.title.length > 16 ? ' long' : ''}">${e(w.title)}</span><span class="st-sub">${e(w.subtitle)}</span></span><span class="sleeve-foot" aria-hidden="true"><span class="fmt">Video</span><span>Hi-Fi Stereo</span><i class="barcode"></i></span>`;
 }
 
 /** VHS 슬리브 뒷면: 한 줄 문구, 장면 컷, 사양, 대여 카드 */
@@ -80,15 +80,27 @@ export function spineOut(w: Work, sort: Sort = 'shelf') {
   </li>`;
 }
 
-export function row(cat: Exclude<Category, 'all'>, count: number) {
+export const CORNER = 3;
+
+// 첫 화면부터 선반을 채우되 검색 결과가 정해지기 전에는 다른 테이프의 사진을 받지 않는다.
+function initialFaces() {
+  return works.slice(0, CORNER).map(w => `<li class="slot" style="${vars(w)}" aria-hidden="true">
+    <span class="tape faceout"><span class="sleeve">${cover(w, '', false)}</span></span>
+  </li>`).join('');
+}
+
+function row(cat: Category) {
+  if (cat === 'all') return '';
+  const tapes = works.filter(w => w.category === cat);
+  if (!tapes.length) return '';
   return `<section class="row" id="row-${cat}" data-category="${cat}" aria-labelledby="filter-${cat}">
     <div class="row-body">
       <button class="row-nav prev" data-dir="-1" aria-label="${categories[cat]} 칸 왼쪽 보기" tabindex="-1" hidden>${icon('left')}</button>
-      <ul class="spines" aria-label="${categories[cat]} 테이프"></ul>
+      <ul class="spines" aria-label="${categories[cat]} 테이프">${tapes.map(w => spineOut(w)).join('')}</ul>
       <button class="row-nav next" data-dir="1" aria-label="${categories[cat]} 칸 오른쪽 보기" tabindex="-1" hidden>${icon('right')}</button>
     </div>
     <div class="rail">
-      <button class="rail-tag filter" id="filter-${cat}" data-category="${cat}" aria-pressed="false" title="${categories[cat]} 칸만 펼치기"><span>${categories[cat]}</span><small>${String(count).padStart(2, '0')}</small><i aria-hidden="true"></i></button>
+      <button class="rail-tag filter" id="filter-${cat}" data-category="${cat}" aria-pressed="false" title="${categories[cat]} 칸만 펼치기"><span>${categories[cat]}</span><small>${String(tapes.length).padStart(2, '0')}</small><i aria-hidden="true"></i></button>
     </div>
   </section>`;
 }
@@ -101,7 +113,7 @@ export const shell = () => `
       <span class="neon" aria-hidden="true">${icon('cassette')}<span class="n1">오늘의 장<i>면</i></span><span class="n2">&amp; 오늘의 무대</span></span>
     </a>
     <div class="tools">
-      <span class="open-hours" aria-hidden="true" id="wall-clock">Open</span>
+      <span class="open-hours" aria-hidden="true" id="wall-clock">OPEN   --:--</span>
       <button class="tool" id="sfx" aria-pressed="true">${icon('sound')}${icon('muted')}<span>효과음</span></button>
       <button class="tool" id="help" aria-label="이용 안내">${icon('help')}<span>이용 안내</span></button>
       <a class="tool street-exit" href="/" aria-label="거리로 나가기">${icon('street')}<span>거리로</span></a>
@@ -134,8 +146,8 @@ export const shell = () => `
             <div class="deck-slot" id="deck-slot" aria-hidden="true"><span class="flap">VHS</span></div>
           </div>
           <div class="vfd" aria-hidden="true">
-            <span class="vfd-mode" id="vfd-channel"></span>
-            <span class="vfd-pos" id="vfd-pos"></span>
+            <span class="vfd-mode" id="vfd-channel">CH --</span>
+            <span class="vfd-pos" id="vfd-pos">--/--</span>
             <span class="vfd-mode" id="vfd-mode">NO TAPE</span>
             <span class="vfd-count" id="vfd-count">12:00</span>
             <span class="vfd-reels"><i class="reel" id="reel-a"></i><i class="reel" id="reel-b"></i></span>
@@ -178,17 +190,17 @@ export const shell = () => `
       <p class="rack-state" id="rack-state" hidden><span id="rack-state-text"></span><button class="filter text-btn" id="filter-all" data-category="all">전체 선반 보기</button></p>
       <div class="shelf" id="shelf">
         <section class="corner" aria-labelledby="corner-title">
-          <ul class="faces" id="faces"></ul>
+          <ul class="faces" id="faces">${initialFaces()}</ul>
           <div class="rail">
             <h2 class="rail-tag" id="corner-title"><span>신작</span><small>New</small></h2>
             <div class="cover-nav" id="cover-nav" role="group" aria-label="표지로 둘러보기">
               <button data-page="-1" aria-label="이전 표지" aria-controls="faces">${icon('left')}</button>
-              <span id="cover-count" aria-hidden="true"></span>
+              <span id="cover-count" aria-hidden="true">01 / ${String(Math.ceil(works.length / CORNER)).padStart(2, '0')}</span>
               <button data-page="1" aria-label="다음 표지" aria-controls="faces">${icon('right')}</button>
             </div>
           </div>
         </section>
-        <div class="rows" id="rows"></div>
+        <div class="rows" id="rows">${(Object.keys(categories) as Category[]).map(row).join('')}</div>
       </div>
       <div class="rack-empty" id="rack-empty" hidden>
         <p>그런 테이프는 선반에 없네요. 다른 말로 물어보세요.</p>

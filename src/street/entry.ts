@@ -28,16 +28,20 @@ function supportsStreet() {
     return false;
   }
 }
-document.getElementById('entry-help')?.remove();
 const accelerated = supportsStreet();
-if (accelerated) loading.offerStill();
+const hideHelp = () => document.getElementById('entry-help')?.remove();
+if (accelerated) {
+  hideHelp();
+  loading.offerStill();
+}
 // 2D 들머리 사진은 이 길로 들어올 때만 번들과 함께 받는다. 3D 방문에서는 쓰지 않는다.
 if (!accelerated && location.pathname === '/') {
   const photo = new Image();
   photo.fetchPriority = 'high';
   photo.src = matchMedia('(max-aspect-ratio:4/5)').matches ? '/street/opening-tall.webp' : '/street/opening.webp';
 }
-(accelerated ? import('./main') : import('./flat')).catch((err) => {
+// 사진 거리에는 별도의 전환 버튼이 없다. 번들이 멈추면 HTML의 복구 링크를 계속 쓸 수 있어야 한다.
+(accelerated ? import('./main') : import('./flat').finally(hideHelp)).catch((err) => {
   console.error(err);
   loading.fail('거리를 불러오지 못했습니다.');
 });

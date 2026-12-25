@@ -151,6 +151,8 @@ function previewPage(work) {
 // 첫 칸은 음악, 각 칸에서는 진열순이다(src/room/shelf.ts).
 const ordered = [...works].sort((a, b) => a.featuredOrder - b.featuredOrder);
 const firstTape = ordered.find(w => w.category === 'music') ?? ordered[0];
+// 딥링크를 열 때도 데크가 켜지기 전에 TV가 최종 위치에 있어야 한다.
+const playTpl = videoTpl.replace('id="room" data-mode="room"', 'id="room" data-mode="play"');
 await put('/video', page(previewPage(firstTape), { url: abs('/video') }));
 for (const work of works) {
   for (const [suffix, label] of [
@@ -160,7 +162,7 @@ for (const work of works) {
     const path = '/video/works/' + work.slug + suffix;
     await put(
       path,
-      page(suffix ? videoTpl : previewPage(work), { title: work.title + label + ' · 오늘의 장면과 오늘의 무대', desc: work.description, img: work.cover, url: abs(path) }),
+      page(suffix ? playTpl : previewPage(work), { title: work.title + label + ' · 오늘의 장면과 오늘의 무대', desc: work.description, img: work.cover, url: abs(path) }),
     );
   }
 }

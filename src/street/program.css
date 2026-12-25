@@ -418,7 +418,8 @@
   .ld-street .ld-town { mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent); }
 }
 .ld-street .ld-copy { padding-bottom:clamp(18px,9vh,120px); }
-.ld-street .ld-mark { font-size:clamp(20px,5vw,34px); }
+.ld-street .ld-mark { font-size:clamp(20px,5vw,34px); line-height:1.45; }
+.ld-street .ld-text { line-height:1.5; }
 @media (max-width:650px) {
   .ld-street .ld-mark { letter-spacing:.12em; text-indent:.12em; }
 }

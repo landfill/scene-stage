@@ -174,6 +174,30 @@ test('모바일 터치 크기와 가로 재생 OSD 겹침 방지', async ({ page
   }
 });
 
+test('가로 전체 화면에서 피아노 리모컨과 탐색 막대가 제목·재생 버튼을 가리지 않는다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto('/video/works/after-the-rain-corridor/play');
+  await expect(page.locator('#screen-play')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#remote')).toContainText('빠르기');
+  for (const [width, height] of [[568, 320], [600, 320], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const title = await page.locator('#osd-bl').boundingBox();
+    const play = await page.locator('#screen-play').boundingBox();
+    const track = await page.locator('#track').boundingBox();
+    expect(title.x + title.width).toBeLessThanOrEqual(width);
+    expect(title.y + title.height).toBeLessThan(play.y);
+    expect(play.y + play.height).toBeLessThan(track.y);
+    for (const key of await page.locator('#deck .deck-keys .key').all()) {
+      const box = await key.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.x).toBeGreaterThanOrEqual(track.x + track.width);
+    }
+  }
+});
+
 test('선반 끝에 일부만 보이는 테이프를 가리켜도 같은 작품을 누를 수 있고, 세로 휠도 막히지 않는다', async ({ page, isMobile }) => {
   test.skip(isMobile, '마우스와 트랙패드 검사');
   await page.setViewportSize({ width: 1100, height: 670 });

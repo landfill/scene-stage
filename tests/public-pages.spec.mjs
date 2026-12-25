@@ -30,7 +30,7 @@ test('검색용 안내 파일은 공개 페이지의 정식 주소만 한 번씩
 for (const path of ['/', '/video']) {
   test(`${path} 초기 스크립트가 도착하기 전에 첫 화면이 보이고, 준비된 뒤 조작할 수 있다`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    let release;
+    let release, before, spine;
     const waiting = new Promise(resolve => { release = resolve; });
     await page.route('**/*.js', async route => { await waiting; await route.continue(); });
     try {
@@ -48,6 +48,9 @@ for (const path of ['/', '/video']) {
       } else {
         await expect(page.locator('#app[inert][aria-busy=true] #room')).toBeVisible();
         await expect(page.locator('#screen')).toBeInViewport();
+        await expect(page.locator('#rows .spine')).toHaveCount(works.length);
+        spine = await page.locator('#rows .spine').first().elementHandle();
+        before = await page.locator('#screen').boundingBox();
         await expect.poll(() => page.locator('#screen').evaluate(el => getComputedStyle(el, '::before').content)).toContain('테이프 준비 중');
       }
       await expect(page.locator('#entry-help')).toHaveCSS('visibility', 'hidden');
@@ -57,8 +60,56 @@ for (const path of ['/', '/video']) {
     await expect(page.locator(path === '/' ? '#street[data-ready="1"]' : '.pv.in')).toBeVisible({ timeout: 35_000 });
     await expect(page.locator('#loading, #app[inert], #app[aria-busy], #entry-help')).toHaveCount(0);
     await expect(page.locator(path === '/' ? '.st-find' : '#preview-open')).toBeEnabled();
+    if (path === '/video') {
+      await page.evaluate(() => document.fonts.ready);
+      const after = await page.locator('#screen').boundingBox();
+      expect(Math.abs(after.y - before.y)).toBeLessThan(5);
+      expect(await spine.evaluate(el => el.isConnected)).toBe(true);
+    }
   });
 }
+
+test('바로 재생 주소는 첫 HTML부터 재생 위치에 TV를 놓는다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let release, before;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/*.js', async route => { await waiting; await route.continue(); });
+  try {
+    await page.goto('/video/works/1917/play', { waitUntil: 'commit' });
+    await expect(page.locator('#app[inert] #room[data-mode="play"] #screen')).toBeVisible();
+    await expect(page.locator('.rack')).toBeHidden();
+    before = await page.locator('#screen').boundingBox();
+  } finally {
+    release();
+  }
+  await expect(page.locator('#screen-play')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready);
+  const after = await page.locator('#screen').boundingBox();
+  expect(Math.abs(after.y - before.y)).toBeLessThan(5);
+  expect(Math.abs(after.width - before.width)).toBeLessThan(2);
+});
+
+test('사진 거리 번들만 지연되면 복구 링크가 남고 준비되면 사라진다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const flat = /\/flat(?:-[\w-]+\.js|\.ts)(?:\?|$)/;
+  await page.route(flat, async route => { await waiting; await route.continue(); });
+  const help = page.locator('#entry-help');
+  try {
+    const request = page.waitForRequest(flat);
+    await page.goto('/?view=2d', { waitUntil: 'commit' });
+    await request;
+    await expect(help).toBeVisible({ timeout: 12_000 });
+    const retry = help.getByRole('link', { name: '다시 불러오기' });
+    expect(await retry.evaluate(el => el.href)).toBe(page.url());
+    await expect(help.locator('a').last()).toHaveAttribute('href', '/video');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#street[data-quality="2d"]')).toHaveAttribute('data-ready', '1');
+  await expect(help).toHaveCount(0);
+});
 
 test.describe('초기 모듈을 실행할 수 없을 때', () => {
   test.use({ javaScriptEnabled: false });
