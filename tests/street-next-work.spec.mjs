@@ -267,6 +267,37 @@ async function installRoomWaitTracker(page) {
   });
 }
 
+async function interruptNextContext(page, throws) {
+  await page.evaluate(throws => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if ((type === 'webgl2' || type === 'webgl') && this.closest('#venue .v-host')) {
+        if (throws) throw new DOMException('Context creation failed', 'InvalidStateError');
+        return null;
+      }
+      return orig.call(this, type, ...args);
+    };
+  }, throws);
+}
+
+test('다음 곡의 WebGL 컨텍스트가 없으면 악보와 건반으로 전환해 재생한다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/works/evening-chorale');
+  await page.locator('#enter').click();
+  await expectPlaying(page);
+  await seekToEnd(page);
+  await interruptNextContext(page, false);
+  const venue = page.locator('#venue');
+  await venue.locator('.v-next').click();
+  await expectPlaying(page);
+  await expect(venue.locator('.pr[data-style=score] .pr-canvas')).toBeVisible();
+  await expect(venue.locator('.v-over')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(venue.locator('*')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('회귀(P2): 다음 작품 mount()가 동기 예외를 던져도 로딩에 멈추지 않고 오류 상태로 전환되며 대기와 자원이 정리된다', async ({ page, isMobile }) => {
   test.skip(isMobile, '오류 처리 회귀 검증: 데스크톱 한 번');
   const pageErrors = [];
@@ -280,14 +311,8 @@ test('회귀(P2): 다음 작품 mount()가 동기 예외를 던져도 로딩에 
   await expectPlaying(page);
   await seekToEnd(page);
 
-  // 다음 피아노 작품의 WebGLRenderer 생성 시 동기 예외가 발생하도록 .v-host 안의 WebGL 컨텍스트만 차단한다
-  await page.evaluate(() => {
-    const orig = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      if ((type === 'webgl2' || type === 'webgl') && this.closest('#venue .v-host')) return null;
-      return orig.call(this, type, ...args);
-    };
-  });
+  // null은 2D 악보로 재생할 수 있다. mount 자체가 실패하는 경우는 동기 예외로 구분한다.
+  await interruptNextContext(page, true);
 
   await venue.locator('.v-next').click();
   await expect(venue).toHaveAttribute('data-phase', 'error', { timeout: 20_000 });

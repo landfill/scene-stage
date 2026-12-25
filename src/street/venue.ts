@@ -1091,6 +1091,8 @@ export class VenueRoom {
     }
   }
   private fail(start?: StartAt) {
+    this.nextWork = null;
+    this.el.querySelector('.v-next')?.remove();
     this.setPhase('error');
     this.readyRes();
     const over = this.el.querySelector<HTMLElement>('.v-over')!;
