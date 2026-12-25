@@ -1,5 +1,24 @@
 import { test, expect } from '@playwright/test';
 
+test('Tab으로 이용 안내를 열고 닫아도 선반의 방향키 탐색 순서는 바뀌지 않는다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '데스크톱 키보드');
+  await page.goto('/video');
+  const spines = page.locator('.spine');
+  const order = () => spines.evaluateAll(list => list.map(tape => tape.tabIndex));
+  const before = await order();
+  expect(before).toContain(-1);
+  await page.locator('#sfx').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#help')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#close-guide')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#help')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#sfx')).toBeFocused();
+  expect(await order()).toEqual(before);
+});
+
 test('좁은 선반에서 분류와 좌우 넘김이 테이프를 덮지 않고 따로 눌린다', async ({ page, isMobile }) => {
   test.skip(!isMobile, '터치 선반 검사');
   await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -3,6 +3,7 @@ import './street/fonts';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import './style.css';
+import './tab-order';
 import { recordPageview } from './pageviews';
 import {
   BASE,
