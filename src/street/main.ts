@@ -98,6 +98,7 @@ document.querySelector('#app')!.innerHTML = `
       </li>`,
     ).join('')}</ul>
   </nav>
+  <div class="spots"><button class="spot" id="sign-zoom" aria-haspopup="dialog" aria-controls="sign-sheet" aria-keyshortcuts="Z" hidden><span class="sr">안내판 크게 보기</span></button></div>
   <!-- 앞쪽 가차 기계와 작품 포스터가 거리의 채널 간판보다 먼저 터치를 받는다. -->
   <div class="spots">
     <a class="spot street-channel" id="hall-banner" href="${HALL_CHANNEL}" target="_blank" rel="noopener noreferrer" draggable="false" hidden><span class="sr">가로등 깃발 · 88번가 피아노홀 YouTube (새 탭)</span></a>
@@ -726,6 +727,13 @@ addEventListener('keydown', (ev) => {
   if (program.open || root.inert || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
   sound.wake();
   const k = walkKey(ev);
+  if ((k.toLowerCase() === 'z' || ev.code === 'KeyZ') && !ev.ctrlKey && !ev.metaKey && !ev.altKey &&
+      !ev.repeat && !ev.isComposing && signAt >= 0 && (mode === 'street' || mode === 'front')) {
+    ev.preventDefault();
+    const focused = document.activeElement;
+    openSheet(focused instanceof HTMLElement && root.contains(focused) ? focused : signZoom);
+    return;
+  }
   const moveKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'q', 'e', 'Shift'];
   // 건물 앞의 [ ]는 이전·다음 작품(한글 입력 중에도 같은 자리의 키로 읽는다)
   const bracket = k === '[' || ev.code === 'BracketLeft' ? -1 : k === ']' || ev.code === 'BracketRight' ? 1 : 0;
@@ -1935,7 +1943,9 @@ function place() {
     if (h) row = Math.min(row, h);
   });
   signRow = row;
-  putQuad(signOpen, coarse && S && (mode === 'street' || mode === 'front') ? S.board : null);
+  const board = mode === 'street' || mode === 'front' ? S : null;
+  putQuad(signOpen, coarse && board ? board.board : null);
+  putQuad(signZoom, !coarse && board ? board.title : null);
   // 멀리 보이는 건물 정면: 누르면 그 앞으로
   facades.forEach((b) => {
     const id = b.dataset.go as VenueId;
@@ -2081,7 +2091,7 @@ root.addEventListener('click', (ev) => {
 });
 // 먼 안내판 위의 작은 글씨도 읽을 수 있도록 짚은 줄의 이름을 크게 보여 준다.
 const signCaption = $('.sign-caption');
-const directory = $('#sign');
+const signZoom = $<HTMLButtonElement>('#sign-zoom');
 function caption(ev: Event) {
   const row = (ev.target as Element).closest<HTMLButtonElement>('button');
   if (!row || row.hidden || (mode !== 'street' && mode !== 'front')) return;
@@ -2089,15 +2099,18 @@ function caption(ev: Event) {
   if (ev.type === 'focusin' && !row.matches(':focus-visible')) return;
   const box = row.getBoundingClientRect();
   signCaption.textContent = row.textContent;
+  signCaption.toggleAttribute('data-shortcut', !coarse && row !== signZoom);
   signCaption.hidden = false;
   const w = signCaption.offsetWidth, h = signCaption.offsetHeight;
   const x = box.right + w + 24 < innerWidth ? box.right + 12 : box.left - w - 12;
   signCaption.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px';
   signCaption.style.top = Math.max(8, Math.min(innerHeight - h - 8, box.top + (box.height - h) / 2)) + 'px';
 }
-directory.addEventListener('focusin', caption);
-directory.addEventListener('pointerover', caption);
-for (const t of ['focusout', 'pointerout', 'click']) directory.addEventListener(t, () => { signCaption.hidden = true; });
+for (const area of [$('#sign'), signZoom]) {
+  area.addEventListener('focusin', caption);
+  area.addEventListener('pointerover', caption);
+  for (const t of ['focusout', 'pointerout', 'click']) area.addEventListener(t, () => { signCaption.hidden = true; });
+}
 // 키보드로 안내판 버튼에 초점이 가면: 가까이 마주 선 안내판이 없을 때만 들머리 안내판 앞으로 옮겨 선다
 root.addEventListener('focusin', (ev) => {
   const b = (ev.target as Element).closest<HTMLElement>('#sign button');
@@ -2108,7 +2121,7 @@ root.addEventListener('focusin', (ev) => {
   }
 });
 
-// ── 크게 펼친 안내판(휴대폰, #120) ───────────────────────────
+// ── 크게 펼친 안내판(터치, 지도 클릭, Z) ───────────────────────────
 // 휴대폰 첫 화면의 안내판은 줄이 7~11px라 손가락으로 고르기 어렵다. 손가락으로 판을 누르면
 // 그 판에 적힌 글(지금 여기, 작은 지도, 건물마다 방향·거리, 작품 줄)이 화면 아래에서 크게 올라온다.
 // 줄을 누르면 판의 줄을 누른 것과 같이 그 건물·작품 앞으로 걷고, 바깥·닫기·Esc·뒤로 가기로 닫는다.
@@ -2127,9 +2140,11 @@ let sheetThen: (() => void) | null = null;
 signOpen.onclick = () => {
   if (mode === 'street' || mode === 'front') openSheet(null);
 };
+signZoom.onclick = () => openSheet(signZoom);
 function openSheet(from: HTMLElement | null) {
   const info = signAt >= 0 ? world.signText(signAt) : null;
   if (!info || !sheet.hidden) return;
+  signCaption.hidden = true;
   const navText = (sel: string) => root.querySelector(sel)?.textContent ?? '';
   sheet.innerHTML = `
     <div class="sheet-panel">

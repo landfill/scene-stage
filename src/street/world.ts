@@ -107,7 +107,7 @@ export class StreetWorld {
   /** 안내판마다 판에 적힌 것(지금 여기, 건물 줄, 작은 지도): 휴대폰에서 크게 펼친 안내판이 같은 글을 쓴다 */
   private signInfo: { here: string; groups: DirectoryGroup[]; map: SignMap }[] = [];
   /** 안내판마다 판 전체·건물 이름·작품 줄이 세계에 놓인 자리(움직이지 않으므로 한 번만 셈) */
-  private signQuads: { board: Quad; heads: Map<string, Quad>; lines: Map<string, Quad> }[] = [];
+  private signQuads: { board: Quad; title: Quad; heads: Map<string, Quad>; lines: Map<string, Quad> }[] = [];
   /** 버튼과 강조가 올라가는 안내판(가까이 마주 선 판, 없으면 -1) */
   private activeSign = -1;
   private specs: WorkSpec[] = [];
@@ -973,10 +973,11 @@ export class StreetWorld {
   signText(i: number) {
     return this.signInfo[i];
   }
-  /** 안내판 i의 판 전체·건물 이름·작품 줄의 세계 자리 */
+  /** 안내판 i의 판 전체·지도와 제목·건물 이름·작품 줄의 세계 자리 */
   signAnchors(i: number) {
     if (!this.signQuads.length) {
       const d = this.dirs[0];
+      const firstRow = Math.min(...[...d.heads.values()].map(uv => uv.v0));
       this.signQuads = this.district.signs.map((p) => {
         const onBoard = (uv: UV): Quad => {
           const x = (t: number) => (t - 0.5) * p.w,
@@ -985,6 +986,7 @@ export class StreetWorld {
         };
         return {
           board: onBoard({ u0: 0, v0: 0, u1: 1, v1: 1 }),
+          title: onBoard({ u0: 0, v0: 0, u1: 1, v1: firstRow }),
           heads: new Map([...d.heads].map(([k, uv]) => [k, onBoard(uv)])),
           lines: new Map([...d.lines].map(([k, uv]) => [k, onBoard(uv)])),
         };

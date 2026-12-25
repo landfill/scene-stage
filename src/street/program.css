@@ -437,4 +437,8 @@
   box-shadow:0 4px 20px #100b1366; font:16px/1.5 var(--text);
 }
 .street:not([data-mode=street],[data-mode=front]) .sign-caption { display:none; }
-#sign button:is(:hover,:focus-visible) { background:#ffe09f30; }
+.sign-caption[data-shortcut]::after {
+  content:'Z  ·  안내판 크게 보기'; display:block; margin-top:3px; font-size:13px; color:#ffd492;
+}
+#sign-zoom { cursor:zoom-in; }
+#sign-zoom:is(:hover,:focus-visible), #sign button:is(:hover,:focus-visible) { background:#ffe09f30; }
