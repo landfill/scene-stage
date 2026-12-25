@@ -19,7 +19,7 @@ import {
   type Sort,
   type Work,
 } from './catalog';
-import { cassette, inspect, missing, relatedOf, shell } from './room/views';
+import { cassette, inspect, missing, relatedOf } from './room/views';
 import { Shelf } from './room/shelf';
 import { TV } from './room/tv';
 import { Deck } from './room/deck';
@@ -28,7 +28,6 @@ import { loadWork } from './works';
 
 const siteTitle = '오늘의 장면과 오늘의 무대';
 const defaultDesc = '테이프를 꺼내 데크에 넣으면 바로 재생되는, 음악과 영화의 순간을 모은 심야 비디오 아카이브.';
-document.querySelector('#app')!.innerHTML = shell();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const room = $('room');
@@ -650,6 +649,9 @@ setInterval(tickClock, 20_000);
 
 // ── 시작: 네온이 들어오고, TV가 켜진다 ────────────────────────
 history.scrollRestoration = 'manual';
+const app = $('app');
+app.inert = false;
+app.removeAttribute('aria-busy');
 const first = readRoute();
 current = first;
 meta(first);
@@ -671,4 +673,5 @@ if (first.name === 'play') {
   if (first.name === 'inspect') void openInspect(first.work, $(`tape-${first.work.slug}`));
   else if (first.name === 'missing') void openInspect(null);
 }
+document.getElementById('entry-help')?.remove();
 requestAnimationFrame(() => room.classList.add('lit'));

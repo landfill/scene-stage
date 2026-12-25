@@ -1,3 +1,5 @@
+@import './entry-help.css';
+
 /* ─────────────────────────────────────────────────────────────
    오늘의 장면과 오늘의 무대 — 밤 11시, 비디오 가게 불이 꺼지기 전
 
@@ -208,6 +210,10 @@ body::after {
 }
 .room[data-mode='room'] .screen { aspect-ratio: 1.53; border-radius: 7% / 10%; }
 .screen > * { position: absolute; inset: 0; }
+#app[inert] .screen::before {
+  content: '테이프 준비 중'; position: absolute; inset: 0; display: grid; place-items: center;
+  color: #b1e3d8; font-size: clamp(14px, 4.5cqw, 24px); letter-spacing: .18em;
+}
 .preview, .blue { transition: opacity .25s; }
 .preview { opacity: 0; background: #0b0a12; }
 .screen[data-state='preview'] .preview { opacity: 1; }

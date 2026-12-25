@@ -28,6 +28,7 @@ function supportsStreet() {
     return false;
   }
 }
+document.getElementById('entry-help')?.remove();
 const accelerated = supportsStreet();
 if (accelerated) loading.offerStill();
 // 2D 들머리 사진은 이 길로 들어올 때만 번들과 함께 받는다. 3D 방문에서는 쓰지 않는다.

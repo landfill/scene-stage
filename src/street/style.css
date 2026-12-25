@@ -1,3 +1,5 @@
+@import '../entry-help.css';
+
 /* ─────────────────────────────────────────────────────────────
    문화예술 거리 — 해 진 뒤의 저녁
 
@@ -310,8 +312,8 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .ld-copy { position: relative; flex: 1; display: grid; align-content: end; justify-content: center; justify-items: center; gap: 14px; padding: 24px 20px clamp(44px, 13vh, 150px); text-align: center; }
 .ld-mark { margin: 0; font-size: clamp(24px, 3.4vw, 34px); font-weight: 700; letter-spacing: 0.24em; text-indent: 0.24em; color: #f6ecd8; text-shadow: 0 0 24px rgba(255, 190, 120, calc(var(--p) * 0.45)); }
 .ld-mark i { font-style: normal; color: var(--lamp); }
-.ld-text { margin: 0; font-family: var(--text); font-size: 14px; letter-spacing: 0.32em; text-indent: 0.32em; color: rgba(255, 214, 160, 0.86); }
-.loading:not(.fail) .ld-text::after { content: ''; display: inline-block; width: 1.4em; text-align: left; text-indent: 0; letter-spacing: 0.1em; animation: ld-dots 1.6s steps(4) infinite; }
+.ld-text { position: relative; margin: 0; font-family: var(--text); font-size: 14px; letter-spacing: 0.12em; text-indent: 0.12em; color: rgba(255, 214, 160, 0.86); }
+.loading:not(.fail) .ld-text::after { content: ''; position: absolute; left: 100%; top: 0; width: 1.4em; text-align: left; text-indent: 0; letter-spacing: 0.1em; animation: ld-dots 1.6s steps(4) infinite; }
 @keyframes ld-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 /* 실: 진행만큼 감긴다(끝에 작은 불씨) */
 .ld-thread { position: relative; display: block; width: 168px; height: 1px; margin-top: 4px; background: rgba(255, 207, 143, 0.16); }
@@ -334,6 +336,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 @keyframes ld-blink { 0%, 100% { opacity: 0.15; } 45%, 60% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ld-sky i, .ld-blink, .ld-lt.sign.on, .ld-lt.chase.on circle, .loading .ld-text::after { animation: none !important; }
+  .ld-sky i { will-change: auto; }
   .ld-lt { transition-duration: 0.2s; }
 }
 
@@ -749,9 +752,17 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
 }
 
 /* 마을 실루엣이 걷히기 전부터 실제 거리와 같은 시간대로 보인다. */
-.loading[data-period="낮"] { background:linear-gradient(#38699a,#9dd5e8 65%,#fff1c9); }
-.loading[data-period="아침"] { background:linear-gradient(#556a9a,#eda78e 65%,#f9cf93); }
-.loading[data-period="해 질 녘"] { background:linear-gradient(#182448,#813b5d 56%,#ff924d); }
+.loading::before { content:""; position:absolute; inset:0; opacity:0; }
+.loading:not([data-period="밤"])::before { opacity:1; }
+@media (prefers-reduced-motion: no-preference) {
+  .loading::before { transition:opacity .35s; }
+  .loading .ld-mark, .loading .ld-text { transition:color .35s; }
+}
+.loading[data-period="낮"]::before { background:linear-gradient(#38699a,#9dd5e8 65%,#fff1c9); }
+.loading[data-period="아침"]::before { background:linear-gradient(#556a9a,#eda78e 65%,#f9cf93); }
+.loading[data-period="해 질 녘"]::before { background:linear-gradient(#182448,#813b5d 56%,#ff924d); }
 .loading:not([data-period="밤"]) .ld-sky i { display:none; }
 .loading:not([data-period="밤"]) .ld-moon { background:#fff3c7; box-shadow:0 0 50px #ffea98; }
 .loading:is([data-period="낮"],[data-period="아침"]) :is(.ld-mark,.ld-mark i,.ld-text) { color:#142743; text-shadow:0 1px 8px #fff6; }
+.loading:is([data-period="낮"],[data-period="아침"]) .ld-thread { background:#14274355; --lamp:#182d4d; }
+.loading:is([data-period="낮"],[data-period="아침"]) .ld-thread b { background:#183e67; }

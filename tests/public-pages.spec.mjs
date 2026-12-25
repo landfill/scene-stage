@@ -26,3 +26,69 @@ test('검색용 안내 파일은 공개 페이지의 정식 주소만 한 번씩
     expect(html).toContain(`<link rel="canonical" href="${url}"`);
   }
 });
+
+for (const path of ['/', '/video']) {
+  test(`${path} 초기 스크립트가 도착하기 전에 첫 화면이 보이고, 준비된 뒤 조작할 수 있다`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    let release;
+    const waiting = new Promise(resolve => { release = resolve; });
+    await page.route('**/*.js', async route => { await waiting; await route.continue(); });
+    try {
+      await page.goto(path, { waitUntil: 'commit' });
+      if (path === '/') {
+        // WebKit의 IntersectionObserver는 지연시킨 모듈이 도착해야 첫 결과를 줄 수 있다.
+        for (const selector of ['.ld-mark', '.ld-town']) {
+          const element = page.locator('#loading ' + selector);
+          await expect(element).toBeVisible();
+          const rect = await element.boundingBox();
+          expect(rect.y).toBeGreaterThanOrEqual(0);
+          expect(rect.y + rect.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+        }
+        expect(await page.locator('#night-guide').count()).toBe(0);
+      } else {
+        await expect(page.locator('#app[inert][aria-busy=true] #room')).toBeVisible();
+        await expect(page.locator('#screen')).toBeInViewport();
+        await expect.poll(() => page.locator('#screen').evaluate(el => getComputedStyle(el, '::before').content)).toContain('테이프 준비 중');
+      }
+      await expect(page.locator('#entry-help')).toHaveCSS('visibility', 'hidden');
+    } finally {
+      release();
+    }
+    await expect(page.locator(path === '/' ? '#street[data-ready="1"]' : '.pv.in')).toBeVisible({ timeout: 35_000 });
+    await expect(page.locator('#loading, #app[inert], #app[aria-busy], #entry-help')).toHaveCount(0);
+    await expect(page.locator(path === '/' ? '.st-find' : '#preview-open')).toBeEnabled();
+  });
+}
+
+test.describe('초기 모듈을 실행할 수 없을 때', () => {
+  test.use({ javaScriptEnabled: false });
+  test('거리와 가게 양쪽에 복구 링크가 남는다', async ({ page }) => {
+    for (const path of ['/', '/video']) {
+      await page.goto(path);
+      const help = page.locator('#entry-help');
+      await expect(help).toBeInViewport({ timeout: 10_000 });
+      await expect(help).toBeVisible({ timeout: 10_000 });
+      await expect(help).toContainText('JavaScript', { useInnerText: true });
+      await expect(help.getByRole('link', { name: '다시 불러오기' })).toBeVisible();
+      await expect(help.locator('a').last()).toHaveAttribute('href', path === '/' ? '/video' : '/');
+    }
+  });
+});
+
+test('첫 모듈이 끊기면 현재 작품 주소와 장면을 유지한 채 다시 불러올 수 있다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/*.js', route => route.abort());
+  await page.goto('/works/after-the-rain-corridor?t=8');
+  const help = page.locator('#entry-help');
+  await expect(help).toBeHidden();
+  await expect(help).toBeVisible({ timeout: 12_000 });
+  await expect(help).toContainText('화면이 열리지 않나요?', { useInnerText: true });
+  const reload = help.getByRole('link', { name: '다시 불러오기' });
+  expect(await reload.evaluate(a => a.href)).toBe(page.url());
+  await page.unroute('**/*.js');
+  await reload.click();
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 35_000 });
+  await expect(page.locator('#entry-help')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/works\/after-the-rain-corridor$/);
+  await expect(page.locator('#enter')).toContainText('0:08 장면부터');
+});

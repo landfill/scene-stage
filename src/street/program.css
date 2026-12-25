@@ -425,7 +425,7 @@
 @media (max-height:680px) {
   .ld-street .ld-copy { gap:8px; padding:20px 8px 4vh; }
   .ld-street .ld-mark { font-size:21px; }
-  .ld-street .ld-moon { top:22%; }
+  .ld-street .ld-moon { top:max(80px,22%); }
 }
 @media (max-height:500px) {
   .ld-street .ld-town { height:min(27.5vw,58vh); }

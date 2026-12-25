@@ -1,0 +1,16 @@
+/* 초기 모듈을 받지 못해 앱의 오류 안내도 뜨지 않는 경우. 연결이 느리면 잠시 기다린다. */
+#entry-help {
+  visibility: hidden;
+  animation: entry-delay 0s 8s forwards;
+  position: fixed; z-index: 50; inset: auto 12px max(16px, env(safe-area-inset-bottom));
+  margin: auto; width: fit-content; max-width: calc(100% - 24px); padding: 10px 14px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 16px;
+  background: #161522; color: #fff3de; border: 1px solid #756353; border-radius: 6px;
+  font: 15px/1.5 system-ui, sans-serif; text-align: center; word-break: keep-all;
+}
+#entry-help a { display: flex; align-items: center; min-height: 44px; color: #ffdc9e; text-decoration: underline; text-underline-offset: 4px; }
+@keyframes entry-delay { to { visibility: visible; } }
+@media (scripting: none) {
+  #entry-help { animation: none; visibility: visible; }
+  #entry-help span { display: none; }
+}
