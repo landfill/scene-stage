@@ -46,7 +46,8 @@
   filter:drop-shadow(0 5px 5px #241e3024);
 }
 /* Keep the touch target stationary while the mesh rotates. */
-.dots-stage[data-view="3d"] { touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+/* Keep the canvas on the same pixel grid when focus outlines move around the dialog. */
+.dots-stage[data-view="3d"] { transform:translateZ(0); touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
 .dots-stage[data-drag] { cursor:grabbing; }
 /* Use the same square for the saved first frame and the interactive canvas. */
 .dots-stage[data-view="loading"] .dots-prize, .dots-model {
