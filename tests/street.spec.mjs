@@ -925,6 +925,8 @@ test('재질 텍스처는 Worker에서 그리고, Worker를 못 쓰는 브라우
   expect(steps).toContain('street:textures');
   for (const n of ['pavers', 'ring', 'brick', 'concrete', 'corten', 'stone', 'wood', 'bark']) expect(steps).toContain(`street:tex:${n}`);
   // 2) 같은 기준 화면을 Worker로 그린 것과 Worker 없이(메인 스레드) 그린 것이 같다
+  // 시침과 분침, 햇빛, 그림자가 매초 움직인다. 두 번 모두 같은 순간에 촬영한다.
+  await page.clock.setFixedTime(new Date(2026, 11, 25, 11, 53, 20));
   const shot = async () => {
     await page.goto('/?shot=road&npc=0', { waitUntil: 'commit' });
     await expect(street(page)).toHaveAttribute('data-shot', 'ready', { timeout: 60_000 });
