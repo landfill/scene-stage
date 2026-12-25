@@ -92,3 +92,27 @@ test('첫 모듈이 끊기면 현재 작품 주소와 장면을 유지한 채 �
   await expect(page).toHaveURL(/\/works\/after-the-rain-corridor$/);
   await expect(page.locator('#enter')).toContainText('0:08 장면부터');
 });
+
+test('가게는 첫 표지만 미리 받고 검색·선택·바로 재생 주소에 다른 표지를 끼우지 않는다', async ({ page }) => {
+  const seen = [];
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith('/covers/')) seen.push(path);
+  });
+  await page.route('**/*.js', route => route.abort());
+  const sorted = [...works].sort((a, b) => a.featuredOrder - b.featuredOrder);
+  const first = sorted.find(w => w.category === 'music') ?? sorted[0];
+  const other = works.find(w => w.category === 'scene');
+  const webp = w => w.cover.replace(/\.jpg$/, '.webp');
+  for (const [path, expected] of [
+    ['/video', [webp(first)]],
+    ['/video/works/' + other.slug, [webp(other)]],
+    ['/video/works/' + other.slug + '/play', []],
+    ['/video?q=1917', []],
+    ['/video?tape=' + other.slug, []],
+  ]) {
+    seen.length = 0;
+    await page.goto(path);
+    expect(seen, path).toEqual(expected);
+  }
+});

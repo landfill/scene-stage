@@ -135,7 +135,23 @@ for (const work of works) {
 }
 
 // ── 비디오 가게 ──
-await put('/video', page(videoTpl, { url: abs('/video') }));
+// TV 첫 화면에 쓸 표지는 선반을 그리기 전부터 받는다. 검색·정렬·테이프를 지정한 주소는
+// 선반이 결과를 고를 때까지 기다리고, 바로 재생하는 주소에서는 표지를 미리 받지 않는다.
+function previewPage(work) {
+  const cover = work.cover.replace(/\.(jpe?g|png)$/i, '.webp');
+  return videoTpl.replace('</title>', () => `</title>
+    <script data-preview="${escape(cover)}">
+      if (!location.search) {
+        const preview = new Image();
+        preview.fetchPriority = 'high';
+        preview.src = document.currentScript.dataset.preview;
+      }
+    </script>`);
+}
+// 첫 칸은 음악, 각 칸에서는 진열순이다(src/room/shelf.ts).
+const ordered = [...works].sort((a, b) => a.featuredOrder - b.featuredOrder);
+const firstTape = ordered.find(w => w.category === 'music') ?? ordered[0];
+await put('/video', page(previewPage(firstTape), { url: abs('/video') }));
 for (const work of works) {
   for (const [suffix, label] of [
     ['', ''],
@@ -144,7 +160,7 @@ for (const work of works) {
     const path = '/video/works/' + work.slug + suffix;
     await put(
       path,
-      page(videoTpl, { title: work.title + label + ' · 오늘의 장면과 오늘의 무대', desc: work.description, img: work.cover, url: abs(path) }),
+      page(suffix ? videoTpl : previewPage(work), { title: work.title + label + ' · 오늘의 장면과 오늘의 무대', desc: work.description, img: work.cover, url: abs(path) }),
     );
   }
 }
