@@ -81,7 +81,7 @@ function meta(r: Route) {
 // ── 선반 ────────────────────────────────────────────────────
 const shelf = new Shelf($('shelf'), {
   announce,
-  onHover: (w) => choose(w, { quiet: true }),
+  onHover: (w) => choose(w, { quiet: true, reveal: false }),
   onFocus: (w) => choose(w, { quiet: true, url: true }),
 });
 const ask = $<HTMLInputElement>('ask');
@@ -104,10 +104,10 @@ function drawShelf() {
   syncSort();
   shelf.render();
 }
-function choose(w: Work, opts: { focus?: boolean; url?: boolean; quiet?: boolean } = {}) {
+function choose(w: Work, opts: { focus?: boolean; url?: boolean; quiet?: boolean; reveal?: boolean } = {}) {
   if (selected !== w && !opts.quiet) sfx.slide();
   selected = w;
-  if (shelf.current !== w || opts.focus) shelf.select(w, !!opts.focus);
+  if (shelf.current !== w || opts.focus) shelf.select(w, !!opts.focus, opts.reveal);
   if (tv.state === 'preview') tv.showPreview(w, false, shelf.watchedAt(w));
   $('preview-open').setAttribute('aria-label', `${w.title} 꺼내 보기`);
   $('preview-play').setAttribute('aria-label', `${w.title} 바로 재생`);

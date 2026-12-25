@@ -915,12 +915,30 @@ html[data-input='touch'] .room.maxed[data-ui='hide'] .deck { pointer-events: non
   .rail-tag small { font-size: 11px; }
   .faces { padding-inline: 0; }
   .rows { grid-template-columns: minmax(0, 1fr) 144px; }
-  .row-nav { width: 28px; height: 46px; }
+  /* 테이프를 가리지 않도록 분류 이름과 넘기는 단추를 조명 바로 아래에 둔다. */
+  .row { grid-template-rows:44px auto; }
+  .row-body { grid-area:1/1/3/2; min-width:0; }
+  .row .rail {
+    grid-area:1/1; height:44px; justify-content:center; background:none; box-shadow:none;
+    padding:0; pointer-events:none;
+  }
+  .row .rail-tag { pointer-events:auto; }
+  .row .spines { padding:56px 6px 8px; }
+  .row .row-nav {
+    display:grid; top:0; width:38px; height:44px; margin:0; color:#ffdfa3;
+    background:none; border:0; box-shadow:none; font-size:18px;
+  }
+  .row .row-nav[hidden], .row.focused .row-nav { display:none; }
+  .row[data-category=scene] .spines .slot { flex-basis:clamp(30px,calc((100% - 6px) / 4),36px); }
+}
+@container (min-width: 336px) and (max-width: 355px) {
+  .row:not(.focused) .rail-tag small { display:none; }
+  .row .row-nav { width:34px; }
 }
 @container (max-width: 335px) {
   .rack-tools { flex-wrap: wrap; gap: 0; margin-bottom: 6px; }
   .ask { flex-basis: 100%; }
-  .rows:not(:has(.collapsed, .empty)) { grid-template-columns: minmax(0, 1fr) 138px; }
+  .rows:not(:has(.collapsed, .empty)) { grid-template-columns:minmax(0,1fr); }
   .spines .slot { flex-basis: 30px; }
   .sp-label { left: 3px; right: 3px; }
 }

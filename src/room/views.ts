@@ -1,4 +1,4 @@
-import { BASE, categories, categoryName, clock, escape as e, runtimeText, sorts, works, type Category, type Sort, type Work } from '../catalog';
+import { BASE, categories, categoryName, clock, coverSource, escape as e, runtimeText, sorts, works, type Category, type Sort, type Work } from '../catalog';
 import { stamps, stampText, watchedText } from './rental';
 
 const paths: Record<string, string> = {
@@ -25,7 +25,6 @@ export const icon = (name: keyof typeof paths | string) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">${paths[name]}</svg>`;
 
 const vars = (w: Work) => `--ink:${e(w.ink)};--paper:${e(w.paper)}`;
-export const coverSource = (w: Work) => w.cover.replace(/\.jpg$/, '.webp');
 const art = (w: Work, alt = '', eager = false) =>
   `<picture><source type="image/webp" srcset="${e(coverSource(w))}"><img src="${e(w.cover)}" alt="${e(alt)}" decoding="async"${eager ? ' fetchpriority="high"' : ''} draggable="false"></picture>`;
 

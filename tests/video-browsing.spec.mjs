@@ -1,4 +1,30 @@
 import { test, expect } from '@playwright/test';
+
+test('좁은 선반에서 분류와 좌우 넘김이 테이프를 덮지 않고 따로 눌린다', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '터치 선반 검사');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/video');
+  const music = page.locator('#row-music');
+  const spines = music.locator('.spines');
+  for (const width of [320, 375, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    await music.scrollIntoViewIfNeeded();
+    await expect(music.locator('.next')).toBeVisible();
+    const tag = await music.locator('.filter').boundingBox();
+    const next = await music.locator('.next').boundingBox();
+    const tape = await spines.locator('.spine').first().boundingBox();
+    expect(next.y + next.height).toBeLessThanOrEqual(tape.y);
+    expect(tag.x + tag.width).toBeLessThanOrEqual(next.x);
+    await music.locator('.next').tap();
+    await expect.poll(() => spines.evaluate(el => el.scrollLeft)).toBeGreaterThan(20);
+    await music.locator('.prev').tap();
+    await expect.poll(() => spines.evaluate(el => el.scrollLeft)).toBeLessThan(2);
+    await expect(page).toHaveURL('/video');
+  }
+  await page.locator('#filter-scene').tap();
+  await expect(page.locator('#row-scene')).toHaveClass(/focused/);
+  await expect(music).toBeHidden();
+});
 import records from '../src/data/works.json' with { type: 'json' };
 
 const titles = [...records].sort((a, b) => a.featuredOrder - b.featuredOrder);
@@ -126,5 +152,53 @@ test('모바일 터치 크기와 가로 재생 OSD 겹침 방지', async ({ page
   const deckBox = await page.locator('#deck').boundingBox();
   if (osdBox && osdBox.height > 0 && deckBox) {
     expect(osdBox.y + osdBox.height).toBeLessThanOrEqual(deckBox.y + 32);
+  }
+});
+
+test('선반 끝에 일부만 보이는 테이프를 가리켜도 같은 작품을 누를 수 있고, 세로 휠도 막히지 않는다', async ({ page, isMobile }) => {
+  test.skip(isMobile, '마우스와 트랙패드 검사');
+  await page.setViewportSize({ width: 1100, height: 670 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/video');
+  await page.evaluate(() => document.fonts.ready);
+  const row = page.locator('#row-music .spines');
+  await row.scrollIntoViewIfNeeded();
+  const point = await row.evaluate(list => {
+    const right = list.getBoundingClientRect().right;
+    for (const tape of list.querySelectorAll('button')) {
+      const rect = tape.getBoundingClientRect();
+      if (rect.left < right && rect.right > right) {
+        return { slug: tape.dataset.tape, x: (rect.left + right) / 2, y: rect.y + 34 };
+      }
+    }
+  });
+  expect(point).toBeTruthy();
+  await page.mouse.move(point.x, point.y);
+  await expect(page.locator('#tape-' + point.slug)).toHaveClass(/current/);
+  expect(await row.evaluate(el => el.scrollLeft)).toBe(0);
+  // 작은 휠 입력이 선반의 스냅 위치에 붙어 사라져서는 안 된다.
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 4);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  await page.mouse.click(point.x, point.y);
+  await expect(page).toHaveURL('/video/works/' + point.slug);
+});
+
+test('빈 결과에서 제안하는 검색어는 고른 분류에 있는 작품을 찾는다', async ({ page }) => {
+  for (const [category, missing] of [['scene', '재즈'], ['music', '시 낭송']]) {
+    await page.goto('/video?category=' + category);
+    const ask = page.locator('#ask');
+    await ask.fill('없는테이프');
+    await expect(page.locator('#rack-empty')).toBeVisible();
+    await expect(page.locator('[data-suggest="' + missing + '"]')).toBeHidden();
+    const choices = await page.locator('.suggest-chip:visible').allTextContents();
+    expect(choices.length).toBeGreaterThan(1);
+    for (const term of choices) {
+      await ask.fill('없는테이프');
+      await page.locator('[data-suggest="' + term + '"]').click();
+      await expect(page.locator('#rack-empty')).toBeHidden();
+      await expect(page.locator('#filter-' + category)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.faceout').first()).toBeVisible();
+    }
   }
 });

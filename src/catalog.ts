@@ -24,6 +24,7 @@ export const runtimeText = (sec: number) => {
     s = Math.round(sec % 60);
   return s ? `${m}분 ${s}초` : `${m}분`;
 };
+export const coverSource = (w: Work) => w.cover.replace(/\.jpg$/, '.webp');
 export const clock = (sec: number, hours = true) => {
   const t = Math.max(0, Math.floor(sec)),
     h = Math.floor(t / 3600),

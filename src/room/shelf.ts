@@ -4,6 +4,7 @@
 import {
   categories,
   categoryName,
+  coverSource,
   matches,
   ordered,
   works,
@@ -11,9 +12,8 @@ import {
   type ShelfQuery,
   type Work,
 } from '../catalog';
-import { horizontalWheel } from '../player/touch';
 import { watchedMap } from './rental';
-import { coverSource, faceOut, row, spineOut, tapeLabel } from './views';
+import { faceOut, row, spineOut, tapeLabel } from './views';
 
 const CORNER = 3; // 신작 코너에 세우는 수
 type Cat = Exclude<Category, 'all'>;
@@ -199,7 +199,6 @@ export class Shelf {
       const mine = list.filter((w) => w.category === c);
       ul.innerHTML = mine.map((w) => spineOut(w, query.sort)).join('');
       ul.addEventListener('scroll', () => this.scheduleNavs(), { passive: true });
-      horizontalWheel(ul, () => !!ul.closest('.row.focused'));
       this.ro.observe(ul);
     }
     // 옆면을 다시 꽂으면 같은 표지 조합이라도 반납 기록을 함께 새로 읽는다.
@@ -212,10 +211,11 @@ export class Shelf {
     const { query } = this;
     this.covers = ordered(works.filter((w) => matches(w, query)), query.sort);
     const total = this.covers.length;
+    const visible = new Set(this.covers);
     this.showPage(0);
     for (const slot of this.rows.querySelectorAll<HTMLElement>('.slot[data-slug]')) {
       const w = bySlug.get(slot.dataset.slug!)!;
-      const ok = matches(w, query);
+      const ok = visible.has(w);
       slot.classList.toggle('off', !ok);
       slot.toggleAttribute('inert', !ok);
     }
@@ -240,7 +240,15 @@ export class Shelf {
     ].filter(Boolean);
     state.hidden = !parts.length;
     document.getElementById('rack-state-text')!.textContent = parts.join(' · ');
-    document.getElementById('rack-empty')!.hidden = total > 0;
+    const empty = document.getElementById('rack-empty')!;
+    empty.hidden = total > 0;
+    if (!total) {
+      // 선택한 칸 안에서 실제로 테이프가 나오는 말만 권한다.
+      for (const chip of empty.querySelectorAll<HTMLButtonElement>('[data-suggest]')) {
+        const suggested = { ...query, q: chip.dataset.suggest! };
+        chip.hidden = !works.some(w => matches(w, suggested));
+      }
+    }
     for (const id of ['preview-prev', 'preview-next', 'preview-play', 'preview-open']) {
       (document.getElementById(id) as HTMLButtonElement).disabled = total < (id === 'preview-prev' || id === 'preview-next' ? 2 : 1);
     }
@@ -258,7 +266,7 @@ export class Shelf {
   }
 
   /** 고른 테이프: 옆면이 빠져나오고, 칸 안에서 Tab 하나로 들어올 자리가 된다 */
-  select(w: Work, focus: boolean) {
+  select(w: Work, focus: boolean, reveal = true) {
     this.current = w;
     let target: HTMLElement | null = null;
     for (const b of this.root.querySelectorAll<HTMLElement>('.tape[data-tape]')) {
@@ -274,7 +282,8 @@ export class Shelf {
     if (focus && usable) {
       usable.focus({ preventScroll: true });
       usable.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: this.motion() });
-    } else if (!this.rows.hidden && target && !target.closest('.off,.collapsed')) {
+    } else if (reveal && !this.rows.hidden && target && !target.closest('.off,.collapsed')) {
+      // 호버는 TV 미리보기만 바꾼다. 그때 줄을 옮기면 누르려던 테이프가 포인터 아래에서 사라진다.
       this.revealSpine(w);
     }
   }
