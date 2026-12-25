@@ -227,6 +227,17 @@ test('작은 휴대폰에서 화면 키보드 위에 검색 결과와 닫기를 
   await expect(page.locator('.still-list')).toHaveText('다른 작품');
 });
 
+// Playwright의 Firefox에서 page.reload()는 같은 URL로 새 기록을 만들기도 한다.
+// 브라우저의 새로고침을 호출하고, 기존 기록이 그대로인지 먼저 확인한다.
+async function reloadCurrentEntry(page) {
+  await page.waitForLoadState('load');
+  const length = await page.evaluate(() => history.length);
+  const loaded = page.waitForEvent('load');
+  await page.evaluate(() => location.reload());
+  await loaded;
+  expect(await page.evaluate(() => history.length)).toBe(length);
+}
+
 test('소개에서 새로고침한 뒤에도 뒤로·앞으로 가기로 검색 결과와 소개를 오간다', async ({ page, isMobile }) => {
   await open(page, isMobile ? '/?view=2d' : '/');
   await page.locator('.st-find').click();
@@ -239,7 +250,7 @@ test('소개에서 새로고침한 뒤에도 뒤로·앞으로 가기로 검색 
   await intro.click();
   const heading = dialog.locator('#st-note-title');
   await expect(heading).toHaveText('비가 그친 복도');
-  await page.reload();
+  await reloadCurrentEntry(page);
   await expect(heading).toBeVisible({ timeout: 30_000 });
   await page.goBack();
   await expect(intro).toBeFocused();
@@ -259,7 +270,7 @@ test('포스터에서 바로 연 소개는 새로고침 후에도 한 번에 포
   const dialog = page.locator('.st-program');
   const heading = dialog.locator('#st-note-title');
   await expect(heading).toHaveText('비가 그친 복도');
-  await page.reload();
+  await reloadCurrentEntry(page);
   await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
   await expect(heading).toBeVisible();
   await page.goBack();
