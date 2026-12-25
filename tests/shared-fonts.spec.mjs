@@ -34,3 +34,18 @@ test('부분 글꼴을 못 받으면 같은 계열의 한글 글꼴 조각으로
   expect(chunks.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('자막과 리모컨의 글자도 공용 글꼴 범위에 들어간다', async ({ page }) => {
+  await page.goto('/video');
+  await expect(page.locator('.pv.in')).toBeVisible();
+  const missing = await page.evaluate(async () => {
+    const result = [];
+    for (const [font, letters] of [['700 16px "Gowun Batang"', '낡곁잦'], ['16px "Gowun Dodum"', '빠양국']]) {
+      for (const letter of letters) {
+        if (!(await document.fonts.load(font, letter)).length) result.push(letter);
+      }
+    }
+    return result;
+  });
+  expect(missing).toEqual([]);
+});

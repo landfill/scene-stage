@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import ts from 'typescript';
 
 const DIRS = ['src/street', 'src/player', 'src/room'];
-const FILES = ['src/data/works.json', 'src/catalog.ts', 'src/games/holdem/meta.ts', 'index.html', 'video/index.html', 'src/main.ts', 'src/style.css'];
+// 카탈로그 밖에서 공용 고운바탕·고운돋움을 쓰는 자막과 리모컨도 빌드 검사에 포함한다.
+const WORK_COPY = [
+  'src/data/works.json', 'src/works/love-affair/index.ts',
+  'src/works/piano-recital/index.ts', 'src/works/ai-popup-book/index.ts',
+];
+const FILES = [...WORK_COPY, 'src/catalog.ts', 'src/games/holdem/meta.ts', 'index.html', 'video/index.html', 'src/main.ts', 'src/style.css'];
 
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((f) => {
@@ -47,5 +52,5 @@ function charsOf(files) {
 
 /** 거리와 비디오 가게가 함께 쓰는 글자 */
 export const streetChars = () => charsOf([...DIRS.flatMap(walk), ...FILES]);
-/** 작품 데이터의 글자(작품을 더하면 바뀐다. 빠지면 빌드를 멈춘다) */
-export const workChars = () => charsOf(['src/data/works.json']);
+/** 작품 데이터와 공용 글꼴로 표시하는 작품 문구. 빠지면 빌드를 멈춘다. */
+export const workChars = () => charsOf(WORK_COPY);
