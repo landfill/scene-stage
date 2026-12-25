@@ -263,10 +263,11 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .curtain.quick { transition: opacity 0.2s ease; }
 /* 불 켜는 막(loading.ts): 밤의 마을 실루엣에 창·가로등·줄전구가 차례로 켜진다. --p는 진행(0..1) */
 .loading {
-  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; overflow: hidden; --p: 0;
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; overflow: hidden;
   background: linear-gradient(180deg, #03050d 0%, #070b1c 38%, #0d1230 68%, #1d1a2a 86%, #2a1e1c 100%);
-  font-family: var(--display); color: var(--paper); transition: opacity 0.9s ease 0.25s;
+  font-family: var(--display); color: var(--paper); transition-property: opacity;
 }
+.ld-copy, .ld-glow { --p: 0; }
 .loading.done { opacity: 0; pointer-events: none; }
 .ld-sky { position: absolute; inset: 0; pointer-events: none; }
 .ld-sky i {
@@ -295,7 +296,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 @keyframes ld-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 /* 실: 진행만큼 감긴다(끝에 작은 불씨) */
 .ld-thread { position: relative; display: block; width: 168px; height: 1px; margin-top: 4px; background: rgba(255, 207, 143, 0.16); }
-.ld-thread b { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255, 207, 143, 0.3), var(--lamp)); transform: scaleX(0); transform-origin: 0 50%; }
+.ld-thread b { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255, 207, 143, 0.3), var(--lamp)); transform: scaleX(var(--p)); transform-origin: 0 50%; }
 .ld-thread::after {
   content: ''; position: absolute; top: -2px; left: calc(var(--p) * 100% - 2.5px); width: 5px; height: 5px; border-radius: 50%;
   background: #fff2d6; box-shadow: 0 0 10px 3px rgba(255, 180, 102, 0.7);

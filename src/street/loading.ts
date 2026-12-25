@@ -285,19 +285,20 @@ function mount(): Loading {
   ${town()}`;
   document.body.append(el);
   const lights = [...el.querySelectorAll<SVGGElement>('.ld-lt')].map((g) => ({ g, at: Number(g.dataset.at) })).sort((a, b) => a.at - b.at);
-  const thread = el.querySelector<HTMLElement>('.ld-thread b')!;
+  const glow = el.querySelector<HTMLElement>('.ld-glow')!;
+  const copy = el.querySelector<HTMLElement>('.ld-copy')!;
   const text = el.querySelector<HTMLElement>('.ld-text')!;
   const actions = document.createElement('div');
   actions.className = 'ld-actions';
   actions.addEventListener('click', refreshFailedPreloads, true);
   const offer = () => {
     if (actions.isConnected) return;
-    el.querySelector('.ld-copy')!.append(actions);
+    copy.append(actions);
   };
   let slow = 0;
   const t0 = performance.now();
   const intro = program.opening && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lightUp = 1500;
+  const lightUp = 1050, fade = 450;
   // 거리가 바로 준비되어도 불은 차례로 켠다. 화면이나 키를 누르면 남은 연출만 건너뛴다.
   const input = new AbortController();
   if (intro) {
@@ -316,10 +317,15 @@ function mount(): Loading {
     building = false,
     last = t0,
     raf = 0;
+  let progress = '';
   const show = (p: number) => {
     while (next < lights.length && lights[next].at <= p) lights[next++].g.classList.add('on');
-    el.style.setProperty('--p', p.toFixed(3));
-    thread.style.transform = `scaleX(${p.toFixed(3)})`;
+    const value = p.toFixed(3);
+    if (value === progress) return;
+    progress = value;
+    // 마을 SVG의 모든 창과 전구에 매 프레임 진행률을 상속시키지 않는다.
+    copy.style.setProperty('--p', value);
+    glow.style.setProperty('--p', value);
   };
   // 진행이 한꺼번에 뛰어도(거리를 짓는 동안은 프레임이 드문드문 온다) 불은 차례로 켜진다
   const tick = (now: number) => {
@@ -359,8 +365,9 @@ function mount(): Loading {
       cancelAnimationFrame(raf);
       if (animate) {
         show(1);
+        el.style.transitionDuration = fade + 'ms';
         el.classList.add('done');
-        await pause(900);
+        await pause(fade);
       }
       input.abort();
       el.remove();
