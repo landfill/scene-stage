@@ -5,6 +5,7 @@
 import { clock, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
 import { bindControls, speakTime } from '../player/controls';
+import { watchAudioClock } from '../player/audio-clock';
 import { refreshFailedPreloads } from '../player/preload-retry';
 import { keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
@@ -25,6 +26,7 @@ export interface DeckHooks {
 export class Deck {
   work: Work | null = null;
   private inst: WorkInstance | null = null;
+  private stopClockWatch?: () => void;
   private raf = 0;
   private muted = false;
   private state: 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | 'rewinding' | 'ended' | 'error' = 'empty';
@@ -227,7 +229,7 @@ export class Deck {
       this.wantPlay = true;
       return;
     }
-    wake();
+    const { ctx } = wake();
     inst.unlock?.();
     this.el.screenPlay.hidden = true;
     delete this.tv.screen.dataset.stamp;
@@ -241,6 +243,17 @@ export class Deck {
     }
     if (this.inst !== inst) return;
     this.setState('playing');
+    this.stopClockWatch = watchAudioClock(ctx, inst, () => {
+      this.pause();
+      this.showUi();
+      this.tv.osd('tl', '오디오 출력 확인');
+      const button = this.el.screenPlay;
+      button.textContent = '▶ 다시 재생';
+      button.classList.add('retry');
+      button.hidden = false;
+      button.focus({ preventScroll: true });
+      this.hooks.announce('재생이 멈췄습니다. 소리 출력 장치를 확인하고 다시 재생해 주세요.');
+    });
     this.tv.osd('tl', '▶ PLAY', 2200);
     this.hooks.announce(`${this.work?.title} 재생`);
   }
@@ -362,6 +375,8 @@ export class Deck {
   }
 
   private setState(s: Deck['state']) {
+    this.stopClockWatch?.();
+    this.stopClockWatch = undefined;
     if (this.state === 'playing' && s !== 'playing') this.el.light.style.removeProperty('--level');
     this.state = s;
     const loaded = s !== 'empty';

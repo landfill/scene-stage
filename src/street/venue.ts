@@ -15,6 +15,7 @@ import { refreshFailedPreloads } from '../player/preload-retry';
 import { horizontalWheel, keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
+import { watchAudioClock } from '../player/audio-clock';
 import { stamp } from '../room/rental';
 import { clearResume, resumable, saveResume, sceneStart } from '../player/resume';
 import { recitalScenes } from './recital-scenes';
@@ -78,6 +79,7 @@ const ICON = {
 export class VenueRoom {
   private scenes = new ScenePicker('venue-scenes', t => this.jumpToScene(t));
   private inst: WorkInstance | null = null;
+  private stopClockWatch?: () => void;
   private work: Work | null = null;
   private venue: Venue | null = null;
   private nextWork: Work | null = null;
@@ -476,6 +478,8 @@ export class VenueRoom {
   }
 
   close() {
+    this.stopClockWatch?.();
+    this.stopClockWatch = undefined;
     this.playback?.stop();
     this.playback = undefined;
     this.scenes.setWork(null);
@@ -766,28 +770,38 @@ export class VenueRoom {
     this.showBar();
   }
 
+  private offerPlay(text: string) {
+    this.setPhase('paused');
+    this.showBar();
+    const start = this.el.querySelector<HTMLButtonElement>('.v-start')!;
+    start.textContent = text;
+    start.hidden = false;
+    start.focus({ preventScroll: true });
+  }
   private async play() {
     const inst = this.inst;
     const token = this.token;
     if (!inst) return;
-    wake();
+    const { ctx } = wake();
     inst.unlock?.();
     try {
       await inst.play();
     } catch {
       if (token !== this.token) return;
       // 소리를 막는 브라우저: 한 번 더 눌러 시작한다
-      const s = this.el.querySelector<HTMLButtonElement>('.v-start');
-      if (s) {
-        s.hidden = false;
-        s.focus({ preventScroll: true });
-      }
-      this.setPhase('paused');
+      this.offerPlay('▶ 시작');
       return;
     }
     if (token !== this.token) return;
     this.el.querySelector<HTMLButtonElement>('.v-start')!.hidden = true;
     this.setPhase('playing');
+    this.stopClockWatch?.();
+    this.stopClockWatch = watchAudioClock(ctx, inst, () => {
+      inst.pause();
+      this.persist();
+      this.offerPlay('▶ 오디오 확인 후 다시 재생');
+      this.say('재생이 멈췄습니다. 소리 출력 장치를 확인하고 다시 재생해 주세요.');
+    });
     this.savedAt = performance.now();
     if (this.greet && this.from > 0) {
       // 이어서 트는 것을 알리고, 처음부터 볼 수 있는 버튼이 눈에 띄게 조작 줄을 조금 더 오래 둔다
@@ -1119,6 +1133,10 @@ export class VenueRoom {
   }
 
   private setPhase(p: Phase) {
+    if (p !== 'playing') {
+      this.stopClockWatch?.();
+      this.stopClockWatch = undefined;
+    }
     this.phase = p;
     this.el.dataset.phase = p;
     this.hooks.onPhase?.(p);
