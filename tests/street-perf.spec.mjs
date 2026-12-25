@@ -335,3 +335,34 @@ for (const hidden of [false, true]) {
     } else expect(decode).toBeGreaterThan(0);
   });
 }
+
+test('늦게 온 표지도 고개를 돌리기 전에 GPU에 올라간다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const uploads = window.coverUploads = [];
+    for (const name of ['texImage2D', 'texSubImage2D']) {
+      const proto = WebGL2RenderingContext.prototype;
+      const upload = proto[name];
+      proto[name] = function (...args) {
+        const img = args.at(-1);
+        const result = upload.apply(this, args);
+        if (img instanceof HTMLImageElement && img.src.includes('/covers/')) uploads.push(new URL(img.src).pathname);
+        return result;
+      };
+    }
+  });
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/covers/*', async route => { await waiting; await route.continue(); });
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+    expect(await page.evaluate(() => window.coverUploads)).toEqual([]);
+  } finally {
+    release();
+  }
+  // 들머리에서 보이지 않는 재즈바와 갤러리의 원본 포스터도 첫 회전에서 한꺼번에 올리지 않는다.
+  const covers = ['/covers/whitney.webp', '/covers/small-hours.webp', '/covers/parting-stone.webp'];
+  await expect.poll(() => page.evaluate(() => window.coverUploads), { timeout: 15_000 })
+    .toEqual(expect.arrayContaining(covers));
+});

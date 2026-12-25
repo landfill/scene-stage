@@ -66,8 +66,8 @@ const yieldToBrowser = () => new Promise<void>(resolve => {
 // 우선순위가 높은 후속 작업을 계속 예약하면 재질 Worker의 응답이 뒤로 밀린다.
 function buildCheckpoint(budget = 20) {
   let start = performance.now();
-  return async () => {
-    if (performance.now() - start < budget) return;
+  return async (force = false) => {
+    if (!force && performance.now() - start < budget) return;
     await yieldToBrowser();
     start = performance.now();
   };
@@ -159,6 +159,8 @@ export class StreetWorld {
   private rooms = new Map<string, Room>();
   private exitTex: THREE.Texture | null = null;
   private coverOf = new Map<string, THREE.Texture>();
+  private preparedTextures = new WeakSet<THREE.Texture>();
+  private lateCovers: THREE.Texture[] = [];
   /** 작품 표지(거리용 WebP): 텍스처는 곧바로, 그림은 받는 대로. ready는 모두 받았거나 실패했을 때 */
   private covers: { loaded: Map<string, Promise<HTMLImageElement | null>>; ready: Promise<void> } = {
     loaded: new Map(),
@@ -172,6 +174,22 @@ export class StreetWorld {
   private coverImage(slug: string) {
     const img = this.coverOf.get(slug)?.image as HTMLImageElement | undefined;
     return img && img.complete && img.naturalWidth ? img : null;
+  }
+  /** 첫 업로드를 놓친 표지·입간판만 한 장씩 준비한다. 돌아보는 순간 여러 장을 동시에 올리지 않게 한다. */
+  private updateCover(t: THREE.Texture) {
+    t.needsUpdate = true;
+    if (!this.preparedTextures.has(t)) return;
+    this.lateCovers.push(t);
+    if (this.lateCovers.length === 1) this.queueCover();
+  }
+  private queueCover() {
+    const upload = () => {
+      const texture = this.lateCovers.shift()!;
+      if (!this.contextLost) this.renderer.initTexture(texture);
+      if (this.lateCovers.length) this.queueCover();
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(upload, { timeout: 500 });
+    else setTimeout(upload, 32);
   }
   /** 표지 텍스처를 곧바로 만들고 그림은 나란히 받는다. 그림이 오기 전 포스터는 어둡게 보인다 */
   private loadCovers(specs: WorkSpec[], first: string | null) {
@@ -189,7 +207,7 @@ export class StreetWorld {
         await decodeImage(img);
         if (!img.naturalWidth) return null;
         t.image = img;
-        t.needsUpdate = true;
+        this.updateCover(t);
         this.needsRender = true;
         if (this.room) this.room.needsRender = true; // 감상실에 걸린 표지도 늦게 도착할 수 있다
         return img;
@@ -524,7 +542,7 @@ export class StreetWorld {
           const next = draw(img);
           t.image = next.image;
           Object.assign(t.userData, next.userData); // 밝기(glow)는 새 그림에서 다시 잰다.
-          t.needsUpdate = true;
+          this.updateCover(t);
           next.dispose();
         });
       return t;
@@ -532,6 +550,7 @@ export class StreetWorld {
     // 표지를 그려 넣는 판은 표지가 와 있으면 한 번만 그린다. 재질이 아직 그려지는 중이면 그동안은 기다려도 늦어지지 않는다
     await Promise.race([this.covers.ready, baking]);
     const list: PosterIn[] = [];
+    let hallPosters = 0;
     for (const s of specs) {
       const slot = slotBySlug.get(s.work.slug);
       if (!slot) continue; // 칠판에만 적는 곡은 벽 명판을 그리지 않는다
@@ -540,8 +559,10 @@ export class StreetWorld {
       // 88번가 피아노홀 벽 포스터는 같은 무대의 표지들이 서로 구별되게 곡마다 다른 포스터로 새로 그린다(#109)
       const cover = s.venue === 'hall' ? withCover(s.work.slug, (img) => hallPoster(img, s.work)) : this.coverOf.get(s.work.slug)!;
       list.push({ slug: s.work.slug, venue: s.venue, slot, cover, label: lab.texture, link: lab.link });
-      // 캔버스에 쌓인 작업은 브라우저가 다음 작업으로 넘어갈 때 실제로 그린다.
-      await checkpoint();
+      // 캔버스의 실제 그리기 비용은 타이머에 잡히지 않는다. 사진이 들어간 판은 세 장씩 넘긴다.
+      if (s.venue === 'hall') hallPosters++;
+      await checkpoint(hallPosters === 3);
+      if (hallPosters === 3) hallPosters = 0;
     }
     const transoms = new Map<VenueId, THREE.Texture>();
     for (const v of VENUES) {
@@ -564,7 +585,7 @@ export class StreetWorld {
       ...stands('bar', 'bar-stand'),
       ...latest('cinema').map((s, i) => ({ key: `bill:${i}`, slug: s.work.slug, venue: 'cinema' as VenueId, map: this.coverOf.get(s.work.slug)! })),
     ];
-    await checkpoint();
+    await checkpoint(true);
 
     // 짓기
     const batch = new Batch(mats);
@@ -633,6 +654,7 @@ export class StreetWorld {
     await checkpoint();
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
+    await checkpoint();
     const clocks = buildClocks(batch, this.scene, mats);
     this.gacha = buildGacha(batch, this.scene, mats);
     // 가로등의 그림자 지도는 한 번만 만들고 해의 그림자만 시각에 맞춰 갱신한다.
@@ -782,7 +804,7 @@ export class StreetWorld {
     perf.start('uploads');
     const textures = new Set<THREE.Texture>();
     const take = (v: unknown) => {
-      if (v instanceof THREE.Texture && v.image && !(v as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) textures.add(v);
+      if (v instanceof THREE.Texture && !(v as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) textures.add(v);
     };
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
@@ -793,12 +815,15 @@ export class StreetWorld {
       }
     });
     for (const t of textures) {
-      r.initTexture(t);
+      this.preparedTextures.add(t);
+      if (t.image) r.initTexture(t);
       await checkpoint();
     }
     perf.end('uploads');
     await compiled;
     this.programsBeforeFrame = r.info.programs?.length ?? 0;
+    // 마지막 업로드와 첫 렌더 사이에 입력과 로딩 화면 갱신을 허용한다.
+    await yieldToBrowser();
   }
 
   /** 계측 전용(?perf=1): 첫 프레임 직후 GPU 명령 완료를 기다린다 */
