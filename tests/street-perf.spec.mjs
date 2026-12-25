@@ -65,6 +65,45 @@ test('멈춘 거리의 안내판을 다시 배치하지 않고 회전·화면 �
   await page.keyboard.up('ArrowRight');
 });
 
+test('움직임을 줄이면 정지한 거리는 쉬고 시계·초점·조작·모션 변경에 다시 그린다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const time = new Date(2026, 1, 1, 12);
+  await page.clock.setFixedTime(time);
+  await page.addInitScript(() => {
+    window.streetClears = 0;
+    const gl = WebGL2RenderingContext.prototype;
+    const clear = gl.clear;
+    gl.clear = function (mask) {
+      if (this.canvas.id === 'view') window.streetClears++;
+      return clear.call(this, mask);
+    };
+  });
+  await page.goto('/?q=low');
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  const clears = () => page.evaluate(() => window.streetClears);
+  const idle = () => page.evaluate(async () => {
+    const before = window.streetClears;
+    for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
+    return window.streetClears - before;
+  });
+  await expect.poll(clears).toBeGreaterThan(0);
+  await expect.poll(idle).toBe(0);
+  const before = await clears();
+  await page.clock.setFixedTime(new Date(time.getTime() + 1000));
+  await expect.poll(clears).toBeGreaterThan(before);
+  const tick = await clears();
+  await page.locator('#sign .head').first().focus();
+  await expect.poll(clears).toBeGreaterThan(tick);
+  await expect.poll(idle).toBe(0);
+  const focused = await clears();
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(clears).toBeGreaterThan(focused);
+  await page.keyboard.up('ArrowRight');
+  await expect.poll(idle).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(idle).toBeGreaterThan(0);
+});
+
 test('일반 방문(?perf 없음)에서는 계측 표와 콘솔 출력이 없고 동기 GPU 대기를 건너뛴다', async ({ page }) => {
   const logs = [];
   const errors = [];

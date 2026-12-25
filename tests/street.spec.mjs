@@ -859,6 +859,8 @@ test('키보드만으로 거리 → 건물 앞 → 작품 고르기 → 입장 �
 test('작품 표지를 기다리지 않고 거리가 열리고, 늦게 온 표지가 포스터에 들어간다(#99)', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 시계에 따른 다시 그리기 없이도, 표지가 도착하는 순간 포스터를 갱신해야 한다.
+  await page.clock.setFixedTime(new Date(2026, 1, 1, 12));
   // 거리는 원본 JPG가 아니라 WebP 표지를 받는다. 표지 응답을 붙잡아 둔다
   let release;
   const hold = new Promise((ok) => (release = ok));

@@ -122,6 +122,8 @@ export class StreetWorld {
   private cursorWant = 0;
   private points: THREE.ShaderMaterial[] = [];
   private motion = true;
+  /** 카메라와 시계가 멈춰 있어도 다음에 거리를 다시 그려야 하는 변경. 방과 로비는 따로 관리한다. */
+  needsRender = true;
   private afterglow: ReturnType<typeof memoryLamp> = null;
   private mirror: Mirror | null = null;
   /** 거울에는 그리지 않는 것: 바닥 자신, 바닥에 붙은 빛 무늬·그림자 판, 먼 땅과 숲 */
@@ -158,6 +160,7 @@ export class StreetWorld {
       const t = loader.load(
         streetCover(s.work.cover),
         (tx) => {
+          this.needsRender = true;
           if (this.room) this.room.needsRender = true; // 감상실에 걸린 표지도 늦게 도착할 수 있다
           done(tx.image as HTMLImageElement);
         },
@@ -199,6 +202,7 @@ export class StreetWorld {
     this.peopleOn = opts.people !== false;
     this.speechVisibility = opts.speech ? new SpeechVisibility() : null;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    canvas.addEventListener('webglcontextrestored', () => { this.needsRender = true; });
     // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
     const gl = this.renderer.getContext();
     const software = softwareRenderer(gl);
@@ -760,7 +764,10 @@ export class StreetWorld {
     const lamp = ['hillLampHot', 'hillPool'].map(name => this.scene.getObjectByName(name)!);
     this.ghost = new HillGhost(this.mats.aoBlob, forced, () => {
       lamp.forEach(mesh => mesh.visible = false);
-      window.setTimeout(() => lamp.forEach(mesh => mesh.visible = true), 160);
+      window.setTimeout(() => {
+        lamp.forEach(mesh => mesh.visible = true);
+        this.needsRender = true;
+      }, 160);
     });
     this.scene.add(this.ghost.group);
   }
@@ -817,6 +824,7 @@ export class StreetWorld {
 
   /** 흔들림(나무·별·사람). photo: 기준 화면처럼 걷던 사람도 그 자세로 멈춘다 */
   setMotion(on: boolean, photo = false) {
+    this.needsRender = true;
     this.motion = on;
     this.room?.setMotion(on);
     // 걷는 도중 움직임 줄이기를 켜면 바로 자리로 간다
@@ -830,6 +838,7 @@ export class StreetWorld {
   }
 
   resize(w: number, h: number) {
+    this.needsRender = true;
     if (this.frameFence) {
       (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.frameFence);
       this.frameFence = null;
@@ -861,15 +870,19 @@ export class StreetWorld {
 
   // ── 상태 ─────────────────────────────────────────────────
   setHover(slug: string | null) {
+    this.needsRender = true;
     for (const [k, s] of this.posterGlow) s.hover = k === slug ? 1 : 0;
   }
   setSelected(slug: string | null) {
+    this.needsRender = true;
     for (const [k, s] of this.posterGlow) s.sel = k === slug ? 1 : 0;
   }
   setDoorHover(id: VenueId | null) {
+    this.needsRender = true;
     for (const [k, s] of this.doorState) s.hover = k === id ? 1 : 0;
   }
   setDoorOpen(id: VenueId | null) {
+    this.needsRender = true;
     for (const [k, s] of this.doorState) s.open = k === id ? 1 : 0;
   }
   private ensureStub() {
@@ -916,6 +929,7 @@ export class StreetWorld {
     for (const slug of next) if (!this.watched.has(slug)) changed.push(slug);
     for (const slug of this.watched) if (!next.has(slug)) changed.push(slug);
     if (!changed.length) return;
+    this.needsRender = true;
     this.watched = new Set(next);
     this.syncWatchedMarks();
     if (changed.some((slug) => this.dirs[0]?.lines.has(slug))) {
@@ -941,6 +955,7 @@ export class StreetWorld {
     this.stub = null;
   }
   setTransom(id: VenueId, title: string) {
+    this.needsRender = true;
     const d = this.district.doors.get(id)!;
     const v = VENUES.find((x) => x.id === id)!;
     const old = d.transom.material.map;
@@ -956,6 +971,7 @@ export class StreetWorld {
   }
   /** 안내판에서 가리킨 줄(UV)을 밝힌다 */
   setSignHover(uv: UV | null) {
+    this.needsRender = true;
     this.signTarget = uv;
     const p = this.district.signs[this.activeSign];
     if (!uv || !p) return;
@@ -995,6 +1011,8 @@ export class StreetWorld {
     return this.signQuads[i];
   }
   setCursor(p: { x: number; z: number } | null) {
+    if (!p && !this.cursorWant) return;
+    this.needsRender = true;
     this.cursorWant = p ? 1 : 0;
     if (p) this.cursor.position.set(p.x, 0.03, p.z);
   }
@@ -1109,6 +1127,7 @@ export class StreetWorld {
     this.afterglow = null;
   }
   leaveRoom(endedSlug?: string) {
+    this.needsRender = true;
     const lobby = this.lobby;
     this.room = this.lobby = this.seatRoom = null;
     lobby?.skip();
@@ -1173,7 +1192,8 @@ export class StreetWorld {
     if (this.motion) this.time.value = t;
     if (this.busted) this.busted.update(this.motion ? t : 0, this.camera.position);
     this.ghost?.update(this.camera, this.motion);
-    const k = Math.min(1, dt * 7);
+    // 움직임을 줄였을 때는 다음 프레임 없이도 강조·문·바닥 표시가 마지막 상태로 보인다.
+    const k = this.motion ? Math.min(1, dt * 7) : 1;
     for (const [slug, s] of this.posterGlow) {
       const want = Math.max(s.hover, s.sel * 0.8);
       s.cur += (want - s.cur) * k;
@@ -1187,7 +1207,7 @@ export class StreetWorld {
     for (const [id, s] of this.doorState) {
       // 내가 들어가거나, 걷는 사람이 드나들 때 문이 열린다
       const want = Math.max(s.open, this.crowd?.wantsDoor(id) ? 1 : 0);
-      s.cur += (want - s.cur) * Math.min(1, dt * 2.6);
+      s.cur += (want - s.cur) * (this.motion ? Math.min(1, dt * 2.6) : 1);
       s.glow += (s.hover - s.glow) * k;
       const d = this.district.doors.get(id)!;
       const v = VENUES.find((x) => x.id === id)!;
@@ -1198,7 +1218,7 @@ export class StreetWorld {
     const hl = this.district.signHighlight.material as THREE.MeshBasicMaterial;
     hl.opacity += ((this.signTarget ? 0.16 : 0) - hl.opacity) * k;
     this.cursorOn += (this.cursorWant - this.cursorOn) * k;
-    this.cursor.material.opacity = this.cursorOn * (0.55 + 0.25 * Math.sin(t * 4));
+    this.cursor.material.opacity = this.cursorOn * (this.motion ? 0.55 + 0.25 * Math.sin(t * 4) : 0.55);
     this.cursor.visible = this.cursorOn > 0.01;
   }
   private frameFence: WebGLSync | null = null;

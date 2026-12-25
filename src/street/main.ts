@@ -491,6 +491,7 @@ let raf = 0;
 let last = 0;
 function startRendering() {
   if (raf || (mode === 'venue' && !world.inRoom) || mode === 'arcade') return;
+  world.needsRender = true;
   last = performance.now();
   root.dataset.render = world.inRoom ? 'room' : 'on';
   const step = (now: number) => {
@@ -507,14 +508,12 @@ function stop() {
 }
 document.addEventListener('visibilitychange', () => (document.hidden ? stop() : ((mode !== 'venue' || world?.inRoom) && mode !== 'loading' && startRendering())));
 
-let redraw = false;
 const streetHour = $('#street-hour');
 function frame(now: number) {
-  if (mode === 'arcade' || ((program.open || !sheet.hidden) && root.dataset.ready && !redraw)) {
+  if (mode === 'arcade' || ((program.open || !sheet.hidden) && root.dataset.ready && !world.needsRender)) {
     last = now;
     return;
   }
-  redraw = false;
   const clock = world.syncClock();
   if (clock && (root.dataset.localTime !== clock.display || root.dataset.period !== clock.label)) {
     root.dataset.localTime = clock.display;
@@ -545,7 +544,8 @@ function frame(now: number) {
   // 옮겨 서다 멈춘 속도는 곧바로 이어 가는 다음 포스터 고르기에만 쓴다
   else if (glideVel.x || glideVel.z || glideVel.yaw) Object.assign(glideVel, { x: 0, z: 0, yaw: 0 });
   const cam = world.camera;
-  const bob = reduced() ? 0 : Math.sin(rig.stride * 2) * 0.028 * Math.min(1, rig.bob);
+  const calm = reduced();
+  const bob = calm ? 0 : Math.sin(rig.stride * 2) * 0.028 * Math.min(1, rig.bob);
   cam.position.set(rig.x, EYE + bob, rig.z);
   // 손잡이와 바닥이 함께 보이는 높이로 다가간다. 걷던 자리와 방향은 바꾸지 않는다.
   if (dotsClose) {
@@ -569,12 +569,16 @@ function frame(now: number) {
     cam.setViewOffset(cam.aspect, 1, 0, -shift / 2, cam.aspect, 1);
   }
   cam.updateMatrixWorld();
-  // 건물 앞으로 걸어가는 중(옆 포스터로 옮겨 서는 중도)이면 그 건물과 도착할 자리를 알린다: 걷는 사람이 도착 전에 그 앞을 비운다(#125)
-  const bound = mode === 'travel' && travel && !travel.free && at ? { id: at.id, to: travel.to } : null;
-  world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : (bound?.id ?? null), bound?.to ?? null);
-  world.render();
-  if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
-  place();
+  // 움직임을 줄여 멈춰 있는 동안에도 입력·말풍선·소리는 이어 간다.
+  // 카메라, 시계, 표지·조명 등이 바뀌면 그린다. GPU가 바쁘면 다음 프레임에서 다시 시도한다.
+  const moved = place();
+  if (!calm || moved || clock || world.needsRender) {
+    // 걸어가는 건물과 도착할 자리를 알려 걷는 사람이 도착 전에 그 앞을 비운다(#125)
+    const bound = mode === 'travel' && travel && !travel.free && at ? { id: at.id, to: travel.to } : null;
+    world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : (bound?.id ?? null), bound?.to ?? null);
+    world.needsRender = !world.render();
+    if (world.ghost && root.dataset.ghost !== world.ghost.state) root.dataset.ghost = world.ghost.state;
+  }
   if (speech && now >= speechStart) {
     const walkingStreet = mode === 'street' || (mode === 'travel' && travel?.free);
     if (walkingStreet && !gacha.busy && !at && !readingFacade()) speech.update(now / 1000, () => world.speechVisitors(innerWidth, innerHeight));
@@ -582,7 +586,7 @@ function frame(now: number) {
     world.holdSpeaker(speech.speaker);
   }
   sound.update(cam.position);
-  sound.sigh(now / 1000, world.nearBustedPlayer && !reduced());
+  sound.sigh(now / 1000, world.nearBustedPlayer && !calm);
 }
 
 // ── 감상실(3D 방) ────────────────────────────────────────────
@@ -1742,7 +1746,7 @@ function approachDots(draw: boolean) {
     standAt(GACHA_POSE);
     setMode('street');
     stopWalking();
-    redraw = true;
+    world.needsRender = true;
     machine.hidden = false;
     if (!draw) {
       machine.focus({ preventScroll: true });
@@ -1753,6 +1757,7 @@ function approachDots(draw: boolean) {
       move(frame, index) {
         dotsClose = frame.close;
         world.gacha.move(frame, index);
+        world.needsRender = true;
       },
       origin() {
         const ball = world.gacha.ball;
@@ -2043,6 +2048,7 @@ function place() {
   } else {
     put(origin, linkQ ? world.project(linkQ, W, H) : null, 3);
   }
+  return true;
 }
 let doorNear: Venue | null = null;
 /** 정면 앞쪽 13m 안에서 바라보고 있는 건물(여럿이면 문이 가장 가까운 것) */
@@ -2284,7 +2290,6 @@ function resize() {
   world.resize(innerWidth, innerHeight);
   roomStill = false;
   if (world.lobby) room.placeFrame(world.roomRect(innerWidth, innerHeight));
-  redraw = true; // 프로그램을 연 상태에서도 캔버스 크기가 바뀌면 다시 그린다
   if (mode === 'front' && at && chosen && !travel) standAt(inspect(at, chosen));
   place();
 }
