@@ -187,6 +187,18 @@ test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소
   expect(errors).toEqual([]);
 });
 
+test('들머리에서 안내판 뒤의 오락기가 작품 줄의 클릭과 키보드 초점을 가로채지 않는다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/' + options);
+  await expect(page.locator('.cabinet[data-at="gallery"]')).toBeHidden();
+  const line = page.locator('#sign .line[data-go=bar]').first();
+  await expect(line).toBeVisible();
+  expect(await line.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width * 0.43, r.top + r.height / 2)?.closest('button') === el;
+  })).toBe(true);
+});
+
 test('공유 주소와 기준 화면은 거리에서 열리고 안내판·작품·말풍선에 오락기를 싣지 않는다', async ({ page }) => {
   expect(walkable(CABINET.x, CABINET.z)).toBe(false);
   expect(walkable(CABINET_POSE.x, CABINET_POSE.z)).toBe(true);

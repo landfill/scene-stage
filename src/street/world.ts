@@ -100,7 +100,7 @@ export class StreetWorld {
   private district!: DistrictOut;
   private anchorCache?: ReturnType<StreetWorld['makeAnchors']>;
   private programsBeforeFrame = 0;
-  cabinet!: Quad[];
+  cabinet!: ReturnType<typeof buildCabinet>[];
   gacha!: ReturnType<typeof buildGacha>;
   /** 안내판 글자판(SIGNS 순서). 줄의 자리(UV)는 모든 판이 같다 */
   private dirs: Directory[] = [];

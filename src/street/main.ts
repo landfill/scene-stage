@@ -1971,9 +1971,12 @@ function place() {
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
   cabinets.forEach((button, i) => {
     const c = CABINETS[i], dx = rig.x - c.x, dz = rig.z - c.z;
+    const { screen, face } = world.cabinet[i];
+    // 안내판 뒤에 숨은 오락기가 앞의 작품 줄을 가로채지 않도록 브라운관까지의 시선을 확인한다.
     const visible = mode === 'street' && !params.has('shot') && Math.hypot(dx, dz) < 13
-      && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) > 0.45;
-    putQuad(button, visible ? world.cabinet[i] : null);
+      && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) > 0.45
+      && !sightBlocked(rig.x, rig.z, screen);
+    putQuad(button, visible ? face : null);
   });
   const dx = rig.x - GACHA.x, dz = rig.z - GACHA.z;
   const facingDots = dx * Math.sin(GACHA.yaw) + dz * Math.cos(GACHA.yaw);

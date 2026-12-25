@@ -581,6 +581,11 @@ const STAND_H = STAND.h + STAND.head + STAND.foot;
 export const OCCLUDERS: Occluder[] = [
   { kind: 'post', x: CLOCK_TOWER.x, z: CLOCK_TOWER.z, r: 0.78, y1: 9.45 },
   { kind: 'post', x: GACHA.x, z: GACHA.z, r: 0.71, y1: 2.73 },
+  ...SIGNS.map((s) => {
+    const n = signNormal(s);
+    // district.signBoard의 안내판과 사방 8cm 철제 테두리
+    return { kind: 'board' as const, x: s.x, z: s.z, nx: n.x, nz: n.z, half: SIGN.w / 2 + 0.08, y0: SIGN.bottom - 0.08, y1: SIGN.bottom + SIGN.h + 0.08 };
+  }),
   ...[...HALL_STANDS, ...BAR_STANDS].map((s) => {
     const L = Math.hypot(s.face.x, s.face.z);
     return { kind: 'board' as const, x: s.x, z: s.z, nx: s.face.x / L, nz: s.face.z / L, half: (STAND.w + 0.07) / 2, y0: STAND.bottom - 0.035, y1: STAND.bottom + STAND_H + 0.035 };

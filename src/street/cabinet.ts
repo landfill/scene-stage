@@ -48,7 +48,7 @@ export function finishCabinets(scene: THREE.Scene) {
 }
 
 /** 측판, 브라운관, 조작판과 동전 투입구를 거리 안에 직접 짓는다. */
-export function buildCabinet(batch: Batch, scene: THREE.Scene, spec: (typeof CABINETS)[number] = CABINET): Quad {
+export function buildCabinet(batch: Batch, scene: THREE.Scene, spec: (typeof CABINETS)[number] = CABINET): { face: Quad; screen: THREE.Vector3 } {
   const { x, z, yaw, width, height } = spec;
   const cabinet = new THREE.Group();
   cabinet.position.set(x, 0, z);
@@ -73,7 +73,8 @@ export function buildCabinet(batch: Batch, scene: THREE.Scene, spec: (typeof CAB
   box(0.72, 0.105, 0.025, 'trim', 0, 1.75, 0.16);
   for (let i = -3; i <= 3; i++) box(0.04, 0.012, 0.014, 'metal', i * 0.063, 1.754, 0.177);
   box(0.72, 0.46, 0.023, 'trim', 0, 1.49, 0.228, -0.39);
-  add(new THREE.PlaneGeometry(0.62, 0.385).rotateX(-0.39), 'crt', 0, 1.496, 0.245);
+  const screen = new THREE.Vector3(0, 1.496, 0.245);
+  add(new THREE.PlaneGeometry(0.62, 0.385).rotateX(-0.39), 'crt', screen.x, screen.y, screen.z);
 
   box(0.78, 0.052, 0.265, 'trim', 0, 1.159, 0.35, 0.22);
   add(new THREE.CylinderGeometry(0.043, 0.043, 0.02, 16), 'metal', -0.24, 1.18, 0.38);
@@ -93,5 +94,8 @@ export function buildCabinet(batch: Batch, scene: THREE.Scene, spec: (typeof CAB
   // 판 자체에 버튼을 겹칠 수 있도록 몸통 앞면 네 모서리를 넘긴다.
   cabinet.updateMatrixWorld(true);
   const point = (x: number, y: number) => cabinet.localToWorld(new THREE.Vector3(x, y, 0.32));
-  return [point(-width / 2, 0.035), point(width / 2, 0.035), point(width / 2, height), point(-width / 2, height)];
+  return {
+    face: [point(-width / 2, 0.035), point(width / 2, 0.035), point(width / 2, height), point(-width / 2, height)],
+    screen: cabinet.localToWorld(screen),
+  };
 }
