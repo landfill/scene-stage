@@ -1040,7 +1040,7 @@ function doors(b: Batch, scene: THREE.Scene, places: Map<VenueId, Place>, transo
   return out;
 }
 
-export function buildDistrict(
+export async function buildDistrict(
   b: Batch,
   scene: THREE.Scene,
   tex: {
@@ -1067,7 +1067,9 @@ export function buildDistrict(
   },
   list: PosterIn[],
   high: boolean,
-): DistrictOut {
+  checkpoint: () => Promise<void>,
+): Promise<DistrictOut> {
+  await checkpoint();
   const lamps: THREE.Light[] = [];
   ground(b);
   const places = new Map<VenueId, Place>();
@@ -1075,10 +1077,12 @@ export function buildDistrict(
     cv = VENUES.find((v) => v.id === 'cinema')!;
   places.set('hall', hall(b, hv, scene, lamps));
   places.set('bar', bar(b, VENUES.find((v) => v.id === 'bar')!, scene, lamps));
+  await checkpoint();
   places.set('cinema', cinema(b, cv, scene, lamps));
   const G = gallery(b, scene, lamps);
   places.set('gallery', new Place(VENUES.find((v) => v.id === 'gallery')!));
   places.set('cafe', cafe(b, VENUES.find((v) => v.id === 'cafe')!, scene, lamps));
+  await checkpoint();
   sideWindows(b);
   backdrop(b);
   hillPath(b);
@@ -1101,6 +1105,7 @@ export function buildDistrict(
   // 안내판 바로 뒤·옆의 볼라드는 뺀다
   for (let i = bl.length - 1; i >= 0; i--) if (SIGNS.some((sg) => Math.hypot(bl[i][0] - sg.x, bl[i][1] - sg.z) < 1.5)) bl.splice(i, 1);
   for (const [x, z] of bl) bollard(b, x, z);
+  await checkpoint();
   const signs = SIGNS.map((s, i) => signBoard(b, scene, s, tex.signs[i]));
   const signHighlight = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -1245,6 +1250,7 @@ export function buildDistrict(
     { x: -16.4, y: 2.4, z: -12, k: 2 },
     ...[-1, 1].map((s) => ({ x: -17.6, y: 1.8, z: -12 - s * BAR.window.u, k: 1.6 })),
   ];
+  await checkpoint();
   const props = buildProps(b, scene, { hall: hp, bar: bp, cinema: cp, gallery: G, cafe: fp }, bl, tex.props, high);
   plantLights.push(...props.plantLights);
   return { channel: channelQuad, hallBanner: props.hallBanner, shorts, highlights: props.highlights, chalkLines: props.chalkLines, posters: ps, features, doors: ds, signs, signHighlight, plantLights, lamps, shadowLights: props.lights };

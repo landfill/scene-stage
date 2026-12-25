@@ -8,7 +8,7 @@ import { clock, type Work } from '../catalog';
 import { softwareRenderer } from '../player/stage-frames';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
-import { buildDistrict, type DistrictOut, type Quad } from './district';
+import { buildDistrict, type DistrictOut, type PosterIn, type Quad } from './district';
 import { buildCabinet, finishCabinets } from './cabinet';
 import { localTime, type StreetTime } from './local-time';
 import { buildGacha } from './gacha-machine';
@@ -28,7 +28,7 @@ import { HillGhost } from './ghost';
 import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
 import { buildHalos, buildHills, buildMotes, buildNature, buildSky, ridgeTextures } from './nature';
-import { hallPoster } from './hall-posters';
+import { hallPoster, posterGlow } from './hall-posters';
 import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, boothSign, filmBoard, lobbySign, showSheet, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
 import { perf, type PerfEnv } from './perf';
@@ -46,7 +46,18 @@ export interface ScreenRect {
   h: number;
 }
 
-const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+const yieldToBrowser = () => new Promise<void>((r) => setTimeout(r, 0));
+
+// 거리 짓기가 오래 걸리는 기기에서도 입력과 막 그리기가 끼어들 수 있도록 한다.
+// 우선순위가 높은 후속 작업을 계속 예약하면 재질 Worker의 응답이 뒤로 밀린다.
+function buildCheckpoint() {
+  let start = performance.now();
+  return async () => {
+    if (performance.now() - start < 20) return;
+    await yieldToBrowser();
+    start = performance.now();
+  };
+}
 
 /**
  * 블룸을 화소마다 한 표본으로 모은 장면에 더한다. three.js는 네 표본짜리 버퍼에 더하고 한 번 더 모으는데,
@@ -135,8 +146,7 @@ export class StreetWorld {
   private exitTex: THREE.Texture | null = null;
   private coverOf = new Map<string, THREE.Texture>();
   /** 작품 표지(거리용 WebP): 텍스처는 곧바로, 그림은 받는 대로. ready는 모두 받았거나 실패했을 때 */
-  private covers: { textures: THREE.Texture[]; loaded: Map<string, Promise<HTMLImageElement | null>>; ready: Promise<void> } = {
-    textures: [],
+  private covers: { loaded: Map<string, Promise<HTMLImageElement | null>>; ready: Promise<void> } = {
     loaded: new Map(),
     ready: Promise.resolve(),
   };
@@ -150,30 +160,35 @@ export class StreetWorld {
     return img && img.complete && img.naturalWidth ? img : null;
   }
   /** 표지 텍스처를 곧바로 만들고 그림은 나란히 받는다. 그림이 오기 전 포스터는 어둡게 보인다 */
-  private loadCovers(specs: WorkSpec[]) {
+  private loadCovers(specs: WorkSpec[], first: string | null) {
     perf.start('covers');
-    const loader = new THREE.TextureLoader();
+    const loader = new THREE.ImageLoader();
     const loaded = new Map<string, Promise<HTMLImageElement | null>>();
-    const textures = specs.map((s) => {
-      let done!: (img: HTMLImageElement | null) => void;
-      loaded.set(s.work.slug, new Promise((ok) => (done = ok)));
-      const t = loader.load(
-        streetCover(s.work.cover),
-        (tx) => {
-          this.needsRender = true;
-          if (this.room) this.room.needsRender = true; // 감상실에 걸린 표지도 늦게 도착할 수 있다
-          done(tx.image as HTMLImageElement);
-        },
-        undefined,
-        () => done(null),
-      );
+    // 작품 주소로 들어오면 그 포스터부터 요청한다. 명판·벽 배치는 원래 작품 순서를 유지한다.
+    const selected = specs.find(s => s.work.slug === first);
+    const order = selected ? [selected, ...specs.filter(s => s !== selected)] : specs;
+    for (const s of order) {
+      const t = new THREE.Texture();
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
+      // 캔버스가 표지 여러 장을 한꺼번에 풀며 입력을 막지 않도록 받는 대로 먼저 푼다.
+      const ready = loader.loadAsync(streetCover(s.work.cover)).then(async img => {
+        try {
+          await img.decode();
+        } catch {
+          if (!img.naturalWidth) return null;
+        }
+        t.image = img;
+        t.needsUpdate = true;
+        this.needsRender = true;
+        if (this.room) this.room.needsRender = true; // 감상실에 걸린 표지도 늦게 도착할 수 있다
+        return img;
+      }, () => null);
+      loaded.set(s.work.slug, ready);
       this.coverOf.set(s.work.slug, t);
-      return t;
-    });
+    }
     const ready = Promise.all(loaded.values()).then(() => perf.end('covers'));
-    return { textures, loaded, ready };
+    return { loaded, ready };
   }
   /** 지금 들어가 있는 감상실(또는 그 곁방) */
   room: Room | null = null;
@@ -228,28 +243,11 @@ export class StreetWorld {
   }
 
   /** 재질을 그리고, 거리를 짓는다. progress(0..1) */
-  async build(specs: WorkSpec[], progress: (p: number) => void, watched?: ReadonlySet<string>) {
+  async build(specs: WorkSpec[], progress: (p: number) => void, watched?: ReadonlySet<string>, first: string | null = null) {
     this.specs = specs;
     this.watched = new Set(watched ?? []);
-    // 작품 표지는 기다리지 않는다: 텍스처를 그리는 동안 나란히 받고, 거리는 표지 없이 먼저 짓는다(#99).
-    // 표지가 오면 three가 그 텍스처를 올리고, 표지를 그려 넣은 판(입간판·기획전 배너)은 다시 그린다
     // 글자를 그리기 전까지만 준비되면 된다. 재질 계산·환경맵 생성과 나란히 받는다.
     const fonts = fontsReady();
-    this.covers = this.loadCovers(specs);
-    perf.start('npc-glb');
-    // 느린 연결에서는 기본 인물로 먼저 연다. 뒤늦게 온 근접 모델도 같은 사람의 자리에 세운다.
-    let close: CloseAssets | null = null;
-    if (this.peopleOn) {
-      this.peopleReady = loadCloseAssets().finally(() => perf.end('npc-glb')).then(async assets => {
-        if (!assets) return;
-        if (!this.crowd) {
-          close = assets;
-          return;
-        }
-        await this.crowd.setCloseAssets(assets, group => this.preparePeople(group));
-        this.needsRender = true;
-      }).catch(error => console.warn('근접 인물 대신 기본 인물을 표시합니다.', error));
-    } else perf.end('npc-glb');
     // 재질 계산(Worker)과 거리 짓기(메인 스레드)가 나란히 가므로 진행률은 두 몫을 더한다
     const share = { bake: 0, build: 0 };
     const report = (part: keyof typeof share, done: number) => {
@@ -281,6 +279,26 @@ export class StreetWorld {
     }).finally(() => perf.end('textures'));
     // 아래에서 거리를 다 짓고 나서 기다린다. 그 전에 실패해도 '처리하지 않은 거절'로 새지 않게 한다
     baking.catch(() => {});
+    // 브라우저의 같은 출처 연결이 표지 요청으로 차기 전에 재질 Worker부터 시작한다.
+    // 표지가 늦더라도 바닥과 벽을 만들 수 있어야 한다.
+    await yieldToBrowser();
+    const checkpoint = buildCheckpoint();
+    // 늦게 온 표지는 이미 그려 둔 입간판과 배너에도 반영한다(#99).
+    this.covers = this.loadCovers(specs, first);
+    perf.start('npc-glb');
+    // 느린 연결에서는 기본 인물로 먼저 연다. 뒤늦게 온 근접 모델도 같은 사람의 자리에 세운다.
+    let close: CloseAssets | null = null;
+    if (this.peopleOn) {
+      this.peopleReady = loadCloseAssets().finally(() => perf.end('npc-glb')).then(async assets => {
+        if (!assets) return;
+        if (!this.crowd) {
+          close = assets;
+          return;
+        }
+        await this.crowd.setCloseAssets(assets, group => this.preparePeople(group));
+        this.needsRender = true;
+      }).catch(error => console.warn('근접 인물 대신 기본 인물을 표시합니다.', error));
+    } else perf.end('npc-glb');
     // 비등방 필터의 한계를 GPU 할 일이 쌓이기 전에 물어 둔다(three가 기억한다). 셰이더 컴파일 뒤에 물으면 그만큼 멈춘다
     this.renderer.capabilities.getMaxAnisotropy();
     // 반사(청동·유리·젖은 듯한 돌): 남빛 하늘과 따뜻한 창들이 비치는 작은 환경
@@ -305,6 +323,7 @@ export class StreetWorld {
     this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
     perf.end('pmrem');
+    await checkpoint();
 
     // 재질 8장을 기다리지 않는다: 재질과 거리를 먼저 짓고, 그림은 다 그려지면 끼운다(첫 컴파일보다 앞선다)
     perf.start('materials');
@@ -386,6 +405,7 @@ export class StreetWorld {
     });
     this.roomMats = { ...mats };
     for (const name of ['lamp', 'lampHot', 'pool', 'haze', 'wash', 'down']) this.roomMats[name] = mats[name].clone();
+    await checkpoint();
     // 젖은 포장: 같은 물웅덩이 지도와 거울을 포장·조각 둘레 동심원 포장이 나눠 쓴다
     const wet: WetUniforms = { tWet: { value: TX.puddles(this.high ? 512 : 256) }, tMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirror: { value: 0 } };
     wetGround(mats.pavers as THREE.MeshStandardMaterial, wet);
@@ -399,7 +419,7 @@ export class StreetWorld {
     // 반복 텍스처(포장·벽돌 등)는 UV가 미터 단위라 그대로 반복한다
     perf.end('materials');
     report('build', 0.2);
-    await nextFrame();
+    await checkpoint();
 
     const ridges = ridgeTextures();
     // 글자판
@@ -468,7 +488,7 @@ export class StreetWorld {
       return directory(groups, SIGN.w / SIGN.h, { here: sg.here, res: this.high ? (i === 0 ? 1024 : 768) : i === 0 ? 768 : 512, map, watched: this.watched });
     });
     perf.end('signs');
-    const covers = this.covers.textures;
+    await checkpoint();
     report('build', 0.4);
     perf.start('district');
     const slotBySlug = new Map<string, Slot>();
@@ -493,7 +513,7 @@ export class StreetWorld {
           if (!img) return;
           const next = draw(img);
           t.image = next.image;
-          Object.assign(t.userData, next.userData); // 고를 때의 밝기(glow)도 표지를 넣은 그림에서 잰 값으로
+          Object.assign(t.userData, next.userData); // 밝기(glow)는 새 그림에서 다시 잰다.
           t.needsUpdate = true;
           next.dispose();
         });
@@ -501,15 +521,18 @@ export class StreetWorld {
     };
     // 표지를 그려 넣는 판은 표지가 와 있으면 한 번만 그린다. 재질이 아직 그려지는 중이면 그동안은 기다려도 늦어지지 않는다
     await Promise.race([this.covers.ready, baking]);
-    const list = specs.flatMap((s, i) => {
+    const list: PosterIn[] = [];
+    for (const s of specs) {
       const slot = slotBySlug.get(s.work.slug);
-      if (!slot) return []; // 칠판에만 적는 곡은 벽 명판을 그리지 않는다
+      if (!slot) continue; // 칠판에만 적는 곡은 벽 명판을 그리지 않는다
       const v = VENUES.find((x) => x.id === s.venue)!;
       const lab = wallLabel(s.work, v, v.label.w / v.label.h);
       // 88번가 피아노홀 벽 포스터는 같은 무대의 표지들이 서로 구별되게 곡마다 다른 포스터로 새로 그린다(#109)
-      const cover = s.venue === 'hall' ? withCover(s.work.slug, (img) => hallPoster(img, s.work)) : covers[i];
-      return [{ slug: s.work.slug, venue: s.venue, slot, cover, label: lab.texture, link: lab.link }];
-    });
+      const cover = s.venue === 'hall' ? withCover(s.work.slug, (img) => hallPoster(img, s.work)) : this.coverOf.get(s.work.slug)!;
+      list.push({ slug: s.work.slug, venue: s.venue, slot, cover, label: lab.texture, link: lab.link });
+      // 캔버스에 쌓인 작업은 브라우저가 다음 작업으로 넘어갈 때 실제로 그린다.
+      await checkpoint();
+    }
     const transoms = new Map<VenueId, THREE.Texture>();
     for (const v of VENUES) {
       const first = (wallByVenue.get(v.id) ?? [])[0]?.work ?? byVenue(v.id)[0]?.work;
@@ -525,16 +548,17 @@ export class StreetWorld {
         venue: id as VenueId,
         map: withCover(w.slug, (img) => standBoard(img, w.title, standCredit(w))),
       }));
+    await checkpoint();
     const features = [
       ...stands('hall', 'stand'),
       ...stands('bar', 'bar-stand'),
       ...latest('cinema').map((s, i) => ({ key: `bill:${i}`, slug: s.work.slug, venue: 'cinema' as VenueId, map: this.coverOf.get(s.work.slug)! })),
     ];
-    await nextFrame();
+    await checkpoint();
 
     // 짓기
     const batch = new Batch(mats);
-    this.district = buildDistrict(
+    this.district = await buildDistrict(
       batch,
       this.scene,
       {
@@ -591,10 +615,12 @@ export class StreetWorld {
       },
       list,
       this.high,
+      checkpoint,
     );
     const streaks = lightStreaks(this.district.highlights, wet.tWet.value, this.high);
     this.scene.add(streaks);
     this.syncWatchedMarks();
+    await checkpoint();
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
     const clocks = buildClocks(batch, this.scene, mats);
@@ -608,9 +634,10 @@ export class StreetWorld {
       spot.shadow.needsUpdate = true;
     }
     report('build', 0.65);
-    await nextFrame();
+    await checkpoint();
     const day = { value: 0 }, lamps = { value: 1 };
     buildNature(batch, this.scene, this.district.plantLights, this.time, day, this.high ? 1 : 0.6);
+    await checkpoint();
     // 언덕 길 첫 볼라드의 발광면과 바닥 빛을 함께 끌 수 있게 따로 묶는다.
     Object.assign(mats, { hillLampHot: mats.lampHot, hillPool: mats.pool });
     const visibility = this.speechVisibility;
@@ -640,6 +667,7 @@ export class StreetWorld {
       this.renderer.shadowMap.needsUpdate = true;
     }
     perf.end('shadow');
+    await checkpoint();
     this.mirrorHide = [...built.filter((m) => flat.has(m.name)), ...['terrain', 'crowns'].map((n) => this.scene.getObjectByName(n)!).filter(Boolean)];
     // 사람들: 그림자 지도(한 번 그린다)를 짓고 나서 넣는다. 그림자는 받기만 하고 드리우지 않는다
     perf.start('npc-build');
@@ -651,12 +679,13 @@ export class StreetWorld {
       this.scene.add(this.busted.group);
     }
     perf.end('npc-build');
+    await checkpoint();
     perf.start('postfx');
     const sky = buildSky(this.scene, wet.tWet.value, day);
     this.points.push(sky.stars, buildHalos(this.scene, this.district.highlights, lamps));
     this.points.push(buildMotes(this.scene, this.time));
     report('build', 0.85);
-    await nextFrame();
+    await checkpoint();
 
     const lighting = streetLighting(this.scene, this.renderer, this.high, mats, sky.sky, streaks.material, lamps, day);
     this.daylight = time => {
@@ -722,6 +751,7 @@ export class StreetWorld {
    */
   async precompile() {
     const r = this.renderer;
+    const checkpoint = buildCheckpoint();
     perf.start('shaders');
     const prev = r.getRenderTarget();
     r.setRenderTarget(this.composer.readBuffer);
@@ -738,6 +768,7 @@ export class StreetWorld {
     } finally {
       r.setRenderTarget(prev);
     }
+    await checkpoint();
     perf.start('uploads');
     const textures = new Set<THREE.Texture>();
     const take = (v: unknown) => {
@@ -751,15 +782,9 @@ export class StreetWorld {
         if (uniforms) for (const u of Object.values(uniforms)) take(u?.value);
       }
     });
-    // 한 번에 30ms까지 올리고 짧게 쉰다. 더 잘게 쉬면 WebKit은 쉴 때마다 막을 다시 그리느라 전체가 늘어난다
-    const BUDGET = 30;
-    let t0 = performance.now();
     for (const t of textures) {
       r.initTexture(t);
-      if (performance.now() - t0 > BUDGET) {
-        await new Promise<void>((ok) => setTimeout(ok, 0));
-        t0 = performance.now();
-      }
+      await checkpoint();
     }
     perf.end('uploads');
     await compiled;
@@ -1214,7 +1239,7 @@ export class StreetWorld {
       s.cur += (want - s.cur) * k;
       const p = this.district.posters.get(slug);
       if (!p) continue;
-      p.lightbox.material.color.setScalar(1 + s.cur * ((p.lightbox.material.map?.userData.glow as number | undefined) ?? 0.4));
+      p.lightbox.material.color.setScalar(s.cur ? 1 + s.cur * posterGlow(p.lightbox.material.map) : 1);
       p.label.material.emissiveIntensity = 0.1 + Math.max(s.cur, s.sel) * 0.14;
     }
     for (const f of this.district.features) f.mesh.material.color.setScalar(f.base + (this.posterGlow.get(f.slug)?.cur ?? 0) * 0.4);

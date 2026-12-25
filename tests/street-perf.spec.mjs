@@ -39,6 +39,41 @@ const EXPECTED_ENV = ['gpu', 'quality', 'dpr', 'viewport', 'parallel', 'programs
 
 test.describe.configure({ timeout: 120_000 });
 
+for (const mode of ['하나만 준비', '시작 중 멈춤', '계산 중 멈춤']) {
+  test(`재질 Worker가 늦어도 거리가 열린다 · ${mode}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(mode => {
+      Object.defineProperty(navigator, 'hardwareConcurrency', { value: 4 });
+      const stats = window.bakers = { count: 0, stopped: 0, jobs: [] };
+      const Native = window.Worker;
+      window.Worker = class {
+        constructor(url, options) {
+          if (!String(url).includes('texture.worker')) return new Native(url, options);
+          if (++stats.count === 1 && mode === '하나만 준비') {
+            const w = new Native(url, options);
+            w.postMessage = msg => {
+              stats.jobs.push(msg.name);
+              Native.prototype.postMessage.call(w, msg);
+            };
+            w.terminate = () => { stats.stopped++; Native.prototype.terminate.call(w); };
+            return w;
+          }
+          if (mode === '계산 중 멈춤') queueMicrotask(() => this.onmessage({ data: 'ready' }));
+        }
+        postMessage(msg) { stats.jobs.push(msg.name); }
+        terminate() { stats.stopped++; }
+      };
+    }, mode);
+    await page.goto('/?npc=0');
+    await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+    const { count, stopped, jobs } = await page.evaluate(() => window.bakers);
+    expect(count).toBe(3);
+    expect(stopped).toBe(count);
+    expect(jobs.length).toBe(mode === '하나만 준비' ? 8 : mode === '계산 중 멈춤' ? 3 : 0);
+    expect(new Set(jobs).size).toBe(jobs.length);
+  });
+}
+
 test('멈춘 거리의 안내판을 다시 배치하지 않고 회전·화면 크기 변경은 바로 반영한다', async ({ page }) => {
   const photos = [];
   page.on('request', req => { if (/\/street\/opening(-tall)?\.webp$/.test(req.url())) photos.push(req.url()); });
@@ -250,4 +285,17 @@ test('?perf=1 감상실에서 준비·재생·프레임·오디오 진행을 기
   await page.keyboard.press('Escape');
   await expect(venue).toBeHidden();
   await expect(playback).toContainText('kenny-g');
+});
+
+test('작품 주소로 들어가면 해당 표지를 가장 먼저 한 번만 요청한다', async ({ page }) => {
+  const covers = [];
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith('/covers/') && path.endsWith('.webp')) covers.push(path);
+  });
+  await page.goto('/works/after-the-rain-corridor');
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  expect(covers.length).toBeGreaterThan(1);
+  expect(covers[0]).toMatch(/^\/covers\/after-the-rain-corridor/);
+  expect(covers.filter(c => c === covers[0])).toHaveLength(1);
 });

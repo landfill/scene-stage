@@ -66,7 +66,8 @@ export async function bakeTextures(
   let finished = 0;
   const finish = (name: GenName, p: PixelSet) => {
     const pbr = (out[name] = fromPixels(p));
-    hooks.done?.(name, ++finished, pbr);
+    finished++;
+    hooks.done?.(name, finished, pbr);
   };
   const local = async (name: GenName, size: number) => {
     hooks.start?.(name);
@@ -77,43 +78,52 @@ export async function bakeTextures(
   const queue = [...jobs].sort((a, b) => b[1] - a[1]);
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
   const n = Math.min(queue.length, Math.max(1, cores - 1), 6);
-  let workers: Worker[] = [];
+  const workers: Worker[] = [];
   try {
-    if (typeof Worker === 'undefined') throw Error('no worker');
-    workers = Array.from({ length: n }, () => new Worker(new URL('./texture.worker.ts', import.meta.url), { type: 'module' }));
+    for (let i = 0; i < n; i++) workers.push(new Worker(new URL('./texture.worker.ts', import.meta.url), { type: 'module' }));
   } catch {
-    workers = [];
+    // Worker 수에 제한이 있는 브라우저에서는 이미 만든 것만 쓴다.
   }
   if (!workers.length) {
     for (const [name, size] of queue) await local(name, size);
     return out;
   }
+  // 같은 파일도 연결이 밀리면 Worker마다 도착 시점이 다르다. 준비된 쪽만 다음 장을 맡는다.
+  let stopJoining!: () => void;
+  const closed = new Promise<false>(resolve => { stopJoining = () => resolve(false); });
+  const timeout = setTimeout(stopJoining, 4000);
   const run = async (w: Worker) => {
-    let broken = false;
+    const ready = new Promise<boolean>(resolve => {
+      w.onmessage = e => resolve(e.data === 'ready');
+      w.onmessageerror = () => resolve(false);
+      w.onerror = e => { e.preventDefault(); resolve(false); };
+    });
+    if (!await Promise.race([ready, closed])) return;
     for (let job = queue.shift(); job; job = queue.shift()) {
+      if (!queue.length) stopJoining();
       const [name, size] = job;
-      if (broken) {
-        await local(name, size);
-        continue;
-      }
       hooks.start?.(name);
-      const p = await new Promise<PixelSet | null>((ok) => {
-        w.onmessage = (e: MessageEvent<PixelSet>) => ok(e.data);
-        w.onerror = (e) => {
-          e.preventDefault();
-          ok(null);
-        };
-        w.postMessage({ name, size });
+      const p = await new Promise<PixelSet | null>(resolve => {
+        // 브라우저가 실행 중인 Worker를 중지해도 그 한 장 때문에 입장이 멈추지 않도록 한다.
+        const timer = setTimeout(() => resolve(null), 8000);
+        const done = (pixels: PixelSet | null) => { clearTimeout(timer); resolve(pixels); };
+        w.onmessage = e => done(e.data);
+        w.onmessageerror = () => done(null);
+        w.onerror = e => { e.preventDefault(); done(null); };
+        try { w.postMessage({ name, size }); } catch { done(null); }
       });
-      if (p) finish(name, p);
-      else {
-        broken = true;
-        finish(name, GEN[name](size));
-      }
+      finish(name, p ?? GEN[name](size));
+      if (!p) return;
     }
-    w.terminate();
   };
-  await Promise.all(workers.map(run));
+  try {
+    await Promise.all(workers.map(run));
+  } finally {
+    clearTimeout(timeout);
+    for (const w of workers) w.terminate();
+  }
+  // 모든 Worker가 실패했을 때 남아 있는 장.
+  for (const [name, size] of queue) await local(name, size);
   return out;
 }
 

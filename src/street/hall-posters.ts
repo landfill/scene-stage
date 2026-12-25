@@ -383,6 +383,15 @@ function peak(c: HTMLCanvasElement | OffscreenCanvas) {
 /** 블룸 문턱(0.86) 조금 아래 */
 const GLOW_CEIL = 0.8;
 
+/** 선택하거나 가리킨 장만 한 번 읽는다. 화면에 보이지 않는 포스터의 GPU 작업을 기다리지 않는다. */
+export function posterGlow(map: THREE.Texture | null): number {
+  if (!map) return 0.4;
+  if (map.userData.glow === null) {
+    map.userData.glow = Math.min(0.4, Math.max(0.06, GLOW_CEIL / peak(map.image) - 1));
+  }
+  return map.userData.glow ?? 0.4;
+}
+
 /** 피아노홀 벽 포스터 한 장(표지가 아직 없으면 사진 자리를 어둡게 두고 그린다).
  *  userData.glow: 고르거나 포인터를 올리면 밝히는 배율(밝은 바탕일수록 작게. 기본 포스터는 0.4) */
 export function hallPoster(img: Img, w: Work) {
@@ -390,7 +399,7 @@ export function hallPoster(img: Img, w: Work) {
   const g = c.getContext('2d')!;
   (LAYOUTS[w.slug] ?? band)(g, img, w);
   const t = new THREE.CanvasTexture(c);
-  t.userData.glow = Math.min(0.4, Math.max(0.06, GLOW_CEIL / peak(c) - 1));
+  t.userData.glow = null;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   t.generateMipmaps = true;

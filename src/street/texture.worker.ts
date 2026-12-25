@@ -5,3 +5,4 @@ self.onmessage = (e: MessageEvent<{ name: GenName; size: number }>) => {
   const p = GEN[e.data.name](e.data.size);
   (self as unknown as Worker).postMessage(p, [p.color.buffer, p.normal.buffer, p.rough.buffer]);
 };
+(self as unknown as Worker).postMessage('ready');

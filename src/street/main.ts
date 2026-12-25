@@ -354,6 +354,7 @@ async function boot() {
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
     (p) => loading.set(p),
     new Set(watched.keys()),
+    readPlace(location.pathname, location.search).work,
   );
   world = building;
   root.toggleAttribute('data-busted-player', world.hasBustedPlayer);
