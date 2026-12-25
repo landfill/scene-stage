@@ -922,6 +922,10 @@ export class Crowd {
     if (!assets || this.closePool) return;
     this.closePool = new ClosePool(assets, this.closeHigh, this.faces);
     this.group.add(this.closePool.group);
+    // 한 벌을 미리 지어 비워 둔다. 뼈로 움직이는 셰이더를 거리와 함께 컴파일해, 처음 다가갈 때 멈추지 않는다.
+    // 이 한 벌은 가까이 온 첫 사람이 그대로 쓴다
+    this.closePool.acquire(-1, 'suit');
+    this.closePool.release(-1);
   }
 
   /** 52번가 카드룸 앞의 판 잃은 사람. 얼굴은 그대로 두고 가까이 가면 옷과 손끝을 자세히 그린다. */

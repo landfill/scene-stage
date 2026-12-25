@@ -60,13 +60,13 @@ export const bark = (size = 256) => fromPixels(GEN.bark(size));
  */
 export async function bakeTextures(
   jobs: [GenName, number][],
-  hooks: { start?(name: GenName): void; done?(name: GenName, finished: number): void } = {},
+  hooks: { start?(name: GenName): void; done?(name: GenName, finished: number, pbr: PBR): void } = {},
 ): Promise<Record<GenName, PBR>> {
   const out = {} as Record<GenName, PBR>;
   let finished = 0;
   const finish = (name: GenName, p: PixelSet) => {
-    out[name] = fromPixels(p);
-    hooks.done?.(name, ++finished);
+    const pbr = (out[name] = fromPixels(p));
+    hooks.done?.(name, ++finished, pbr);
   };
   const local = async (name: GenName, size: number) => {
     hooks.start?.(name);
@@ -212,6 +212,8 @@ export function forestRidge(seed: number, w = 2048, h = 512, top = 0.2, rough = 
       const d = 0.3 + layer * 0.18 + r() * 0.15;
       g.fillStyle = `rgb(${18 * d + 4},${34 * d + 8},${28 * d + 10})`;
       for (const dx of [0, -w, w]) {
+        // 이음매를 넘는 우듬지만 반대쪽 끝에 한 번 더 그린다. 캔버스에 닿지 않는 원은 남기는 것이 없다
+        if (x + dx + R < -2 || x + dx - R > w + 2) continue;
         g.beginPath();
         g.arc(x + dx, y0, R, 0, Math.PI * 2);
         g.fill();

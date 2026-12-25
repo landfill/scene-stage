@@ -216,7 +216,15 @@ export function terrainY(x: number, z: number) {
   }
   return out < 0.01 && z > -22 ? -0.06 : Math.max(-0.06, h);
 }
-export function buildHills(scene: THREE.Scene, dense: number) {
+/** 먼 능선 세 겹: 반지름, 높이, 둘레에 반복하는 수, 씨앗 */
+const RINGS: [number, number, number, number][] = [
+  [230, 58, 4, 401],
+  [320, 84, 5, 402],
+  [430, 110, 6, 403],
+];
+/** 능선의 숲 그림. 글꼴이 필요 없어 world.ts가 글꼴을 기다리는 동안 미리 그린다 */
+export const ridgeTextures = () => RINGS.map(([, , , seed]) => forestRidge(seed, 2048, 512, 0.22, 0.2));
+export function buildHills(scene: THREE.Scene, dense: number, ridges: THREE.Texture[]) {
   const segments = dense < 1 ? 72 : 134;
   const g = new THREE.PlaneGeometry(520, 520, segments, segments);
   g.rotateX(-Math.PI / 2);
@@ -255,13 +263,8 @@ export function buildHills(scene: THREE.Scene, dense: number) {
   cm.renderOrder = 2;
   scene.add(cm);
   // 먼 능선 세 겹
-  const rings: [number, number, number, number][] = [
-    [230, 58, 4, 401],
-    [320, 84, 5, 402],
-    [430, 110, 6, 403],
-  ];
-  for (const [R, H, rep, seed] of rings) {
-    const t = forestRidge(seed, 2048, 512, 0.22, 0.2);
+  for (const [k, [R, H, rep]] of RINGS.entries()) {
+    const t = ridges[k];
     t.repeat.set(rep, 1);
     const cg = new THREE.CylinderGeometry(R, R, H, 96, 1, true);
     const cp = cg.attributes.position as THREE.BufferAttribute;

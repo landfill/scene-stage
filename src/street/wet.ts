@@ -159,8 +159,9 @@ export interface StreetLight {
  * 포장에 비친 작은 광원의 긴 광택. 시점에서 광원의 거울상까지 이은 선이 바닥과 만나는 데에 그린다.
  * 모든 광원이 하나의 그리기 명령을 쓴다. 낮음에서도 장면을 다시 그리지 않고 시점과 돌의 결을 따라간다.
  * 높음에서는 거울에 잡힌 또렷한 상에 은은한 잔광만 얹는다.
+ * 포장의 결(tStone)은 재질을 다 그린 뒤에 world.ts가 끼운다.
  */
-export function lightStreaks(lights: StreetLight[], wet: THREE.Texture, stone: THREE.Texture, high: boolean) {
+export function lightStreaks(lights: StreetLight[], wet: THREE.Texture, high: boolean) {
   const points: number[] = [], rgb: number[] = [], uv: number[] = [], indices: number[] = [];
   for (const { position: p, color: c, reflection: power } of lights) {
     if (!power) continue;
@@ -179,7 +180,7 @@ export function lightStreaks(lights: StreetLight[], wet: THREE.Texture, stone: T
   geo.setIndex(indices);
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { tWater: { value: wet }, tStone: { value: stone }, uPower: { value: high ? 0.30 : 1.0 } },
+    uniforms: { tWater: { value: wet }, tStone: { value: null as THREE.Texture | null }, uPower: { value: high ? 0.30 : 1.0 } },
     vertexShader: `attribute vec3 tint;
       varying vec3 light;
       varying vec2 ground, along;

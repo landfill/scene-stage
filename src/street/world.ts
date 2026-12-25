@@ -16,6 +16,7 @@ import { buildClocks } from './clocks';
 import { streetLighting } from './daylight';
 import { CABINETS } from './layout';
 import { Mirror, wetGround, lightStreaks, type WetUniforms } from './wet';
+import { withLightReach } from './light-reach';
 import { buildRoom, type Room, type RoomCtx } from './rooms';
 import { Lobby } from './lobby';
 import { lampHaze } from './props';
@@ -26,7 +27,7 @@ import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
 import { recitalAfterglow } from './recital-afterglow';
 import { memoryLamp } from './memory-lamp';
-import { buildHalos, buildHills, buildMotes, buildNature, buildSky } from './nature';
+import { buildHalos, buildHills, buildMotes, buildNature, buildSky, ridgeTextures } from './nature';
 import { hallPoster } from './hall-posters';
 import { fontsReady, addressPlate, channelPlaque, shortsPoster, paintedLetters, banner, blade, chalkboard, chalkRow, exitSign, chipEdge, chipFace, concertBanner, directory, exhibitionBanner, ghostSign, hallSign, hazardStripe, jazzBlade, marquee, neonSign, noEntrySign, boothSign, filmBoard, lobbySign, showSheet, plaque, setList, standBoard, standCredit, transom, vinyl, wallLabel, watchedStub, jazzNeon, type Directory, type DirectoryGroup, type SignMap, type UV } from './labels';
 import { HOLDEM } from '../games/holdem/meta';
@@ -46,6 +47,24 @@ export interface ScreenRect {
 }
 
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * 블룸을 화소마다 한 표본으로 모은 장면에 더한다. three.js는 네 표본짜리 버퍼에 더하고 한 번 더 모으는데,
+ * 화면 전체에 고르게 더하는 빛이라 모은 뒤에 더해도 값이 같다(네 표본에 같은 값을 더한 평균 = 평균에 더한 값).
+ * 큰 부동소수점 버퍼를 다시 읽고 쓰고 모으는 일이 매 프레임 한 번씩 준다. 표본이 없는 낮음에서는 그대로다.
+ */
+class ResolvedBloomPass extends UnrealBloomPass {
+  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, deltaTime: number, maskActive: boolean) {
+    const samples = readBuffer.samples;
+    // 장면을 그린 패스가 이미 한 표본으로 모아 두었다. 0이면 three가 그 모은 버퍼에 바로 그린다
+    readBuffer.samples = 0;
+    try {
+      super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+    } finally {
+      readBuffer.samples = samples;
+    }
+  }
+}
 
 /** 거리에서 쓰는 작품 표지: 원본 JPG 옆에 둔 같은 이름의 WebP(scripts/covers-webp.mjs가 만든다). 비디오 가게·공유 그림은 원본을 쓴다 */
 export const streetCover = (cover: string) => cover.replace(/\.(jpe?g|png)$/i, '.webp');
@@ -208,6 +227,12 @@ export class StreetWorld {
     const closeAssetsPromise = this.peopleOn
       ? loadCloseAssets().finally(() => perf.end('npc-glb'))
       : (perf.end('npc-glb'), Promise.resolve(null));
+    // 재질 계산(Worker)과 거리 짓기(메인 스레드)가 나란히 가므로 진행률은 두 몫을 더한다
+    const share = { bake: 0, build: 0 };
+    const report = (part: keyof typeof share, done: number) => {
+      share[part] = done;
+      progress((share.bake + share.build) / 2);
+    };
     const S = this.high ? 1 : 0.5;
     const big = (n: number) => n * Math.max(S, 0.75);
     const jobs: [TX.GenName, number][] = [
@@ -224,11 +249,17 @@ export class StreetWorld {
     perf.start('textures');
     const baking = TX.bakeTextures(jobs, {
       start: (name) => perf.start(`tex:${name}`),
-      done: (name, finished) => {
+      done: (name, finished, pbr) => {
         perf.end(`tex:${name}`);
-        progress((finished / jobs.length) * 0.5);
+        // 받는 대로 GPU로 넘긴다. 거리를 짓는 동안 GPU 쪽에서 밉맵까지 만들어 둔다
+        for (const t of Object.values(pbr)) this.renderer.initTexture(t);
+        report('bake', finished / jobs.length);
       },
     }).finally(() => perf.end('textures'));
+    // 아래에서 거리를 다 짓고 나서 기다린다. 그 전에 실패해도 '처리하지 않은 거절'로 새지 않게 한다
+    baking.catch(() => {});
+    // 비등방 필터의 한계를 GPU 할 일이 쌓이기 전에 물어 둔다(three가 기억한다). 셰이더 컴파일 뒤에 물으면 그만큼 멈춘다
+    this.renderer.capabilities.getMaxAnisotropy();
     // 반사(청동·유리·젖은 듯한 돌): 남빛 하늘과 따뜻한 창들이 비치는 작은 환경
     perf.start('pmrem');
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -252,10 +283,14 @@ export class StreetWorld {
     pmrem.dispose();
     perf.end('pmrem');
 
-    const pbr = await baking;
+    // 재질 8장을 기다리지 않는다: 재질과 거리를 먼저 짓고, 그림은 다 그려지면 끼운다(첫 컴파일보다 앞선다)
     perf.start('materials');
-    const std = (p: TX.PBR, o: THREE.MeshStandardMaterialParameters = {}) =>
-      new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, roughness: 1, ...o });
+    const painted = new Map<TX.GenName, THREE.MeshStandardMaterial>();
+    const std = (name: TX.GenName, o: THREE.MeshStandardMaterialParameters = {}) => {
+      const mat = new THREE.MeshStandardMaterial({ roughness: 1, ...o });
+      painted.set(name, mat);
+      return mat;
+    };
     const basic = (map: THREE.Texture, k = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k) });
     const shade = (map: THREE.Texture, color: string, opacity: number) =>
       new THREE.MeshBasicMaterial({ map, color, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, toneMapped: false, fog: true });
@@ -279,14 +314,14 @@ export class StreetWorld {
     const office = TX.imageTex(TX.drawUpper('office'), 512, 512);
     const booth = TX.imageTex(TX.drawUpper('booth'), 512, 512);
     const mats: Record<string, THREE.Material> = (this.mats = {
-      pavers: std(pbr.pavers, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
-      ring: std(pbr.ring, { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
-      brick: std(pbr.brick, { normalScale: new THREE.Vector2(1.2, 1.2) }),
-      concrete: std(pbr.concrete, { normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(1.15, 1.13, 1.1) }),
-      corten: std(pbr.corten, { metalness: 0.25, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.5 }),
-      stone: std(pbr.stone, { normalScale: new THREE.Vector2(1.3, 1.3) }),
-      wood: std(pbr.wood),
-      bark: std(pbr.bark, { vertexColors: true, color: '#a89a8a' }),
+      pavers: std('pavers', { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
+      ring: std('ring', { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.5, color: new THREE.Color(1.18, 1.08, 0.96) }),
+      brick: std('brick', { normalScale: new THREE.Vector2(1.2, 1.2) }),
+      concrete: std('concrete', { normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(1.15, 1.13, 1.1) }),
+      corten: std('corten', { metalness: 0.25, normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.5 }),
+      stone: std('stone', { normalScale: new THREE.Vector2(1.3, 1.3) }),
+      wood: std('wood'),
+      bark: std('bark', { vertexColors: true, color: '#a89a8a' }),
       soil: new THREE.MeshStandardMaterial({ color: '#16120e', roughness: 1 }),
       steel: new THREE.MeshStandardMaterial({ color: '#17171a', metalness: 0.7, roughness: 0.42 }),
       bronze: new THREE.MeshStandardMaterial({ color: '#a8743e', metalness: 1, roughness: 0.32, envMapIntensity: 1.3 }),
@@ -340,9 +375,10 @@ export class StreetWorld {
     }
     // 반복 텍스처(포장·벽돌 등)는 UV가 미터 단위라 그대로 반복한다
     perf.end('materials');
-    progress(0.6);
+    report('build', 0.2);
     await nextFrame();
 
+    const ridges = ridgeTextures();
     // 글자판
     await fonts;
     perf.start('signs');
@@ -410,7 +446,7 @@ export class StreetWorld {
     });
     perf.end('signs');
     const covers = this.covers.textures;
-    progress(0.72);
+    report('build', 0.4);
     perf.start('district');
     const slotBySlug = new Map<string, Slot>();
     const wallByVenue = new Map<VenueId, WorkSpec[]>();
@@ -434,11 +470,14 @@ export class StreetWorld {
           if (!img) return;
           const next = draw(img);
           t.image = next.image;
+          Object.assign(t.userData, next.userData); // 고를 때의 밝기(glow)도 표지를 넣은 그림에서 잰 값으로
           t.needsUpdate = true;
           next.dispose();
         });
       return t;
     };
+    // 표지를 그려 넣는 판은 표지가 와 있으면 한 번만 그린다. 재질이 아직 그려지는 중이면 그동안은 기다려도 늦어지지 않는다
+    await Promise.race([this.covers.ready, baking]);
     const list = specs.flatMap((s, i) => {
       const slot = slotBySlug.get(s.work.slug);
       if (!slot) return []; // 칠판에만 적는 곡은 벽 명판을 그리지 않는다
@@ -530,7 +569,7 @@ export class StreetWorld {
       list,
       this.high,
     );
-    const streaks = lightStreaks(this.district.highlights, wet.tWet.value, pbr.pavers.normalMap, this.high);
+    const streaks = lightStreaks(this.district.highlights, wet.tWet.value, this.high);
     this.scene.add(streaks);
     this.syncWatchedMarks();
     this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
@@ -545,7 +584,7 @@ export class StreetWorld {
       spot.shadow.autoUpdate = false;
       spot.shadow.needsUpdate = true;
     }
-    progress(0.82);
+    report('build', 0.65);
     await nextFrame();
     const day = { value: 0 }, lamps = { value: 1 };
     buildNature(batch, this.scene, this.district.plantLights, this.time, day, this.high ? 1 : 0.6);
@@ -560,7 +599,7 @@ export class StreetWorld {
       if (!g.boundingBox) g.computeBoundingBox();
       if (g.boundingBox!.max.y >= 0.6 && g.boundingBox!.min.y <= 2.2) visibility.add(new THREE.Mesh(g, mat));
     } : undefined);
-    buildHills(this.scene, this.high ? 1 : 0.55);
+    buildHills(this.scene, this.high ? 1 : 0.55, ridges);
     perf.end('district');
     const flat = new Set(['pavers', 'ring', 'pool', 'hillPool', 'aoLine', 'aoBlob', 'stain', 'iron', 'grate', 'haze']);
     perf.start('shadow');
@@ -594,7 +633,7 @@ export class StreetWorld {
     const sky = buildSky(this.scene, wet.tWet.value, day);
     this.points.push(sky.stars, buildHalos(this.scene, this.district.highlights, lamps));
     this.points.push(buildMotes(this.scene, this.time));
-    progress(0.92);
+    report('build', 0.85);
     await nextFrame();
 
     const lighting = streetLighting(this.scene, this.renderer, this.high, mats, sky.sky, streaks.material, lamps, day);
@@ -613,11 +652,12 @@ export class StreetWorld {
     this.mirrorHide.push(this.cursor);
 
     // 후처리: 장면 → 블룸 → 톤 매핑
-    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: this.high ? 4 : 0 });
+    // 깊이는 장면을 그릴 때만 쓰고 뒤에서 읽지 않으므로 한 표본으로 모으지 않는다
+    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: this.high ? 4 : 0, resolveDepthBuffer: false });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.44, 0.55, 0.93);
+    this.bloom = new ResolvedBloomPass(new THREE.Vector2(256, 256), 0.44, 0.55, 0.93);
     // 세로·가로 번짐의 가장자리 가중치를 0에 가깝게 한다. 작은 줄전구도 네모난 테두리가 생기지 않는다.
     for (const pass of this.bloom.separableBlurMaterials) {
       const weights = pass.uniforms.gaussianCoefficients.value as number[];
@@ -627,7 +667,12 @@ export class StreetWorld {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     perf.end('postfx');
-    progress(1);
+    report('build', 1);
+
+    // 다 그려진 재질 8장을 끼운다
+    const pbr = await baking;
+    for (const [name, mat] of painted) Object.assign(mat, pbr[name]);
+    streaks.material.uniforms.tStone.value = pbr.pavers.normalMap;
   }
 
   /**
@@ -651,7 +696,7 @@ export class StreetWorld {
       const bloom = new THREE.Mesh(new THREE.BufferGeometry(), [
         b.materialHighPassFilter, ...b.separableBlurMaterials, b.compositeMaterial, b.blendMaterial,
       ]);
-      compiled = Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(bloom, this.camera)])
+      compiled = withLightReach(() => Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(bloom, this.camera)]))
         .then(() => perf.end('shaders'));
     } finally {
       r.setRenderTarget(prev);
@@ -1000,7 +1045,7 @@ export class StreetWorld {
       const r = this.renderer;
       const prev = r.getRenderTarget();
       r.setRenderTarget(this.composer.readBuffer);
-      void r.compileAsync(seat.scene, seat.camera).catch(() => {});
+      void withLightReach(() => r.compileAsync(seat.scene, seat.camera)).catch(() => {});
       r.setRenderTarget(prev);
     }
     const hall = spotName(venue, 'seat');
@@ -1165,8 +1210,11 @@ export class StreetWorld {
       this.frameFence = null;
     }
     this.renderer.toneMappingExposure = this.inRoom ? 1.32 : this.streetExposure;
-    if (this.mirror && !this.inRoom) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
-    this.composer.render();
+    // 미리 컴파일하지 않은 재질은 그리는 도중에 셰이더를 만든다
+    withLightReach(() => {
+      if (this.mirror && !this.inRoom) this.mirror.render(this.renderer, this.scene, this.camera, this.mirrorHide);
+      this.composer.render();
+    });
     if (gl) this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     return true;
   }
