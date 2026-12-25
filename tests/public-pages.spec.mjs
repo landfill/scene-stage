@@ -89,6 +89,27 @@ test('바로 재생 주소는 첫 HTML부터 재생 위치에 TV를 놓는다', 
   expect(Math.abs(after.width - before.width)).toBeLessThan(2);
 });
 
+test('거리의 외부 스타일이 늦어도 첫 풍경과 안내 문구는 먼저 그린다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/*.css', async route => { await waiting; await route.continue(); });
+  try {
+    const style = page.waitForRequest('**/*.css');
+    await page.goto('/works/1917?view=2d', { waitUntil: 'commit' });
+    await style;
+    const loading = page.locator('#loading');
+    await expect(loading).toHaveCSS('position', 'fixed');
+    await expect(loading.locator('.ld-mark')).toBeVisible();
+    await expect(loading.locator('.ld-town')).toBeVisible();
+    await expect(page.locator('#entry-help')).toHaveCSS('visibility', 'hidden');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('#enter')).toBeVisible();
+});
+
 test('사진 거리 번들만 지연되면 복구 링크가 남고 준비되면 사라진다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let release;

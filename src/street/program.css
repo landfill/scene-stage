@@ -410,30 +410,6 @@
   .loading.has-actions:not(.fail) .ld-copy { padding-bottom:80px; }
   .st-wait { bottom:max(8px,env(safe-area-inset-bottom)); }
 }
-.ld-street .ld-town {
-  align-self:center; min-height:0; height:clamp(200px,max(27.5vw,36vh),58vh);
-  max-width:calc(58vh * 1600 / 440);
-}
-@media (min-aspect-ratio: 21/10) {
-  .ld-street .ld-town { mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent); }
-}
-.ld-street .ld-copy { padding-bottom:clamp(18px,9vh,120px); }
-.ld-street .ld-mark { font-size:clamp(20px,5vw,34px); line-height:1.45; }
-.ld-street .ld-text { line-height:1.5; }
-@media (max-width:650px) {
-  .ld-street .ld-mark { letter-spacing:.12em; text-indent:.12em; }
-}
-@media (max-height:680px) {
-  .ld-street .ld-copy { gap:8px; padding:20px 8px 4vh; }
-  .ld-street .ld-mark { font-size:21px; }
-  .ld-street .ld-moon { top:max(80px,22%); }
-}
-@media (max-height:500px) {
-  .ld-street .ld-town { height:min(27.5vw,58vh); }
-  .ld-street .ld-copy { padding:0 8px 5vh; gap:4px; }
-  .ld-street .ld-mark { font-size:clamp(16px,2.6vw,19px); letter-spacing:.12em; text-indent:.12em; }
-  .ld-street .ld-text { font-size:13px; }
-}
 
 .sign-caption {
   position:absolute; z-index:5; max-width:min(360px,90vw); padding:10px 14px; pointer-events:none;

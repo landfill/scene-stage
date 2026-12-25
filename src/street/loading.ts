@@ -41,7 +41,10 @@ function mount(): Loading {
   let slow = 0;
   const t0 = performance.now();
   const intro = program.opening && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lightUp = 1050, fade = 450;
+  // 느린 연결에서는 HTML의 마을이 이미 보였다. 그 시간도 첫 연출에 포함하되
+  // 가장 늦게 시작하더라도 불이 번져 가는 모습은 볼 수 있게 한다.
+  const painted = performance.getEntriesByName('first-contentful-paint', 'paint')[0]?.startTime ?? t0;
+  const lightUp = clamp(1050 - (t0 - painted), 650, 1050), fade = 450;
   // 거리가 바로 준비되어도 불은 차례로 켠다. 화면이나 키를 누르면 남은 연출만 건너뛴다.
   const input = new AbortController();
   if (intro) {

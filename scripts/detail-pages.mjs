@@ -16,7 +16,11 @@ const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
   const src = lack(streetChars());
   if (src) console.warn(`거리용 부분 글꼴에 없는 글자(소스): ${src} — node scripts/street-fonts.mjs로 다시 만들면 한 장에 담긴다`);
 }
-const streetTpl = await readFile('dist/index.html', 'utf8');
+// 첫 풍경은 opening.css가 HTML 안에 들어 있다. 나머지 스타일은 풍경 뒤에 두어
+// 첫 페인트를 막지 않으면서 모듈 실행 전에는 원래 순서대로 적용한다.
+const streetHtml = await readFile('dist/index.html', 'utf8');
+const styles = /<link\b[^>]*\brel="stylesheet"[^>]*>/g;
+const streetTpl = streetHtml.replace(styles, '').replace('</body>', () => (streetHtml.match(styles) ?? []).join('\n') + '\n  </body>');
 const videoTpl = await readFile('dist/video/index.html', 'utf8');
 const escape = (s) =>
   s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]);
