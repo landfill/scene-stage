@@ -299,3 +299,39 @@ test('작품 주소로 들어가면 해당 표지를 가장 먼저 한 번만 �
   expect(covers[0]).toMatch(/^\/covers\/after-the-rain-corridor/);
   expect(covers.filter(c => c === covers[0])).toHaveLength(1);
 });
+
+for (const hidden of [false, true]) {
+  test(`표지 디코딩이 응답하지 않아도 기준 화면이 준비된다 · ${hidden ? '숨은 탭' : '보이는 탭'}`, async ({ page }) => {
+    await page.addInitScript(hidden => {
+      // 브라우저의 실제 렌더링은 유지한 채 숨은 탭에 적용하는 경로만 검사한다.
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      const stats = window.coverWaits = { decode: 0, channels: 0, closed: 0 };
+      const decode = HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode = function () {
+        if (!this.src.includes('/covers/')) return decode.call(this);
+        stats.decode++;
+        return new Promise(() => {});
+      };
+      if (hidden) {
+        window.MessageChannel = class extends MessageChannel {
+          constructor() {
+            super();
+            stats.channels++;
+            for (const port of [this.port1, this.port2]) {
+              const close = port.close.bind(port);
+              port.close = () => { stats.closed++; close(); };
+            }
+          }
+        };
+      }
+    }, hidden);
+    await page.goto('/?shot=stands&npc=0');
+    await expect(page.locator('#street')).toHaveAttribute('data-shot', 'ready', { timeout: 30_000 });
+    const { decode, channels, closed } = await page.evaluate(() => window.coverWaits);
+    if (hidden) {
+      expect(decode).toBe(0);
+      expect(channels).toBeGreaterThan(0);
+      expect(closed).toBe(2 * channels);
+    } else expect(decode).toBeGreaterThan(0);
+  });
+}

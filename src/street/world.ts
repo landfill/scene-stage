@@ -46,17 +46,46 @@ export interface ScreenRect {
   h: number;
 }
 
-const yieldToBrowser = () => new Promise<void>((r) => setTimeout(r, 0));
+const yieldToBrowser = () => new Promise<void>(resolve => {
+  if (!document.hidden) {
+    setTimeout(resolve, 0);
+    return;
+  }
+  // 숨은 탭에서는 매번 타이머가 초 단위로 밀릴 수 있다. 다음 작업에서 두 포트를 모두 닫는다.
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    port2.close();
+    resolve();
+  };
+  port2.postMessage(null);
+});
 
 // 거리 짓기가 오래 걸리는 기기에서도 입력과 막 그리기가 끼어들 수 있도록 한다.
 // 우선순위가 높은 후속 작업을 계속 예약하면 재질 Worker의 응답이 뒤로 밀린다.
-function buildCheckpoint() {
+function buildCheckpoint(budget = 20) {
   let start = performance.now();
   return async () => {
-    if (performance.now() - start < 20) return;
+    if (performance.now() - start < budget) return;
     await yieldToBrowser();
     start = performance.now();
   };
+}
+
+// 이미 load가 끝난 표지다. 미리 풀면 캔버스 작업이 짧아지지만 브라우저가 decode를
+// 미뤄도(특히 도중에 탭을 바꿔도) 표지 표시나 늦게 도착한 포스터 갱신을 막지 않는다.
+function decodeCover(img: HTMLImageElement) {
+  if (document.hidden || !img.decode) return;
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 500);
+    document.addEventListener('visibilitychange', finish);
+    img.decode().then(finish, finish);
+  });
 }
 
 /**
@@ -171,13 +200,9 @@ export class StreetWorld {
       const t = new THREE.Texture();
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
-      // 캔버스가 표지 여러 장을 한꺼번에 풀며 입력을 막지 않도록 받는 대로 먼저 푼다.
       const ready = loader.loadAsync(streetCover(s.work.cover)).then(async img => {
-        try {
-          await img.decode();
-        } catch {
-          if (!img.naturalWidth) return null;
-        }
+        await decodeCover(img);
+        if (!img.naturalWidth) return null;
         t.image = img;
         t.needsUpdate = true;
         this.needsRender = true;
@@ -751,7 +776,7 @@ export class StreetWorld {
    */
   async precompile() {
     const r = this.renderer;
-    const checkpoint = buildCheckpoint();
+    const checkpoint = buildCheckpoint(30);
     perf.start('shaders');
     const prev = r.getRenderTarget();
     r.setRenderTarget(this.composer.readBuffer);
