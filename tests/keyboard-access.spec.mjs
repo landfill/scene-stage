@@ -10,14 +10,15 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-test('마우스와 한글 자판으로 거리 안내판을 크게 펼치고 같은 줄로 돌아간다', async ({ page, isMobile }) => {
+test('마우스와 한글 자판으로 거리 안내판을 크게 펼치고 같은 줄로 돌아간다', async ({ page, isMobile, browserName }) => {
   test.skip(isMobile, '터치 확대는 street-sign-sheet에서 검사한다');
   await page.goto('/');
   await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
   const head = page.locator('#sign .head[data-go=hall]');
   const zoom = page.getByRole('button', { name: '안내판 크게 보기' });
   const sheet = page.getByRole('dialog', { name: '아트스트리트 안내판' });
-  await page.keyboard.press('Tab');
+  // macOS WebKit 기본 설정에서 버튼까지 차례로 이동하는 키는 Option+Tab이다.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   await expect(head).toBeFocused();
   await expect(page.locator('.sign-caption[data-shortcut]')).toBeVisible();
   await page.keyboard.press('Control+z');

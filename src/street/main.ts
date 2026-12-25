@@ -332,7 +332,8 @@ async function boot() {
   syncWatchedDom();
   const q0 = new URLSearchParams(location.search).get('q');
   perf.start('world-init');
-  world = new StreetWorld(view, {
+  // 조립 중인 거리에는 안내판 좌표가 없다. 화면 회전·모션 설정 이벤트는 완성된 거리에만 전달한다.
+  const building = new StreetWorld(view, {
     dpr: Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.6),
     quality: q0 === 'high' || q0 === 'low' ? q0 : 'auto',
     small: small(),
@@ -340,13 +341,14 @@ async function boot() {
     speech: speechAllowed,
   });
   perf.end('world-init');
-  root.dataset.quality = world.high ? 'high' : 'low';
+  root.dataset.quality = building.high ? 'high' : 'low';
   loading.set(0);
-  await world.build(
+  await building.build(
     works.map((w) => ({ work: w, venue: workVenue(w), label: plateLabel(w) })),
     (p) => loading.set(p),
     new Set(watched.keys()),
   );
+  world = building;
   root.toggleAttribute('data-busted-player', world.hasBustedPlayer);
   if (eggsAllowed && (forcedGhost || (!navigator.webdriver && !ghostSeen()))) world.addHillGhost(forcedGhost);
   world.setMotion(!reduced());

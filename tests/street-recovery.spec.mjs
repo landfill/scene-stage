@@ -6,6 +6,31 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
+test('글꼴을 받기 전에 창 크기나 동작 설정이 달라져도 새 화면에 안내판을 배치한다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    const load = FontFaceSet.prototype.load;
+    const gate = new Promise(resolve => { window.releaseFonts = resolve; });
+    FontFaceSet.prototype.load = async function (...args) {
+      await gate;
+      return load.apply(this, args);
+    };
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const street = page.locator('#street');
+  await expect(street).toHaveAttribute('data-quality', /high|low/);
+  await page.setViewportSize({ width: 760, height: 534 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(street).toHaveAttribute('data-mode', 'loading');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => window.releaseFonts());
+  await expect(street).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
+  await expect(page.locator('#sign .head[data-go=hall]')).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
 test('그래픽 가속 접근이 예외로 막힌 환경에서도 2D 거리가 열린다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
