@@ -33,7 +33,8 @@ for m in re.finditer(r"src: url\((\./files/[^)]+?\.woff2)\)[^}]*?unicode-range: 
 with tempfile.TemporaryDirectory() as tmp:
     ttfs = []
     for i, f in enumerate(files):
-        font = TTFont(f)
+        # 같은 입력으로 다시 만들 때 생성 시각만 바뀌어 배포 캐시가 깨지지 않게 한다.
+        font = TTFont(f, recalcTimestamp=False)
         font.flavor = None
         p = os.path.join(tmp, f"{i}.ttf")
         font.save(p)
@@ -44,6 +45,10 @@ with tempfile.TemporaryDirectory() as tmp:
     sub = subset.Subsetter(opts)
     sub.populate(text=text)
     sub.subset(merged)
+    # Merger는 원본 메타데이터 대신 병합 시간을 쓰므로 원본 글꼴의 시각을 보존한다.
+    merged["head"].created = font["head"].created
+    merged["head"].modified = font["head"].modified
+    merged.recalcTimestamp = False
     merged.flavor = "woff2"
     merged.save(out_path)
     print(json.dumps(sorted(c for c in merged.getBestCmap().keys() if c in need)))
