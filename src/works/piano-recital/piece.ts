@@ -15,6 +15,8 @@ export interface RawPiece {
   bars: number[];
   /** [midi, 시작, 길이, 손(0 왼손·1 오른손)] */
   notes: [number, number, number, number][];
+  /** 같은 손으로 나눠 치는 화음을 한 자세로 준비할 최대 시간 폭(초). */
+  chordWindow?: number;
   /** [시각, 세기(f=1)] 악보의 셈여림 기호 */
   dyn: [number, number][];
   /** [시각, crescendo | diminuendo | stop] */
@@ -32,6 +34,8 @@ export interface Note {
   midi: number;
   /** 실제 타건 시각. 굴려 치면 악보에 적힌 시각은 scoreT에 남긴다. */
   t: number;
+  /** 나눠 치는 화음의 준비 기준. 타건·소리·건반은 각 음의 t를 그대로 따른다. */
+  chordT?: number;
   scoreT?: number;
   d: number;
   /** 같은 시각·건반의 여러 성부를 한 번에 칠 때의 원래 보표와 각 기보 길이. */
@@ -192,7 +196,11 @@ export function readPiece(raw: RawPiece, fingeringOverride?: number[][][]): Piec
     planReleases(notes);
     planPedal(notes, lifts, length, pedalUp);
   } else {
-    const hands = [notes.filter(n => !n.hand), notes.filter(n => n.hand)];
+    const spread = raw.chordWindow && raw.chordWindow > 0 ? raw.chordWindow : undefined;
+    const hands = [0, 1].map(hand => groupsOf(notes.filter(n => n.hand === hand), spread));
+    if (spread) for (const chord of hands.flat()) {
+      if (chord.length > 1) for (const n of chord) n.chordT = chord[0].t;
+    }
     assignFingers(hands[0], 0);
     assignFingers(hands[1], 1);
     // 악보가 바뀌어 번호가 어긋나면 그 곡은 자동 운지만 사용한다.
@@ -444,7 +452,7 @@ function combos(k: number): number[][] {
 function groupsOf(hs: Note[], window = 0.03) {
   const gs: Note[][] = [];
   for (let i = 0; i < hs.length; ) {
-    let j = i;
+    let j = i + 1;
     while (j < hs.length && hs[j].t - hs[i].t < window) j++;
     gs.push(hs.slice(i, j));
     i = j;
@@ -453,10 +461,10 @@ function groupsOf(hs: Note[], window = 0.03) {
 }
 
 /** 손 하나의 손가락을 곡 전체에서 비용이 가장 작게(묶음마다 가능한 배치를 상태로 둔 동적 계획법) */
-function assignFingers(hs: Note[], hand: 0 | 1) {
+function assignFingers(groups: Note[][], hand: 0 | 1) {
   const dir = hand ? 1 : -1;
   // 다섯 음이 넘는 묶음은 손 방향 끝 다섯 음만 고르고 나머지는 이웃 손가락을 함께 쓴다
-  const gs = groupsOf(hs).map((g) => [...g].sort((a, b) => (a.midi - b.midi) * dir));
+  const gs = groups.map((g) => [...g].sort((a, b) => (a.midi - b.midi) * dir));
   if (!gs.length) return;
   const opts = gs.map((g) => combos(Math.min(5, g.length)));
   const own = gs.map((g, i) => opts[i].map((fs) => chordCost(g, fs, dir)));
@@ -511,9 +519,8 @@ function chordCost(g: Note[], fs: number[], dir: number) {
 }
 
 /** 누른 음을 뗄 때: 같은 손의 다음 묶음이 그 음을 누른 채로는 닿지 않거나, 같은 건반 반복·맞물린 음이면 그 직전에 */
-function releaseForReach(hs: Note[], hand: 0 | 1) {
+function releaseForReach(gs: Note[][], hand: 0 | 1) {
   const dir = hand ? 1 : -1;
-  const gs = groupsOf(hs);
   for (let i = 0; i < gs.length; i++)
     for (const a of gs[i]) {
       for (let j = i + 1; j < gs.length; j++) {
@@ -540,7 +547,10 @@ function releaseForReach(hs: Note[], hand: 0 | 1) {
           break;
         }
         // 손 폭 안의 이어지는 음은 타건과 맞물려 끝날 때만 직전에 떼어 건반 표시와 손 이동이 일치하게 한다.
-        if (a.up <= nextT + 0.01 && nextT - a.up < 0.07) {
+        // 나눠 치는 화음은 앞 음의 MIDI 해제가 첫 타건보다 최대 60ms 늦어도
+        // 손을 먼저 옮겨 둔다. 실제 소리와 발은 악보의 길이·페달을 따른다.
+        const overlap = gs[j][0].chordT === undefined ? 0.01 : 0.06;
+        if (a.up <= nextT + overlap && nextT - a.up < 0.07) {
           const depart = nextT - Math.min(0.1, gap * 0.4);
           if (depart < a.up) a.up = Math.min(a.up, Math.max(a.t + 0.06, depart));
           break;

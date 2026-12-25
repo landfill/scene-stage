@@ -26,7 +26,7 @@ test('무대의 첫 박, 강세와 여운은 탐색 순서·이전 프레임에 
   expect(stageBeat(p, t, last, false)).toMatchObject({ motion: false, accent: 0 });
 });
 
-test('여덟 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 인사, 동작 줄이기', () => {
+test('곡별 연주 성격과 연출 시점, 가로·세로의 입장과 인사, 동작 줄이기', () => {
   const profiles = new Set();
   for (const [slug, stage] of Object.entries(STAGING)) {
     const p = score(slug);
@@ -48,7 +48,10 @@ test('여덟 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 
           expect(Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), slug + ' @ ' + t + ' / ' + xyz).toBeLessThan(1);
         }
       };
-      check(-LEAD, [[0.46, 1.73, 0.24], [0.46, 0.04, 0.24]]);
+      if (stage.prop === 'christmas') {
+        check(-LEAD, [[-.03, 1.32, .34], [0, .04, .13], [-2.18, 2.52, .78]]);
+        check(last + 3.6, [[-.03, 1.32, .34], [.315, 1.24, .7], [.315, 1.24, .50]]);
+      } else check(-LEAD, [[0.46, 1.73, 0.24], [0.46, 0.04, 0.24]]);
       check(p.length + TAIL, [[0, 1.26, 0.34], [0.03, 0.65, 0.21]]);
       expect(shot(p.length + TAIL).cue.role).toBe('ending');
       for (const cut of dir.cues) {
@@ -85,5 +88,5 @@ test('여덟 곡의 연주 성격과 연출 시점, 가로·세로의 입장과 
       }
     }
   }
-  expect(profiles.size).toBe(8);
+  expect(profiles.size).toBe(Object.keys(STAGING).length);
 });

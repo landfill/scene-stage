@@ -63,6 +63,22 @@ export function concertCamera(dir: CompiledDirection, kind: PropKind, m: number,
   const k = clamp((1.6 - aspect) / 0.95, 0, 1);
   const d = ss(u, 0, 1);
   const tail = m - lastNote;
+  if (kind === 'christmas' && tail >= 1.85) {
+    // 오른손이 올라오기 직전 객석으로 자른다. 손을 내릴 때까지 표정과 손끝을 한 컷에 둔다.
+    const push = ss(tail, 1.85, 4.85);
+    const p = V(1.46 - .12 * push, 1.18, -.058);
+    const t = V(.02, 1.005, .49 + .04 * k);
+    p.lerp(t, 1 - Math.max(1, .81 / aspect));
+    return { pose: { p, t, fov: 32 + 9 * k }, cue: { ...cue, shot: 'profile' as const, role: 'ending' as const } };
+  }
+  if (kind === 'christmas' && cue.shot === 'hero') {
+    // 첫 장면부터 앉아 있는 연주자와 트리를 함께 담는다. 중간에는 전신을 가까이에서 본다.
+    const wide = cue.role === 'intro' || cue.bar === 49;
+    const p = wide ? V(3.45 + .15 * k, 1.3 + .15 * k, 1.43 - .58 * k) : V(2.65, 1.02, .81 + .47 * d);
+    const t = wide ? V(-.5, 1.03, -.2 + .5 * k) : V(-.12, .76, .12);
+    p.lerp(t, 1 - Math.max(1, .58 / aspect) * lerp(cue.zoomFrom, cue.zoomTo, d));
+    return { pose: { p, t, fov: 38 + 11 * k }, cue };
+  }
   if (kind === 'streetlamp' && tail >= -1.4 && tail < 3.2) {
     // 고개를 드는 얼굴에서 어깨 너머의 가로등으로 시선을 잇는다.
     if (tail < 1.48) {

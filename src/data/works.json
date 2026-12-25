@@ -542,5 +542,39 @@
     ],
     "runtime": 160,
     "origin": "악보 파일(LilyPond 원본·PDF·MIDI, LilyPond 2.24.3 컴파일) (2026-12-19)"
+  },
+  {
+    "id": "018",
+    "slug": "christmas-for-three",
+    "title": "세 사람의 크리스마스",
+    "subtitle": "Three People at Christmas",
+    "category": "music",
+    "venue": "hall",
+    "artist": null,
+    "sourceTitle": "피아노 솔로 · Ballad, 4/4",
+    "description": "〈저녁 종소리〉의 은발 피아니스트가 건반 앞에 앉아 숨을 고릅니다. 잔잔한 재즈 선율을 따라 어깨가 흔들리고, 마지막 화음이 잦아들면 객석을 향해 살짝 웃으며 손을 흔듭니다.",
+    "backline": "한 대의 피아노로 세 사람의 목소리를 담았다.",
+    "tags": [
+      "피아노 독주",
+      "재즈 발라드",
+      "3D 애니메이션",
+      "따라 치기"
+    ],
+    "cover": "/covers/christmas-for-three.jpg",
+    "coverAlt": "그랜드 피아노 앞에 앉아 연주하는 은발의 피아니스트",
+    "spine": "세 사람의 크리스마스",
+    "ink": "#103731",
+    "paper": "#f9e5bf",
+    "experienceType": "embedded",
+    "credits": "피아노 독주회 · 세 사람의 크리스마스(56마디)",
+    "rights": "원본 피아노 독주 음원과 MIDI를 사용합니다. 느리게 듣거나 한 손만 들을 때는 브라우저가 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)으로 연주합니다.",
+    "publishedAt": null,
+    "featuredOrder": 17,
+    "relatedIds": [
+      "013",
+      "015"
+    ],
+    "runtime": 226,
+    "origin": "피아노 솔로 악보(LilyPond 2.24.3 PDF)·MIDI·MP3 (2026-12-25)"
   }
 ]

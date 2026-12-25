@@ -22,6 +22,8 @@ export type WorkControl =
       id: string;
       label: string;
       options: { value: string; label: string }[];
+      /** 준비 결과에 따라 특정 선택지만 쓸 수 없을 때 버튼에 표시할 이유 */
+      disabledReason?(value: string): string | undefined;
       value(): string;
       set(value: string): void;
     }

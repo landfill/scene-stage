@@ -245,7 +245,7 @@ test.describe('곡별 연출 대본 규칙·구도·표현', { tag: '@unit' }, (
     expect(waltzSpotDx, '느린 오후의 왈츠 55.250→55.267s 중앙 건반 이동(px)').toBeLessThan(8);
     expect(maxWaltzDx, '느린 오후의 왈츠 전 구간 최대 이동(px)').toBeLessThan(8);
 
-    // 2) 여덟 곡 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
+    // 2) 모든 곡 연출 모드: 같은 컷 안 + 이어지는 연속 시점 경계(일반·동작 줄이기)
     for (const slug of Object.keys(STAGING)) {
       const piece = loadPiece(slug);
       const dir = compileDirection(piece, STAGING[slug]);
@@ -311,6 +311,7 @@ test.describe('곡별 연출 대본 규칙·구도·표현', { tag: '@unit' }, (
       'la-rue-des-souvenirs': 0.1461,
       'after-the-rain-corridor': 0.0376,
       'valse-en-re-mineur': 0.0802,
+      'christmas-for-three': 0.0583, // 601개 타건 중 35개
     };
     // 박자마다 왕복하던 main(2초 창 폭 중앙값 2.5~5.5%, 0.5% 넘는 방향 바뀜 분당 21~76회)과 구별되는 문턱
     const reversals = (xs, h) => {

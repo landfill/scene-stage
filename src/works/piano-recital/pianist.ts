@@ -13,7 +13,7 @@ import { BW, WW, KEY_TOP, keyX, keySurface, isBlack, damperTip } from './piano';
 import type { Piece } from './piece';
 import { buildPortrait, type Portrait } from './memory-face';
 import { portraitNeck } from './memory-palette';
-import { greetingAt, lowerArms, stepToBench } from './greeting';
+import { greetingAt, lowerArms, stepToBench, waveToAudience } from './greeting';
 import {
   ComicKeyShadows,
   ComicMotionLines,
@@ -1717,14 +1717,18 @@ export class Pianist {
     const o = this.root.position;
     const pose = new Pose();
     const poses = this.paths.map((path) => path.sample(t));
+    const exp = this.expression;
     const greeting = opts?.ceremony && !opts.reducedMotion && !opts.plain && rest === 1
-      ? greetingAt(t, this.lastRelease, this.expression.releaseScale) : undefined;
+      ? greetingAt(t, this.lastRelease, exp.releaseScale, exp.seatedJazz) : undefined;
+    const jazz = exp.seatedJazz && (opts?.directed || opts?.ceremony) && !opts.plain && !opts.reducedMotion
+      ? jazzMotion(P, t, this.lastRelease) : undefined;
+    const weight = jazz?.hip ?? 0;
     if (this.skirtPose) this.skirtPose[0] = greeting?.stand ?? 0;
 
     // 다리: 왼발은 바닥, 오른발은 페달. 손을 무릎에 얹으려면 먼저 놓아야 한다
     this.legs = [];
     for (const side of [-1, 1] as const) {
-      const hip = V(side * 0.095, HIP_Y - 0.01, -0.02);
+      const hip = V(side * 0.095 + weight, HIP_Y - 0.01, -0.02);
       const { ankle, pitch } = footOnFloor(side, o, pedal);
       const knee = solveElbow(hip, ankle, THIGH, SHIN, V(side * 0.15, 1, -0.3));
       // 손은 앉은 자세의 허벅지를 기준으로 계산한 뒤 손목과 함께 옆으로 내린다.
@@ -1760,7 +1764,6 @@ export class Pianist {
     }
 
     // 상체의 준비와 이완은 악보 시각으로 정한다. 손가락과 오디오의 시간축은 건드리지 않는다.
-    const exp = this.expression;
     const motion = opts?.reducedMotion ? 0 : 1;
     const bar = P.barAt(Math.max(0, t));
     const bt = P.bars[bar], next = P.bars[bar + 1];
@@ -1807,20 +1810,21 @@ export class Pianist {
     const cx = center * (1 - rest);
     // 연출 시점에서는 골반은 고정하고 악구를 타고 체중을 옮긴다. 첫 박에
     // 가라앉힌 어깨를 한숨 늦게 열어, 같은 박에 양쪽 팔이 함께 솟지 않게 한다.
-    const playingArc = opts?.directed && !opts.plain && !opts.reducedMotion
+    const playingArc = !exp.seatedJazz && opts?.directed && !opts.plain && !opts.reducedMotion
       ? (1 - rest) * ss(t, -.32, .84) * (1 - ss(tail, -.85, .30)) : 0;
     const cycle = phrasePos * Math.PI * 2;
     const settle = Math.cos(inBar * Math.PI * 2 - .38);
-    const carry = playingArc * Math.sin(cycle - .64) * exp.sway;
+    const carry = jazz?.shoulders ?? playingArc * Math.sin(cycle - .64) * exp.sway;
     const rise = playingArc * (.006 * Math.cos(cycle + .44) - .003 * settle) * exp.breath;
     // 정면이 -Z이고 머리와 가슴 모두 뿌리의 직속 뼈다. 오른쪽을 향하려면 Y 회전은 음수다.
     pose.spine(
-      lean + (greeting?.bend ?? 0),
+      lean + (greeting?.bend ?? 0) + (jazz?.lean ?? 0),
       -cx * 0.32 * exp.sway + (greeting?.turn ?? 0),
-      -cx * 0.16 * exp.sway + (greeting?.tilt ?? 0),
+      -cx * 0.16 * exp.sway + (greeting?.tilt ?? 0) - (jazz?.roll ?? 0),
       .009 * inhale - .004 * listen + rise,
-      .014 * carry,
+      jazz?.waist ?? .014 * carry,
       -.012 * playingArc * (Math.sin(cycle) + .42 * settle),
+      weight,
     );
     // 다음 첫 박을 미리 준비하고, 악구 첫머리를 제외한 약박은 작게 풀어 준다.
     const accent = (i: number) => i % phraseBars === 0 ? 1 : 0.64;
@@ -1851,7 +1855,7 @@ export class Pianist {
       close = phrase(28.96, 29.055, 29.39, 29.53);
       glance = phrase(28.94, 29.25, 29.42, 29.92);
       pitch = .022; turn = -.085; tilt = -.058; smile = glance * .45;
-    } else if (role === 'bells') {
+    } else if (role === 'bells' && !exp.seatedJazz) {
       eyes = phrase(9.05, 9.43, 9.94, 10.44);
       glance = phrase(9.12, 9.68, 10.04, 10.72);
       pitch = -.09; turn = .31; tilt = .045; smile = glance * .34;
@@ -1872,7 +1876,7 @@ export class Pianist {
     pose.headTurn(
       lerp(0.32 - rest * 0.12 + nod + softBow - 0.115 * inhale + 0.102 * listen - 0.065 * ss(tail, 1.6, 3.9) * motion + (greeting?.nod ?? 0), pitch, glance),
       lerp(-Math.atan(look * 1.2) * focus + (greeting?.glance ?? 0), turn, glance),
-      (-cx * 0.1 * exp.sway + (breathe - phraseLift) * exp.headTilt + listen * 0.055) * motion + (greeting?.tilt ?? 0) + tilt * glance,
+      (-cx * 0.1 * exp.sway + (breathe - phraseLift) * exp.headTilt + listen * 0.055) * motion + (greeting?.tilt ?? 0) + tilt * glance - (jazz?.head ?? 0),
     );
 
     if (greeting?.stand) {
@@ -2063,7 +2067,22 @@ export class Pianist {
         lowerArms(pose.t, H, greeting, S);
       }
       const E = playingElbow(S, H.wrist, V(Math.sin(yaw), 0, -Math.cos(yaw)), targetYaw);
+      const wave = hand === 1 && greeting?.wave;
+      if (wave) {
+        const before = H.wrist.clone();
+        const rotation = waveToAudience(H, wave, greeting.swing);
+        // 손을 드는 동안 전완이 세워진다. 건반과 평행한 평면 대신 몸 바깥으로 팔꿈치를 푼다.
+        const pole = E.clone().sub(S).normalize().lerp(V(.44, -1, .65), wave);
+        E.copy(solveElbow(S, H.wrist, UPPER, FORE, pole));
+        for (const digit of digits.R) for (const joint of digit.segments) {
+          const bone = pose.get(joint.name);
+          bone.p.sub(before).applyMatrix4(rotation).add(H.wrist);
+          bone.dir.transformDirection(rotation);
+          bone.up.transformDirection(rotation);
+        }
+      }
       pose.arm(H.side, S, E, H.wrist, H.f, H.u);
+      if (wave) pose.fingersRest(H.side, wave);
     }
     this.elbowReady = true;
 
@@ -2088,7 +2107,7 @@ export class Pianist {
     const phraseEnd = ss(phrasePos, 0.72, 0.94) * (1 - ss(phrasePos, 0.94, 1));
     const rising = playing ? ss(level(t + 0.45) - level(t - 0.45), 0, 0.095) : 0;
     const effort = playing * (0.64 * ss(lvl, 0.54, 1.06) + 0.36 * rising) * (1 - 0.65 * phraseEnd);
-    const afterglow = ss(tail, -1.65, 1.1) * (1 - ss(tail, 3.8, 5.45));
+    const afterglow = exp.seatedJazz ? greeting?.smile ?? 0 : ss(tail, -1.65, 1.1) * (1 - ss(tail, 3.8, 5.45));
     const release = playing * (0.24 * (1 - ss(lvl, 0.46, 0.79)) + 0.40 * phraseEnd);
     const breath = ss(t, -1.76, -1.14) * (1 - ss(t, -1.14, -0.26)) + playing * phraseEnd * 0.65;
     if (expressive) this.setExpression(Math.max(blink, close), effort, Math.max(release, afterglow, smile), breath, look, focus, eyes);
@@ -2671,6 +2690,30 @@ export class Pianist {
   }
 }
 
+// 마디 길이가 변해도 체중 이동은 악보를 따라간다. 네 마디 호흡 안에 두 마디의
+// 느린 흔들림을 겹치고, 마지막 긴 화음에서는 소리를 놓기 전에 먼저 가라앉힌다.
+function jazzMotion(piece: Piece, t: number, last: number) {
+  if (t <= -.35 || t >= last - 1) return;
+  const i = piece.barAt(Math.max(0, t));
+  const start = piece.bars[i], end = piece.bars[i + 1] ?? piece.length;
+  const beat = (i + clamp((t - start) / (end - start), 0, 1)) * Math.PI;
+  const level = lerp(piece.level(start), piece.level(end), ss(t, end - .96, end));
+  const energy = ss(t, -.35, 1.65) * (1 - ss(t, last - 10, last - 1)) *
+    (.42 + .58 * ss(level, .46, 1.05)) * (1 - .45 * ss(Math.cos(beat * .5), .5, 1));
+  const sway = (delay: number) => {
+    const at = t - delay;
+    const j = piece.barAt(Math.max(0, at));
+    const phase = (j + (at - piece.bars[j]) / ((piece.bars[j + 1] ?? piece.length) - piece.bars[j])) * Math.PI;
+    return energy * (Math.sin(phase - .66) + .32 * Math.sin(phase * .5 + .42));
+  };
+  const shoulders = sway(.24);
+  return {
+    hip: .012 * sway(0), waist: .018 * sway(.13), shoulders,
+    roll: .045 * shoulders, head: .068 * sway(.39),
+    lean: energy * (.029 * Math.sin(beat * 2 - .54) + .021 * Math.sin(beat * .5)),
+  };
+}
+
 /** 뼈 자세 한 벌(뿌리 좌표): 이름 → 자리·방향(+y)·위(+z) */
 class Pose {
   t = new Map<string, { p: V3; dir: V3; up: V3 }>();
@@ -2682,8 +2725,8 @@ class Pose {
     return this.t.get(name)!;
   }
   /** 골반은 거의 그대로, 가슴이 숙이고(lean) 돌고(yaw) 기운다(roll) */
-  spine(lean: number, yaw: number, roll: number, lift = 0, lateral = 0, depth = 0) {
-    const hip = V(0, HIP_Y, 0);
+  spine(lean: number, yaw: number, roll: number, lift = 0, lateral = 0, depth = 0, weight = 0) {
+    const hip = V(weight, HIP_Y, 0);
     this.set('pelvis', hip, V(0, 1, 0), V(0, 0, -1));
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, yaw, roll, 'YXZ'));
     const up = V(0, 1, 0).applyQuaternion(q),
@@ -2727,15 +2770,22 @@ class Pose {
     this.set('hand' + s, W, f, u);
   }
   /** GLB의 손목 상대 위치와 관절 축을 같은 강체 변환으로 옮긴다. */
-  fingersRest(side: number) {
+  fingersRest(side: number, openness = 1) {
     const s: HandSide = side > 0 ? 'R' : 'L';
     const hand = this.get('hand' + s);
     const lateral = V().crossVectors(hand.dir, hand.up).normalize();
     const rotation = new THREE.Matrix4().makeBasis(lateral, hand.dir, lateral.clone().cross(hand.dir));
     for (const digit of digits[s]) {
       for (const joint of digit.segments) {
-        this.set(joint.name, joint.position.clone().applyMatrix4(rotation).add(hand.p),
-          joint.dir.clone().transformDirection(rotation), joint.up.clone().transformDirection(rotation));
+        const p = joint.position.clone().applyMatrix4(rotation).add(hand.p);
+        const dir = joint.dir.clone().transformDirection(rotation), up = joint.up.clone().transformDirection(rotation);
+        if (openness < 1) {
+          const curled = this.get(joint.name);
+          p.lerp(curled.p, 1 - openness);
+          dir.lerp(curled.dir, 1 - openness);
+          up.lerp(curled.up, 1 - openness);
+        }
+        this.set(joint.name, p, dir, up);
       }
     }
   }
