@@ -820,6 +820,7 @@ export class Crowd {
   private doorOpen: (id: VenueId) => number = () => 1;
   private started = false;
   private closePool: ClosePool | null = null;
+  private updatePortrait?: (pool: ClosePool) => void;
   private closeHigh = true;
   private hasCam = false;
   private closeOrder: { p: Person; inView: boolean; score: number }[] = [];
@@ -918,14 +919,21 @@ export class Crowd {
   }
 
   /** 근접 리깅 GLB 에셋을 연결한다(준비 전·실패 시에는 기존 원거리 인스턴스만 유지) */
-  setCloseAssets(assets: CloseAssets | null) {
+  setCloseAssets(assets: CloseAssets | null, prepare?: (group: THREE.Group) => Promise<void>) {
     if (!assets || this.closePool) return;
-    this.closePool = new ClosePool(assets, this.closeHigh, this.faces);
-    this.group.add(this.closePool.group);
+    const pool = new ClosePool(assets, this.closeHigh, this.faces);
     // 한 벌을 미리 지어 비워 둔다. 뼈로 움직이는 셰이더를 거리와 함께 컴파일해, 처음 다가갈 때 멈추지 않는다.
     // 이 한 벌은 가까이 온 첫 사람이 그대로 쓴다
-    this.closePool.acquire(-1, 'suit');
-    this.closePool.release(-1);
+    pool.acquire(-1, 'suit');
+    pool.release(-1);
+    const attach = () => {
+      this.closePool = pool;
+      this.group.add(pool.group);
+      this.updatePortrait?.(pool);
+      this.updatePortrait = undefined;
+    };
+    if (prepare) return prepare(pool.group).then(attach);
+    attach();
   }
 
   /** 52번가 카드룸 앞의 판 잃은 사람. 얼굴은 그대로 두고 가까이 가면 옷과 손끝을 자세히 그린다. */
@@ -936,15 +944,16 @@ export class Crowd {
     group.rotation.y = 2.16;
     const paint = stylize(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }), 'card-close', .27);
     const map = tiredFace();
-    let portrait = this.closePool?.cardPortrait(map);
-    if (!portrait) {
+    const defaultFace = () => {
       // GLB를 받지 못해도 같은 표정과 손 위치를 쓴다.
       const mat = stylize(new THREE.MeshStandardMaterial({ color: '#ce9f82', map }), 'card-face', .29, (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', FACE_INK);
       });
-      portrait = new THREE.Mesh(this.parts.head.geometry, mat);
-      portrait.add(new THREE.Mesh(this.parts.hair6.geometry, new THREE.MeshStandardMaterial({ color: '#342632' })));
-    }
+      const face = new THREE.Mesh(this.parts.head.geometry, mat);
+      face.add(new THREE.Mesh(this.parts.hair6.geometry, new THREE.MeshStandardMaterial({ color: '#342632' })));
+      return face;
+    };
+    let portrait = this.closePool?.cardPortrait(map) ?? defaultFace();
     const distant = cardPlayer(paint, portrait, false);
     const shadow = new THREE.Mesh(this.parts.blob.geometry, this.blob.material);
     group.add(distant.group, shadow);
@@ -954,6 +963,15 @@ export class Crowd {
     // 경계에서 한 걸음 오갈 때마다 모형이 바뀌지 않도록 10m에서 들어와 11m에서 나간다.
     let detailed: ReturnType<typeof cardPlayer> | undefined;
     let active = distant;
+    if (!this.closePool) this.updatePortrait = pool => {
+      const next = pool.cardPortrait(map);
+      if (!next) return;
+      // 기본 머리·머리카락의 기하와 얼굴 그림은 공용이다. 이 사람만 쓰던 재질만 해제한다.
+      portrait.traverse(o => { if (o instanceof THREE.Mesh) o.material.dispose(); });
+      portrait = next;
+      distant.replaceFace(next);
+      detailed?.replaceFace(next.clone());
+    };
     return { group, head(out: THREE.Vector3, top = false) {
       return active.head.localToWorld(out.set(0, HEAD.cy + (top ? HEAD.ry + 0.04 : 0), 0));
     }, update(t: number, camera: THREE.Vector3) {

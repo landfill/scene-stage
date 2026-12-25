@@ -21,7 +21,7 @@ import { buildRoom, type Room, type RoomCtx } from './rooms';
 import { Lobby } from './lobby';
 import { lampHaze } from './props';
 import { Crowd } from './people';
-import { loadCloseAssets } from './npc-close';
+import { loadCloseAssets, type CloseAssets } from './npc-close';
 import { SPEECH_KEEP_DISTANCE, type SpeechPoint, type SpeechVisitor } from './speech';
 import { SpeechVisibility } from './speech-visibility';
 import { HillGhost } from './ghost';
@@ -142,9 +142,10 @@ export class StreetWorld {
     loaded: new Map(),
     ready: Promise.resolve(),
   };
-  /** 모든 작품 표지를 받았거나(실패 포함) 할 때 풀린다. 기준 화면·계측 표가 기다린다 */
-  get coversReady() {
-    return this.covers.ready;
+  private peopleReady: Promise<void> = Promise.resolve();
+  /** 표지와 가까운 사람을 기다리는 것은 기준 화면과 계측 표뿐이다. */
+  get imagesReady() {
+    return Promise.all([this.covers.ready, this.peopleReady]);
   }
   private coverImage(slug: string) {
     const img = this.coverOf.get(slug)?.image as HTMLImageElement | undefined;
@@ -232,16 +233,25 @@ export class StreetWorld {
   async build(specs: WorkSpec[], progress: (p: number) => void, watched?: ReadonlySet<string>) {
     this.specs = specs;
     this.watched = new Set(watched ?? []);
-    // 근접 NPC 리깅 GLB는 절차적 텍스처 생성과 병렬로 미리 받아 둔다
     // 작품 표지는 기다리지 않는다: 텍스처를 그리는 동안 나란히 받고, 거리는 표지 없이 먼저 짓는다(#99).
     // 표지가 오면 three가 그 텍스처를 올리고, 표지를 그려 넣은 판(입간판·기획전 배너)은 다시 그린다
     // 글자를 그리기 전까지만 준비되면 된다. 재질 계산·환경맵 생성과 나란히 받는다.
     const fonts = fontsReady();
     this.covers = this.loadCovers(specs);
     perf.start('npc-glb');
-    const closeAssetsPromise = this.peopleOn
-      ? loadCloseAssets().finally(() => perf.end('npc-glb'))
-      : (perf.end('npc-glb'), Promise.resolve(null));
+    // 느린 연결에서는 기본 인물로 먼저 연다. 뒤늦게 온 근접 모델도 같은 사람의 자리에 세운다.
+    let close: CloseAssets | null = null;
+    if (this.peopleOn) {
+      this.peopleReady = loadCloseAssets().finally(() => perf.end('npc-glb')).then(async assets => {
+        if (!assets) return;
+        if (!this.crowd) {
+          close = assets;
+          return;
+        }
+        await this.crowd.setCloseAssets(assets, group => this.preparePeople(group));
+        this.needsRender = true;
+      }).catch(error => console.warn('근접 인물 대신 기본 인물을 표시합니다.', error));
+    } else perf.end('npc-glb');
     // 재질 계산(Worker)과 거리 짓기(메인 스레드)가 나란히 가므로 진행률은 두 몫을 더한다
     const share = { bake: 0, build: 0 };
     const report = (part: keyof typeof share, done: number) => {
@@ -636,7 +646,6 @@ export class StreetWorld {
     // 사람들: 그림자 지도(한 번 그린다)를 짓고 나서 넣는다. 그림자는 받기만 하고 드리우지 않는다
     perf.start('npc-build');
     if (this.peopleOn) {
-      const close = await closeAssetsPromise;
       this.crowd = new Crowd({ high: this.high, blob: mats.aoBlob, close });
       this.scene.add(this.crowd.group);
       this.mirrorHide.push(this.crowd.blob);
@@ -688,6 +697,21 @@ export class StreetWorld {
     const pbr = await baking;
     for (const [name, mat] of painted) Object.assign(mat, pbr[name]);
     streaks.material.uniforms.tStone.value = pbr.pavers.normalMap;
+  }
+
+  /** 거리 전체를 이미 컴파일했다면 추가되는 모델만 같은 조명과 출력 조건에서 준비한다. */
+  private async preparePeople(group: THREE.Group) {
+    if (!this.composer || this.contextLost) return;
+    const r = this.renderer;
+    const prev = r.getRenderTarget();
+    let compiled: Promise<unknown>;
+    try {
+      r.setRenderTarget(this.composer.readBuffer);
+      compiled = withLightReach(() => r.compileAsync(group, this.camera, this.scene));
+    } finally {
+      r.setRenderTarget(prev);
+    }
+    await compiled;
   }
 
   /**

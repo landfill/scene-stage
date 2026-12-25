@@ -244,8 +244,8 @@ test('카드룸 앞에 앉은 인물은 거리가 바뀌어도 같은 얼굴과 
     const assets = await loadCloseAssets();
     if (!assets) throw Error('근접 인물 모델을 읽지 못했다');
     const source = assets.templates.suit.holder.getObjectByName('suit-mesh');
-    return [assets, null].map((close) => {
-      const crowd = new Crowd({ high, close, blob: new THREE.MeshBasicMaterial() });
+    return ['ready', 'missing', 'late'].map(mode => {
+      const crowd = new Crowd({ high, close: mode === 'ready' ? assets : null, blob: new THREE.MeshBasicMaterial() });
       const player = crowd.bustedPlayer();
       const sample = (distance) => {
         const cam = player.group.position.clone();
@@ -256,9 +256,16 @@ test('카드룸 앞에 앉은 인물은 거리가 바뀌어도 같은 얼굴과 
         if (meshes.length !== 1) throw Error('얼굴 그림이 하나여야 한다');
         return { face: meshes[0], anchor: player.head(new THREE.Vector3()) };
       };
+      let previous, disposed = 0;
+      if (mode === 'late') {
+        previous = sample(9);
+        previous.face.material.addEventListener('dispose', () => disposed++);
+        crowd.setCloseAssets(assets);
+      }
       const far = sample(12), near = sample(9), again = sample(12);
       const g = near.face.geometry;
       return {
+        mode, disposed, shift: previous?.anchor.distanceTo(near.anchor) ?? 0,
         sharesHead: far.face.geometry === g && far.face.material === near.face.material && far.face === again.face,
         pianist: !!close && g.index === source.geometry.index && g.drawRange.start === source.userData.headStart
           && g.drawRange.start > 0 && g.drawRange.start + g.drawRange.count === g.index.count,
@@ -267,9 +274,11 @@ test('카드룸 앞에 앉은 인물은 거리가 바뀌어도 같은 얼굴과 
       };
     });
   }, !isMobile);
-  for (const [i, r] of results.entries()) {
+  for (const r of results) {
     expect(r.sharesHead).toBe(true);
-    expect(r.pianist).toBe(i === 0);
+    expect(r.pianist).toBe(r.mode !== 'missing');
+    expect(r.disposed).toBe(r.mode === 'late' ? 1 : 0);
+    expect(r.shift).toBeLessThan(1e-5);
     expect(r.jump).toBeLessThan(1e-5);
     expect(r.rigs).toBe(0);
   }

@@ -104,6 +104,47 @@ test('움직임을 줄이면 정지한 거리는 쉬고 시계·초점·조작·
   await expect.poll(idle).toBeGreaterThan(0);
 });
 
+test('가까운 사람의 모델을 기다리지 않고 안내판을 열고 도착한 모델을 다시 그린다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let release, requests = 0;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/street/npcs.glb*', async route => {
+    requests++;
+    await gate;
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    // 계측 표가 쓰는 performance.mark/measure는 브라우저에 맡기고 거리 시계만 멈춘다.
+    const now = Date.now();
+    Date.now = () => now;
+    const gl = WebGL2RenderingContext.prototype;
+    const { shaderSource, clear } = gl;
+    let skin = false;
+    window.peopleDrawn = false;
+    gl.shaderSource = function (shader, source) {
+      if (this.canvas.id === 'view' && source.includes('#define USE_SKINNING')) skin = true;
+      return shaderSource.call(this, shader, source);
+    };
+    gl.clear = function (mask) {
+      if (skin && this.canvas.id === 'view') window.peopleDrawn = true;
+      return clear.call(this, mask);
+    };
+  });
+  await page.goto('/?q=low&perf=1', { waitUntil: 'domcontentloaded' });
+  try {
+    await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 20_000 });
+    await expect(page.locator('#sign .head').first()).toBeVisible();
+    await expect(page.locator('#street')).toHaveAttribute('data-busted-player', '');
+    expect(requests).toBe(1);
+    expect(await page.evaluate(() => window.peopleDrawn)).toBe(false);
+  } finally { release(); }
+  await expect.poll(() => page.evaluate(() => window.peopleDrawn), { timeout: 20_000 }).toBe(true);
+  await expect(page.locator('#street-perf [data-step="npc-glb"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('일반 방문(?perf 없음)에서는 계측 표와 콘솔 출력이 없고 동기 GPU 대기를 건너뛴다', async ({ page }) => {
   const logs = [];
   const errors = [];

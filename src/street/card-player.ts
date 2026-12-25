@@ -409,7 +409,7 @@ export function cardPlayer(paint: THREE.MeshStandardMaterial, face: THREE.Mesh, 
   legs.mount(group, paint);
   const body = new PaintedParts(detailed);
   jacket(body);
-  const { head, rubbingHand } = headAndHand(chest, paint, face, detailed);
+  let { head, rubbingHand } = headAndHand(chest, paint, face, detailed);
   pose.arms[0].wrist.applyMatrix4(head.matrix);
   for (const { shoulder, elbow, wrist } of pose.arms) {
     tailoredLimb(
@@ -463,7 +463,13 @@ export function cardPlayer(paint: THREE.MeshStandardMaterial, face: THREE.Mesh, 
   const rollChip = chipHand(chest, pose.arms[1].wrist, paint, detailed);
   return {
     group,
-    head,
+    get head() { return head; },
+    replaceFace(next: THREE.Mesh) {
+      // 새 이마의 표면에 맞춰 손끝도 다시 놓는다. 몸과 칩, 재질은 그대로 쓴다.
+      chest.remove(head);
+      rubbingHand.geometry.dispose();
+      ({ head, rubbingHand } = headAndHand(chest, paint, next, detailed));
+    },
     update(t: number) {
       chest.rotation.x = -0.32 + 0.014 * Math.sin(t * 1.8);
       rubbingHand.rotation.y = 0.067 * Math.max(0, Math.sin(t * 0.47)) ** 8 * Math.sin(t * 5);
