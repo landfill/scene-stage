@@ -1,9 +1,10 @@
 // 거리를 짓는 중에도 열어 볼 수 있는 프로그램. Three.js나 개별 작품을 가져오지 않는다.
 import { works } from '../catalog';
 import { resumePositions } from '../player/resume';
+import { refreshFailedPreloads } from '../player/preload-retry';
 import { watchedMap } from '../room/rental';
 import { setSfx, sfxEnabled, wake } from '../room/sound';
-import { VENUES, venueById, type VenueId } from './layout';
+import { CABINET_PATH, VENUES, placeUrl, venueById, type VenueId } from './layout';
 import { facade, icon, identity } from './marquees';
 import { gacha } from './gacha';
 import { drawGuideMap, type Location } from './guide-map';
@@ -108,6 +109,7 @@ let remaining = -1;
 const wait = panel.querySelector<HTMLDivElement>('.st-wait')!;
 let group: Group = 'all';
 let pending: Choice | null = null;
+let photoLink: HTMLAnchorElement | undefined;
 let onPick: ((c: Choice) => void) | undefined;
 let toggleSound: (() => void) | undefined;
 let failed = false;
@@ -144,14 +146,14 @@ function render() {
   const v = venueById(group);
   erase.hidden = !input.value;
   const visible = programItems(order.value, input.value).filter(i => {
-    if (failed && !i.work) return false;
+    if (failed && !photoLink && !i.work) return false;
     if (v && i.venue !== v.id) return false;
     if (group === 'saved') return saved.has(i.slug);
     if (group === 'resume') return positions.has(i.slug);
     return true;
   });
   dialog.querySelectorAll<HTMLElement>('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(group === b.dataset.filter)));
-  visit.hidden = !v || failed;
+  visit.hidden = !v || (failed && !photoLink);
   total.textContent = `${v?.name ?? (group === 'saved' ? '저장한 작품' : group === 'resume' ? '이어 볼 작품' : '전체')} · ${visible.length}`;
   dialog.querySelector('.st-view')!.textContent = `작품 ${visible.length}개 보기`;
   list.innerHTML = visible.map(i => programRow(i, saved.has(i.slug), positions.get(i.slug), watched.get(i.slug))).join('') ||
@@ -198,24 +200,45 @@ function backToList() {
   if (history.state?.note) history.back();
   else restoreList();
 }
+// 거리가 준비되기 전에 사용자가 고른 곳도 직접 들어온 주소와 같은 규칙으로 연다.
+function destination(choice: Choice | null, photo = false) {
+  const url = new URL(location.href);
+  if (choice) {
+    url.search = '';
+    url.hash = '';
+    if (choice === 'dots') url.pathname = '/';
+    else {
+      const v = venueById(choice.venue)!;
+      url.pathname = choice.slug === 'stepchase' ? CABINET_PATH : placeUrl(v, v.game ? undefined : choice.slug);
+      if (choice.time !== undefined) url.searchParams.set('t', String(choice.time));
+    }
+  }
+  if (photo) url.searchParams.set('view', '2d');
+  return url.href;
+}
+function setPending(choice: Choice | null) {
+  pending = choice;
+  if (photoLink) photoLink.href = destination(choice, true);
+  wait.hidden = !choice;
+  if (choice) {
+    wait.querySelector('span')!.textContent = choice === 'dots' ? '닷츠 기계 준비 중' : `${items.find(i => i.slug === choice.slug)?.title ?? venueById(choice.venue)!.name} 준비 중`;
+  }
+}
 function choose(choice: Choice) {
   if (failed) {
+    refreshFailedPreloads();
+    if (photoLink) return location.assign(destination(choice, true));
     if (choice === 'dots') return;
     location.assign(choice.slug && works.some(w => w.slug === choice.slug) ? '/video/works/' + choice.slug : '/video');
     return;
   }
   if (onPick) onPick(choice);
-  else {
-    pending = choice;
-    wait.querySelector('span')!.textContent = choice === 'dots' ? '닷츠 기계 준비 중' : `${items.find(i => i.slug === choice.slug)?.title ?? venueById(choice.venue)!.name} 준비 중`;
-    wait.hidden = false;
-  }
+  else setPending(choice);
 }
 function open(place?: VenueId, showMap = false, slug?: string) {
   if (gacha.open || gacha.busy || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
   gacha.hideToast();
-  pending = null;
-  wait.hidden = true;
+  if (pending && !failed) setPending(null);
   watched = watchedMap();
   positions = resumePositions(works);
   updateCounts();
@@ -268,7 +291,7 @@ sound.onclick = () => {
 };
 panel.querySelector<HTMLButtonElement>('.st-find')!.onclick = () => open();
 panel.querySelector<HTMLButtonElement>('.st-map')!.onclick = () => open(undefined, true);
-wait.querySelector('button')!.onclick = () => { pending = null; wait.hidden = true; };
+wait.querySelector('button')!.onclick = () => setPending(null);
 input.oninput = () => { render(); list.scrollTop = 0; };
 erase.onclick = () => {
   input.value = '';
@@ -382,6 +405,14 @@ export const program = {
       : '좌우로 드래그해 걷고, 건물을 클릭하세요';
   },
   get opening() { return opening; },
+  offerPhoto(link: HTMLAnchorElement) {
+    photoLink = link;
+    link.href = destination(pending, true);
+  },
+  retry() {
+    if (pending) location.replace(destination(pending));
+    else location.reload();
+  },
   compact() { panel.classList.add('st-compact'); },
   bearing(yaw: number) {
     const rotation = `rotate(${(yaw * 180 / Math.PI).toFixed(1)}deg)`;
@@ -412,6 +443,7 @@ export const program = {
     skip.onclick = jump;
     onPick = pick;
     gacha.onVisit = () => pick('dots');
+    photoLink = undefined;
     wait.hidden = true;
     window.setTimeout(() => panel.classList.add('st-compact'), 6500);
     if (pending) pick(pending);
@@ -419,11 +451,11 @@ export const program = {
   },
   fail() {
     failed = true;
-    dialog.querySelector('.st-dots')?.remove();
-    pending = null;
     wait.hidden = true;
     panel.hidden = false;
     panel.dataset.mode = 'failed';
+    if (photoLink) return;
+    dialog.querySelector('.st-dots')?.remove();
     dialog.querySelector('[data-filter=cafe]')?.remove();
     if (group === 'cafe') group = 'all';
     if (dialog.open) render();

@@ -85,7 +85,7 @@
   .st-journey { gap:6px; padding-left:12px; }
   .st-journey b { font-size:14px; }
 }
-.st-wait { display:flex; gap:12px; align-items:center; width:max-content; max-width:calc(100% - 28px); background:#16141ffa; border:1px solid #ffd69777; padding:0 14px; border-radius:14px; bottom:47%; font-size:16px; }
+.st-wait { display:flex; gap:12px; align-items:center; width:max-content; max-width:calc(100% - 28px); background:#16141ffa; border:1px solid #ffd69777; padding:0 14px; border-radius:14px; font-size:16px; }
 .st-wait span { padding:10px 0; }
 .st-wait button { height:48px; min-width:46px; color:var(--lamp); }
 .street[data-mode=street] .hint, .street[data-mode=travel] .hint { display:none; }
@@ -395,8 +395,8 @@
 }
 
 /* 마을과 그 아래 젖은 길을 한 화면에 담는다. */
-.loading.fail .ld-copy { align-content:center; padding:max(78px,calc(64px + env(safe-area-inset-top))) 12px 16px; }
-.loading.fail .ld-town { min-height:0; flex:0 1 36vh; }
+.loading.has-actions .ld-copy { align-content:center; padding:max(78px,calc(64px + env(safe-area-inset-top))) 12px 16px; }
+.loading.has-actions .ld-town { min-height:0; flex:0 1 36vh; }
 .loading.fail .ld-thread { display:none; }
 .loading.fail .ld-text { letter-spacing:.04em; text-indent:0; font-size:16px; }
 .ld-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
@@ -405,7 +405,11 @@
   background:#171829ed; color:#ffe7be; border:1px solid #ffe1ad70; border-radius:23px; text-decoration:none; font:15px var(--text);
 }
 .ld-actions button, .ld-actions a:hover { color:#211520; background:#ffdfa6; }
-@media (max-height:560px) { .loading.fail .ld-town { display:none; } }
+@media (max-height:560px) {
+  .loading.has-actions .ld-town { display:none; }
+  .loading.has-actions:not(.fail) .ld-copy { padding-bottom:80px; }
+  .st-wait { bottom:max(8px,env(safe-area-inset-bottom)); }
+}
 .ld-street .ld-town {
   align-self:center; min-height:0; height:clamp(200px,max(27.5vw,36vh),58vh);
   max-width:calc(58vh * 1600 / 440);

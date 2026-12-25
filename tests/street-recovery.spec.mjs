@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+const streetModule = /\/(?:assets\/three-[\w-]+\.js|src\/street\/main\.ts)(?:\?.*)?$/;
+
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
@@ -24,13 +26,12 @@ test('그래픽 가속 접근이 예외로 막힌 환경에서도 2D 거리가 �
 test('3D 번들을 못 받으면 사진 거리로 같은 작품과 재생 시각을 이어 간다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const module = /\/(?:assets\/three-[\w-]+\.js|src\/street\/main\.ts)(?:\?.*)?$/;
-  await page.route(module, route => route.abort());
+  await page.route(streetModule, route => route.abort());
   await page.goto('/works/evening-chorale?t=21');
   const failed = page.locator('#loading.fail');
   await expect(failed.getByRole('button', { name: '다시 시도' })).toBeVisible();
   await expect(failed.getByRole('link', { name: '비디오 가게' })).toHaveAttribute('href', '/video');
-  await page.unroute(module);
+  await page.unroute(streetModule);
   await failed.getByRole('link', { name: '사진 거리로 열기' }).click();
   await expect(page.locator('#street')).toHaveAttribute('data-quality', '2d');
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'front');
@@ -43,4 +44,32 @@ test('3D 번들을 못 받으면 사진 거리로 같은 작품과 재생 시각
   await page.reload();
   await expect(page.locator('#street')).toHaveAttribute('data-quality', '2d');
   expect(errors).toEqual([]);
+});
+
+test('기다리다 취소한 선택은 지우고, 새로 고른 장면은 3D 연결이 끊겨도 유지한다', async ({ page }) => {
+  let fail;
+  const gate = new Promise(resolve => { fail = resolve; });
+  await page.route(streetModule, async route => {
+    await gate;
+    await route.abort();
+  }, { times: 1 });
+  const photo = page.getByRole('link', { name: '사진 거리로 열기' });
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.locator('.st-find').click();
+    await page.locator('[data-play=parting-stone]').click();
+    await expect(photo).toHaveAttribute('href', /\/works\/parting-stone\?view=2d$/, { timeout: 12_000 });
+    await photo.click({ trial: true });
+    await page.locator('.st-wait button').click();
+    await expect(photo).toHaveAttribute('href', /\/\?view=2d$/);
+    await page.locator('.st-find').click();
+    await page.locator('[data-note=after-the-rain-corridor]').click();
+    await page.locator('.st-moments button').last().click();
+    await expect(page.locator('.st-wait')).toContainText('비가 그친 복도');
+  } finally { fail(); }
+  await expect(page.locator('#loading.fail')).toBeVisible();
+  await photo.click();
+  await expect(page.locator('#street')).toHaveAttribute('data-quality', '2d');
+  await expect(page.locator('#enter')).toContainText('0:56');
+  await expect(page).toHaveURL(/\/works\/after-the-rain-corridor\?/);
 });

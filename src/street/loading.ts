@@ -293,6 +293,7 @@ function mount(): Loading {
   actions.addEventListener('click', refreshFailedPreloads, true);
   const offer = () => {
     if (actions.isConnected) return;
+    el.classList.add('has-actions');
     copy.append(actions);
   };
   let slow = 0;
@@ -341,10 +342,8 @@ function mount(): Loading {
   return {
     offerStill() {
       // 3D 초기화가 길어져도 같은 주소와 장면 시각을 유지하며 사진 거리로 건너갈 수 있다.
-      const url = new URL(location.href);
-      url.searchParams.set('view', '2d');
       const link = document.createElement('a');
-      link.href = url.href;
+      program.offerPhoto(link);
       link.textContent = '사진 거리로 열기';
       actions.append(link);
       slow = window.setTimeout(offer, 8000);
@@ -384,7 +383,7 @@ function mount(): Loading {
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.textContent = '다시 시도';
-      retry.onclick = () => location.reload();
+      retry.onclick = program.retry;
       const shop = document.createElement('a');
       shop.href = '/video';
       shop.textContent = '비디오 가게';
