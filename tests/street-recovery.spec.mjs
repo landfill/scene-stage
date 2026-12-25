@@ -48,6 +48,52 @@ test('그래픽 가속 접근이 예외로 막힌 환경에서도 2D 거리가 �
   expect(errors).toEqual([]);
 });
 
+async function loseStreet(page) {
+  await page.locator('#view').evaluate(canvas => {
+    const ext = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    // 확장이 없는 브라우저에서도 두 DOM 이벤트 사이에 보이는 복구 동작을 확인한다.
+    window.restoreStreet = () => ext ? ext.restoreContext() : canvas.dispatchEvent(new Event('webglcontextrestored'));
+    if (ext) ext.loseContext();
+    else canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  });
+}
+
+test('3D 화면이 끊긴 동안 문과 포스터를 가리고, 복원되면 선택한 장면과 초점을 지킨다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/works/after-the-rain-corridor?t=37');
+  const enter = page.locator('#enter');
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
+  await enter.focus();
+  await loseStreet(page);
+  const recovery = page.locator('.street-recovery');
+  await expect(recovery).toBeVisible();
+  await expect(enter).toBeHidden();
+  await expect(page.locator('.spot:visible')).toHaveCount(0);
+  await expect(recovery.getByRole('button', { name: '사진 거리로 열기' })).toBeFocused();
+  await page.evaluate(() => window.restoreStreet());
+  await expect(recovery).toBeHidden({ timeout: 15_000 });
+  await expect(enter).toBeFocused();
+  await expect(enter).toContainText('0:37');
+  await expect(page.locator('.poster[data-work="after-the-rain-corridor"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('3D 화면이 복원되지 않을 때 사진 거리로 작품과 링크의 장면을 가져간다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/works/after-the-rain-corridor?t=37');
+  const root = page.locator('#street');
+  await expect(root).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
+  await loseStreet(page);
+  const recovery = page.locator('.street-recovery');
+  await expect(recovery.getByRole('button', { name: '3D 다시 열기' })).toBeInViewport({ ratio: 1 });
+  await recovery.getByRole('button', { name: '사진 거리로 열기' }).click();
+  await expect(root).toHaveAttribute('data-quality', '2d');
+  await expect(root).toHaveAttribute('data-mode', 'front');
+  await expect(page.locator('#enter')).toContainText('0:37');
+  await expect(page).toHaveURL(/\/works\/after-the-rain-corridor\?view=2d$/);
+});
+
 test('3D 번들을 못 받으면 사진 거리로 같은 작품과 재생 시각을 이어 간다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

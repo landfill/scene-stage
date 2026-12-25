@@ -428,6 +428,9 @@ export const program = {
     photoLink = link;
     link.href = destination(pending, true);
   },
+  openPhoto(choice: Choice) {
+    location.assign(destination(choice, true));
+  },
   retry() {
     if (pending) location.replace(destination(pending));
     else location.reload();

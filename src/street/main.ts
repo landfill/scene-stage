@@ -150,6 +150,12 @@ document.querySelector('#app')!.innerHTML = `
   <p class="hint" id="hint" aria-hidden="true"></p>
   <div class="curtain" id="curtain" aria-hidden="true"></div>
   <p class="sr" id="announce" aria-live="polite" aria-atomic="true"></p>
+  <section class="street-recovery" aria-labelledby="recovery-title">
+    <h2 id="recovery-title">3D 거리가 잠시 멈췄어요</h2>
+    <p>다시 연결되면 이 자리에서 이어집니다.<br>사진 거리에서도 작품을 볼 수 있어요.</p>
+    <div><button type="button" id="photo-street">사진 거리로 열기</button>
+    <button type="button" id="restart-street">3D 다시 열기</button></div>
+  </section>
 </main>
 <section class="sign-sheet" id="sign-sheet" role="dialog" aria-modal="true" aria-labelledby="sign-sheet-title" tabindex="-1" hidden></section>
 <section class="venue" id="venue" aria-labelledby="venue-title" hidden></section>
@@ -572,7 +578,7 @@ function frame(now: number) {
   // 움직임을 줄여 멈춰 있는 동안에도 입력·말풍선·소리는 이어 간다.
   // 카메라, 시계, 표지·조명 등이 바뀌면 그린다. GPU가 바쁘면 다음 프레임에서 다시 시도한다.
   const moved = place();
-  if (!calm || moved || clock || world.needsRender) {
+  if (!world.contextLost && (!calm || moved || clock || world.needsRender)) {
     // 걸어가는 건물과 도착할 자리를 알려 걷는 사람이 도착 전에 그 앞을 비운다(#125)
     const bound = mode === 'travel' && travel && !travel.free && at ? { id: at.id, to: travel.to } : null;
     world.update(now / 1000, dt, mode === 'front' ? (at?.id ?? null) : (bound?.id ?? null), bound?.to ?? null);
@@ -730,7 +736,7 @@ function stopWalking() {
 }
 
 addEventListener('keydown', (ev) => {
-  if (program.open || root.inert || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
+  if (program.open || root.inert || world?.contextLost || mode === 'venue' || mode === 'arcade' || ev.defaultPrevented) return;
   sound.wake();
   const k = walkKey(ev);
   if ((k.toLowerCase() === 'z' || ev.code === 'KeyZ') && !ev.ctrlKey && !ev.metaKey && !ev.altKey &&
@@ -763,12 +769,44 @@ addEventListener('keydown', (ev) => {
 });
 addEventListener('keyup', (ev) => keys.delete(walkKey(ev)));
 addEventListener('blur', stopWalking);
-gacha.onOpen = () => {
+function releaseControls() {
   stopWalking();
   drag = null;
   dragging = false;
   root.classList.remove('dragging');
-};
+}
+gacha.onOpen = releaseControls;
+// 탭을 오래 비운 뒤에도 원래 거리를 되살릴 기회를 준다. 감상 중에는 작품 위를 덮지 않는다.
+let focusBeforeLoss: HTMLElement | null = null;
+view.addEventListener('webglcontextlost', ev => {
+  ev.preventDefault();
+  releaseControls();
+  const focused = document.activeElement;
+  focusBeforeLoss = focused instanceof HTMLElement && root.contains(focused) ? focused : null;
+  root.setAttribute('data-lost', '');
+  if (focusBeforeLoss) $('#photo-street').focus({ preventScroll: true });
+  if (mode === 'street' || mode === 'front') announce('3D 거리가 잠시 멈췄어요. 사진 거리로 열 수 있습니다.');
+});
+view.addEventListener('webglcontextrestored', () => {
+  const refocus = document.activeElement?.closest('.street-recovery');
+  root.removeAttribute('data-lost');
+  roomStill = false;
+  if (refocus) (focusBeforeLoss?.getClientRects().length ? focusBeforeLoss : root).focus({ preventScroll: true });
+  focusBeforeLoss = null;
+});
+function reopenStreet(photo: boolean) {
+  const url = new URL(location.href);
+  if (photo) url.searchParams.set('view', '2d');
+  else if (at && chosen && spotLink?.slug === chosen.slug) {
+    url.pathname = placeUrl(at, chosen.slug, true);
+    url.searchParams.set('room', spotLink.spot);
+  }
+  // 입장 전 주소에서 뺀 장면 시각을 다시 넣는다.
+  if (sceneLink && sceneLink.slug === chosen?.slug) url.searchParams.set('t', String(sceneLink.t));
+  location.replace(url.href);
+}
+$('#photo-street').onclick = () => reopenStreet(true);
+$('#restart-street').onclick = () => reopenStreet(false);
 root.addEventListener(
   'wheel',
   (ev) => {
@@ -788,7 +826,7 @@ let dragging = false;
 let swallowClick = false;
 const fovH = () => 2 * Math.atan(Math.tan((world.camera.fov * Math.PI) / 360) * world.camera.aspect);
 root.addEventListener('pointerdown', (ev) => {
-  if (root.inert || mode === 'venue' || mode === 'arcade' || ev.button > 0) return;
+  if (root.inert || world?.contextLost || mode === 'venue' || mode === 'arcade' || ev.button > 0) return;
   if (ev.pointerType === 'mouse') sound.wake();
   if ((ev.target as Element).closest('.hud, .walk-stick, .back, .scene-picker, a:not(.street-channel)')) return;
   drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, yaw: rig.yaw, pitch: rig.pitch, moved: false, lx: ev.clientX, lt: performance.now(), vy: 0 };
@@ -1085,6 +1123,7 @@ function selectAt(v: Venue, w: Work | null) {
 // 프로그램에서 작품을 고른 경우에는 긴 이동 없이 입장한다. 뒤로 가면 그 포스터 앞이다.
 function openChoice(choice: Choice) {
   if (mode !== 'street' && mode !== 'front') return;
+  if (world.contextLost) return program.openPhoto(choice);
   stopWalking();
   if (choice === 'dots') {
     if (at) leaveFront(false);

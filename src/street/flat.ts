@@ -248,6 +248,8 @@ program.useStillView();
 if (program.opening) show(null); // 막이 걷히기 전에 첫 사진을 받는다.
 void loading.done(!program.opening).then(() => {
   route();
+  // 3D와 같이 작품의 첫 입장에만 쓰는 장면 시각은 읽은 뒤 주소에서 거둔다.
+  if (link !== null && find(linkSlug)) history.replaceState(history.state, '', address());
   street.dataset.ready = '1';
   program.ready(choose, () => {}, () => { sound.wake(); sound.toggle(); show(venue); },
     () => venue ? overviewPose(venue) : START);

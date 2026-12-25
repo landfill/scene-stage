@@ -124,6 +124,7 @@ export class StreetWorld {
   private motion = true;
   /** 카메라와 시계가 멈춰 있어도 다음에 거리를 다시 그려야 하는 변경. 방과 로비는 따로 관리한다. */
   needsRender = true;
+  contextLost = false;
   private afterglow: ReturnType<typeof memoryLamp> = null;
   private mirror: Mirror | null = null;
   /** 거울에는 그리지 않는 것: 바닥 자신, 바닥에 붙은 빛 무늬·그림자 판, 먼 땅과 숲 */
@@ -202,7 +203,17 @@ export class StreetWorld {
     this.peopleOn = opts.people !== false;
     this.speechVisibility = opts.speech ? new SpeechVisibility() : null;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    canvas.addEventListener('webglcontextrestored', () => { this.needsRender = true; });
+    canvas.addEventListener('webglcontextlost', () => {
+      this.contextLost = true;
+      this.frameFence = null; // 복원된 컨텍스트에서는 예전 동기화 객체를 쓸 수 없다.
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.needsRender = true;
+      this.renderer.shadowMap.needsUpdate = true;
+      if (this.room) this.room.needsRender = true;
+      if (this.lobby) this.lobby.needsRender = true;
+    });
     // GPU 없는 환경(헤드리스 SwiftShader, llvmpipe)은 낮음으로
     const gl = this.renderer.getContext();
     const software = softwareRenderer(gl);
@@ -1223,6 +1234,7 @@ export class StreetWorld {
   }
   private frameFence: WebGLSync | null = null;
   render() {
+    if (this.contextLost) return false;
     // CPU 렌더러에 프레임이 쌓이면 프로그램과 터치 응답까지 지연된다.
     // 앞 프레임이 끝나지 않았으면 이번 그리기만 건너뛴다. 이동과 소리는 계속 갱신한다.
     const gl = this.autoSoftware ? this.renderer.getContext() as WebGL2RenderingContext : null;

@@ -43,6 +43,22 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .street.dragging .view, .street.dragging .spot { cursor: grabbing; }
 .street[data-mode='travel'] .view { cursor: default; }
+/* 그래픽 연결이 끊기면 보이지 않는 문·포스터 대신 복구 동작만 남긴다. */
+.street-recovery { display: none; }
+.street[data-lost] > :is(.spots, .front, .walk-stick, .hint, .street-speech, .sign-caption) { display: none; }
+.street[data-ready][data-lost]:is([data-mode=street], [data-mode=front], [data-mode=travel]) .street-recovery {
+  display: grid; position: absolute; inset: 0; align-content: center; justify-items: center;
+  padding: 44px 10px 0; background: radial-gradient(ellipse at 50% 100%, #382a3c, #15142a 55%, #0a0a18);
+  text-align: center; font-size: 15px;
+}
+.street-recovery h2 { margin: 0; font: 700 clamp(20px, 5vw, 28px) var(--display); }
+.street-recovery p { margin: 12px 0 22px; line-height: 1.65; color: var(--fg-2); }
+.street-recovery div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.street-recovery button {
+  min-height: 46px; padding: 0 16px; border-radius: 24px; border: 1px solid #ffcf8f80; background: var(--ink);
+}
+.street-recovery #photo-street { color: var(--ink); background: var(--lamp); }
+.street-recovery button:hover { border-color: var(--paper); }
 .arcade { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden; background: #0b162c; }
 .arcade[hidden] { display: none; }
 .arcade-top {
