@@ -145,10 +145,7 @@ test('페달 구간이 없는 곡은 그대로: 떼어 두는 구간이 비어 �
 // 접어 둔 무도회(#187): MIDI 트랙 0은 템포, 1은 오른손 보표, 2는 왼손 보표
 const VALSE_MIDI = '../integration/sources/valse-en-re-mineur/valse-en-re-mineur.mid';
 
-test('접어 둔 무도회: 곡 데이터의 음표·손이 원본 MIDI와 같고, 템포 변화(♩=108→100→92→84)와 마지막 화음 시각이 맞는다', ({ isMobile }) => {
-  test.skip(isMobile, '곡 데이터 계산: 데스크톱 한 번');
-  const data = raw('valse-en-re-mineur');
-  const rel = releases(VALSE_MIDI, [0, 1, 0]);
+function checkMidiNotes(data, rel) {
   // 음 하나하나가 시작·끝·손까지 MIDI와 같다(반올림 1ms)
   expect(data.notes).toHaveLength(rel.length);
   const used = new Set();
@@ -158,6 +155,27 @@ test('접어 둔 무도회: 곡 데이터의 음표·손이 원본 MIDI와 같�
     expect(i, `${r.midi} @${r.on.toFixed(3)}`).toBeGreaterThanOrEqual(0);
     used.add(i);
   }
+}
+
+test('세 사람의 크리스마스의 양손 601음과 페달 해제 시각이 원본 MIDI에 맞는다', () => {
+  const data = raw('christmas-for-three');
+  const rel = releases('../integration/sources/christmas-for-three/christmas-for-three.mid', [0, 1, 0]);
+  expect(rel).toHaveLength(601);
+  checkMidiNotes(data, rel);
+  const piece = readPiece(data);
+  expect(piece.bars).toHaveLength(56);
+  expect(piece.length).toBeCloseTo(217.607, 3);
+  expect(data.pedalUp).toHaveLength(75);
+  expect(data.pedalUp.at(-1)).toEqual([217.383, null]);
+  for (const r of rel) {
+    expect(pedalUpAt(piece.pedalUp, r.off), `${r.midi} @ ${r.off}`).toBe(!r.pedal);
+  }
+});
+
+test('접어 둔 무도회: 곡 데이터의 음표·손이 원본 MIDI와 같고, 템포 변화(♩=108→100→92→84)와 마지막 화음 시각이 맞는다', ({ isMobile }) => {
+  test.skip(isMobile, '곡 데이터 계산: 데스크톱 한 번');
+  const data = raw('valse-en-re-mineur');
+  checkMidiNotes(data, releases(VALSE_MIDI, [0, 1, 0]));
   // 첫 타건은 0초 왼손 D3, 81마디 코다(♩=100)·85마디 poco più lento(♩=92)·87마디 calando(♩=84)
   expect(data.notes[0]).toEqual([50, 0, 0.556, 0]);
   expect(data.bars).toHaveLength(88);

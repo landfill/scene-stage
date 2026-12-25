@@ -8,7 +8,76 @@ import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
 
-const casts = Object.keys(STAGING).flatMap(slug => [{ slug, fallback: false }, { slug, fallback: true }]);
+for (const fallback of [false, true]) {
+  test('christmas-for-three 앉은 채 시작하고 여운에 오른손으로 인사한다' + (fallback ? ' (?comic=0)' : ''), () => {
+    const stage = STAGING['christmas-for-three'];
+    const score = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/christmas-for-three.json', import.meta.url))));
+    const last = Math.max(...score.notes.map(n => n.t + n.d));
+    const exp = resolveExpression(stage.direction.expression);
+    const mats = new Materials();
+    const man = new Pianist(stage.look, mats, score, false, undefined, undefined, exp, fallback ? undefined : stage.comic);
+    man.root.position.set(-.03, 0, .44);
+    const bone = name => man.root.getObjectByName(name);
+    const draw = (time, opts = {}) => {
+      man.update(time, 1 / 60, restAt(time, last, exp), 0, { ceremony: true, directed: true, ...opts });
+      man.root.updateMatrixWorld(true);
+    };
+    try {
+      draw(-3.2);
+      const seated = () => ['pelvis', 'head', 'handL', 'handR', 'footL', 'footR'].flatMap(name => bone(name).matrix.elements);
+      const initial = seated();
+      expect(bone('pelvis').position.toArray()).toEqual([0, .555, 0]);
+      const lap = bone('handR').position.clone();
+      expect(lap.y).toBeLessThan(.7);
+      draw(-1.62);
+      expect(bone('pelvis').position.toArray()).toEqual([0, .555, 0]);
+      draw(0);
+      expect(bone('handR').position.y).toBeGreaterThan(.73);
+      const weightRange = start => {
+        const xs = Array.from({ length: 80 }, (_, i) => {
+          draw(start + i / 10);
+          return bone('pelvis').position.x;
+        });
+        return Math.max(...xs) - Math.min(...xs);
+      };
+      const soft = weightRange(2), peak = weightRange(score.bars[40]);
+      expect(soft).toBeGreaterThan(.003);
+      expect(peak).toBeGreaterThan(soft * 1.5);
+      const swing = [];
+      let prev, max = 0;
+      for (let frame = 0; frame <= 330; frame++) {
+        draw(last + frame / 60);
+        const joints = ['handR', 'foreR', 'f22R', 'head'].map(name => bone(name).position.clone());
+        if (prev) joints.forEach((p, i) => max = Math.max(max, p.distanceTo(prev[i])));
+        prev = joints;
+        if (frame >= 207 && frame <= 267) {
+          swing.push(joints[2].z);
+          expect(joints[0].y).toBeGreaterThan(1);
+          expect(bone('handL').position.y).toBeLessThan(.7);
+        }
+      }
+      expect(max).toBeLessThan(.035);
+      expect(Math.max(...swing) - Math.min(...swing)).toBeGreaterThan(.09);
+      expect(bone('handR').position.distanceTo(lap)).toBeLessThan(.001);
+      draw(last + 3.6);
+      const facing = new Vector3(0, 0, 1).applyQuaternion(bone('head').quaternion);
+      expect(facing.x).toBeGreaterThan(.9);
+      if (!fallback) expect(bone('pianist-face').morphTargetInfluences[1]).toBeGreaterThan(.75);
+      for (const opts of [{ plain: true }, { reducedMotion: true }]) {
+        draw(last + 3.6, opts);
+        expect(bone('handR').position.distanceTo(lap)).toBeLessThan(.001);
+      }
+      draw(-3.2);
+      expect(seated()).toEqual(initial);
+    } finally {
+      man.dispose();
+      mats.dispose();
+    }
+  });
+}
+
+const casts = Object.keys(STAGING).filter(slug => slug !== 'christmas-for-three')
+  .flatMap(slug => [{ slug, fallback: false }, { slug, fallback: true }]);
 for (const { slug, fallback } of casts) {
   test(slug + (fallback ? ' (?comic=0)' : '') + ' steps, settles, keeps the score intact and bows from the bench', () => {
     const stage = STAGING[slug];

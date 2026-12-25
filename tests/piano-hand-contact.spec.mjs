@@ -28,7 +28,7 @@ for (const [slug, staging] of Object.entries(STAGING)) {
       new Materials(),
       piece,
       false,
-      // 등록된 여덟 곡은 시작할 때 새 화음 자세를 계산하지 않아야 한다.
+      // 등록된 곡은 시작할 때 새 화음 자세를 계산하지 않아야 한다.
       Object.freeze({ ...keyPoses }),
       undefined,
       staging.direction?.expression ?? staging.expression,
@@ -40,9 +40,10 @@ for (const [slug, staging] of Object.entries(STAGING)) {
     let min = Infinity, max = -Infinity, samples = 0;
     const point = new Vector3();
     const dt = 1 / 120;
+    const mode = staging.direction?.expression?.seatedJazz ? { directed: true, ceremony: true } : undefined;
     for (let frame = 0; frame <= piece.length / dt; frame++) {
       const t = frame * dt;
-      man.update(t, dt, 0, 1);
+      man.update(t, dt, 0, 1, mode);
       man.root.updateMatrixWorld(true);
       const sounding = piece.notes.filter(n => n.t - 0.03 <= t && t < n.up + 0.04);
       const pressure = new Map();

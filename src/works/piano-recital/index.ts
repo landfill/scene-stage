@@ -71,6 +71,7 @@ export function recital(slug: string): Mount {
     /** 소리 내고 또렷이 그릴 손: 빠르기처럼 준비 전에 고르면 두었다가 건넨다 */
     let hands: Hands = 'both';
     let piano: Piano | null = null;
+    const practiceUnavailable = () => piano?.recordingOnly ? '연습용 피아노 소리를 불러오지 못했습니다' : undefined;
     let duration = LEAD + 60 + TAIL;
     let frameT = performance.now();
     /** 느린 기기: 그림이 늦으면 해상도를 낮춘다(0.4까지) */
@@ -262,7 +263,9 @@ export function recital(slug: string): Mount {
       post.lens(follow, focus);
       renderer.toneMappingExposure = S.exposure * (follow ? 0.72 : 1);
       // 제목: 처음 몇 초, 끝에 다시
-      const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m - W.lastNote, memoryEnding ? 3.2 : 2.2, memoryEnding ? 4.4 : 3.4));
+      // 손인사 때는 얼굴과 손이 가려지지 않게 곡명을 다시 띄우지 않는다.
+      const closingTitle = W.dir.expression.seatedJazz ? 0 : ss(m - W.lastNote, memoryEnding ? 3.2 : 2.2, memoryEnding ? 4.4 : 3.4);
+      const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), closingTitle);
       titleEl.style.opacity = String(titleK);
       post.composer.render(dt);
       if (follow) W.follow.draw(m, camera, piano?.rate ?? rate);
@@ -310,13 +313,19 @@ export function recital(slug: string): Mount {
       if (disposed) return;
       world = build(raw);
       ctx.onProgress(0.3);
-      piano = new Piano(ctx.audio, ctx.output, world.P, LEAD, (p) => ctx.onProgress(0.3 + p * 0.7), pianoSound(slug, params));
+      piano = new Piano(ctx.audio, ctx.output, world.P, LEAD, (p) => ctx.onProgress(0.3 + p * 0.7), pianoSound(slug, params), S.recording);
       piano.setRate(rate);
       piano.setHands(hands);
       size();
       renderer?.compile(scene, camera);
       await piano.ready;
       if (disposed) return;
+      if (piano.recordingOnly) {
+        // 준비 도중 고른 연습 설정도 실제로 들리는 녹음과 일치시킨다.
+        rate = 1;
+        hands = 'both';
+        world.follow.setHands(hands, true);
+      }
       root.dataset.piano = piano.upright ? 'upright' : 'grand';
       ctx.onProgress(1);
       dirty = true;
@@ -357,6 +366,7 @@ export function recital(slug: string): Mount {
         const m = piano.now() - LEAD;
         if (m < 0) return '연주 전';
         if (m > world.lastNote + 0.5) return '마지막 울림';
+        if (piano.recordingOnly) return '원본 재생 중 · 한 손과 느린 재생을 사용할 수 없습니다';
         const only = HANDS_ONLY[hands];
         return `${world.P.barAt(m) + 1}마디 · ${dynName(world.P.level(m))}${only ? ' · ' + only : ''}`;
       },
@@ -388,7 +398,9 @@ export function recital(slug: string): Mount {
             { value: '0.5', label: '50%' },
           ],
           value: () => String(rate),
+          disabledReason: v => v === '1' ? undefined : practiceUnavailable(),
           set(v) {
+            if (piano?.recordingOnly) return;
             rate = Number(v) || 1;
             piano?.setRate(rate);
             frameT = performance.now();
@@ -405,7 +417,9 @@ export function recital(slug: string): Mount {
             { value: 'right', label: '오른손' },
           ],
           value: () => hands,
+          disabledReason: v => v === 'both' ? undefined : practiceUnavailable(),
           set(v) {
+            if (piano?.recordingOnly) return;
             hands = v === 'right' || v === 'left' ? v : 'both';
             piano?.setHands(hands);
             // 멈춘 동안은 그림을 한 장만 다시 그리므로 카메라를 새 구도로 바로 옮긴다

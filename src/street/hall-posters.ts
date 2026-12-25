@@ -346,6 +346,44 @@ const fan: Layout = (g, img, w) => {
   caps(g, '3/4', W / 2, 716, 22, 'rgba(216,176,112,0.7)', 6);
 };
 
+/** 세 사람의 크리스마스: 전나무 빛 바탕에 매단 세 장식 중 가장 큰 금빛 구 안에 무대를 담는다. */
+const christmas: Layout = (g, img, w) => {
+  const gold = '#ebc07b', cx = W / 2, cy = 300, r = 194;
+  const bg = g.createRadialGradient(cx, cy, r, cx, cy, H - cy);
+  bg.addColorStop(0, '#185148');
+  bg.addColorStop(1, w.ink);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  for (const side of [-1, 0, 1]) {
+    const x = cx + side * 163, y = side ? 98 - 22 * side : cy, radius = side ? 32 : r;
+    g.fillStyle = gold;
+    g.fillRect(x - 1.5, 0, 3, y - radius);
+    g.fillRect(x - 15, y - radius - 16, 30, 18);
+    g.beginPath();
+    g.arc(x, y, radius, 0, 2 * Math.PI);
+    if (side) {
+      g.fillStyle = '#a82e3a';
+      g.fill();
+      g.fillStyle = w.paper;
+      g.fillRect(x - 2, y - 18, 4, 36);
+      g.fillRect(x - 12, y - 2, 24, 4);
+    } else {
+      g.save();
+      g.clip();
+      photo(g, img, x - r, y - r, 2 * r, 2 * r, .5, .42);
+      g.restore();
+      g.beginPath();
+      g.arc(x, y, r, 0, 2 * Math.PI);
+    }
+    g.strokeStyle = gold;
+    g.lineWidth = side ? 3 : 7;
+    g.stroke();
+  }
+  caps(g, 'Jazz Piano Solo', cx, 544, 22, gold, 6);
+  title(g, w.title, cx, 615, W - 52, 54, 38, w.paper);
+  caps(g, w.subtitle, cx, 688, 23, gold, 4);
+};
+
 /** 따로 정하지 않은 곡: 작품의 글자색·종이색으로 위아래 띠 */
 const band: Layout = (g, img, w) => {
   g.fillStyle = w.paper || '#f2e6cc';
@@ -366,6 +404,7 @@ const LAYOUTS: Record<string, Layout> = {
   'slow-afternoon-waltz': triptych,
   'la-rue-des-souvenirs': print,
   'valse-en-re-mineur': fan,
+  'christmas-for-three': christmas,
 };
 
 /** 밝은 쪽(90번째 백분위) 선형 휘도. 고를 때 포스터를 밝히는 배율이 블룸 문턱을 넘지 않게 쓴다 */

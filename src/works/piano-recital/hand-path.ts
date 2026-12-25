@@ -406,7 +406,7 @@ export class HandPath {
         if (hs.some((q) => q.t > n.t && q.t < n.up && n.up - q.t < 0.01)) changes.add(n.up);
       }
     for (const t of [...changes].sort((a, b) => a - b)) {
-      const chord = hs.filter((n) => n.t <= t && n.up > t);
+      const chord = hs.filter((n) => (n.chordT ?? n.t) <= t && n.up > t);
       if (!chord.length) continue;
       const key =
         hand +

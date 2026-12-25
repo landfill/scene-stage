@@ -89,7 +89,7 @@ function motion(a, b, minY, maxY) {
   return max;
 }
 
-test('여덟 곡의 얼굴과 머리카락이 구별되고 눈썹·입술은 악구와 들숨에 따라 움직인다', ({ isMobile }) => {
+test('여덟 연주자의 얼굴과 머리카락이 구별되고 눈썹·입술은 악구와 들숨에 따라 움직인다', ({ isMobile }) => {
   test.skip(isMobile, '모델 좌표 검사');
   const jaws = new Set(), fringes = new Set(), hairstyles = new Set();
   for (const slug of Object.keys(STAGING)) {

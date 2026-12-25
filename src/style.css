@@ -422,7 +422,8 @@ html:has(dialog[open]) .room :is(.pv.in, .pv.in img, .glass) { animation-play-st
 .rc-label { font-size: 11px; letter-spacing: 0.2em; color: var(--fg-3); margin-right: 2px; }
 .rc { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--fg-3); font-size: 14px; transition: color 0.2s; }
 .rc::before { content: ''; width: 5px; height: 5px; background: #3a3632; transition: background 0.2s, box-shadow 0.2s; }
-.rc:hover { color: var(--fg); }
+.rc:hover:not(:disabled) { color: var(--fg); }
+.rc:disabled { opacity: .4; cursor: default; }
 .rc[aria-pressed='true'] { color: var(--fg); }
 .rc[aria-pressed='true']::before { background: var(--led-warn); box-shadow: 0 0 5px var(--led-warn); }
 

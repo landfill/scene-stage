@@ -26,6 +26,8 @@ export interface CameraCueOverride {
 }
 
 export interface ExpressionProfile {
+  /** 무대에 앉은 채 시작하고 악구에 체중을 실은 뒤 손인사를 건넨다. */
+  seatedJazz?: boolean;
   /** 몸 좌우 흔들림(기울임·돌림) 강도 배율(기본 1) */
   sway: number;
   /** 프레이즈 숨(앞뒤 호흡) 진폭 배율(기본 1) */
