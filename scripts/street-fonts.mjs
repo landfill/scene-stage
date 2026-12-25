@@ -1,8 +1,7 @@
-// 거리용 부분 글꼴을 만든다(#102): 고운바탕 400·700, 고운돋움 400에서 거리가 쓰는 글자(street-font-chars.mjs)와
+// 거리와 비디오 가게 공용 글꼴을 만든다(#102): 고운바탕 400·700, 고운돋움 400에서 화면 문구(street-font-chars.mjs)와
 // ASCII만 남겨 src/street/fonts/에 woff2 세 벌과 등록 모듈(street-fonts.ts)을 쓴다. @fontsource의 그 굵기 조각들 가운데
 // 필요한 글자를 담은 것만 합쳐 자른다(scripts/street-fonts.py, fonttools).
-// 같은 글꼴 이름에 unicode-range를 붙여 FontFace로 등록하면(CSS의 @fontsource보다 뒤라 먼저 고른다) 이 글자들은
-// 부분 글꼴 한 장에서 오고, 그 밖의 글자(모음에 없는 글자)는 지금처럼 @fontsource의 조각에서 온다.
+// 같은 이름에 unicode-range를 붙여 FontFace로 등록한다. 원작에서 @fontsource를 불러도 이 글자들은 공용 글꼴에서 온다.
 // CSS가 아니라 FontFace로 등록하는 까닭: document.fonts.load(글꼴, 글자)는 그 글자와 범위가 겹치는 조각을 다 받아서,
 // 간판을 그리기 전에 부분 글꼴만 기다리려면 FontFace를 손에 쥐고 load()해야 한다.
 // 배포 빌드에는 fonttools가 없어서 만든 파일을 커밋한다. 작품·문구를 바꿔 글자가 늘면 로컬에서 다시 돌린다.
@@ -50,12 +49,15 @@ for (const f of FACES) {
   console.log(`${OUT}/${f.out}: ${cps.length}자, ${Math.round(statSync(`${OUT}/${f.out}`).size / 1024)}KB${missing.length ? ` (글꼴에 없는 글자: ${missing.join('')})` : ''}`);
 }
 rmSync(textFile);
+// 세 벌이 같은 문자 범위를 쓰는 경우 긴 unicode-range를 한 번만 내려보낸다.
+const unicodeRanges = [...new Set(faces.map(f => ranges(f.cps)))];
 const ts = [
-  '// scripts/street-fonts.mjs가 만든다(손으로 고치지 않는다). 거리가 쓰는 글자만 남긴 부분 글꼴(#102)',
+  '// scripts/street-fonts.mjs가 만든다(손으로 고치지 않는다). 거리와 비디오 가게의 공용 부분 글꼴(#102)',
   ...faces.map((f, i) => `import url${i} from './${f.out}?url';`),
   '',
+  ...unicodeRanges.map((range, i) => `const range${i} = '${range}';`),
   "export const STREET_FONTS: { family: string; weight: string; url: string; unicodeRange: string }[] = [",
-  ...faces.map((f, i) => `  { family: '${f.family}', weight: '${f.weight}', url: url${i}, unicodeRange: '${ranges(f.cps)}' },`),
+  ...faces.map((f, i) => `  { family: '${f.family}', weight: '${f.weight}', url: url${i}, unicodeRange: range${unicodeRanges.indexOf(ranges(f.cps))} },`),
   '];',
 ];
 writeFileSync(`${OUT}/street-fonts.ts`, ts.join('\n') + '\n');
