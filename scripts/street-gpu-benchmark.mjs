@@ -87,7 +87,8 @@ for (let run = 1; run <= rounds; run++) for (const quality of qualities) {
         viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'ko-KR',
         timezoneId: 'Asia/Seoul', reducedMotion: 'no-preference',
       });
-      await page.clock.setFixedTime(new Date('2026-12-20T21:36:00+09:00'));
+      // 거리의 햇빛과 시계만 맞춘다. 브라우저의 rAF와 performance.now는 실제 시각으로 잰다.
+      await page.addInitScript(time => { Date.now = () => time; }, Date.parse('2026-12-20T21:36:00+09:00'));
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.goto(new URL('/?' + new URLSearchParams({ shot: view, q: quality }), base).href);
