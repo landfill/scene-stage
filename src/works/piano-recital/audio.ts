@@ -64,8 +64,15 @@ interface Voice {
   hand?: 0 | 1; // 페달은 손을 바꿔도 유지한다
 }
 
+interface Recording {
+  url: string;
+  /** 파일 시작부터 악보의 0초까지 걸리는 시간 */
+  leadIn: number;
+}
+
 export class Piano {
   readonly ready: Promise<void>;
+  private recording?: { buffer: AudioBuffer; begin: number };
   private knight?: { bank: Map<string, AudioBuffer>; keys: typeof import('./knight') };
   private pedals: ReturnType<typeof pedalTransitions> = [];
   private nextPedal = 0;
@@ -92,12 +99,13 @@ export class Piano {
 
   constructor(
     private ac: AudioContext,
-    out: AudioNode,
+    private out: AudioNode,
     private piece: Piece,
     /** 첫 음 앞의 여유(초): 작품 시각 = 곡 시각 + lead */
     private lead: number,
     onProgress: (p: number) => void,
     sound: PianoSound = 'grand',
+    recording?: Recording,
   ) {
     this.bus = ac.createGain();
     this.dry = ac.createGain();
@@ -120,7 +128,22 @@ export class Piano {
       this.verb.buffer = hallImpulse(ac, upright ? .39 : 2.6);
       this.bus.connect(this.verb).connect(this.wet).connect(this.comp);
     }
-    this.ready = this.load(upright, dry, onProgress);
+    // 한 손 연습이나 느린 연주로 즉시 바꿀 수 있게 같은 곡의 표본도 준비한다.
+    this.ready = recording
+      ? Promise.all([this.loadRecording(recording), this.load(upright, dry, p => onProgress(p * .4))])
+          .then(() => onProgress(1))
+      : this.load(upright, dry, onProgress);
+  }
+
+  private async loadRecording({ url, leadIn }: Recording) {
+    try {
+      const res = await fetch(url, { signal: this.abort.signal });
+      if (!res.ok) return;
+      const buffer = await this.ac.decodeAudioData(await res.arrayBuffer());
+      if (!this.disposed) this.recording = { buffer, begin: this.lead - leadIn };
+    } catch {
+      // 녹음을 읽거나 디코딩하지 못해도 표본으로 전곡을 연주할 수 있다.
+    }
   }
 
   private async load(upright: boolean, dry: boolean, onProgress: (p: number) => void) {
@@ -182,6 +205,10 @@ export class Piano {
     if (h === was) return;
     this.heard = h;
     if (!this.playing) return;
+    if (this.recording && this.speed === 1 && (was === 'both' || h === 'both')) {
+      this.start(this.scheduleTime());
+      return;
+    }
     this.silence(0.08, (v) => v.hand !== undefined && !hears(h, v.hand));
     // 다시 켠 손: 이미 예약을 지나친 음 가운데 지금도 울리는 것(누르고 있거나 페달이 잡은 것)을 모두 그 자리에서 잇는다.
     // 탐색(start)의 '1.5초 안에 시작한 음' 기준을 쓰면 길게 누른 화음이 빠진다. 손을 바꾸는 순간 한 번이라 처음부터 훑는다
@@ -195,7 +222,7 @@ export class Piano {
 
   /** t에 울리고 있을 수 있는 첫 음: 이미 눌린 채 울리는 음(1.5초 안에 시작한 것)은 그 지점부터 이어서 */
   private firstAt(t: number) {
-    const i = this.piece.notes.findIndex((n) => (this.piece.reviewed || this.knight ? n.ring + this.lead > t : n.t + this.lead >= t - 1.5));
+    const i = this.piece.notes.findIndex((n) => (this.piece.reviewed || this.knight || this.recording ? n.ring + this.lead > t : n.t + this.lead >= t - 1.5));
     return i < 0 ? this.piece.notes.length : i;
   }
 
@@ -204,6 +231,25 @@ export class Piano {
     this.at = t;
     this.wall0 = this.ac.currentTime + 0.05;
     this.playing = true;
+    if (this.recording && this.heard === 'both' && this.speed === 1) {
+      // 녹음도 같은 오디오 시계에 예약한다. 손인사 중 녹음이 먼저 끝나도 표본을 덧붙이지 않는다.
+      this.next = this.piece.notes.length;
+      this.nextPedal = this.pedals.length;
+      const { buffer, begin } = this.recording;
+      const offset = Math.max(0, t - begin);
+      if (offset >= buffer.duration) return;
+      const start = this.wallOf(Math.max(t, begin));
+      const src = this.ac.createBufferSource();
+      src.buffer = buffer;
+      const amp = this.ac.createGain();
+      // 녹음에 이미 들어 있는 잔향과 강약을 유지한다.
+      src.connect(amp).connect(this.out);
+      amp.gain.setValueAtTime(0, start);
+      amp.gain.linearRampToValueAtTime(1, start + .008);
+      src.start(start, offset);
+      this.track({ src, amp, start, end: start + buffer.duration - offset });
+      return;
+    }
     this.next = this.firstAt(t);
     if (this.knight) {
       this.nextPedal = this.pedals.findIndex(e => this.lead + e.t >= t);
@@ -225,7 +271,7 @@ export class Piano {
 
   // 시작 전 50ms의 여유 때문에 탐색 직전에 끝난 건반 해제음이 다시 나지 않게 한다.
   private scheduleTime() {
-    return this.knight ? Math.max(this.at, this.now()) : this.now();
+    return this.knight || this.recording ? Math.max(this.at, this.now()) : this.now();
   }
 
   /** 앞으로 AHEAD초 안의 음을 예약한다(매 프레임 부른다) */
@@ -258,7 +304,7 @@ export class Piano {
     const when = this.wallOf(L + n.t); // 오디오 시계
     const offset = Math.max(0, t - L - n.t) / this.speed; // 이미 지나간 만큼(오디오 시계로)
     // 탐색으로 이어지는 업라이트 잔향도 다른 타건과 같은 시계에서 시작한다.
-    const startAt = Math.max(ac.currentTime + 0.005, when, kit ? this.wall0 : 0);
+    const startAt = Math.max(ac.currentTime + 0.005, when, kit || this.recording ? this.wall0 : 0);
     const rate = Math.pow(2, (n.midi - sm) / 12);
     if (kit && L + n.up >= t) {
       const base = kit.keys.root(n.midi, 8);
@@ -359,6 +405,7 @@ export class Piano {
       this.comp.disconnect();
     }, 120);
     this.buffers.clear();
+    this.recording = undefined;
     this.knight?.bank.clear();
   }
 }

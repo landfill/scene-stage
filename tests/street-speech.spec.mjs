@@ -93,6 +93,7 @@ test('다섯 장소 모두 위트 있는 대사를 2개 이상 갖고, 현재 �
     'la-rue-des-souvenirs': '〈기억의 거리〉는 88번가 피아노홀에서 들어야 제맛이에요.',
     'after-the-rain-corridor': '88번가 피아노홀에서 〈비가 그친 복도〉를 들어 보세요. 하루 피로가 싹 풀려요.',
     'valse-en-re-mineur': '〈접어 둔 무도회〉는 88번가 피아노홀에서 들어야 제맛이에요.',
+    'christmas-for-three': '88번가 피아노홀에서 〈세 사람의 크리스마스〉를 들어 보세요. 하루 피로가 싹 풀려요.',
     cafe: '52번가 카드룸 〈홀덤 복기 테이블〉에 앉아 보실래요? 한 판만 이겨도 본전이에요.',
   });
   for (const line of lines) {
@@ -306,13 +307,13 @@ test('키보드로 안내를 선택하면 감상실을 열지 않고 건물 앞�
 test('추천 작품을 눌러 포스터 앞으로 걸어간 뒤 감상실에 들어가도 말풍선은 없다', async ({ page }) => {
   await open(page, '/?q=low&speech=recommendation', 'no-preference');
   await expect(bubble(page).locator('p')).toHaveCSS('animation-name', 'speech-rise');
-  await expect(live(page)).toHaveText('〈접어 둔 무도회〉는 88번가 피아노홀에서 들어야 제맛이에요.');
-  await bubble(page).getByRole('link', { name: '〈접어 둔 무도회〉' }).click();
-  await expect(page).toHaveURL(/\/works\/valse-en-re-mineur\?q=low&speech=recommendation$/);
+  await expect(live(page)).toHaveText('88번가 피아노홀에서 〈세 사람의 크리스마스〉를 들어 보세요. 하루 피로가 싹 풀려요.');
+  await bubble(page).getByRole('link', { name: '〈세 사람의 크리스마스〉' }).click();
+  await expect(page).toHaveURL(/\/works\/christmas-for-three\?q=low&speech=recommendation$/);
   await expect(street(page)).toHaveAttribute('data-mode', 'travel');
   await expect(bubble(page)).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front', { timeout: 35_000 });
-  await expect(page.locator('.poster[data-work="valse-en-re-mineur"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.poster[data-work="christmas-for-three"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(bubble(page)).toBeHidden();
   await page.locator('#enter').click();
   await expect(street(page)).toHaveAttribute('data-mode', 'venue');

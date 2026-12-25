@@ -4,6 +4,7 @@
 // · 창살 빛(창가에 접어 둔 햇살): 나뭇가지 아래로 제비 한 쌍이 날아가는 아침
 // · 종(저녁 종소리): 피아노 뒤쪽 높이 매단 종 셋. 악구에 맞춰 종과 추가 다른 속도로 흔들린다
 // · 샹들리에(접어 둔 무도회): 피아노 뒤쪽 높이 매단 놋쇠 샹들리에. 단락마다 켜 둔 초의 수가 다르다
+// · 트리(세 사람의 크리스마스): 연주자 너머 전나무에 단 별 셋과 전구
 // · 가로등과 황혼의 거리, 왈츠의 커튼과 햇살, 복도의 빗방울은 각 곡 전용 세트로 만든다.
 import { buildWaltzWindow } from './waltz-window';
 import { buildMorningWindow } from './morning-window';
@@ -11,13 +12,14 @@ import { buildNightWindow } from './night-window';
 import { buildFoldedLetter } from './folded-letter';
 import { buildMemoryStreet } from './memory-street';
 import { buildRainReflections } from './rain-reflections';
+import { christmasTree } from './christmas-tree';
 import type { Piece } from './piece';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Beat, Mood, SetPiece } from './sets';
 import type { Materials } from './styles';
 
-export type PropKind = 'letter' | 'lamp' | 'window' | 'bells' | 'streetlamp' | 'waltz' | 'puddles' | 'ballroom';
+export type PropKind = 'letter' | 'lamp' | 'window' | 'bells' | 'streetlamp' | 'waltz' | 'puddles' | 'ballroom' | 'christmas';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -101,6 +103,42 @@ export function buildProp(scene: THREE.Scene, mats: Materials, kind: PropKind | 
   const on = (b: Beat) => 0.35 + 0.65 * b.stage;
 
   switch (kind) {
+    case 'christmas': {
+      const tree = new THREE.Group();
+      tree.name = 'christmas-tree';
+      tree.position.set(-2.18, 0, .78);
+      const { fir, ornaments, stars, bulbs } = christmasTree(high);
+      const pine = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .93, emissive: '#041b16' });
+      const enamel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .46, roughness: .26 });
+      const gold = new THREE.MeshStandardMaterial({ color: '#ffdd83', emissive: '#ffad3d', metalness: .5, roughness: .3 });
+      // 전구마다 광원을 만들지 않고 중심과 번짐을 한 장에 그린다.
+      const glow = tex(canvasTex(64, 64, ctx => {
+        const fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        fade.addColorStop(0, '#fff8df');
+        fade.addColorStop(.13, '#ffe8b4');
+        fade.addColorStop(.21, 'rgba(255,174,68,.42)');
+        fade.addColorStop(1, 'rgba(255,134,42,0)');
+        ctx.fillStyle = fade;
+        ctx.fillRect(0, 0, 64, 64);
+      }));
+      const lights = new THREE.PointsMaterial({ map: glow, size: .36, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      own.push(pine, enamel, gold);
+      tree.add(new THREE.Mesh(fir, pine), new THREE.Mesh(ornaments, enamel), new THREE.Mesh(stars, gold), new THREE.Points(bulbs, lights));
+      const soft = tex(poolTex());
+      const pool = floorLight(soft, '#ffac58', 1.9, 1.9, .23);
+      const crown = halo(soft, '#ffbd6b', .71, .36);
+      crown.position.y = 2.35;
+      tree.add(pool, crown);
+      g.add(keep(tree));
+      update = b => {
+        const warmth = on(b) * (.88 + .25 * b.level);
+        lights.color.setScalar(1.9 * warmth);
+        gold.emissiveIntensity = 1.15 * warmth;
+        pool.material.opacity = .23 * warmth;
+        crown.material.opacity = .36 * warmth;
+      };
+      break;
+    }
     case 'lamp': {
       // 연주자 왼쪽 뒤(객석에서 보면 연주자 너머)에 선 스탠드 등
       const metal = mats.get('#2a221c', 'metal');

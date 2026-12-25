@@ -1,11 +1,26 @@
 // 공연 시작과 끝의 짧은 동작. 모든 시각은 첫 음이 0초인 악보 기준이다.
-import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import type { HandRig } from './finger-ik';
 
 const { smoothstep: ease, lerp } = MathUtils;
 type Side = -1 | 1;
 
-export function greetingAt(t: number, released: number, releaseScale: number) {
+export function greetingAt(t: number, released: number, releaseScale: number, seatedJazz = false) {
+  const lap = released + 1 + (releaseScale - 1) * .35 + 1.8 * releaseScale;
+  if (seatedJazz) {
+    // 무릎으로 손을 거둔 뒤에만 들어 올린다. 어깨보다 시선이 먼저 객석으로 향한다.
+    const u = t - lap;
+    if (u <= 0) return;
+    const turn = ease(u, 0, .94);
+    return {
+      stand: 0, shift: new Vector3(), fold: 0,
+      bend: -.026 * turn, turn: -.57 * turn, tilt: -.038 * turn,
+      glance: -1.37 * ease(u, 0, .76), nod: -.143 * turn + .055 * Math.sin(Math.PI * ease(u, 2.14, 3)),
+      wave: ease(u, .15, 1.03) * (1 - ease(u, 2.18, 3.03)),
+      swing: Math.sin(3.4 * Math.PI * ease(u, .77, 2.34)) * (1 - ease(u, 2.12, 2.34)),
+      smile: .88 * ease(u, .28, 1.1),
+    };
+  }
   if (t < -1.6) {
     const stand = 1 - ease(t, -2.32, -1.6);
     const progress = ease(t, -3.2, -2.23);
@@ -28,7 +43,6 @@ export function greetingAt(t: number, released: number, releaseScale: number) {
   }
 
   // 양손이 무릎에 돌아온 다음 마지막 잔향 동안 객석을 향해 인사한다.
-  const lap = released + 1 + (releaseScale - 1) * 0.35 + 1.8 * releaseScale;
   if (t <= lap) return;
   const u = (t - lap) / 1.8;
   const turn = ease(u, 0, 0.27);
@@ -44,6 +58,22 @@ export function greetingAt(t: number, released: number, releaseScale: number) {
 }
 
 type Greeting = NonNullable<ReturnType<typeof greetingAt>>;
+
+/** 무릎 위의 손을 객석(+X)을 향해 펴고, 두 번 작은 호를 그린 뒤 돌려놓는다. */
+export function waveToAudience(hand: HandRig, lift: number, swing: number) {
+  const from = new Matrix4().makeBasis(hand.l, hand.f, hand.u);
+  const palm = new Matrix4().makeBasis(new Vector3(0, 0, 1), new Vector3(0, 1, 0), new Vector3(-1, 0, 0));
+  const rotation = new Quaternion().setFromRotationMatrix(from)
+    .slerp(new Quaternion().setFromRotationMatrix(palm)
+      .multiply(new Quaternion().setFromEuler(new Euler(.18, .14, -.25 * swing))), lift);
+  hand.f.set(0, 1, 0).applyQuaternion(rotation);
+  hand.u.set(0, 0, 1).applyQuaternion(rotation);
+  hand.l.set(1, 0, 0).applyQuaternion(rotation);
+  hand.wrist.lerp(new Vector3(.345, 1.035, .185 + .036 * swing), lift);
+  // 팔꿈치를 접으며 무릎에서 바깥쪽으로 먼저 벌려 피아노와 가슴을 피한다.
+  hand.wrist.x += .095 * Math.sin(Math.PI * lift);
+  return new Matrix4().makeRotationFromQuaternion(rotation).multiply(from.transpose());
+}
 
 export function stepToBench(t: number, side: Side, ankle: Vector3, pitch: number) {
   const left = side < 0;

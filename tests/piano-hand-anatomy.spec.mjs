@@ -55,10 +55,11 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     };
     const extrema = {};
     let frames = 0;
+    const mode = stage.direction?.expression?.seatedJazz ? { directed: true, ceremony: true } : undefined;
     for (let frame = 0; frame <= piece.length * 60; frame++) {
       frames++;
       const t = frame / 60;
-      man.update(t, 1 / 60, 0, 1);
+      man.update(t, 1 / 60, 0, 1, mode);
       man.root.updateMatrixWorld(true);
       const sounding = piece.notes.filter((n) => n.t - 0.03 <= t && t < n.up + 0.04);
       const held = sounding.filter((n) => n.t <= t && t < n.up);

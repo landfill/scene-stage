@@ -17,6 +17,8 @@ export interface Staging {
   lang?: string;
   /** 제목 카드의 작곡 표기 */
   by: string;
+  /** 녹음의 첫 음 앞 여백(초)을 빼서 악보와 맞춘다. */
+  recording?: { url: string; leadIn: number };
   look: Look;
   mood: Mood;
   /** 색 보정의 중간 톤 */
@@ -43,6 +45,7 @@ const COMPOSER = 'Surroundyou';
 const TUX = { top: '#0c0c10', topKind: 'tuxedo', accent: '#0c0c0e', shirt: '#f3efe8', bottom: '#0c0c10', skirt: false, shoe: '#0b0b0d' } as const;
 /** 볕이 접힌 편지의 피아니스트: 물결 진 짙은 갈색 머리에 재킷을 입은 남자 */
 const LETTER_MAN: Look = { skin: '#e8c2a2', lip: '#a65a52', hair: '#3a2418', hairStyle: 'wavy', ...TUX };
+const SILVER_PIANIST: Look = { portrait: 'bells', skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', build: 1.1, ...TUX };
 
 export const STAGING: Record<string, Staging> = {
   'window-light': {
@@ -162,7 +165,7 @@ export const STAGING: Record<string, Staging> = {
     title: '저녁 종소리',
     en: 'Evening Chorale',
     by: COMPOSER,
-    look: { portrait: 'bells', skin: '#eac4a0', lip: '#a85a50', hair: '#b8b2ac', hairStyle: 'wavy', build: 1.1, ...TUX, top: '#302339', bottom: '#281f31', accent: '#c99463' },
+    look: { ...SILVER_PIANIST, top: '#302339', bottom: '#281f31', accent: '#c99463' },
     // 저녁 노을: 보랏빛 벽, 산호빛 채움빛
     mood: { key: '#ffb08a', keyI: 76, up: '#a050e0', fill: '#ff8a70', fillI: 0.6, rim: '#d090ff', floor: '#5a2a30', wall: '#3e2650' },
     tint: '#ffd8c0',
@@ -497,6 +500,53 @@ export const STAGING: Record<string, Staging> = {
       shadowColor: '#2c1226',
       inkColor: '#160a12',
       motionFx: false,
+    },
+  },
+  'christmas-for-three': {
+    title: '세 사람의 크리스마스',
+    en: 'Three People at Christmas',
+    by: '피아노 솔로',
+    recording: { url: '/piano/christmas-for-three.mp3', leadIn: .35 },
+    look: { ...SILVER_PIANIST, top: '#602734', bottom: '#251d28', accent: '#d9af69' },
+    mood: {
+      key: '#ffddb0', keyI: 82, up: '#b87854', fill: '#849ab3', fillI: .76,
+      rim: '#ffd180', floor: '#563424', wall: '#203937',
+    },
+    tint: '#ffe8cd',
+    exposure: 1,
+    shots: ['hero', 'profile', 'hands', 'hero'],
+    cutBars: 4,
+    cover: { at: 139, p: [1.78, 1.13, .48], t: [-.22, 1.07, .31], fov: 45 },
+    prop: 'christmas',
+    direction: {
+      cueMode: 'manual',
+      // A와 A′는 같은 선율을 얼굴과 손으로, 테너가 들어오는 B는 건반 너머에서 받는다.
+      cues: [
+        { bar: 1, shot: 'hero', move: 'push', role: 'intro' },
+        { bar: 5, shot: 'profile', move: 'pull' },
+        { bar: 9, shot: 'hands', move: 'pan' },
+        { bar: 13, shot: 'hero', move: 'drift' },
+        { bar: 17, shot: 'profile', move: 'push' },
+        { bar: 21, shot: 'overhead', move: 'pan' },
+        { bar: 25, shot: 'hero', move: 'pull' },
+        { bar: 29, shot: 'hands', move: 'pan' },
+        { bar: 33, shot: 'profile', move: 'pull' },
+        { bar: 37, shot: 'hero', move: 'push', role: 'climax' },
+        { bar: 41, shot: 'hands', move: 'pan', role: 'climax' },
+        { bar: 45, shot: 'profile', move: 'pull' },
+        { bar: 49, shot: 'hero', move: 'pull', role: 'coda' },
+        { bar: 53, shot: 'hands', move: 'hold', role: 'ritardando' },
+        { bar: 55, shot: 'hero', move: 'push', role: 'coda' },
+      ],
+      expression: {
+        seatedJazz: true, sway: 1.08, breath: 1.2, phraseBars: 4, lean: 1.08, phraseLift: .02,
+        nod: .42, softHeadBow: .048, headTilt: 1.25, releaseScale: .8,
+      },
+      atmosphere: { fog: { color: '#101e21', near: 7, far: 17 }, dustOpacity: .32, bloom: .26, vignette: .5 },
+    },
+    comic: {
+      enabled: true, halftone: .32, ink: .65, rimColor: '#ffdc96',
+      shadowColor: '#362335', inkColor: '#20151c', motionFx: false,
     },
   },
 };

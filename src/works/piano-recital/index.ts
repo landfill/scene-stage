@@ -262,7 +262,9 @@ export function recital(slug: string): Mount {
       post.lens(follow, focus);
       renderer.toneMappingExposure = S.exposure * (follow ? 0.72 : 1);
       // 제목: 처음 몇 초, 끝에 다시
-      const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), ss(m - W.lastNote, memoryEnding ? 3.2 : 2.2, memoryEnding ? 4.4 : 3.4));
+      // 손인사 때는 얼굴과 손이 가려지지 않게 곡명을 다시 띄우지 않는다.
+      const closingTitle = W.dir.expression.seatedJazz ? 0 : ss(m - W.lastNote, memoryEnding ? 3.2 : 2.2, memoryEnding ? 4.4 : 3.4);
+      const titleK = Math.max(ss(t, 0.3, 1.2) * (1 - ss(t, LEAD + 3.5, LEAD + 5)), closingTitle);
       titleEl.style.opacity = String(titleK);
       post.composer.render(dt);
       if (follow) W.follow.draw(m, camera, piano?.rate ?? rate);
@@ -310,7 +312,7 @@ export function recital(slug: string): Mount {
       if (disposed) return;
       world = build(raw);
       ctx.onProgress(0.3);
-      piano = new Piano(ctx.audio, ctx.output, world.P, LEAD, (p) => ctx.onProgress(0.3 + p * 0.7), pianoSound(slug, params));
+      piano = new Piano(ctx.audio, ctx.output, world.P, LEAD, (p) => ctx.onProgress(0.3 + p * 0.7), pianoSound(slug, params), S.recording);
       piano.setRate(rate);
       piano.setHands(hands);
       size();

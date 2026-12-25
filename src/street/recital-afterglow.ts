@@ -224,7 +224,25 @@ function chandelier(m: Mural, t: number) {
   m.spark(0, -.17, .026, .9);
 }
 
+// 세 사람의 크리스마스: 포스터의 장식 세 개가 한 박자씩 늦게 흔들린다.
+function ornaments(m: Mural, t: number) {
+  for (let i = -1; i <= 1; i++) {
+    const angle = .14 * Math.sin(t * 2.1 - i * .8);
+    const r = i ? .068 : .1, y = i ? -.18 : -.26;
+    m.pose(i * .22, .15, angle);
+    m.line(0, 0, 0, y + r, .009);
+    let x0 = r, y0 = y;
+    for (let k = 1; k <= 20; k++) {
+      const a = TAU * k / 20, x = Math.cos(a) * r, h = y + Math.sin(a) * r;
+      m.line(x0, y0, x, h, .011);
+      x0 = x; y0 = h;
+    }
+    m.spark(0, y, r * .55, 1 + .3 * Math.sin(3 * t - i));
+  }
+}
+
 const motifs = new Map<string, [number, (m: Mural, t: number) => void]>([
+  ['christmas-for-three', [0xffce83, ornaments]],
   ['valse-en-re-mineur', [0xffcf8a, chandelier]],
   ['after-the-rain-corridor', [0x81dfff, rain]],
   ['slow-afternoon-waltz', [0x327fff, butterfly]],

@@ -7,6 +7,7 @@ import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
+import keyPoses from '../src/works/piano-recital/data/hands/key-poses.json' with { type: 'json' };
 import { fingertipPads } from './piano-fingertips.mjs';
 
 test('a held pad pivots through release and the wrist carries velocity through a scale', () => {
@@ -164,6 +165,22 @@ test('automatic hand paths avoid coincident release/attack teleports and elbow s
   freshBack.dispose();
 });
 
+test('christmas-for-three prepares one right-hand shape but sounds the final roll one key at a time', () => {
+  const raw = JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/christmas-for-three.json', import.meta.url)));
+  const piece = readPiece(raw);
+  const notes = piece.notes.filter(n => n.hand === 1 && n.t >= piece.bars[54]);
+  expect(notes.map(n => n.t)).toEqual([207.353, 207.431, 207.52]);
+  const path = new HandPath(piece.notes, 1, piece.reviewed, () => { throw Error('missing baked chord'); }, keyPoses);
+  const x = path.wristX(notes[0].t);
+  for (const [i, note] of notes.entries()) {
+    const t = note.t + 0.005;
+    const { tips } = path.sample(t);
+    expect(path.wristX(t)).toBeCloseTo(x, 4);
+    expect(tips.flatMap(tip => tip?.midi === undefined ? [] : [tip.midi])).toEqual(notes.slice(0, i + 1).map(n => n.midi));
+    expect(notes.map(n => autoKeyPressure(n, t))).toEqual(notes.map((_, j) => Number(j <= i)));
+  }
+});
+
 // Bounds for rendered joints: [speed, accel, p99, tip, over15, over25, elbow, elbowD2, elbowOver4].
 const reviewed = {
   'window-light': [1.43, 53, 18.3, 42, 2650, 165, 24, 11, 135],
@@ -176,6 +193,7 @@ const automatic = {
   'la-rue-des-souvenirs': [1.6, 53, 16, 61, 1600, 300, 23, 13, 132],
   'after-the-rain-corridor': [1.52, 44, 19, 46, 470, 90, 26, 14, 155],
   'valse-en-re-mineur': [1.82, 67, 19, 52, 1500, 310, 34.5, 21, 205],
+  'christmas-for-three': [1.43, 50, 19.2, 49, 1850, 220, 27, 13, 280],
 };
 // 15 Hz elbow bounds: [maxStepMm, maxSecondDiffMm].
 const elbow15Hz = {
@@ -187,9 +205,12 @@ const elbow15Hz = {
   'la-rue-des-souvenirs': [76, 75],
   'after-the-rain-corridor': [78, 73],
   'valse-en-re-mineur': [77, 71],
+  'christmas-for-three': [88, 82],
 };
 
 for (const [slug, stage] of Object.entries(STAGING)) {
+  // 재즈의 체중 이동은 공연 연출에서만 적용된다. 이때의 어깨 위치로 팔꿈치 이동량을 잰다.
+  const mode = stage.direction?.expression?.seatedJazz ? { directed: true, ceremony: true } : undefined;
   test(slug + ' hand motion at 60 Hz', () => {
     test.setTimeout(240000);
     const piece = readPiece(
@@ -240,7 +261,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     };
     for (let frame = 0; frame <= piece.length * 60; frame++) {
       const t = frame / 60;
-      man.update(t, 1 / 60, 0, 1);
+      man.update(t, 1 / 60, 0, 1, mode);
       man.root.updateMatrixWorld(true);
       const points = [
         ...wrists.map((b) => b.getWorldPosition(new Vector3())),
@@ -325,7 +346,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
       elbowD2 = 0;
     for (let frame = 0; frame <= piece.length * 15; frame++) {
       const t = frame / 15;
-      man.update(t, 1 / 15, 0, 1);
+      man.update(t, 1 / 15, 0, 1, mode);
       man.root.updateMatrixWorld(true);
       const cur = elbows.map((b) => b.getWorldPosition(new Vector3()));
       const step = [];
