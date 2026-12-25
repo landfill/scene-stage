@@ -246,6 +246,38 @@ test('사진이 끊기면 다른 장소의 문을 누르게 하지 않고 그 �
   expect(errors).toEqual([]);
 });
 
+test('사진 디코딩이 멈춰도 문이 열리고 응답 없는 다음 사진은 다시 요청할 수 있다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      if (this.src.includes('/street/opening')) return new Promise(() => {});
+      return decode.call(this);
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('[data-spot=hall]')).toBeVisible();
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/street/hall.webp', async route => {
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await page.keyboard.press('ArrowUp');
+    const retry = page.getByRole('button', { name: '사진 다시 불러오기' });
+    await expect(retry).toBeVisible({ timeout: 12_000 });
+    await expect(page.locator('.still-targets')).toBeHidden();
+    await expect(page.locator('.still-images img')).toHaveAttribute('data-view', /^opening/);
+    await retry.click();
+    await expect(page.locator('[data-spot=door]')).toBeVisible();
+    await expect(page.locator('.still-images img')).toHaveAttribute('data-view', 'hall');
+  } finally {
+    release();
+  }
+  await expect(page.locator('.still-missing')).toBeHidden();
+});
+
 test('극장 앞 오락기 주소와 벽 포스터는 실제 위치로 돌아온다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/games/stepchase?at=cinema');

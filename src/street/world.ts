@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { clock, type Work } from '../catalog';
 import { softwareRenderer } from '../player/stage-frames';
+import { decodeImage } from './decode-image';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type PosterIn, type Quad } from './district';
@@ -70,22 +71,6 @@ function buildCheckpoint(budget = 20) {
     await yieldToBrowser();
     start = performance.now();
   };
-}
-
-// 이미 load가 끝난 표지다. 미리 풀면 캔버스 작업이 짧아지지만 브라우저가 decode를
-// 미뤄도(특히 도중에 탭을 바꿔도) 표지 표시나 늦게 도착한 포스터 갱신을 막지 않는다.
-function decodeCover(img: HTMLImageElement) {
-  if (document.hidden || !img.decode) return;
-  return new Promise<void>(resolve => {
-    const finish = () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', finish);
-      resolve();
-    };
-    const timer = setTimeout(finish, 500);
-    document.addEventListener('visibilitychange', finish);
-    img.decode().then(finish, finish);
-  });
 }
 
 /**
@@ -201,7 +186,7 @@ export class StreetWorld {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
       const ready = loader.loadAsync(streetCover(s.work.cover)).then(async img => {
-        await decodeCover(img);
+        await decodeImage(img);
         if (!img.naturalWidth) return null;
         t.image = img;
         t.needsUpdate = true;

@@ -1,6 +1,7 @@
 // 들머리에서 광장을 바라보는 사진과 다섯 건물 앞 사진을 잇는다.
 // 감상실을 드나들어도 걷던 자리와 사진을 다시 만들지 않는다.
 import { works } from '../catalog';
+import { decodeImage } from './decode-image';
 import { facingYaw, onFacade, ro, START, venueById, type Venue, type VenueId } from './layout';
 import { icon } from './marquees';
 import { program } from './program';
@@ -51,7 +52,7 @@ export function photoWalk(
     <div class="still-images" aria-hidden="true"></div>
     <div class="still-targets"></div>
     <div class="still-missing" hidden>
-      <p>거리 사진을 불러오지 못했어요</p>
+      <p></p>
       <button type="button">사진 다시 불러오기</button>
     </div>
     <nav class="still-steps" aria-label="거리 걷기">
@@ -70,6 +71,7 @@ export function photoWalk(
   const status = scene.querySelector<HTMLElement>('[role=status]')!;
   let here: Venue | null = null;
   let frame: HTMLImageElement | null = null;
+  let slow = 0, retries = 0;
 
   function neighbor(direction: number) {
     const id = here ? loop[(loop.indexOf(here.id) + direction + loop.length) % loop.length]
@@ -130,26 +132,42 @@ export function photoWalk(
     program.bearing(v ? facingYaw(v) : START.yaw);
     const name = v?.id ?? (tall.matches ? 'opening-tall' : 'opening');
     if (!retry && frame?.dataset.view === name) return;
+    clearTimeout(slow);
+    // 이전 요청이 아직 살아 있으면 브라우저가 재시도를 그 요청과 합치지 않도록 한다.
+    const suffix = retry && frame && !frame.complete ? '?retry=' + ++retries : '';
     const photo = new Image();
     photo.dataset.view = name;
-    photo.src = '/street/' + name + '.webp';
     photo.alt = '';
     photo.draggable = false;
     frame = photo;
     // 새 사진이 보이기 전에는 이전 건물 위에 다음 건물의 문을 놓지 않는다.
     targets.hidden = true;
     missing.hidden = true;
-    status.textContent = v ? v.name + ' 앞' : '아트스트리트 들머리';
-    scene.setAttribute('aria-label', status.textContent);
+    const place = v ? v.name + ' 앞' : '아트스트리트 들머리';
+    status.textContent = place;
+    scene.setAttribute('aria-label', place);
+    const offerRetry = (message: string) => {
+      missing.querySelector('p')!.textContent = message;
+      missing.hidden = false;
+      status.textContent = place + '. ' + message + '. 다시 불러오거나 다른 장소로 이동할 수 있어요.';
+    };
+    slow = window.setTimeout(() => offerRetry('거리 사진을 기다리고 있어요'), 8000);
     for (const button of steps) {
       const next = neighbor(Number(button.dataset.step));
       button.ariaLabel = next.name + ' 앞으로 걷기';
       button.querySelector('span')!.textContent = next.sign;
     }
     // 다음 사진을 받는 동안 현재 사진을 남긴다. 빠르게 연달아 걸으면 마지막 걸음만 반영한다.
-    if (!images.childElementCount) images.append(photo);
-    void photo.decode().then(() => {
+    photo.onload = async () => {
       if (photo !== frame) return;
+      clearTimeout(slow);
+      await decodeImage(photo);
+      if (photo !== frame) return;
+      if (!missing.hidden) {
+        if (missing.contains(document.activeElement)) scene.focus({ preventScroll: true });
+        missing.hidden = true;
+        status.textContent = place;
+      }
       targets.hidden = false;
       align();
       const previous = images.lastElementChild;
@@ -163,12 +181,15 @@ export function photoWalk(
       previous.animate([{ transform: 'none' }, { transform: `translateX(${-turn}px) scale(1.17)` }], timing);
       photo.animate([{ opacity: 0, transform: `translateX(${turn}px) scale(1.13)` }, { opacity: 1, transform: 'none' }], timing)
         .onfinish = () => previous.remove();
-    }, () => {
+    };
+    photo.onerror = () => {
       photo.remove();
       if (photo !== frame) return;
-      missing.hidden = false;
-      status.textContent = (v?.name ?? '들머리') + ' 사진을 불러오지 못했어요. 다시 불러오거나 다른 장소로 이동할 수 있어요.';
-    });
+      clearTimeout(slow);
+      offerRetry('거리 사진을 불러오지 못했어요');
+    };
+    photo.src = '/street/' + name + '.webp' + suffix;
+    if (!images.childElementCount) images.append(photo);
   }
   tall.onchange = () => { if (!here && frame) show(null); };
 
