@@ -11,6 +11,11 @@ export function syncControls(box: ParentNode, ctrls: readonly WorkControl[]) {
     for (const b of box.querySelectorAll<HTMLButtonElement>(`button[data-c="${CSS.escape(c.id)}"]`)) {
       const on = String(c.kind === 'choice' ? b.dataset.v === v : v);
       if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+      if (c.kind === 'choice' && c.disabledReason) {
+        const reason = c.disabledReason(b.dataset.v!);
+        if (b.disabled !== !!reason) b.disabled = !!reason;
+        if (b.title !== (reason ?? '')) b.title = reason ?? '';
+      }
     }
   }
 }

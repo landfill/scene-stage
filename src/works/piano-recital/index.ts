@@ -71,6 +71,7 @@ export function recital(slug: string): Mount {
     /** 소리 내고 또렷이 그릴 손: 빠르기처럼 준비 전에 고르면 두었다가 건넨다 */
     let hands: Hands = 'both';
     let piano: Piano | null = null;
+    const practiceUnavailable = () => piano?.recordingOnly ? '연습용 피아노 소리를 불러오지 못했습니다' : undefined;
     let duration = LEAD + 60 + TAIL;
     let frameT = performance.now();
     /** 느린 기기: 그림이 늦으면 해상도를 낮춘다(0.4까지) */
@@ -319,6 +320,12 @@ export function recital(slug: string): Mount {
       renderer?.compile(scene, camera);
       await piano.ready;
       if (disposed) return;
+      if (piano.recordingOnly) {
+        // 준비 도중 고른 연습 설정도 실제로 들리는 녹음과 일치시킨다.
+        rate = 1;
+        hands = 'both';
+        world.follow.setHands(hands, true);
+      }
       root.dataset.piano = piano.upright ? 'upright' : 'grand';
       ctx.onProgress(1);
       dirty = true;
@@ -359,6 +366,7 @@ export function recital(slug: string): Mount {
         const m = piano.now() - LEAD;
         if (m < 0) return '연주 전';
         if (m > world.lastNote + 0.5) return '마지막 울림';
+        if (piano.recordingOnly) return '원본 재생 중 · 한 손과 느린 재생을 사용할 수 없습니다';
         const only = HANDS_ONLY[hands];
         return `${world.P.barAt(m) + 1}마디 · ${dynName(world.P.level(m))}${only ? ' · ' + only : ''}`;
       },
@@ -390,7 +398,9 @@ export function recital(slug: string): Mount {
             { value: '0.5', label: '50%' },
           ],
           value: () => String(rate),
+          disabledReason: v => v === '1' ? undefined : practiceUnavailable(),
           set(v) {
+            if (piano?.recordingOnly) return;
             rate = Number(v) || 1;
             piano?.setRate(rate);
             frameT = performance.now();
@@ -407,7 +417,9 @@ export function recital(slug: string): Mount {
             { value: 'right', label: '오른손' },
           ],
           value: () => hands,
+          disabledReason: v => v === 'both' ? undefined : practiceUnavailable(),
           set(v) {
+            if (piano?.recordingOnly) return;
             hands = v === 'right' || v === 'left' ? v : 'both';
             piano?.setHands(hands);
             // 멈춘 동안은 그림을 한 장만 다시 그리므로 카메라를 새 구도로 바로 옮긴다
