@@ -252,3 +252,24 @@ test('소개에서 새로고침한 뒤에도 뒤로·앞으로 가기로 검색 
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.evaluate(() => history.state?.street ?? '')).toBe('');
 });
+
+test('포스터에서 바로 연 소개는 새로고침 후에도 한 번에 포스터로 돌아간다', async ({ page, isMobile }) => {
+  await open(page, '/works/' + rain + (isMobile ? '?view=2d' : ''));
+  await page.locator('.front-info,.still-note').click();
+  const dialog = page.locator('.st-program');
+  const heading = dialog.locator('#st-note-title');
+  await expect(heading).toHaveText('비가 그친 복도');
+  await page.reload();
+  await expect(page.locator('#street')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
+  await expect(heading).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'front');
+  await page.goForward();
+  await expect(heading).toBeVisible();
+  await dialog.locator('[data-return]').click();
+  await expect(dialog.locator(`[data-note="${rain}"]`)).toBeFocused();
+  await dialog.locator('.st-close').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'front');
+});

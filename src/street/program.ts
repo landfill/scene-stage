@@ -172,7 +172,7 @@ function mapView(show: boolean) {
 }
 function showNote(slug: string) {
   const item = items.find(i => i.slug === slug)!;
-  scroll = list.scrollTop;
+  if (!detail) scroll = list.scrollTop;
   detail = slug;
   note.dataset.place = item.venue;
   note.innerHTML = programNote(item, saved.has(slug), positions.get(slug));
@@ -197,8 +197,10 @@ function restoreList() {
   (button ?? input).focus();
 }
 function backToList() {
-  if (history.state?.note) history.back();
-  else restoreList();
+  if (history.state?.fromList) return history.back();
+  // 포스터에서 바로 열었다면 앞 기록은 거리다. 지금 소개만 같은 건물의 목록으로 바꾼다.
+  history.replaceState({ street: 'program', group }, '');
+  restoreList();
 }
 // 거리가 준비되기 전에 사용자가 고른 곳도 직접 들어온 주소와 같은 규칙으로 연다.
 function destination(choice: Choice | null, photo = false) {
@@ -248,7 +250,7 @@ function prepareList(place: Group, showMap: boolean, query = '') {
 function open(place?: VenueId, showMap = false, slug?: string) {
   if (gacha.open || gacha.busy || dialog.open || syncing || panel.hidden || panel.dataset.mode === 'travel') return;
   prepareList(place ?? 'all', showMap);
-  history.pushState({ street: 'program', group, showMap }, '', location.href);
+  history.pushState({ street: 'program', group, showMap, note: slug }, '', location.href);
   dialog.showModal();
   fitKeyboard();
   if (slug) showNote(slug);
@@ -277,7 +279,7 @@ function close(choice?: Choice) {
     syncing = true;
     afterBack = choice ? () => choose(choice) : undefined;
     // 목록에서 소개로 들어온 경우에는 두 기록을 함께 거둔다.
-    history.go(history.state.note ? -2 : -1);
+    history.go(history.state.fromList ? -2 : -1);
   } else if (choice) choose(choice);
 }
 function syncSound() {
@@ -342,13 +344,15 @@ dialog.onclick = ev => {
     // 입력할 때마다 기록을 고치지 않고, 목록을 떠날 때 같은 탭에서 돌아올 자리만 보관한다.
     const view = { street: 'program', group, query: input.value, sort: order.value, top: list.scrollTop };
     history.replaceState(view, '');
-    history.pushState({ ...view, note: slug }, '');
+    history.pushState({ ...view, note: slug, fromList: true }, '');
     return showNote(slug);
   }
   if (f) {
-    if (detail && history.state?.note) history.back();
+    const direct = detail && !history.state?.fromList;
+    if (detail && !direct) history.back();
     dismissNote();
     filter(group === f ? 'all' : f as Group);
+    if (direct) history.replaceState({ street: 'program', group }, '');
   }
   if (clear !== undefined) { filter('all'); input.focus(); }
   if (save) {
