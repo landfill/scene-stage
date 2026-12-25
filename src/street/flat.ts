@@ -1,6 +1,6 @@
 // WebGL2를 제공하지 않는 브라우저에서도 같은 거리와 감상실을 이용한다.
 // 거리에서 걷는 자리와 포스터를 살펴보는 상태를 구분한다.
-import { works, clock, type Work } from '../catalog';
+import { works, clock, coverSource, type Work } from '../catalog';
 import { HOLDEM } from '../games/holdem/meta';
 import { parseSceneTime, sceneStart, resumeAt } from '../player/resume';
 import { wake } from '../room/sound';
@@ -23,12 +23,14 @@ app.innerHTML = `
   <section class="still-front" hidden>
     <button type="button" id="back" class="back">${icon('back')}거리로 돌아가기</button>
     <div class="still-info">
-      <div class="still-place"></div>
-      <h1></h1><div class="still-byline"></div><p></p>
+      <div class="still-bill">
+        <img class="still-cover" alt="" decoding="async" fetchpriority="low" hidden>
+        <div><div class="still-place"></div><h1></h1><div class="still-byline"></div><p></p></div>
+      </div>
       <div class="still-controls">
         <button type="button" id="enter">${icon('play')}<span></span></button>
         <button type="button" class="still-note" aria-haspopup="dialog">작품 소개</button>
-        <button type="button" class="still-list">다른 작품</button>
+        <button type="button" class="still-list" aria-haspopup="dialog">다른 작품</button>
       </div>
     </div>
   </section>
@@ -100,6 +102,9 @@ function poster(v: Venue, slug?: string) {
   selected = w?.slug ?? (slug === 'stepchase' ? slug : HOLDEM.slug);
   const stairs = selected === 'stepchase';
   front.querySelector('.still-place')!.textContent = stairs ? '거리 오락기' : v.name;
+  const cover = front.querySelector<HTMLImageElement>('.still-cover')!;
+  cover.hidden = !w;
+  if (w && cover.getAttribute('src') !== coverSource(w)) cover.src = coverSource(w);
   front.querySelector('h1')!.textContent = w?.title ?? (stairs ? 'StepChase' : HOLDEM.title);
   front.querySelector('.still-byline')!.textContent = w?.byline ?? '';
   front.querySelector('p')!.textContent = w ? w.subtitle + '  ·  ' + clock(w.runtime, false) : stairs ? '2D 계단 오르기' : HOLDEM.line;
@@ -107,7 +112,9 @@ function poster(v: Venue, slug?: string) {
   enter.toggleAttribute('data-from', !!start?.t);
   enter.querySelector('span')!.textContent = !w ? '게임하기' : start?.t ? clock(start.t, false) + '부터 보기' : '감상하기';
   front.querySelector<HTMLButtonElement>('.still-note')!.hidden = !w;
-  front.querySelector('.still-list')!.textContent = v.game || stairs ? '게임 목록' : '작품 목록';
+  const more = front.querySelector<HTMLButtonElement>('.still-list')!;
+  more.hidden = !!w && order(v).length < 2;
+  more.textContent = v.game || stairs ? '다른 게임' : '다른 작품';
 }
 function playWork(w: Work, switching = false) {
   const v = venue!;

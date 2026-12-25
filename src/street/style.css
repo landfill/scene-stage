@@ -157,9 +157,17 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
   z-index:1; display:grid; justify-items:center; border-radius:6px;
 }
 .spot.edge .edge-cover {
-  display:block; height:100%; aspect-ratio:2/3; max-width:calc(100% - 3px); border:1px solid #ffe1ae9e;
+  display:block; position:relative; height:100%; aspect-ratio:2/3; max-width:calc(100% - 3px); border:1px solid #ffe1ae9e;
   background:#191723 var(--cover) center/cover; border-radius:5px; box-shadow:0 3px 10px #07041585;
 }
+.edge-cover::after {
+  content:''; position:absolute; bottom:2px; width:15px; height:15px; border-radius:50%;
+  background:#100d1aef; box-shadow:0 0 0 1px #ffe1ae88;
+}
+.spot.edge[data-edge=left] .edge-cover::after, .spot.edge[data-edge=right] .edge-cover::after {
+  content:'‹'; color:#ffdf9f; font:700 16px/13px Arial,sans-serif; text-align:center; left:2px;
+}
+.spot.edge[data-edge=right] .edge-cover::after { content:'›'; left:auto; right:2px; }
 .spot.edge:is(:hover,:focus-visible,[aria-pressed=true]) .edge-cover { border:2px solid var(--lamp); }
 
 .set-list-jump, .link.chalk-origin {
@@ -174,7 +182,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 
 /* 건물 앞 아래 줄: 이전 작품 · 입장 · 다음 작품. 화면 아래 가운데에 늘 같은 자리 */
 .front-bar {
-  position: absolute; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 56px)); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: max(68px, calc(env(safe-area-inset-bottom) + 60px)); transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); pointer-events: none;
 }
 /* 이전·다음 작품: 입장 버튼 양옆의 둥근 버튼(손가락으로도 누를 만한 46px) */
@@ -188,7 +196,7 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .poster-step:hover, .poster-step:focus-visible { background: rgba(48, 38, 24, 0.78); border-color: rgba(255, 228, 180, 0.9); }
 .poster-step:focus-visible { outline: 2px solid #fff3dc; outline-offset: 3px; }
 .front-info {
-  position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 6px); display:flex; align-items:center;
+  position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 10px); display:flex; align-items:center;
   gap:10px; padding:0 16px; min-height:44px; white-space:nowrap; pointer-events:auto; color:#ffe1a8; font-size:14px;
   border:1px solid #ffe4b454; border-radius:24px; background:#100f1cd9;
 }
@@ -359,6 +367,13 @@ main.street { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch
 .v-title { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); margin: 0; display: grid; gap: 2px; font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: 0.04em; color: rgba(243, 233, 210, 0.85); transition: opacity 0.6s; }
 .v-title small { font-family: var(--label); font-weight: 500; font-size: 12px; letter-spacing: 0.18em; color: var(--lamp); }
 .v-title:focus { outline: none; }
+.venue[data-d3] .v-title {
+  isolation:isolate; color:#fff4e0; text-shadow:0 1px 3px #070710,0 0 9px #070710;
+}
+.venue[data-d3] .v-title::before {
+  content:''; position:absolute; inset:-16px -50px -22px -30px; pointer-events:none; z-index:-1;
+  background:radial-gradient(ellipse at 32% 37%,#0b0914cb 20%,#0b091486 52%,transparent 75%);
+}
 .v-bar {
   position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(980px, calc(100% - 24px));
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 6px; padding: 10px 14px; border-radius: 22px;
@@ -587,6 +602,13 @@ html[data-input='touch'] .venue[data-ui='hide'] .v-bar { pointer-events: none; }
   .v-ctrls-nav { min-width: 26px; min-height: 32px; }
 }
 /* 곁방 단추가 있는 극장: 가장 좁은 휴대폰에서도 아이콘 다섯과 곁방·나가기가 한 줄에 들게 좁힌다 */
+@media (max-width:420px) {
+  .v-ctrls:has(.v-group + .v-group) { scroll-snap-type:x proximity; }
+  .v-ctrls:has(.v-group + .v-group) .v-group {
+    min-width:100%; justify-content:center; scroll-snap-align:start; border:none; padding-left:0;
+  }
+  .v-ctrls-row .v-ctrls-nav { min-width:34px; min-height:36px; }
+}
 @media (max-width: 380px) {
   .v-bar:has(.v-side) { column-gap: 2px; padding-inline: 5px; }
   .v-bar:has(.v-side) .v-icon { min-width: 33px; padding: 0 4px; }

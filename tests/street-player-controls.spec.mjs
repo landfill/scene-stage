@@ -114,6 +114,9 @@ test('320×568 모바일과 2D 감상실에서도 작품 조작 스크롤 안내
   await expect(prevNav).toBeHidden();
   await nextNav.click();
   await expect(prevNav).toBeVisible();
+  const speed = venue.getByRole('group', { name: '빠르기', exact: true });
+  await expect(speed.locator('.v-label')).toBeInViewport({ ratio: 1 });
+  await expect(speed.locator('button').first()).toBeInViewport({ ratio: 1 });
 
   // .scene-toggle과 .v-exit가 320px에서도 같은 줄에 있고 .scene-panel이 완전히 보인다
   const toggle = venue.getByRole('button', { name: '장면 선택', exact: true });

@@ -8,7 +8,7 @@ import './gacha.css';
 const shortcut = document.createElement('button');
 shortcut.className = 'st-button st-collection';
 shortcut.setAttribute('aria-haspopup', 'dialog');
-shortcut.innerHTML = `<i aria-hidden="true">${caps.map(c => `<i style="background:${c.color}"></i>`).join('')}</i>내 키캡 <b></b><small hidden>오늘 뽑기</small>`;
+shortcut.innerHTML = `<i aria-hidden="true">${caps.map(c => `<i style="background:${c.color}"></i>`).join('')}</i><span><span>내 </span>키캡</span> <b></b><small hidden>오늘 뽑기</small>`;
 
 const dialog = document.createElement('dialog');
 dialog.className = 'dots';

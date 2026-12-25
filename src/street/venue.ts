@@ -658,7 +658,7 @@ export class VenueRoom {
       if (!nav) return;
       const dir = Number(nav.dataset.cnav);
       ctrls.scrollBy({
-        left: dir * Math.max(120, ctrls.clientWidth * 0.65),
+        left: dir * Math.max(120, ctrls.clientWidth * 0.9),
         behavior: this.hooks.reduced() ? 'instant' : 'smooth',
       });
       this.showBar();

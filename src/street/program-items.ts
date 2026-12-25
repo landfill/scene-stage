@@ -1,4 +1,4 @@
-import { clock, escape as e, textIndex, works, type Work } from '../catalog';
+import { clock, coverSource, escape as e, textIndex, works, type Work } from '../catalog';
 import { HOLDEM } from '../games/holdem/meta';
 import { watchedText } from '../room/rental';
 import { VENUES, venueById, venueOf, type VenueId } from './layout';
@@ -34,7 +34,7 @@ export function programItems(order: string, query: string) {
 
 const label = (i: Item) => (i.slug === 'stepchase' ? '거리 오락기' : venueById(i.venue)!.name)
   + (i.work ? ' &nbsp;·&nbsp; ' + clock(i.work.runtime, false) : '');
-const coverUrl = (w: Work) => e(w.cover.replace(/\.jpg$/, '.webp'));
+const coverUrl = (w: Work) => e(coverSource(w));
 const saveButton = (i: Item, saved: boolean) =>
   `<button type="button" class="st-save" data-save="${i.slug}" aria-label="${e(i.title)} 저장" aria-pressed="${saved}" title="저장">${icon('bookmark')}</button>`;
 

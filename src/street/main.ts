@@ -3,7 +3,7 @@
 // 누를 수 있는 것(안내판의 줄, 포스터, 명판의 원본 링크, 문)은 장면 위에 정확히 겹친 투명한 버튼이라
 // 화면 낭독기와 키보드도 같은 길로 다닌다. 사람의 말풍선도 거리 안 인물의 머리 위에 둔다.
 // 글꼴·스타일과 불 켜는 막은 진입점(entry.ts)이 먼저 받아 띄운다.
-import { clock, escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
+import { clock, coverSource, escape as e, runtimeText, works as catalogWorks, type Work } from '../catalog';
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { gacha } from './gacha';
@@ -114,7 +114,7 @@ document.querySelector('#app')!.innerHTML = `
       ${VENUES.flatMap((v) => venueAssignment.get(v.id)!.wall)
         .map(
           (w) =>
-            `<button class="spot poster" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-cover" aria-hidden="true" style="--cover:url('${e(w.cover.replace(/\.jpg$/, '.webp'))}')"></span></button>`,
+            `<button class="spot poster" title="${e(w.title)}" data-work="${w.slug}" data-venue="${workVenue(w)}" aria-pressed="false" hidden><span class="sr">${workVenue(w) === 'gallery' ? '작품' : '포스터'}: ${e(w.title)}, ${venueById(workVenue(w))!.kind}, ${runtimeText(w.runtime)}</span><span class="edge-cover" aria-hidden="true" style="--cover:url('${e(coverSource(w))}')"></span></button>`,
         )
         .join('')}
       ${barChalk
@@ -961,11 +961,10 @@ function glideStep(tr: Travel, g: Glide, dt: number) {
 /** sameFront: 지금 선 건물 앞의 다른 자리로 옮겨 서는 길(옆 포스터 고르기). 그럴 때만 옆으로 미끄러질 수 있다 */
 function goTo(to: Pose, done: () => void, free = false, sameFront = false) {
   if (reduced()) {
-    curtainFlash(() => {
-      standAt(to);
-      rig.vx = rig.vz = 0;
-      done();
-    });
+    // 동작 줄이기에서는 화면을 깜빡이지 않고 주소와 시점을 같은 순간에 바꾼다.
+    standAt(to);
+    rig.vx = rig.vz = 0;
+    done();
     return;
   }
   const pts = route(rig.x, rig.z, to.x, to.z);
@@ -1032,16 +1031,6 @@ function travelStep(dt: number) {
     travel = null;
     tr.done();
   }
-}
-let flashTimer = 0;
-function curtainFlash(mid: () => void) {
-  clearTimeout(flashTimer);
-  curtain.classList.add('on');
-  flashTimer = window.setTimeout(() => {
-    mid();
-    // 가자마자 들어갔으면(52번가 카드룸 문) 막은 감상실이 걷는다
-    requestAnimationFrame(() => mode !== 'venue' && curtain.classList.remove('on'));
-  }, 160);
 }
 
 // ── 건물 앞 ──────────────────────────────────────────────────
@@ -1404,7 +1393,6 @@ function enter() {
   const v = at,
     w = chosen;
   travel = null;
-  clearTimeout(flashTimer);
   stopRoomHush();
   venueSwitched = false;
   venueBackUrl = null;
@@ -1779,7 +1767,6 @@ cabinets.forEach((button) => button.onclick = () => {
 });
 
 function enterArcade() {
-  clearTimeout(flashTimer);
   curtain.classList.remove('on');
   stopWalking();
   const bus = wake();
@@ -1964,6 +1951,7 @@ function place() {
       edges[r.x > W / 2 ? 'right' : 'left'].push(b);
     } else {
       b.classList.remove('edge');
+      if (b.dataset.edge) delete b.dataset.edge;
       put(b, r, 4);
     }
   });
@@ -1976,6 +1964,7 @@ function place() {
         const x = side === edges.left ? (10 + i * width) + 'px' : `calc(100vw - ${10 + (side.length - i) * width}px)`;
         b.hidden = false;
         b.classList.add('edge');
+        b.dataset.edge = side === edges.left ? 'left' : 'right';
         b.style.width = width + 'px';
         b.style.height = '';
         b.style.transform = `translateX(${x})`;

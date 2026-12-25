@@ -161,3 +161,68 @@ test('작은 화면에서도 지도와 다섯 장소, 이동 버튼, 포스터�
     expect(box.y + box.height).toBeLessThanOrEqual(active.y);
   }
 });
+
+test('소개에서 뒤로 가면 검색·초점과 목록의 자리를 지키고 앞으로 가면 같은 소개를 다시 연다', async ({ page }) => {
+  await open(page, '/?view=2d');
+  await page.locator('.st-find').click();
+  const dialog = page.locator('.st-program');
+  const input = dialog.getByRole('searchbox');
+  const results = dialog.locator('.st-results');
+  await input.fill('ㅍㅇㄴ');
+  await dialog.getByRole('button', { name: '검색어 지우기' }).click();
+  await expect(input).toHaveValue('');
+  await input.fill('피아노');
+  const last = dialog.locator('[data-note]').last();
+  await last.scrollIntoViewIfNeeded();
+  const y = await results.evaluate(el => el.scrollTop);
+  const slug = await last.getAttribute('data-note');
+  await last.click();
+  await expect(dialog.locator('.st-note')).toBeVisible();
+  await page.goBack();
+  await expect(last).toBeFocused();
+  await expect(input).toHaveValue('피아노');
+  expect(await results.evaluate(el => el.scrollTop)).toBeCloseTo(y, 0);
+  await page.goForward();
+  await expect(dialog.locator('.st-note [data-start]').first()).toHaveAttribute('data-start', slug);
+  await dialog.locator('.st-close').click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => history.state?.street ?? '')).toBe('');
+  await expect(page.locator('#street')).toHaveAttribute('data-mode', 'street');
+  await expect(page).toHaveURL('/?view=2d');
+});
+
+test('작은 휴대폰에서 화면 키보드 위에 검색 결과와 닫기를 남기고 가로 소개에서는 재생 버튼을 보여 준다', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '휴대폰 화면 키보드와 회전');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, '/?view=2d');
+  await page.locator('.st-find').click();
+  const dialog = page.locator('.st-program');
+  const input = dialog.getByRole('searchbox');
+  await input.fill('ㅂㄱㄱㅊㅂㄷ');
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, 'height', { value: 270, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const play = dialog.locator('[data-play]');
+  await expect(play).toHaveAttribute('data-play', rain);
+  const box = await play.boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(270);
+  await dialog.locator('.st-close').click({ trial: true });
+  await input.press('Escape');
+  await expect(input).toHaveValue('');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await input.fill('비가 그친 복도');
+  await dialog.locator('[data-note]').click();
+  for (const [width, height] of [[568, 320], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect(dialog.locator('.st-note-actions [data-start]')).toBeInViewport({ ratio: 1 });
+    await expect(dialog.locator('.st-note-actions [data-walk]')).toBeInViewport({ ratio: 1 });
+  }
+  await dialog.locator('[data-walk]').click();
+  await expect(page.locator('.still-cover')).toHaveAttribute('src', /after-the-rain-corridor.*\.webp/);
+  await expect(page.locator('.still-list')).toHaveText('다른 작품');
+});

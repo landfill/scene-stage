@@ -44,12 +44,12 @@ const dialog = document.createElement('dialog');
 dialog.className = 'st-program';
 dialog.setAttribute('aria-labelledby', 'program-name');
 dialog.innerHTML = `<div class="st-panel">
-  <header class="st-phead">
+  <div class="st-phead">
     <div class="st-brand">${identity}</div>
     <h2 class="sr" id="program-name">거리 안내와 작품 찾기</h2>
     <button type="button" class="st-switch"></button>
     <button type="button" class="st-button st-close" aria-label="거리 안내 닫기">${icon('close')}</button>
-  </header>
+  </div>
   <div class="st-atlas">
     <div class="st-atlas-head"><h3>거리 지도</h3><span>아트스트리트</span></div>
     <nav class="st-dock" aria-label="장소 선택">
@@ -64,7 +64,9 @@ dialog.innerHTML = `<div class="st-panel">
   </div>
   <div class="st-search">
     <h3>작품 찾기</h3>
-    <label class="st-input">${icon('glass')}<input type="search" enterkeyhint="search" autocomplete="off" placeholder="제목, 초성, 아티스트, 장소" aria-label="작품, 아티스트, 장소 검색" maxlength="80"></label>
+    <div class="st-input">${icon('glass')}<input type="search" enterkeyhint="search" autocomplete="off" placeholder="제목·초성·아티스트·장소" aria-label="작품, 초성, 아티스트, 장소 검색" maxlength="80">
+      <button type="button" class="st-erase" aria-label="검색어 지우기" hidden>${icon('close')}</button>
+    </div>
     <div class="st-filters">
       <button type="button" data-filter="all">전체</button>
       <button type="button" data-filter="resume">이어 보기 <span></span></button>
@@ -89,6 +91,7 @@ dialog.innerHTML = `<div class="st-panel">
 panel.querySelector('.st-actions')!.prepend(gacha.shortcut);
 document.body.append(panel, dialog);
 const input = dialog.querySelector('input')!;
+const erase = dialog.querySelector<HTMLButtonElement>('.st-erase')!;
 const needle = panel.querySelector<SVGGElement>('.needle')!;
 const help = panel.querySelector<HTMLElement>('.st-help')!;
 help.textContent = matchMedia('(pointer: coarse)').matches
@@ -139,6 +142,7 @@ function updateCounts() {
 }
 function render() {
   const v = venueById(group);
+  erase.hidden = !input.value;
   const visible = programItems(order.value, input.value).filter(i => {
     if (failed && !i.work) return false;
     if (v && i.venue !== v.id) return false;
@@ -181,13 +185,18 @@ function dismissNote() {
   note.replaceChildren();
   dialog.classList.remove('st-detail');
 }
-function backToList() {
+function restoreList() {
   const slug = detail;
   dismissNote();
-  render();
+  if (group === 'saved' && slug && !saved.has(slug)) render();
+  else if (slug) list.querySelector(`[data-save="${slug}"]`)?.setAttribute('aria-pressed', String(saved.has(slug)));
   list.scrollTop = scroll;
   const button = list.querySelector<HTMLButtonElement>(`[data-note="${slug}"]`) ?? list.querySelector('button');
   (button ?? input).focus();
+}
+function backToList() {
+  if (history.state?.note) history.back();
+  else restoreList();
 }
 function choose(choice: Choice) {
   if (failed) {
@@ -215,18 +224,34 @@ function open(place?: VenueId, showMap = false, slug?: string) {
   filter(place ?? 'all');
   history.pushState({ street: 'program' }, '', location.href);
   dialog.showModal();
+  fitKeyboard();
   if (slug) showNote(slug);
   else if (place || showMap) dock.querySelector<HTMLButtonElement>(place ? `[data-filter="${place}"]` : 'button')?.focus();
   else if (matchMedia('(pointer: coarse)').matches) dialog.querySelector<HTMLButtonElement>('.st-close')!.focus();
   else input.focus();
 }
+// 휴대폰 키보드가 문서 높이는 그대로 두고 보이는 영역만 줄일 때도 선택할 작품을 남긴다.
+function fitKeyboard() {
+  const view = window.visualViewport;
+  if (!dialog.open || !view) return;
+  const keyboard = view.scale === 1 && innerHeight - view.height > 100;
+  dialog.classList.toggle('st-keyboard', keyboard);
+  if (keyboard) {
+    dialog.style.setProperty('--visible-height', view.height + 'px');
+    dialog.style.setProperty('--visible-top', view.offsetTop + 'px');
+  }
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
 function close(choice?: Choice) {
+  if (syncing) return;
   if (choice && !failed) wake(); // 기록을 거두기 전, 누른 동작 안에서 소리 잠금을 푼다
   dialog.close();
   if (history.state?.street === 'program') {
     syncing = true;
     afterBack = choice ? () => choose(choice) : undefined;
-    history.back();
+    // 목록에서 소개로 들어온 경우에는 두 기록을 함께 거둔다.
+    history.go(history.state.note ? -2 : -1);
   } else if (choice) choose(choice);
 }
 function syncSound() {
@@ -245,8 +270,19 @@ panel.querySelector<HTMLButtonElement>('.st-find')!.onclick = () => open();
 panel.querySelector<HTMLButtonElement>('.st-map')!.onclick = () => open(undefined, true);
 wait.querySelector('button')!.onclick = () => { pending = null; wait.hidden = true; };
 input.oninput = () => { render(); list.scrollTop = 0; };
+erase.onclick = () => {
+  input.value = '';
+  render();
+  list.scrollTop = 0;
+  input.focus();
+};
 input.onkeydown = ev => {
   if (ev.isComposing || ev.keyCode === 229) return;
+  if (ev.key === 'Escape' && input.value) {
+    ev.preventDefault();
+    erase.click();
+    return;
+  }
   const first = list.querySelector<HTMLButtonElement>('[data-play]');
   if (ev.key === 'Enter') first?.click();
   if (ev.key === 'ArrowDown' && first) { ev.preventDefault(); first.focus(); }
@@ -276,8 +312,12 @@ dialog.onclick = ev => {
   if (!button) return;
   const { filter: f, save, play, clear, note: slug, start, time, walk } = button.dataset;
   if (button.hasAttribute('data-return')) return backToList();
-  if (slug) return showNote(slug);
+  if (slug) {
+    history.pushState({ street: 'program', note: slug }, '', location.href);
+    return showNote(slug);
+  }
   if (f) {
+    if (detail && history.state?.note) history.back();
     dismissNote();
     filter(group === f ? 'all' : f as Group);
   }
@@ -309,16 +349,22 @@ addEventListener('keydown', ev => {
   open(undefined, map);
 });
 addEventListener('popstate', ev => {
-  if (syncing || dialog.open) {
+  if (!syncing && history.state?.street === 'program') {
+    ev.stopImmediatePropagation();
+    if (!dialog.open) {
+      dialog.showModal();
+      fitKeyboard();
+    }
+    const slug = history.state.note;
+    if (slug && items.some(i => i.slug === slug)) showNote(slug);
+    else if (detail) restoreList();
+  } else if (syncing || dialog.open) {
     ev.stopImmediatePropagation();
     dialog.close();
     syncing = false;
     const next = afterBack;
     afterBack = undefined;
     next?.();
-  } else if (history.state?.street === 'program') {
-    ev.stopImmediatePropagation();
-    dialog.showModal();
   }
 });
 
