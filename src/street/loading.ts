@@ -3,6 +3,7 @@
 // 마지막에 간판(88번가 피아노홀·극장 차양·카페 네온)과 굴뚝 글자에 불이 들어오면 거리가 열린다.
 // 큰 번들(three.js와 거리)을 받기 전에 뜨는 작은 모듈이다(entry.ts). three.js를 쓰지 않고 SVG와 CSS로만 그린다.
 import { localTime } from './local-time';
+import { refreshFailedPreloads } from '../player/preload-retry';
 import { perf } from './perf';
 import { program } from './program';
 
@@ -288,6 +289,7 @@ function mount(): Loading {
   const text = el.querySelector<HTMLElement>('.ld-text')!;
   const actions = document.createElement('div');
   actions.className = 'ld-actions';
+  actions.addEventListener('click', refreshFailedPreloads, true);
   const offer = () => {
     if (actions.isConnected) return;
     el.querySelector('.ld-copy')!.append(actions);

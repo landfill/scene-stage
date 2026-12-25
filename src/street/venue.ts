@@ -11,6 +11,7 @@ import { pianoSound } from '../works/piano-recital/sound-choice';
 import { clock, escape as e, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
 import { bindControls, speakTime } from '../player/controls';
+import { refreshFailedPreloads } from '../player/preload-retry';
 import { horizontalWheel, keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { setMuted, wake } from '../room/sound';
@@ -102,6 +103,7 @@ export class VenueRoom {
   private noteUntil = 0;
   /** 조작 줄 높이를 끝 화면 글줄의 자리(--bar-h)로 넘긴다: 좁은 화면에서 줄이 세 줄로 늘어도 겹치지 않게 */
   private barSize: ResizeObserver | null = null;
+  private barRaf = 0;
   private statusAt = 0;
   /** 지금 있는 자리와, 곁방으로 옮겨 가는 중인지, 로비에서 감상실로 걸어가는 중인지 */
   private spot: SpotId = 'seat';
@@ -316,6 +318,7 @@ export class VenueRoom {
     this.raf = 0;
     cancelAnimationFrame(this.ctrlsRaf);
     this.ctrlsRaf = 0;
+    cancelAnimationFrame(this.barRaf);
     this.barSize?.disconnect();
     this.barSize = null;
     // 이전 작품 자원을 확실히 정리한 뒤 다음 작품을 올린다
@@ -484,6 +487,7 @@ export class VenueRoom {
     this.raf = 0;
     cancelAnimationFrame(this.ctrlsRaf);
     this.ctrlsRaf = 0;
+    cancelAnimationFrame(this.barRaf);
     removeEventListener('keydown', this.keyHandler);
     removeEventListener('keydown', this.gameKey, true);
     this.barSize?.disconnect();
@@ -667,9 +671,15 @@ export class VenueRoom {
     const bar = el.querySelector<HTMLElement>('.v-bar')!;
     this.barSize?.disconnect();
     this.barSize = new ResizeObserver(() => {
-      el.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+      // 관찰 중 조상의 스타일을 바꾸면 WebKit에서 같은 줄을 다시 측정한다.
+      // 줄을 바꾸거나 감상실을 떠난 뒤 이전 크기가 적용되지 않게 한다.
+      cancelAnimationFrame(this.barRaf);
+      this.barRaf = requestAnimationFrame(() => {
+        const height = bar.offsetHeight + 'px';
+        if (el.style.getPropertyValue('--bar-h') !== height) el.style.setProperty('--bar-h', height);
+        if (this.phase === 'ended') this.placeOver();
+      });
       this.scheduleCtrlsScroll();
-      if (this.phase === 'ended') this.placeOver();
     });
     this.barSize.observe(bar);
     this.showBar();
@@ -1097,6 +1107,7 @@ export class VenueRoom {
         url.searchParams.set('t', String(start.t));
         history.replaceState(history.state, '', url);
       }
+      refreshFailedPreloads();
       location.reload();
     };
     over.append(retry);

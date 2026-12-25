@@ -5,6 +5,7 @@
 import { clock, type Work } from '../catalog';
 import type { WorkInstance } from '../player/types';
 import { bindControls, speakTime } from '../player/controls';
+import { refreshFailedPreloads } from '../player/preload-retry';
 import { keyFocusIn, swallow, trackInput } from '../player/touch';
 import { loadWork, peekWork } from '../works';
 import { icon } from './views';
@@ -255,7 +256,10 @@ export class Deck {
     if (this.state === 'error' && this.work) {
       // 실패한 모듈은 브라우저가 문서 단위로 캐시한다. 모듈이 있으면 데크만 다시 준비한다.
       if (peekWork(this.work.slug)) void this.insert(this.work, true);
-      else location.reload();
+      else {
+        refreshFailedPreloads();
+        location.reload();
+      }
     } else if (this.state === 'playing') this.pause();
     else void this.play();
   }
