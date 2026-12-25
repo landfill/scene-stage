@@ -123,7 +123,9 @@ export class TV {
     // 빠르게 선반을 훑어도 현재 채널과 다음 채널의 화면만 겹친다.
     if (this.preview.childElementCount > 1) this.preview.firstElementChild?.remove();
     this.preview.append(next);
-    requestAnimationFrame(() => next.classList.add('in'));
+    // 첫 표지는 브라운관이 켜질 때부터 보이고, 채널을 바꿀 때만 두 표지가 교차한다.
+    if (old) requestAnimationFrame(() => next.classList.add('in'));
+    else next.classList.add('in');
     if (old) setTimeout(() => old.remove(), this.reduced() ? 0 : 300);
     if (this.state === 'preview' && !quiet) {
       this.static(.55, true);

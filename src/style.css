@@ -218,7 +218,7 @@ body::after {
 }
 .preview, .blue { transition: opacity .25s; }
 .preview { opacity: 0; background: #0b0a12; }
-.screen[data-state='preview'] .preview { opacity: 1; }
+.screen[data-state='preview'] .preview { opacity: 1; transition: none; }
 .pv { position: absolute; inset: 0; opacity: 0; transition: opacity .27s; }
 .pv.in { opacity: 1; }
 .pv img {
