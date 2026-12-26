@@ -48,6 +48,10 @@ export interface ExpressionProfile {
   headTilt: number;
   /** 끝맺음에서 손을 무릎으로 거두는 시간 배율(기본 1; 클수록 천천히 거둔다) */
   releaseScale: number;
+  /** 치지 않는 손가락이 옆 손가락과 다음 음에 반응하는 크기 배율(기본 0: 정해진 자세로 고정) */
+  restingFingers?: number;
+  /** 셈여림을 치기 전에 손을 드는 높이와 내려오는 빠르기로 드러내는 크기 배율(기본 0: 세기와 무관) */
+  touch?: number;
 }
 
 export interface StageAtmosphere {

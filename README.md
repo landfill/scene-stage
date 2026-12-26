@@ -239,6 +239,7 @@ src/
         ├── hand-mesh.ts        # 피아니스트의 손 메시와 관절
         ├── hand-path.ts        # 손목과 손가락을 함께 움직이는 손의 길
         ├── finger-ik.ts        # 손끝이 건반에 닿게 하는 손가락 IK
+        ├── resting-fingers.ts  # 치지 않는 손가락이 옆 손가락과 다음 음에 반응하는 움직임
         ├── memory-face.ts      # 곡마다 다른 연주자의 얼굴과 표정선
         ├── recital-hair.ts     # 곡마다 다른 머리선·가르마·장식
         ├── hair-locks.ts       # 머리 가닥 조형

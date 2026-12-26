@@ -82,7 +82,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 43, shot: 'profile', move: 'pull', role: 'body' },
         { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
       ],
-      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15 },
+      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15, restingFingers: 1, touch: 0.95 },
     },
   },
   'sunlight-in-the-fold': {
@@ -119,7 +119,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 41, shot: 'lid', move: 'push', role: 'body' },
         { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
       ],
-      expression: { sway: 1.08, nod: 0.86, lean: 1.14, crescendoLean: 0.032, phraseBars: 4 },
+      expression: { sway: 1.08, nod: 0.86, lean: 1.14, crescendoLean: 0.032, phraseBars: 4, restingFingers: 1, touch: 1 },
     },
   },
   'la-lampe': {
@@ -157,7 +157,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 41, shot: 'profile', move: 'pull', role: 'body' },
         { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
       ],
-      expression: { sway: 1.22, lean: 1.15, nod: 1.14, crescendoLean: 0.045, softHeadBow: 0.054 },
+      expression: { sway: 1.22, lean: 1.15, nod: 1.14, crescendoLean: 0.045, softHeadBow: 0.054, restingFingers: 1, touch: 1 },
     },
   },
   'evening-chorale': {
@@ -185,7 +185,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 9, shot: 'profile', move: 'pull', role: 'climax' },
         { bar: 13, shot: 'hero', move: 'pull', role: 'coda' },
       ],
-      expression: { sway: 0.76, breath: 1.26, phraseBars: 4, lean: 0.84, nod: 0.64, phraseLift: 0.038 },
+      expression: { sway: 0.76, breath: 1.26, phraseBars: 4, lean: 0.84, nod: 0.64, phraseLift: 0.038, restingFingers: 1, touch: 0.5 },
     },
   },
   // 악보(LilyPond)·MIDI로 받은 새 곡. 3/8 Andante dolce, 4마디 도입 뒤 8마디 프레이즈
@@ -231,7 +231,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 73, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: .77, zoomTo: .88, ease: 'smooth' },
         { bar: 81, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: .88, zoomTo: 1.13, ease: 'smooth' },
       ],
-      expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42 },
+      expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42, restingFingers: 1, touch: 1 },
       // 건반을 내려다보는 구도에서 마루 아래 반사면의 중복 샘플링을 줄인다.
       atmosphere: { floorReflectionMSAA: false },
     },
@@ -301,6 +301,7 @@ export const STAGING: Record<string, Staging> = {
         softHeadBow: 0.12,
         headTilt: 1.35,
         releaseScale: 1.4,
+        restingFingers: 1, touch: 1,
       },
       // 가로등 호박빛과 푸른 황혼 골목 분위기(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
       atmosphere: {
@@ -381,6 +382,7 @@ export const STAGING: Record<string, Staging> = {
         softHeadBow: 0.14,
         headTilt: 1.35,
         releaseScale: 1.4,
+        restingFingers: 1, touch: 0.45,
       },
       // 깊은 남보라 밤 무대·따뜻한 호박빛 스포트라이트(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
       atmosphere: {
@@ -483,6 +485,7 @@ export const STAGING: Record<string, Staging> = {
         softHeadBow: 0.1,
         headTilt: 1.3,
         releaseScale: 1.3,
+        restingFingers: 1, touch: 1,
       },
       // 촛불이 남은 어두운 무도회장(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
       atmosphere: {
@@ -541,6 +544,7 @@ export const STAGING: Record<string, Staging> = {
       expression: {
         seatedJazz: true, sway: 1.08, breath: 1.2, phraseBars: 4, lean: 1.08, phraseLift: .02,
         nod: .42, softHeadBow: .048, headTilt: 1.25, releaseScale: .8,
+        restingFingers: 1, touch: 0.9,
       },
       atmosphere: { fog: { color: '#101e21', near: 7, far: 17 }, dustOpacity: .32, bloom: .26, vignette: .5 },
     },

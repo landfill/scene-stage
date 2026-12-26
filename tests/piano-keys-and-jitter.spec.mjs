@@ -219,6 +219,18 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       );
     }
 
+    // 6-b2-1) 〈창가의 등불〉: 쉬는 손가락과 셈여림(#210)을 처음 넣었을 때 가장 크게 튀던 자유 손가락 네 구간.
+    // 손목이 들리며 엄지가 되돌아오고(8.0mm), 옆 손가락이 떨어지거나 흑건반을 피하는 순간 한꺼번에 내려갔다 올라왔다(5.8~6.8mm).
+    for (const [hand, finger, t0, t1] of [
+      [1, 0, 52.5, 52.6],
+      [1, 2, 102.55, 102.6],
+      [1, 2, 109.58333333333333, 109.63333333333334],
+      [0, 3, 111.98333333333333, 112.05],
+    ]) {
+      const lamp = traceFinger('la-lampe', hand, finger, t0, t1);
+      expect(lamp.maxRevMm, `창가의 등불 ${'LR'[hand]}${finger} ${t0.toFixed(3)}s 자유 손가락 왕복(mm)`).toBeLessThan(5.0);
+    }
+
     // 6-b3) la-rue-des-souvenirs 엄지 해제 끝(압력 0 → 마지막 해제 프레임 → 목표 소멸) 연속 검증:
     // E4(132.950~133.050s) 33.0/27.9mm 왕복 및 D5(119.017~119.133s) 건반 앞끝 이탈(z=+8.3mm) 후 35.6mm 급복귀 없음
     const souvRelE4 = traceFinger('la-rue-des-souvenirs', 1, 0, 132.95, 133.05);
@@ -452,24 +464,27 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     }
   });
 
-  test('#152 7곡 전체 60Hz 타건 유지 손가락·손목 왕복 떨림이 수정 전 대비 대폭 낮게 유지된다', ({ isMobile }) => {
-    test.skip(isMobile, '7곡 전체 60Hz 떨림 회귀 검증은 데스크톱에서 한 번');
+  test('#152 9곡 전체 60Hz 타건 유지 손가락·손목 왕복 떨림이 수정 전 대비 대폭 낮게 유지된다', ({ isMobile }) => {
+    test.skip(isMobile, '9곡 전체 60Hz 떨림 회귀 검증은 데스크톱에서 한 번');
     test.setTimeout(180_000);
-    // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm, freeRev10mm] 상한 (수정 전 held 합계: 3021 / 1145 / 307 / 79)
+    // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm, freeRev10mm, freeRev5mm] 상한 (수정 전 held 합계: 3021 / 1145 / 307 / 79)
+    // freeRev5mm은 쉬는 손가락과 셈여림을 넣은 #210의 값이다. 넘으면 아래에 출력한 시각과 손가락을 먼저 본다.
     const bounds = {
-      'window-light': [90, 18, 5, 2, 2],
-      'sunlight-in-the-fold': [70, 20, 9, 5, 8],
-      'la-lampe': [60, 20, 10, 2, 2],
-      'evening-chorale': [25, 10, 6, 1, 5],
-      'slow-afternoon-waltz': [40, 22, 15, 2, 20],
-      'la-rue-des-souvenirs': [40, 20, 12, 10, 48],
-      'after-the-rain-corridor': [20, 12, 6, 1, 6],
+      'window-light': [90, 18, 5, 2, 2, 9],
+      'sunlight-in-the-fold': [70, 20, 9, 5, 8, 27],
+      'la-lampe': [60, 20, 10, 2, 2, 14],
+      'evening-chorale': [25, 10, 6, 1, 5, 11],
+      'slow-afternoon-waltz': [40, 22, 15, 2, 20, 63],
+      'la-rue-des-souvenirs': [40, 20, 12, 10, 48, 218],
+      'after-the-rain-corridor': [20, 12, 6, 1, 6, 13],
+      'valse-en-re-mineur': [5, 3, 2, 2, 7, 33],
+      'christmas-for-three': [27, 18, 10, 5, 11, 54],
     };
     const dt = 1 / 60;
     const p = new Vector3(),
       v = new Vector3();
 
-    for (const [slug, [maxR1, maxR2, maxR4, maxW2, maxFree10]] of Object.entries(bounds)) {
+    for (const [slug, [maxR1, maxR2, maxR4, maxW2, maxFree10, maxFree5]] of Object.entries(bounds)) {
       const piece = loadPiece(slug);
       const stage = STAGING[slug];
       const man = new Pianist(
@@ -496,6 +511,7 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
         r4 = 0,
         w2 = 0,
         free10 = 0;
+      const free5 = [];
 
       for (let f = 0; f <= Math.ceil(piece.length * 60); f++) {
         const t = f * dt;
@@ -525,8 +541,9 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
                   if (ampMm >= 1) r1++;
                   if (ampMm >= 2) r2++;
                   if (ampMm >= 4) r4++;
-                } else if (ampMm >= 10) {
-                  free10++;
+                } else {
+                  if (ampMm >= 10) free10++;
+                  if (ampMm >= 5) free5.push(`${'LR'[h]}${i}@${t.toFixed(3)}:${ampMm.toFixed(1)}`);
                 }
               }
               prevVel[h][i] = v.clone();
@@ -541,6 +558,8 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
       expect(r4, `${slug} heldRev4mm`).toBeLessThanOrEqual(maxR4);
       expect(w2, `${slug} wristRev2mm`).toBeLessThanOrEqual(maxW2);
       expect(free10, `${slug} freeRev10mm`).toBeLessThanOrEqual(maxFree10);
+      console.log('FREE5', slug, free5.length, JSON.stringify([r1, r2, r4, w2, free10]), free5.join(' '));
+      expect(free5.length, `${slug} freeRev5mm`).toBeLessThanOrEqual(maxFree5);
     }
   });
 });
