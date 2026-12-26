@@ -21,6 +21,7 @@
 | 명령 | 결과 |
 |---|---|
 | `node scripts/bake-christmas-trio.mjs` | 인물 파일과 얼굴·손 그림(`public/christmas-trio/*.bin`, `*.webp`) |
+| `node scripts/shoot-christmas-trio.mjs` | 자동 연출 48컷의 그림(`cuts/*.webp`)과 표지. WebGL을 쓸 수 없는 기기에서는 이 그림을 음악에 맞춰 넘긴다(`stills.ts`) |
 | `node scripts/render-christmas-trio.mjs` | 음표 데이터를 연주한 음원(`public/christmas-trio/band.mp3`) |
 
-색만 바꿀 때는 `cast.js`를 고친 뒤 인물 파일을 다시 굽는다(살색·입술·눈썹은 그림에 들어 있다. 옷과 머리카락은 굽지 않아도 바뀐다).
+그림체나 인물을 고치면 그림도 다시 찍는다. 색만 바꿀 때는 `cast.js`를 고친 뒤 인물 파일을 다시 굽는다(살색·입술·눈썹은 그림에 들어 있다. 옷과 머리카락은 굽지 않아도 바뀐다).

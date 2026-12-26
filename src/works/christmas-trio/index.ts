@@ -1,10 +1,12 @@
 // 세 사람의 크리스마스 — 재즈바 공연(피아노·더블베이스·비브라폰, 드럼과 썰매방울)
 // 원본: Claude Artifact 제작본(3D). 음표에 맞춘 연주 동작과 카메라 연출은 그대로 두고, 화면은 2D 그림으로 다시 그렸다(#211).
 // · engine.js: 원본의 연주·무대 계산  · flat.js/art.js: 2D 재질과 무대 그림  · people.js: 연주자  · show.js: 한 장면으로 모으기
+// · stills.ts: WebGL을 못 쓰는 기기에서 48컷의 그림을 넘긴다
 // · 녹음의 currentTime이 유일한 기준 시계다. 원본의 시작 화면과 조작 막대는 데크·공연장이 맡는다.
 import { WebGLRenderer } from 'three';
 import type { Mount, WorkInstance } from '../../player/types';
-import { createShow, DURATION, SECTIONS, SECTION_TIMES, VIEWS, type Show, type ViewName } from './show.js';
+import { barAt, createShow, DURATION, SECTIONS, SECTION_TIMES, VIEWS, type Show, type ViewName } from './show.js';
+import { Stills } from './stills';
 
 const BASE = '/christmas-trio/';
 /** 인물 파일 5개와 그림 15장(얼굴·손·몸·스웨터) */
@@ -24,6 +26,8 @@ export const mount: Mount = (host, ctx) => {
 
   const coarse = matchMedia('(pointer: coarse)').matches;
   let renderer: WebGLRenderer | null = null, show: Show | null = null;
+  const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+  const stills = gl ? null : new Stills(canvas, BASE, ctx.reducedMotion, () => (dirty = true));
   let disposed = false, ended = false, dirty = true, raf = 0, lastDrawn = -1;
   let view: 'auto' | ViewName = 'auto', yaw = 0, pitch = 0;
   // 느린 기기에서는 그림이 밀리는 만큼 해상도를 낮춘다
@@ -47,28 +51,32 @@ export const mount: Mount = (host, ctx) => {
   };
 
   const resize = () => {
+    const w = Math.max(1, root.clientWidth), h = Math.max(1, root.clientHeight);
+    dirty = true;
+    if (stills) return stills.size(w, h);
     if (!renderer || !show) return;
-    const w = Math.max(1, root.clientWidth), h = Math.max(1, root.clientHeight), ratio = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2) * scale;
+    const ratio = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2) * scale;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     show.size(Math.round(w * ratio), Math.round(h * ratio));
-    dirty = true;
   };
   const ro = new ResizeObserver(resize);
   ro.observe(root);
 
   const draw = () => {
+    const t = currentT();
+    lastDrawn = t;
+    dirty = false;
+    if (stills) return stills.draw(t);
     if (!show) return;
-    const t = currentT(), aspect = Math.max(0.2, root.clientWidth / Math.max(1, root.clientHeight));
+    const aspect = Math.max(0.2, root.clientWidth / Math.max(1, root.clientHeight));
     show.update(t);
     if (view === 'auto') show.direct(t, aspect);
     else show.look(view, aspect, yaw, pitch);
     show.render(t);
-    lastDrawn = t;
-    dirty = false;
   };
   let loaded = 0, recorded = 0;
-  const progress = () => ctx.onProgress(Math.min(1, (loaded / FILES) * 0.7 + recorded * 0.3));
+  const progress = () => ctx.onProgress(Math.min(1, (loaded / (stills ? 1 : FILES)) * 0.7 + recorded * 0.3));
   const onBuffer = () => {
     if (audio.duration > 0 && audio.buffered.length) recorded = Math.min(1, audio.buffered.end(audio.buffered.length - 1) / audio.duration);
     progress();
@@ -82,11 +90,12 @@ export const mount: Mount = (host, ctx) => {
     audio.addEventListener('error', () => reject(new Error('녹음을 불러오지 못했습니다.')), { once: true });
   });
   const stage = (async () => {
-    try {
-      renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    } catch {
-      throw new Error('이 브라우저에서는 이 공연의 화면(WebGL)을 켤 수 없습니다.');
+    if (stills) {
+      await stills.load(0);
+      loaded = 1;
+      return progress();
     }
+    renderer = new WebGLRenderer({ canvas, context: gl!, antialias: false });
     const made = await createShow(renderer, BASE, { samples: ctx.preferCanvas2D ? 0 : coarse ? 2 : 4, still: ctx.reducedMotion, onLoad: () => (loaded++, progress()) });
     if (disposed) return made.dispose();
     show = made;
@@ -98,7 +107,7 @@ export const mount: Mount = (host, ctx) => {
   const frame = (stampMs: number) => {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    if (!show || (!dirty && Math.abs(currentT() - lastDrawn) < 1e-4)) return void (lastFrame = 0);
+    if ((!show && !stills) || (!dirty && Math.abs(currentT() - lastDrawn) < 1e-4)) return void (lastFrame = 0);
     draw();
     if (lastFrame && document.visibilityState === 'visible') {
       slow += Math.min(0.2, (stampMs - lastFrame) / 1000);
@@ -171,7 +180,7 @@ export const mount: Mount = (host, ctx) => {
     isPlaying: () => !audio.paused && !audio.muted,
     isEnded: () => ended,
     status: () => {
-      const bar = show?.bar(currentT()) ?? 1;
+      const bar = barAt(currentT());
       return `${SECTIONS[sectionAt(bar)][1]} · ${bar} / 92마디`;
     },
     controls: [
@@ -180,8 +189,10 @@ export const mount: Mount = (host, ctx) => {
         id: 'camera',
         label: '시점',
         options: [{ value: 'auto', label: '자동 연출' }, ...Object.entries(VIEWS).map(([value, v]) => ({ value, label: v.name }))],
+        disabledReason: (v) => (stills && v !== 'auto' ? '이 기기에서는 자동 연출만 볼 수 있습니다' : undefined),
         value: () => view,
         set: (v) => {
+          if (stills) return;
           view = v as typeof view;
           yaw = pitch = 0;
           dirty = true;
@@ -207,6 +218,7 @@ export const mount: Mount = (host, ctx) => {
       source.disconnect();
       audio.removeAttribute('src');
       audio.load();
+      stills?.dispose();
       show?.dispose();
       show = null;
       renderer?.dispose();

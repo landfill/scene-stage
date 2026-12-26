@@ -6,6 +6,7 @@ import works from '../src/data/works.json' with { type: 'json' };
 import notes from '../src/works/christmas-trio/notes.json' with { type: 'json' };
 import { CAST } from '../src/works/christmas-trio/cast.js';
 import { Reader, Writer } from '../src/works/christmas-trio/pack.js';
+import { barAt, CUT_TIMES, SECTIONS, SECTION_TIMES } from '../src/works/christmas-trio/show.js';
 
 const DIR = new URL('../public/christmas-trio/', import.meta.url);
 const read = (name) => {
@@ -63,8 +64,18 @@ for (const [name, person] of Object.entries(CAST)) {
   });
 }
 
+test('구간과 컷의 시각이 마디와 맞고, WebGL이 없을 때 넘길 그림이 컷마다 있다', { tag: '@unit' }, () => {
+  SECTIONS.forEach(([bar], i) => expect(barAt(SECTION_TIMES[i])).toBe(bar));
+  expect(barAt(0)).toBe(1);
+  expect(barAt(DURATION)).toBe(92);
+  expect(CUT_TIMES).toHaveLength(48);
+  expect(CUT_TIMES).toEqual([...CUT_TIMES].sort((a, b) => a - b));
+  expect(readdirSync(new URL('cuts/', DIR))).toEqual(CUT_TIMES.map((_, i) => `${String(i).padStart(2, '0')}.webp`));
+});
+
 test('내려받는 파일은 원본(29MB)의 3분의 1보다 작고, 음원 길이는 음표와 맞는다', { tag: '@unit' }, () => {
-  const files = readdirSync(DIR), total = files.reduce((s, f) => s + statSync(new URL(f, DIR)).size, 0);
+  // cuts/는 WebGL이 없을 때만 받는다
+  const files = readdirSync(DIR).filter((f) => f !== 'cuts'), total = files.reduce((s, f) => s + statSync(new URL(f, DIR)).size, 0);
   expect(total).toBeLessThan(9.5e6);
   const index = readFileSync(new URL('../src/works/christmas-trio/index.ts', import.meta.url), 'utf8');
   // 진행률은 인물 파일과 그림의 개수로 센다(네온 간판과 음원은 따로)
@@ -121,4 +132,27 @@ test('재즈바에 들어가 듣고, 시점과 구간을 바꾸고, 나온다', 
   await expect(venue).toBeHidden();
   await expect(canvas).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('WebGL이 없으면 컷 그림을 음악에 맞춰 넘기고, 고를 수 없는 시점은 이유를 알린다', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind === 'webgl2' ? null : original.call(this, kind, ...args);
+    };
+  });
+  const cuts = [];
+  page.on('request', (r) => r.url().includes('/christmas-trio/cuts/') && cuts.push(r.url().split('/').pop()));
+  await page.goto('/works/christmas-trio');
+  await page.locator('#enter').click();
+  const venue = page.locator('#venue');
+  await expect(venue).toHaveAttribute('data-phase', 'playing', { timeout: 60_000 });
+  expect(cuts[0]).toBe('00.webp');
+  await expect(venue.locator('button[data-c="camera"][data-v="piano"]')).toBeDisabled();
+  // 피아노 솔로(1:20)의 첫 컷
+  await venue.locator('button[data-c="section"][data-v="4"]').evaluate((b) => b.click());
+  await expect.poll(() => cuts.some((c) => Number.parseInt(c) >= 20), { timeout: 20_000 }).toBe(true);
+  const colors = await page.locator('canvas.christmas-trio').evaluate((c) => new Set(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).size);
+  expect(colors).toBeGreaterThan(40);
 });

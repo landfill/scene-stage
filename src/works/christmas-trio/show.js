@@ -1,13 +1,18 @@
 // 공연 한 편: 무대·악기·연주자를 모으고, 시각 t(초)의 모습을 그린다.
 import * as T from 'three';
-import { Band, Director, buildBass, buildBells, buildDrums, buildPiano, buildRoom, buildVibes, ease, mergeStill, mix, PI, ramp, vec } from './engine.js';
+import { Band, Director, SHOTS, buildBass, buildBells, buildDrums, buildPiano, buildRoom, buildVibes, ease, mergeStill, mix, PI, ramp, vec } from './engine.js';
 import { Screen2D, inRoom, scene2d } from './flat.js';
 import { loadPeople } from './people.js';
-import notes from './notes.json';
+import notes from './notes.json' with { type: 'json' };
 
 /** 전체 길이(초). 마지막 잔향이 잦아드는 때까지 */
 export const DURATION = 189.8;
 export const SECTIONS = [[1, '도입'], [9, '주제'], [25, '베이스 솔로'], [33, '주제'], [41, '피아노 솔로'], [57, '비브라폰 솔로'], [65, '세 사람이 함께'], [81, '고요한 밤']];
+const beatTime = (b) => { const k = Math.min(notes.beats.length - 2, Math.max(0, Math.floor(b))); return mix(notes.beats[k], notes.beats[k + 1], b - k); };
+/** 자동 연출의 컷이 바뀌는 시각(초) */
+export const CUT_TIMES = SHOTS.map((s) => (s.b < 0 ? 0 : beatTime((s.b - 1) * 4)));
+/** 시각 t의 마디(1~92) */
+export const barAt = (t) => { let lo = 0, hi = notes.beats.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (notes.beats[m] <= t + 0.001) lo = m; else hi = m - 1; } return Math.min(92, Math.floor(lo / 4) + 1); };
 /** 구간이 시작하는 시각(초) */
 export const SECTION_TIMES = SECTIONS.map(([bar]) => (bar === 1 ? 0 : notes.beats[(bar - 1) * 4]));
 export const VIEWS = {
@@ -58,7 +63,6 @@ export async function createShow(renderer, base, { samples = 4, still = false, o
 
   return {
     scene, camera, director,
-    bar: (t) => Math.max(1, Math.min(92, Math.floor(band.beat.at(t) / 4 + 1.001))),
     update(t) {
       const m = cue(t);
       band.update(t);
