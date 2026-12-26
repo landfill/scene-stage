@@ -1,7 +1,7 @@
 // 세 사람의 크리스마스 — 재즈바 공연(피아노·더블베이스·비브라폰, 드럼과 썰매방울)
 // 원본: Claude Artifact 제작본(3D). 음표에 맞춘 연주 동작과 카메라 연출은 그대로 두고, 화면은 2D 그림으로 다시 그렸다(#211).
 // · engine.js: 원본의 연주·무대 계산  · flat.js/art.js: 2D 재질과 무대 그림  · people.js: 연주자  · show.js: 한 장면으로 모으기
-// · stills.ts: WebGL을 못 쓰는 기기에서 48컷의 그림을 넘긴다
+// · stills.ts: WebGL을 못 쓰거나 GPU가 없는 기기에서 48컷의 그림을 넘긴다
 // · 녹음의 currentTime이 유일한 기준 시계다. 원본의 시작 화면과 조작 막대는 데크·공연장이 맡는다.
 import { WebGLRenderer } from 'three';
 import type { Mount, WorkInstance } from '../../player/types';
@@ -26,7 +26,8 @@ export const mount: Mount = (host, ctx) => {
 
   const coarse = matchMedia('(pointer: coarse)').matches;
   let renderer: WebGLRenderer | null = null, show: Show | null = null;
-  const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+  // GPU 없이 CPU로 그리는 기기(preferCanvas2D)에서는 3D 계산이 감상실 화면까지 늦추므로 그림으로 보여 준다
+  const gl = ctx.preferCanvas2D ? null : canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
   const stills = gl ? null : new Stills(canvas, BASE, ctx.reducedMotion, () => (dirty = true));
   let disposed = false, ended = false, dirty = true, raf = 0, lastDrawn = -1;
   let view: 'auto' | ViewName = 'auto', yaw = 0, pitch = 0;
@@ -96,7 +97,7 @@ export const mount: Mount = (host, ctx) => {
       return progress();
     }
     renderer = new WebGLRenderer({ canvas, context: gl!, antialias: false });
-    const made = await createShow(renderer, BASE, { samples: ctx.preferCanvas2D ? 0 : coarse ? 2 : 4, still: ctx.reducedMotion, onLoad: () => (loaded++, progress()) });
+    const made = await createShow(renderer, BASE, { samples: coarse ? 2 : 4, still: ctx.reducedMotion, onLoad: () => (loaded++, progress()) });
     if (disposed) return made.dispose();
     show = made;
     resize();

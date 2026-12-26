@@ -1,4 +1,4 @@
-// WebGL을 쓸 수 없는 기기의 화면: 자동 연출 48컷을 미리 그린 그림(scripts/shoot-christmas-trio.mjs)을 음악에 맞춰 넘긴다.
+// WebGL을 쓸 수 없거나 GPU가 없는 기기의 화면: 자동 연출 48컷을 미리 그린 그림(scripts/shoot-christmas-trio.mjs)을 음악에 맞춰 넘긴다.
 import { CUT_TIMES, DURATION } from './show.js';
 
 const FADE = 0.35;
