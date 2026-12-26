@@ -1,16 +1,13 @@
-// 얼굴 형태: 기본 자세(바인드 공간, 미터)의 점을 옮긴다. 뼈대는 그대로 두므로 연주 동작은 변하지 않는다.
+// 얼굴 비율: 기본 자세(바인드 공간, 미터)의 점과 표정 모프를 함께 옮긴다. 뼈대는 그대로라 연주 동작은 변하지 않는다.
+// Rain 뼈대를 쓰는 두 사람(피아니스트, 썰매방울)에만 쓴다. 좌표는 피아니스트 기준이고, 키가 다른 인물은 shiftBy로 맞춘다.
+import * as T from 'three';
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const g = (x, y, z, c, r) => Math.exp(-(((x - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2));
-export const EYE = [0.0496, 1.5766, 0.0955];
-export const FEMALE = {
-  eye: 0.81, eyeY: -0.001, head: 0.905, pivot: [0, 1.425, 0.02],
-};
-// kind: 'skin' | 'eye'(안구: 모양을 유지하며 통째로) | 'hair'
-// 깨끗한 안: 각을 덜고 이목구비의 비율만 어른스럽게 정리한다
-export const CLEAN = { eye: 0.90, eyeY: -0.0006, head: 0.925, pivot: [0, 1.425, 0.02], jaw: 0.088, hollow: 0.15, cheek: 0.55, ang: 0.45, chin: 0.8, bridge: 0.72, nose: 0.20, ridge: 0.45, long: 1 };
-export const FLAT = { eye: 0.98, eyeY: 0, head: 0.93, pivot: [0, 1.425, 0.02], jaw: 0.09, hollow: 0, cheek: 0.15, ang: 0.2, chin: 0.5, bridge: 0.35, nose: 0.34, ridge: 0.15 };
-let SET = FEMALE; export const useShape = (k) => { SET = k; };
-export function warp(p, out, kind = 'skin', k = SET) {
+const EYE = [0.0496, 1.5766, 0.0955];
+const FLAT = { eye: 0.98, eyeY: 0, head: 0.93, pivot: [0, 1.425, 0.02], jaw: 0.09, hollow: 0, cheek: 0.15, ang: 0.2, chin: 0.5, bridge: 0.35, nose: 0.34, ridge: 0.15 };
+let DY = 0; export const shiftBy = (d) => { DY = d; };
+export function warp(p, out, kind = 'skin', k = FLAT) {
+  if (DY) { const d = DY; DY = 0; warp([p[0], p[1] + d, p[2]], out, kind, k); DY = d; out[1] -= d; return out; }
   let [x, y, z] = p; const s = x < 0 ? -1 : 1; const ax = Math.abs(x);
   const x0 = x, y0 = y, z0 = z;
   const wHead = ss(1.395, 1.455, y);           // 목 아래(어깨·옷)는 건드리지 않는다
@@ -59,14 +56,9 @@ export function warp(p, out, kind = 'skin', k = SET) {
   }
   out[0] = x; out[1] = y; out[2] = z; return out;
 }
-// 눈썹: 가운데 선을 기준으로 두께를 줄인다(기본 자세에서 x마다 중심 높이를 구해 쓴다)
-export function thinBrow(m, k = 0.72) {
-  const P = m.geometry.attributes.position, B = {}; for (let i = 0; i < P.count; i++) { const b = Math.round(Math.abs(P.getX(i)) / 0.004); (B[b] ||= [9, -9]); B[b][0] = Math.min(B[b][0], P.getY(i)); B[b][1] = Math.max(B[b][1], P.getY(i)); }
-  for (let i = 0; i < P.count; i++) { const f = Math.abs(P.getX(i)) / 0.004, a = Math.floor(f), t = f - a, c = (b) => { const v = B[b] || B[b - 1] || B[b + 1]; return (v[0] + v[1]) / 2; }; const m0 = c(a) * (1 - t) + c(a + 1) * t; const X = Math.abs(P.getX(i)), e = k * (0.62 + 0.38 * ss(0.012, 0.034, X)); P.setY(i, m0 + (P.getY(i) - m0) * e); } P.needsUpdate = true;
-}
-const KIND = { eyes: 'eye', cornea: 'eye', ear1: 'ear', 'ear-1': 'ear', ear21: 'ear', 'ear2-1': 'ear', hairshell: 'hair', bun: 'hair', bunring: 'hair', pin: 'hair', babyhair: 'hair', wisp: 'hair' };
-const SKIP = /^(body|hands|bodice|skirt|sash|pearl|shoes)$/, RIGID = /^ear/;
-export function warpMesh(m, T) {
+const KIND = { eyes: 'eye', cornea: 'eye', ear1: 'ear', 'ear-1': 'ear', ear21: 'ear', 'ear2-1': 'ear', hairshell: 'hair', bun: 'hair', bunring: 'hair', pin: 'hair', babyhair: 'hair', wisp: 'hair', hair_main: 'hair', hair_strand: 'hair', braid: 'hair', tie: 'hair', hat: 'hair', trim: 'hair', pom: 'hair', fuzz: 'hair' };
+const SKIP = /^(body|hands|bodice|skirt|sash|pearl|shoes|sweater|yoke|neckband|cuff|hem|pants|boots)$/, RIGID = /^ear/;
+export function warpMesh(m) {
   if (SKIP.test(m.name)) return;
   if (RIGID.test(m.name)) { // 귀걸이는 모양을 지키고 귓불을 따라 옮긴다
     const P = m.geometry.attributes.position, s = m.name.includes('-1') ? -1 : 1, c = [s * 0.122, 1.518, 0.019], a = warp(c.slice(), [0, 0, 0], 'ear');
@@ -91,4 +83,3 @@ export function warpMesh(m, T) {
   }
   geo.setAttribute('position', new T.BufferAttribute(out, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.computeBoundingBox();
 }
-export function warpPerson(P, T) { P.root.traverse((m) => { if (m.isSkinnedMesh) { warpMesh(m, T); if (m.name === 'brow') thinBrow(m); } }); }
