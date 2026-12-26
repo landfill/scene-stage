@@ -35,8 +35,9 @@ import {
 } from './comic-shader';
 import { resolveExpression, type ExpressionProfile } from './direction';
 import { bakedHands, digits, joinWrist, type HandSide } from './hand-mesh';
+import { RestingFingers } from './resting-fingers';
 import { HandPath, type ChordLibrary, type HandFrame, yawLimits } from './hand-path';
-import { contactAngles, freeArch, blackCenters, type HandRig, type PlacedFinger, type FingerTarget } from './finger-ik';
+import { archClearance, contactAngles, freeArch, blackCenters, type HandRig, type PlacedFinger, type FingerTarget } from './finger-ik';
 import { facet, type MatKind, type Materials } from './styles';
 
 import chordLibrary from './data/hands/key-poses.json' with { type: 'json' };
@@ -69,6 +70,10 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ss = THREE.MathUtils.smoothstep;
 const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
+
+/** 쉬는 손가락의 둘째 관절을 더 굽힐 수 있는 한도 */
+const REST_PIP = THREE.MathUtils.degToRad(55);
+type FreeArch = { base: V3; tip: FingerTarget | undefined; angles: number[]; minPhi: number };
 
 // ── 몸 치수(m) ─────────────────────────────────────────────
 /** 엉덩관절 높이(의자 윗면 0.48 위에 앉은 자리) */
@@ -306,6 +311,9 @@ export class Pianist {
   private blinkTimes: number[] = [];
   private hands: HandRig[] = [];
   private paths: HandPath[];
+  private resting: RestingFingers[] = [];
+  /** 이번 프레임에서 건반을 누르지 않는 손가락의 최종 관절각. 쉬는 움직임을 더할 때 출발점이 된다. */
+  private freeArches = new Map<string, FreeArch>();
   private pads = new Map<string, V3[]>();
   private lastTime = -Infinity;
   private wristOffsets = [V(), V()];
@@ -401,6 +409,8 @@ export class Pianist {
     this.paths = ([0, 1] as const).map(
       (hand) => new HandPath(piece.notes, hand, piece.reviewed, (frame) => this.seatChord(frame, hand), poses),
     );
+    if (this.expression.restingFingers)
+      this.resting = ([0, 1] as const).map((hand) => new RestingFingers(piece.notes, hand));
     for (const side of [-1, 1] as const)
       this.hands.push({
         side,
@@ -2036,6 +2046,8 @@ export class Pianist {
         ];
       }
 
+    if (this.resting.length && !rest && motion) this.moveRestingFingers(pose, t, placed);
+
     // 팔꿈치 평면의 수평 방향은 손 방향을 부드럽게 따라간다(탐색 시 초기화).
     const resetElbow = !!greeting || !this.elbowReady || elapsed < 0 || elapsed > 0.25;
     for (const hand of [0, 1] as const) {
@@ -2446,6 +2458,7 @@ export class Pianist {
   ) {
     const { f, u, l, side, wrist } = H;
     const s = side > 0 ? 'R' : 'L';
+    if (this.resting.length) this.freeArches.delete(side + '/' + i);
     const thumbLift = rest ? 0 : tip?.thumbLift ?? 0;
     const leavingBlack = thumbLift > 0 && tip?.destination !== undefined && isBlack(tip.destination);
     // 해제 구간에서는 손허리손목관절에 허용한 3°의 신전 여유까지 쓴다.
@@ -2667,19 +2680,77 @@ export class Pianist {
           .multiplyScalar(Math.cos(angles[0]))
           .addScaledVector(l, side * Math.sin(angles[0]));
       [, phi, bend, dipBend] = angles;
+      if (this.resting.length) this.freeArches.set(side + '/' + i, { base, tip, angles: angles.slice(), minPhi });
     }
+    placed.push({ side, finger: i, joints: this.placeDigit(pose, H, i, base, forward, [phi, bend, dipBend]) });
+  }
+
+  /** 뿌리와 굽힘각으로 세 마디를 놓고 마디 끝의 위치를 돌려준다. */
+  private placeDigit(pose: Pose, H: HandRig, i: number, base: V3, forward: V3, [phi, bend, dipBend]: number[]) {
+    const { segments, contactLength: c } = digits[H.side > 0 ? 'R' : 'L'][i];
     const at = base.clone();
     const angles = [phi, phi + bend, phi + bend + dipBend];
     const joints: V3[] = [];
-    [a, b, c].forEach((length, j) => {
+    [segments[0].length, segments[1].length, c].forEach((length, j) => {
       const angle = angles[j];
-      const dir = forward.clone().multiplyScalar(Math.cos(angle)).addScaledVector(u, -Math.sin(angle));
-      const up = u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(forward, Math.sin(angle));
+      const dir = forward.clone().multiplyScalar(Math.cos(angle)).addScaledVector(H.u, -Math.sin(angle));
+      const up = H.u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(forward, Math.sin(angle));
       pose.set(segments[j].name, at.clone(), dir, up.applyAxisAngle(dir, segments[j].roll));
       joints.push(at.clone().addScaledVector(dir, segments[j].length));
       at.addScaledVector(dir, length);
     });
-    placed.push({ side, finger: i, joints });
+    return joints;
+  }
+
+  /**
+   * 손목과 누르는 손가락을 정한 뒤 쉬는 손가락만 움직인다. 그래서 타건·손목·팔은 이 단계가 없을 때와 같다.
+   * 원래 자세는 이미 충돌 검사를 거쳤으므로, 닿을 때는 새 자세를 찾지 않고 원래 자세 쪽으로 물러난다.
+   */
+  private moveRestingFingers(pose: Pose, t: number, placed: PlacedFinger[]) {
+    // 첫 음 앞과 마지막 음 뒤에는 손을 무릎으로 옮기기 전에 원래 자세로 돌아온다.
+    const presence = ss(t, -0.25, 0.35) * (1 - ss(t, this.lastRelease + 0.1, this.lastRelease + 0.8));
+    const amount = this.expression.restingFingers! * presence;
+    if (!amount) return;
+    for (const hand of [0, 1] as const) {
+      const H = this.hands[hand], s = H.side > 0 ? 'R' : 'L';
+      const offsets = this.resting[hand].sample(t);
+      // 손을 옮기는 동안에는 손가락을 모아 들어, 지나가는 검은건반 위로 처지지 않게 한다.
+      // 순간 속도는 프레임마다 크게 바뀌므로 앞뒤 0.28초 동안 옮긴 거리(m)로 본다.
+      const x = [-0.14, -0.07, 0, 0.07, 0.14].map((d) => this.paths[hand].wristX(t + d));
+      const travel = x.slice(1).reduce((sum, v, k) => sum + Math.abs(v - x[k]), 0);
+      const droop = lerp(1, 0.25, ss(travel, 0.01, 0.09));
+      for (let i = 0; i < 5; i++) {
+        const own = placed.find((p) => p.side === H.side && p.finger === i);
+        const arch = this.freeArches.get(H.side + '/' + i);
+        // 건반을 누르는 손가락은 자유 자세가 기록되지 않는다.
+        if (!own || !arch) continue;
+        const share = amount * (1 - (arch.tip?.weight ?? 0));
+        if (share <= 0) continue;
+        const [yaw, phi, bend, dip] = arch.angles;
+        const goal = [
+          clamp(phi + share * offsets[i].mcp * (offsets[i].mcp > 0 ? droop : 1), Math.min(phi, arch.minPhi), i ? 1.12 : 0.95),
+          clamp(bend + share * offsets[i].pip, bend, Math.max(bend, i ? REST_PIP : 1.08)),
+        ];
+        const pad = this.pads.get(i ? `f${i}2${s}` : 't2' + s)!;
+        const others = placed.filter((p) => p !== own);
+        const { evaluate } = archClearance(H, i, arch.base, arch.tip, others, pad, this.root.position, undefined, Infinity);
+        const pick = (k: number) => [yaw, lerp(phi, goal[0], k), lerp(bend, goal[1], k), dip];
+        const allowed = Math.max(0, evaluate(arch.angles)) + 1e-7;
+        let k = 1;
+        if (evaluate(pick(1)) > allowed) {
+          let blocked = 1;
+          k = 0;
+          for (let pass = 0; pass < 7; pass++) {
+            const mid = (k + blocked) / 2;
+            if (evaluate(pick(mid)) > allowed) blocked = mid;
+            else k = mid;
+          }
+        }
+        const angles = pick(k);
+        const forward = H.f.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(H.l, H.side * Math.sin(yaw));
+        own.joints = this.placeDigit(pose, H, i, arch.base, forward, angles.slice(1));
+      }
+    }
   }
 
   dispose() {

@@ -220,15 +220,12 @@ export interface HandRig {
   l: V3;
 }
 
-// Find the closest lifted arch that clears the keyboard and neighbouring
-// phalanges. The wrist stays fixed while the free digit changes its flexion.
-export function freeArch(
+/** 자유 손가락의 [벌림, 첫 관절, 둘째 관절, 끝 관절]이 건반·옆 손가락을 얼마나 침범하는지(m) 잰다. */
+export function archClearance(
   H: HandRig,
   i: number,
   base: V3,
   tip: FingerTarget | undefined,
-  angles: number[],
-  minPhi: number,
   placed: PlacedFinger[],
   pad: V3[],
   o: V3,
@@ -239,26 +236,8 @@ export function freeArch(
   const { segments, contactLength: c } = digits[side > 0 ? 'R' : 'L'][i];
   const a = segments[0].length,
     b = segments[1].length;
-  const minYaw = -Math.PI / 30,
-    maxYaw = Math.PI / 30;
-  const initial = angles.slice();
-  const minBend = i && (!tip || tip.weight < 0.00001) ? (Math.PI * 40) / 180 : 0;
-  const maxPip = tip ? Math.min((85 * Math.PI) / 180, Math.max(initial[2] + (10 * Math.PI) / 180, (55 * Math.PI) / 180)) : (55 * Math.PI) / 180;
-  const limits = i
-    ? [
-        [minYaw, maxYaw],
-        [minPhi, 1.12],
-        [minBend, maxPip],
-        [((tip ? 0 : 20) * Math.PI) / 180, ((tip ? 65 : 30) * Math.PI) / 180],
-      ]
-    : [
-        [-2.65, 0.15],
-        [minPhi, 0.95],
-        [0, 1.08],
-        [0, 0.75],
-      ];
-  let lastWhiteViol = 0,
-    lastBlackViol = 0;
+  // 마지막 평가에서 흰건반·흑건반을 각각 침범한 깊이
+  const hit = { white: 0, black: 0 };
   // 같은 손가락의 후보를 반복 평가할 때 이전 후보의 임시 벡터를 재사용한다.
   const front = V(), axis = V(), normal = V(), tx = V(), tmp = V();
   const p1 = V(), p2 = V(), p3 = V(), joints = [p1, p2, p3];
@@ -268,8 +247,7 @@ export function freeArch(
   const dstBlack = dst !== undefined && isBlack(dst);
   const dstX = dst !== undefined ? keyX(dst) : 0;
   const evaluate = (values: number[]) => {
-    lastWhiteViol = 0;
-    lastBlackViol = 0;
+    hit.white = hit.black = 0;
     const [yaw, first, pip, dip] = values;
     front.copy(f)
       .multiplyScalar(Math.cos(yaw))
@@ -305,7 +283,7 @@ export function freeArch(
       const onDstWhite = dst !== undefined && !dstBlack && dstPressure > 0 && Math.abs(x - dstX) <= WW / 2 + 0.0008;
       const whiteTop = onDstWhite ? keySurface(dst!, z, dstPressure) - 0.0004 : KEY_TOP + 0.0002;
       const wv = Math.min(whiteTop - y, z + 0.151, 0.001 - z);
-      if (wv > lastWhiteViol) lastWhiteViol = wv;
+      if (wv > hit.white) hit.white = wv;
       violation = Math.max(violation, wv);
       if (z > (dstPressure > 0 ? -0.0548 : -0.054)) return;
       const blackPad = dstPressure > 0 ? 0.00005 : 0.00045;
@@ -316,7 +294,7 @@ export function freeArch(
           ? keySurface(dst!, z, dstPressure) + 0.00005
           : KEY_TOP + (dstPressure > 0 ? 0.01805 : 0.0185);
         const bv = Math.min(BW / 2 + blackPad - Math.abs(k - x), blackTop - y, z + 0.151, blackZEdge - z);
-        if (bv > lastBlackViol) lastBlackViol = bv;
+        if (bv > hit.black) hit.black = bv;
         violation = Math.max(violation, bv);
       }
     };
@@ -334,9 +312,46 @@ export function freeArch(
     // Prefer an easier return to the arch when several clear poses fit.
     return violation + 0.005 * Math.max(0, displacement - 0.60 * maxTravel);
   };
+  return { evaluate, hit };
+}
+
+// Find the closest lifted arch that clears the keyboard and neighbouring
+// phalanges. The wrist stays fixed while the free digit changes its flexion.
+export function freeArch(
+  H: HandRig,
+  i: number,
+  base: V3,
+  tip: FingerTarget | undefined,
+  angles: number[],
+  minPhi: number,
+  placed: PlacedFinger[],
+  pad: V3[],
+  o: V3,
+  previous: V3 | undefined,
+  maxTravel: number,
+) {
+  const minYaw = -Math.PI / 30,
+    maxYaw = Math.PI / 30;
+  const initial = angles.slice();
+  const minBend = i && (!tip || tip.weight < 0.00001) ? (Math.PI * 40) / 180 : 0;
+  const maxPip = tip ? Math.min((85 * Math.PI) / 180, Math.max(initial[2] + (10 * Math.PI) / 180, (55 * Math.PI) / 180)) : (55 * Math.PI) / 180;
+  const limits = i
+    ? [
+        [minYaw, maxYaw],
+        [minPhi, 1.12],
+        [minBend, maxPip],
+        [((tip ? 0 : 20) * Math.PI) / 180, ((tip ? 65 : 30) * Math.PI) / 180],
+      ]
+    : [
+        [-2.65, 0.15],
+        [minPhi, 0.95],
+        [0, 1.08],
+        [0, 0.75],
+      ];
+  const { evaluate, hit } = archClearance(H, i, base, tip, placed, pad, o, previous, maxTravel);
   let best = evaluate(angles);
-  const initWhiteViol = lastWhiteViol,
-    initBlackViol = lastBlackViol;
+  const initWhiteViol = hit.white,
+    initBlackViol = hit.black;
   if (best > 0) {
     const ideal = angles.slice();
     const penalty = (v: number[]) =>
