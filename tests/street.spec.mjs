@@ -26,6 +26,8 @@ function directoryLinesFor(id, list = works) {
 }
 /** 재즈바 벽은 최신 4곡, 나머지는 칠판(셋 리스트)에 적힌다 */
 const chalkWorks = works.filter((w) => venueOf(w) === 'bar').sort((a, b) => b.featuredOrder - a.featuredOrder).slice(4);
+/** 작품의 벽 포스터 또는 칠판 줄 버튼 */
+const spotOf = (work) => `${chalkWorks.includes(work) ? '.chalk-line' : '.poster'}[data-work="${work.slug}"]`;
 /** 넘침 테스트용 재즈바 추가 곡 생성 */
 function makeExtraBarWorks(count) {
   const base = works.find((w) => venueOf(w) === 'bar');
@@ -130,8 +132,7 @@ test('바라보는 쪽으로 걷고, 돌고, 끌어서 둘러본다', async ({ p
 
 for (const work of works) {
   const id = venueOf(work);
-  const onChalk = chalkWorks.includes(work);
-  const spot = `${onChalk ? '.chalk-line' : '.poster'}[data-work="${work.slug}"]`;
+  const spot = spotOf(work);
   const directOnSign = directoryLinesFor(id).some((line) => line.slug === work.slug);
   test(`${work.title}: 표지판 → ${sign[id]} 앞 → 입장 → 감상 → 나오기`, async ({ page }) => {
     const errors = collectErrors(page);
@@ -145,7 +146,7 @@ for (const work of works) {
       await nav.getByRole('button', { name: more.label, exact: true }).click();
       await expect(street(page)).toHaveAttribute('data-mode', 'front');
       await expect(street(page)).toHaveAttribute('data-at', id);
-      if (onChalk) await page.locator('#set-list-jump').click();
+      if (chalkWorks.includes(work)) await page.locator('#set-list-jump').click();
       await page.locator(spot).click();
     }
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
@@ -538,7 +539,7 @@ for (const [id, path, kind, label] of [
       await page.goBack();
       await expect(venue).toBeHidden();
       await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
-      await expect(page.locator(`.poster[data-work="${work.slug}"]`)).toBeFocused();
+      await expect(page.locator(spotOf(work))).toBeFocused();
       await page.goBack();
       await expect(page).toHaveURL(HOME);
       await expect(street(page)).toHaveAttribute('data-mode', 'street', { timeout: 30_000 });
