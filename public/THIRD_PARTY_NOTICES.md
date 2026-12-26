@@ -144,3 +144,13 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+# 재즈바 공연 〈세 사람의 크리스마스 · 두 번째 잔〉
+
+## Rain Rig, Snow Rig
+
+연주자 다섯 명의 얼굴·몸·의상 메시와 뼈대. © Blender Foundation | [studio.blender.org](https://studio.blender.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 원본 공연에서 고친 얼굴과 의상을 바탕으로, 얼굴 비율을 다듬고 점을 줄이고 텍스처를 2D 그림으로 다시 그렸다(`public/christmas-trio/`).
+
+## Salamander Grand Piano V3
+
+공연 음원(`public/christmas-trio/band.mp3`)의 피아노 소리. Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). 피아노 독주회와 같은 표본 30개로 음표를 연주해 다른 악기와 섞었다.

@@ -10,6 +10,7 @@ const loaders: Record<string, () => Promise<{ mount: Mount }>> = {
   'ai-popup-book': () => import('./ai-popup-book/index'),
   whitney: () => import('./whitney/index'),
   'parting-stone': () => import('./parting-stone/index'),
+  'christmas-trio': () => import('./christmas-trio/index'),
   // 피아노 독주회: 한 모듈이 곡마다 빛과 연주자를 바꿔 연주한다
   'window-light': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('window-light') })),
   'sunlight-in-the-fold': () => import('./piano-recital/index').then((m) => ({ mount: m.recital('sunlight-in-the-fold') })),

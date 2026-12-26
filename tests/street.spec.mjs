@@ -24,6 +24,10 @@ function directoryLinesFor(id, list = works) {
   }
   return here.map((w) => ({ slug: w.slug, label: `${plate(w)} — ${sign[id]}에서 보기` }));
 }
+/** 재즈바 벽은 최신 4곡, 나머지는 칠판(셋 리스트)에 적힌다 */
+const chalkWorks = works.filter((w) => venueOf(w) === 'bar').sort((a, b) => b.featuredOrder - a.featuredOrder).slice(4);
+/** 작품의 벽 포스터 또는 칠판 줄 버튼 */
+const spotOf = (work) => `${chalkWorks.includes(work) ? '.chalk-line' : '.poster'}[data-work="${work.slug}"]`;
 /** 넘침 테스트용 재즈바 추가 곡 생성 */
 function makeExtraBarWorks(count) {
   const base = works.find((w) => venueOf(w) === 'bar');
@@ -128,6 +132,7 @@ test('바라보는 쪽으로 걷고, 돌고, 끌어서 둘러본다', async ({ p
 
 for (const work of works) {
   const id = venueOf(work);
+  const spot = spotOf(work);
   const directOnSign = directoryLinesFor(id).some((line) => line.slug === work.slug);
   test(`${work.title}: 표지판 → ${sign[id]} 앞 → 입장 → 감상 → 나오기`, async ({ page }) => {
     const errors = collectErrors(page);
@@ -141,7 +146,8 @@ for (const work of works) {
       await nav.getByRole('button', { name: more.label, exact: true }).click();
       await expect(street(page)).toHaveAttribute('data-mode', 'front');
       await expect(street(page)).toHaveAttribute('data-at', id);
-      await page.locator(`.poster[data-work="${work.slug}"]`).click();
+      if (chalkWorks.includes(work)) await page.locator('#set-list-jump').click();
+      await page.locator(spot).click();
     }
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
     await expect(street(page)).toHaveAttribute('data-at', id);
@@ -177,7 +183,7 @@ for (const work of works) {
     await expect(street(page)).toHaveAttribute('data-mode', 'front');
     await expect(street(page)).toHaveAttribute('data-render', 'on');
     await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
-    await expect(page.locator(`.poster[data-work="${work.slug}"]`)).toBeFocused();
+    await expect(page.locator(spot)).toBeFocused();
     await expect(venue.locator('canvas, audio, video')).toHaveCount(0);
     // Esc로 물러서면 거리
     await page.keyboard.press('Escape');
@@ -533,7 +539,7 @@ for (const [id, path, kind, label] of [
       await page.goBack();
       await expect(venue).toBeHidden();
       await expect(page).toHaveURL(new RegExp(`/works/${work.slug}$`));
-      await expect(page.locator(`.poster[data-work="${work.slug}"]`)).toBeFocused();
+      await expect(page.locator(spotOf(work))).toBeFocused();
       await page.goBack();
       await expect(page).toHaveURL(HOME);
       await expect(street(page)).toHaveAttribute('data-mode', 'street', { timeout: 30_000 });
@@ -981,13 +987,14 @@ test('화면 너비마다 가로 넘침이 없다', async ({ page }) => {
 test('안내판 줄 접기: 5곡 이상 건물만 최신 3곡과 외 n곡으로 접히고, 누르면 그 건물 앞으로 간다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // 피아노홀은 최신 3곡만 보이고, 재즈바(4곡)는 그대로
+  // 피아노홀과 재즈바(5곡 이상)는 최신 3곡만 보이고, 극장과 갤러리는 그대로
   await open(page);
   const nav = page.getByRole('navigation', { name: '표지판' });
   const more = nav.getByRole('button', { name: directoryLinesFor('hall').at(-1).label, exact: true });
   await expect(more).toBeVisible();
   await expect(nav.locator('[data-work="christmas-for-three"]')).toBeVisible();
-  await expect(nav.locator('[data-line="more-bar"]')).toHaveCount(0);
+  for (const id of ['hall', 'bar', 'cinema', 'gallery']) await expect(nav.locator(`[data-line="more-${id}"]`), id).toHaveCount(works.filter((w) => venueOf(w) === id).length >= 5 ? 1 : 0);
+  await expect(nav.locator('[data-line="more-cinema"]')).toHaveCount(0);
   await more.click();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'hall');
@@ -995,9 +1002,9 @@ test('안내판 줄 접기: 5곡 이상 건물만 최신 3곡과 외 n곡으로 
   expect(errors).toEqual([]);
 });
 
-test('재즈바 넘침(+3곡): 벽은 최신 4곡, 칠판은 나머지 3곡, 벽 밖 주소·방향키·안내판 접기가 규칙대로 동작한다', async ({ page }) => {
+test('재즈바 넘침(+2곡): 벽은 최신 4곡, 칠판은 나머지 3곡, 벽 밖 주소·방향키·안내판 접기가 규칙대로 동작한다', async ({ page }) => {
   const errors = collectErrors(page);
-  const extra = makeExtraBarWorks(3);
+  const extra = makeExtraBarWorks(2);
   await page.addInitScript((items) => {
     window.__sceneStageExtraWorks = items;
   }, extra);

@@ -130,7 +130,7 @@ test('재즈바에서 나와 포스터 위에 마우스를 둔 채 휠로 물러
   test.skip(isMobile, '마우스 휠 조작');
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 820, height: 526 });
-  await page.goto('/works/kenny-g', { waitUntil: 'domcontentloaded' });
+  await page.goto('/works/claude-artifact', { waitUntil: 'domcontentloaded' });
   const root = page.locator('#street');
   await expect(root).toHaveAttribute('data-mode', 'front', { timeout: 90_000 });
   const before = await streetPose(page);
@@ -140,7 +140,7 @@ test('재즈바에서 나와 포스터 위에 마우스를 둔 채 휠로 물러
   await page.locator('.v-exit').click();
   await expect(root).toHaveAttribute('data-mode', 'street', { timeout: 25_000 });
   expect(await streetPose(page)).toEqual(before);
-  const poster = page.locator('.poster[data-work=kenny-g]');
+  const poster = page.locator('.poster[data-work=claude-artifact]');
   await expect(poster).toBeVisible();
   await poster.hover();
   await page.mouse.wheel(0, 350);
