@@ -407,7 +407,7 @@ export class Pianist {
       }
     }
     this.paths = ([0, 1] as const).map(
-      (hand) => new HandPath(piece.notes, hand, piece.reviewed, (frame) => this.seatChord(frame, hand), poses),
+      (hand) => new HandPath(piece.notes, hand, piece.reviewed, (frame) => this.seatChord(frame, hand), poses, this.expression.touch),
     );
     if (this.expression.restingFingers)
       this.resting = ([0, 1] as const).map((hand) => new RestingFingers(piece.notes, hand));
@@ -2725,10 +2725,15 @@ export class Pianist {
         // 건반을 누르는 손가락은 자유 자세가 기록되지 않는다.
         if (!own || !arch) continue;
         const share = amount * (1 - (arch.tip?.weight ?? 0));
-        if (share <= 0) continue;
         const [yaw, phi, bend, dip] = arch.angles;
+        // 약한 음은 건반 가까이에서 누른다. 손끝과 건반 사이의 거리에 비례하므로 닿는 순간에는 0이 된다.
+        const end = own.joints[2], midi = offsets[i].midi, near = presence * (this.expression.touch ?? 0) * offsets[i].near;
+        const gap = near && midi !== undefined
+          ? Math.max(0, end.y + this.root.position.y - KEY_TOP - (isBlack(midi) ? 0.018 : 0) - 0.007) : 0;
+        const settle = (0.5 * near * gap) / Math.max(0.03, Math.hypot(end.x - arch.base.x, end.z - arch.base.z));
+        if (share <= 0 && !settle) continue;
         const goal = [
-          clamp(phi + share * offsets[i].mcp * (offsets[i].mcp > 0 ? droop : 1), Math.min(phi, arch.minPhi), i ? 1.12 : 0.95),
+          clamp(phi + share * offsets[i].mcp * (offsets[i].mcp > 0 ? droop : 1) + settle, Math.min(phi, arch.minPhi), i ? 1.12 : 0.95),
           clamp(bend + share * offsets[i].pip, bend, Math.max(bend, i ? REST_PIP : 1.08)),
         ];
         const pad = this.pads.get(i ? `f${i}2${s}` : 't2' + s)!;

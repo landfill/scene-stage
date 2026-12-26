@@ -5,6 +5,7 @@
 // · 자기 차례가 다가오면 먼저 들어 준비한다.
 // · 다음 타건까지 여유가 있으면 힘이 풀리면서 건반 쪽으로 내려온다.
 import { MathUtils } from 'three';
+import { forceIn } from './hand-path';
 import type { Note } from './piece';
 
 const { clamp, degToRad, smootherstep: ss } = MathUtils;
@@ -22,7 +23,8 @@ const RANGE = [0.45, 0.85, 1, 1, 1];
 /** 첫 관절이 중립에서 벗어나는 한도(도). 위로 들 여유는 굽힐 여유보다 작다. */
 const DOWN = 10, UP = 4.2;
 
-export type FingerOffset = { mcp: number; pip: number };
+/** near: 약한 음을 치기 전에 손끝과 건반 사이를 좁히는 비율(0~1). midi: 이 손가락이 다음에 칠 건반 */
+export type FingerOffset = { mcp: number; pip: number; near: number; midi?: number };
 
 export class RestingFingers {
   private notes: Note[];
@@ -30,8 +32,10 @@ export class RestingFingers {
   private onsets: number[];
   /** 지금 손가락에 영향을 주는 음을 찾을 때 되돌아볼 시간: 가장 오래 누르는 음과 그 뒤에 풀리는 시간 */
   private reach: number;
+  private force: (v: number) => number;
 
   constructor(notes: Note[], hand: 0 | 1) {
+    this.force = forceIn(notes);
     this.notes = notes.filter((n) => n.hand === hand).sort((a, b) => a.t - b.t);
     this.byFinger = Array.from({ length: 5 }, (_, i) => this.notes.filter((n) => n.finger === i));
     this.onsets = [...new Set(this.notes.map((n) => n.t))];
@@ -70,6 +74,8 @@ export class RestingFingers {
       const angle = f + ease * (3.4 + 0.8 * i) * (1 - ready) - 2.6 * ready;
       return {
         mcp: degToRad(angle > 0 ? DOWN * Math.tanh(angle / DOWN) : UP * Math.tanh(angle / UP)) * RANGE[i],
+        near: next ? (1 - this.force(next.v)) * (1 - ss(wait, 0.1, 0.34)) : 0,
+        midi: next?.midi,
         pip: degToRad(i ? 9 * Math.tanh(0.55 * grip) + 0.35 * Math.max(0, f) + 2 * ready : 0),
       };
     });

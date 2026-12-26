@@ -153,8 +153,9 @@ export function recital(slug: string): Mount {
         high,
         undefined,
         undefined,
-        // ?fingers=0: 쉬는 손가락을 고정한 이전 손동작과 비교한다(#209)
-        params.get('fingers') === '0' ? { ...dir.expression, restingFingers: 0 } : dir.expression,
+        // 이전 손동작과 비교한다(#209). ?fingers=0: 쉬는 손가락과 셈여림 모두 끔, ?fingers=1: 셈여림만 끔
+        params.get('fingers') === '0' ? { ...dir.expression, restingFingers: 0, touch: 0 }
+          : params.get('fingers') === '1' ? { ...dir.expression, touch: 0 } : dir.expression,
         comicConfig && comicUniforms ? { config: comicConfig, uniforms: comicUniforms } : undefined,
       );
       man.root.position.copy(PIANIST_AT);

@@ -82,7 +82,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 43, shot: 'profile', move: 'pull', role: 'body' },
         { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
       ],
-      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15, restingFingers: 1 },
+      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15, restingFingers: 1, touch: 1 },
     },
   },
   'sunlight-in-the-fold': {
