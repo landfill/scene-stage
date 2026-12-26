@@ -124,15 +124,15 @@ test('재즈바: 끝난 뒤 다음 곡 버튼으로 넘어가고, 뒤로 가기 
   const nextBtn = venue.locator('.v-next');
   await expect(nextBtn).toBeVisible();
   await expect(nextBtn).toHaveText('다음 곡 ›');
-  await expect(nextBtn).toHaveAttribute('aria-label', '다음 곡: Who Gets the Last Word?');
+  await expect(nextBtn).toHaveAttribute('aria-label', '다음 곡: After the Last Word');
 
   const historyLen = await page.evaluate(() => history.length);
   await nextBtn.click();
   await expect(street(page)).toHaveAttribute('data-mode', 'venue');
   await expect(street(page)).toHaveAttribute('data-render', 'room');
-  await expect(page).toHaveURL(/\/works\/small-hours\/play$/);
+  await expect(page).toHaveURL(/\/works\/claude-artifact\/play$/);
   expect(await page.evaluate(() => history.length)).toBe(historyLen);
-  await expect(venue.locator('.v-title')).toContainText('Who Gets the Last Word?');
+  await expect(venue.locator('.v-title')).toContainText('After the Last Word');
   await expectPlaying(page);
 
   // 브라우저 뒤로 가기 한 번으로 감상실을 나오면 마지막에 본 작품 앞에 선다
@@ -140,9 +140,9 @@ test('재즈바: 끝난 뒤 다음 곡 버튼으로 넘어가고, 뒤로 가기 
   await expect(venue).toBeHidden();
   await expect(street(page)).toHaveAttribute('data-mode', 'front');
   await expect(street(page)).toHaveAttribute('data-at', 'bar');
-  await expect(page).toHaveURL(/\/works\/small-hours$/);
-  await expect(page.locator('#bill h3')).toHaveText('Who Gets the Last Word?');
-  await expect(page.locator('.poster[data-work="small-hours"]')).toBeFocused();
+  await expect(page).toHaveURL(/\/works\/claude-artifact$/);
+  await expect(page.locator('#bill h3')).toHaveText('After the Last Word');
+  await expect(page.locator('.poster[data-work="claude-artifact"]')).toBeFocused();
 
   await page.goBack();
   await expect(street(page)).toHaveAttribute('data-mode', 'street');
