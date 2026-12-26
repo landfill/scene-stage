@@ -571,10 +571,45 @@
     "publishedAt": null,
     "featuredOrder": 17,
     "relatedIds": [
+      "019",
       "013",
       "015"
     ],
     "runtime": 226,
     "origin": "피아노 솔로 악보(LilyPond 2.24.3 PDF)·MIDI·MP3 (2026-12-25)"
+  },
+  {
+    "id": "019",
+    "slug": "christmas-trio",
+    "title": "세 사람의 크리스마스 · 두 번째 잔",
+    "subtitle": "Three People at Christmas, Second Round",
+    "category": "music",
+    "venue": "bar",
+    "artist": null,
+    "sourceTitle": "Claude Artifact 〈세 사람의 크리스마스〉",
+    "description": "눈 오는 밤, 문 닫은 재즈바입니다. 피아노와 더블베이스와 비브라폰이 저마다의 주제를 들고 만나고, 드럼과 썰매방울이 곁을 지킵니다. 그림책처럼 그린 무대에서 다섯 사람의 손이 음표 하나하나를 따라 움직입니다.",
+    "backline": "잔은 셋, 연주자는 다섯, 창밖은 눈.",
+    "tags": [
+      "재즈 트리오",
+      "2D 애니메이션",
+      "크리스마스"
+    ],
+    "cover": "/covers/christmas-trio.jpg",
+    "coverAlt": "붉은 벽돌 재즈바에서 비브라폰을 치는 연주자와 그 뒤의 더블베이스 연주자, 썰매방울을 든 연주자를 그린 그림",
+    "spine": "세 사람의 크리스마스 · 두 번째 잔",
+    "ink": "#6b1f2c",
+    "paper": "#f6e3c4",
+    "experienceType": "embedded",
+    "originalUrl": "https://claude.ai/artifact/YHVvc8FXgV2tsZHZUJ2WXN",
+    "credits": "세 사람의 크리스마스 · 두 번째 잔(92마디) · Claude Artifact. 인물: Rain Rig, Snow Rig © Blender Foundation(CC BY 4.0)을 고쳐 만듦",
+    "rights": "원본 공연의 음표 데이터를 그대로 연주한 음원으로 감상합니다. 피아노는 Salamander 그랜드 피아노 표본(Alexander Holm, CC BY 3.0)이고, 나머지 악기는 소리를 합성했습니다.",
+    "publishedAt": null,
+    "featuredOrder": 18,
+    "relatedIds": [
+      "018",
+      "006"
+    ],
+    "runtime": 190,
+    "origin": "Claude Artifact 제작본 (2026-12-26)"
   }
 ]

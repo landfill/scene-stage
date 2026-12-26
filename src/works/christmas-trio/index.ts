@@ -57,6 +57,16 @@ export const mount: Mount = (host, ctx) => {
   const ro = new ResizeObserver(resize);
   ro.observe(root);
 
+  const draw = () => {
+    if (!show) return;
+    const t = currentT(), aspect = Math.max(0.2, root.clientWidth / Math.max(1, root.clientHeight));
+    show.update(t);
+    if (view === 'auto') show.direct(t, aspect);
+    else show.look(view, aspect, yaw, pitch);
+    show.render(t);
+    lastDrawn = t;
+    dirty = false;
+  };
   let loaded = 0, recorded = 0;
   const progress = () => ctx.onProgress(Math.min(1, (loaded / FILES) * 0.7 + recorded * 0.3));
   const onBuffer = () => {
@@ -85,16 +95,6 @@ export const mount: Mount = (host, ctx) => {
   })();
   const ready = Promise.all([sound, stage]).then(() => ctx.onProgress(1));
 
-  const draw = () => {
-    if (!show) return;
-    const t = currentT(), aspect = Math.max(0.2, root.clientWidth / Math.max(1, root.clientHeight));
-    show.update(t);
-    if (view === 'auto') show.direct(t, aspect);
-    else show.look(view, aspect, yaw, pitch);
-    show.render(t);
-    lastDrawn = t;
-    dirty = false;
-  };
   const frame = (stampMs: number) => {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
