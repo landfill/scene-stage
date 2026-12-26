@@ -27,6 +27,20 @@ const bones = (man) => {
   return found;
 };
 
+/** from~to 사이에 이 손가락이 타건을 준비하거나(0.2초 전부터) 건반에서 떨어지는 중(0.15초 뒤까지)이 아닌가 */
+const rests = (own, from, to) => !own.some((n) => n.t - 0.2 < to && n.up + 0.15 > from);
+
+test('쉰 시간에는 준비와 해제에 조금이라도 걸친 구간을 넣지 않는다', { tag: '@unit' }, () => {
+  const own = [{ t: 0.6, up: 1.04 }, { t: 2, up: 2.3 }];
+  // 1.04초에 떼면 1.19초까지는 떨어지는 중이다.
+  expect(rests(own, 1.1, 1.2)).toBe(false);
+  expect(rests(own, 1.18, 1.28)).toBe(false);
+  expect(rests(own, 1.2, 1.3)).toBe(true);
+  // 2초의 타건은 1.8초부터 준비한다.
+  expect(rests(own, 1.7, 1.8)).toBe(true);
+  expect(rests(own, 1.75, 1.85)).toBe(false);
+});
+
 test('쉬는 손가락은 옆 손가락을 따라 굽고, 다음 음 앞에서 들리며, 긴 음에서 풀린다', { tag: '@unit' }, () => {
   const note = (finger, t, up, v = 0.8) => ({ midi: 60 + finger, hand: 1, finger, t, up, v });
   const at = (notes, t, i) => new RestingFingers(notes, 1).sample(t)[i].mcp;
@@ -93,8 +107,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
         const [hand, i] = id.split('/').map(Number);
         const own = piece.notes.filter((n) => n.hand === hand && n.finger === i);
         for (let k = 6; k < track.length; k += 6) {
-          const t = (from + k) / F;
-          if (own.some((n) => n.t - 0.2 < t && n.up + 0.15 > t)) continue;
+          if (!rests(own, (from + k - 6) / F, (from + k) / F)) continue;
           const part = track.slice(k - 6, k + 1);
           idle++;
           if (Math.max(...part) - Math.min(...part) < 0.1) stuck++;

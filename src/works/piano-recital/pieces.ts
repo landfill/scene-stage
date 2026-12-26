@@ -82,7 +82,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 43, shot: 'profile', move: 'pull', role: 'body' },
         { bar: 45, shot: 'hero', move: 'pull', role: 'coda' },
       ],
-      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15, restingFingers: 1, touch: 1 },
+      expression: { sway: 0.86, nod: 0.74, breath: 1.18, phraseLift: 0.025, headTilt: 1.15, restingFingers: 1, touch: 0.95 },
     },
   },
   'sunlight-in-the-fold': {
@@ -231,7 +231,7 @@ export const STAGING: Record<string, Staging> = {
         { bar: 73, shot: 'hero', move: 'pull', role: 'coda', zoomFrom: .77, zoomTo: .88, ease: 'smooth' },
         { bar: 81, shot: 'hero', move: 'pull', role: 'ritardando', zoomFrom: .88, zoomTo: 1.13, ease: 'smooth' },
       ],
-      expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42, restingFingers: 0.8, touch: 0.6 },
+      expression: { sway: 1.44, breath: 1.12, nod: 1.28, phraseLift: 0.036, headTilt: 1.42, restingFingers: 1, touch: 1 },
       // 건반을 내려다보는 구도에서 마루 아래 반사면의 중복 샘플링을 줄인다.
       atmosphere: { floorReflectionMSAA: false },
     },
@@ -382,7 +382,7 @@ export const STAGING: Record<string, Staging> = {
         softHeadBow: 0.14,
         headTilt: 1.35,
         releaseScale: 1.4,
-        restingFingers: 1, touch: 0.6,
+        restingFingers: 1, touch: 0.45,
       },
       // 깊은 남보라 밤 무대·따뜻한 호박빛 스포트라이트(기존 안개·먼지·블룸·비네팅만 조정, 추가 렌더 패스 없음)
       atmosphere: {
@@ -544,7 +544,7 @@ export const STAGING: Record<string, Staging> = {
       expression: {
         seatedJazz: true, sway: 1.08, breath: 1.2, phraseBars: 4, lean: 1.08, phraseLift: .02,
         nod: .42, softHeadBow: .048, headTilt: 1.25, releaseScale: .8,
-        restingFingers: 1, touch: 1,
+        restingFingers: 1, touch: 0.9,
       },
       atmosphere: { fog: { color: '#101e21', near: 7, far: 17 }, dustOpacity: .32, bloom: .26, vignette: .5 },
     },

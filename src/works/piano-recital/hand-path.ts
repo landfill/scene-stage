@@ -523,19 +523,23 @@ export class HandPath {
     if (release < b.t) {
       const airSpan = b.t - release;
       const air = clamp((t - release) / airSpan, 0, 1);
-      // 약한 음 앞에서는 손을 낮게 옮긴다.
-      const liftAmp = Math.min(0.016, airSpan ** 2 * 0.55, a.wrist.distanceTo(b.wrist) * 0.16) *
-        (coming ? 1 - this.touch * SOFT_CUT * (1 - force) : 1);
-      wrist.y += 16 * (air * (1 - air)) ** 2 * liftAmp;
+      const liftAmp = Math.min(0.016, airSpan ** 2 * 0.55, a.wrist.distanceTo(b.wrist) * 0.16);
+      // 약한 음 앞에서는 손을 낮게 옮긴다. 건반을 막 떠나는 손가락이 걸리지 않게 처음에는 원래 높이로 든다.
+      const cut = coming ? this.touch * SOFT_CUT * (1 - force) : 0;
+      const c = clamp((air - 0.1) / 0.4, 0, 1);
+      const lower = 1 - cut * smootherstep(c, 0, 1);
+      wrist.y += 16 * (air * (1 - air)) ** 2 * liftAmp * lower;
       if (t > release && t < b.t) {
-        velocity.y += (32 * air * (1 - air) * (1 - 2 * air) * liftAmp) / airSpan;
+        velocity.y += (32 * air * (1 - air) * (1 - 2 * air) * lower -
+          16 * (air * (1 - air)) ** 2 * cut * 30 * (c * (1 - c)) ** 2 / 0.4) * liftAmp / airSpan;
       }
     }
     // 센 음 앞에서는 손을 더 들었다가 빠르게 내려놓는다. 가장 센 음에서 두드러지게 제곱으로 키운다.
     // 손이 건반에서 일찍 떨어졌으면 그만큼 여유 있게 든다. 닿는 순간에는 원래 높이로 돌아와 있다.
     if (force) {
       // 떨어진 손가락이 다 풀리기(100ms) 전에 들면 엄지가 다른 자세로 튄다. 틈이 짧을 때만 떼자마자 든다.
-      const up = Math.max(a.t, ...a.targets.flatMap(p => p ? [p.note.up] : []));
+      // 그 손의 첫 음 앞에는 떼어야 할 화음이 없다(a와 b가 같은 첫 화음이다).
+      const up = next ? Math.max(a.t, ...a.targets.flatMap(p => p ? [p.note.up] : [])) : -Infinity;
       const free = Math.max(up, Math.min(b.t - 0.19, Math.max(up + 0.1, b.t - LOUD_AIR)));
       const span = b.t - free;
       const fall = Math.min(span / 2, LOUD_FALL), rise = span - fall;

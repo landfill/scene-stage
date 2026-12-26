@@ -73,7 +73,7 @@ const lerp = THREE.MathUtils.lerp;
 
 /** 쉬는 손가락의 둘째 관절을 더 굽힐 수 있는 한도 */
 const REST_PIP = THREE.MathUtils.degToRad(55);
-type FreeArch = { base: V3; tip: FingerTarget | undefined; angles: number[]; minPhi: number };
+type FreeArch = { base: V3; tip: FingerTarget | undefined; angles: number[]; minPhi: number; dodge: number };
 
 // ── 몸 치수(m) ─────────────────────────────────────────────
 /** 엉덩관절 높이(의자 윗면 0.48 위에 앉은 자리) */
@@ -2661,6 +2661,7 @@ export class Pianist {
         if (i) seed[0] = clamp(seed[0], -limit, limit);
         else minPhi = -THREE.MathUtils.degToRad(3);
       }
+      const planned = seed.slice();
       const angles = freeArch(
         H,
         i,
@@ -2680,7 +2681,10 @@ export class Pianist {
           .multiplyScalar(Math.cos(angles[0]))
           .addScaledVector(l, side * Math.sin(angles[0]));
       [, phi, bend, dipBend] = angles;
-      if (this.resting.length) this.freeArches.set(side + '/' + i, { base, tip, angles: angles.slice(), minPhi });
+      if (this.resting.length) this.freeArches.set(side + '/' + i, {
+        base, tip, angles: angles.slice(), minPhi,
+        dodge: Math.max(...angles.map((x, j) => Math.abs(x - planned[j]))),
+      });
     }
     placed.push({ side, finger: i, joints: this.placeDigit(pose, H, i, base, forward, [phi, bend, dipBend]) });
   }
@@ -2724,7 +2728,8 @@ export class Pianist {
         const arch = this.freeArches.get(H.side + '/' + i);
         // 건반을 누르는 손가락은 자유 자세가 기록되지 않는다.
         if (!own || !arch) continue;
-        const share = amount * (1 - (arch.tip?.weight ?? 0));
+        // 건반이나 옆 손가락을 피해 이미 자세를 바꾼 손가락에는 움직임을 더하지 않는다.
+        const share = amount * (1 - (arch.tip?.weight ?? 0)) * (1 - ss(arch.dodge, 0, 0.08));
         const [yaw, phi, bend, dip] = arch.angles;
         // 약한 음은 건반 가까이에서 누른다. 손끝과 건반 사이의 거리에 비례하므로 닿는 순간에는 0이 된다.
         const end = own.joints[2], midi = offsets[i].midi, near = presence * (this.expression.touch ?? 0) * offsets[i].near;

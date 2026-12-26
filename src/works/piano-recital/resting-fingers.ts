@@ -53,8 +53,9 @@ export class RestingFingers {
       if (t > n.up + 0.4 && s > 1.1) continue;
       const force = clamp((n.v - 0.3) / 0.9, 0, 1);
       const lift = ss(s, -0.34, -0.12) * (1 - ss(s, -0.12, 0.08));
-      // 힘은 치는 손가락보다 조금 늦게 전해지고, 누르는 동안 절반쯤 남았다가 떼면 풀린다.
-      const press = ss(s, -0.07, 0.15) * (1 - 0.5 * ss(s, 0.15, 0.7)) * (1 - ss(t, n.up - 0.02, n.up + 0.36));
+      // 힘은 치는 손가락보다 조금 늦게 전해지고, 누르는 동안 절반쯤 남았다가 그 손가락이 떨어질 때 함께 풀린다.
+      // 떨어진 뒤까지 남으면, 옆 손가락에 막혀 있던 만큼이 비켜나는 순간 한꺼번에 내려간다.
+      const press = ss(s, -0.07, 0.15) * (1 - 0.5 * ss(s, 0.15, 0.7)) * (1 - ss(t, n.up - 0.12, n.up + 0.03));
       const pull = (5 + 5.5 * force) * press - (1 + 1.6 * force) * lift;
       for (let i = 0; i < 5; i++) flex[i] += FOLLOW[i][n.finger] * pull;
       grip += (0.3 + 0.7 * force) * ss(s, -0.1, 0.14) * (1 - ss(s, 0.14, 1.1));
@@ -70,8 +71,8 @@ export class RestingFingers {
       const k = firstAfter(own, t);
       const next = own[k];
       const wait = next ? next.t - t : Infinity;
-      // 같은 손가락으로 곧바로 다시 칠 때는 미리 내려 둘 틈이 없다.
-      const spare = next && k ? ss(next.t - own[k - 1].up, 0.07, 0.15) : 1;
+      // 같은 손가락으로 곧바로 다시 칠 때는 미리 내려 둘 틈이 없다. 틈이 있어도 건반에서 떨어진 뒤에 시작한다.
+      const spare = next && k ? ss(next.t - own[k - 1].up, 0.07, 0.15) * ss(t - own[k - 1].up, 0, 0.09) : 1;
       const ready = wait < 1 ? 1 - ss(wait, 0.12, 0.7) : 0;
       // 손가락마다 풀리는 정도가 조금씩 다르다.
       const angle = f + ease * (3.4 + 0.8 * i) * (1 - ready) - 2.6 * ready;

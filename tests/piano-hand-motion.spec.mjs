@@ -244,6 +244,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
       prevElbows = [],
       prevElbowStep = [];
     const acc = [];
+    const heights = pads.map(() => []);
     const m = {
       speed: 0,
       accel: 0,
@@ -267,6 +268,7 @@ for (const [slug, stage] of Object.entries(STAGING)) {
         ...wrists.map((b) => b.getWorldPosition(new Vector3())),
         ...pads.map((p) => new Vector3(0, p.length, 0).applyMatrix4(p.bone.matrixWorld)),
       ];
+      pads.forEach((_, i) => heights[i].push(points[i + 2].y));
       const elbowPoints = elbows.map((b) => b.getWorldPosition(new Vector3()));
       const elbowStep = [];
       for (let i = 0; prevElbows.length && i < elbowPoints.length; i++) {
@@ -321,6 +323,25 @@ for (const [slug, stage] of Object.entries(STAGING)) {
       expect(m[metric], slug + ' ' + metric).toBeLessThanOrEqual(bounds[i]);
     }
     expect(m.elbow, slug + ' elbow < 100 mm').toBeLessThan(100);
+
+    // 센 음이 약한 음보다 빠르게 내려온다(#209). 세기 상·하위 25%에서 손끝 최대 하강 속도(m/s)의 중앙값을 견준다.
+    // 판정은 닿기 전 100ms로 한다. 이슈의 구간(닿은 뒤 25ms 포함)에는 세기와 무관한 건반의 눌림이 섞여 함께 출력만 한다.
+    const sorted = piece.notes.map((n) => n.v).sort((x, y) => x - y);
+    const [weak, strong] = [0.25, 0.75].map((p) => sorted[Math.floor(p * sorted.length)]);
+    const fall = (pick, until) => {
+      const list = piece.notes.filter((n) => n.t > 0.3 && pick(n.v)).map((n) => {
+        const y = heights[pads.findIndex((p) => p.hand === n.hand && p.finger === n.finger)];
+        const at = (t) => { const k = Math.floor(t * 60); return y[k] + (y[k + 1] - y[k]) * (t * 60 - k); };
+        let speed = 0;
+        for (let s = -0.09; s <= until + 1e-9; s += 0.01) speed = Math.max(speed, (at(n.t + s - 0.01) - at(n.t + s)) / 0.01);
+        return speed;
+      }).sort((x, y) => x - y);
+      return list[Math.floor(list.length / 2)];
+    };
+    const [soft, loud] = [(v) => v <= weak, (v) => v >= strong];
+    const before = { soft: fall(soft, 0), loud: fall(loud, 0) };
+    console.log('FALL', slug, JSON.stringify({ before, withKey: { soft: fall(soft, 0.025), loud: fall(loud, 0.025) } }));
+    expect(before.loud, slug + ' 닿기 전 하강 속도').toBeGreaterThan(before.soft);
   });
 
   test(slug + ' elbow motion at 15 Hz', () => {

@@ -104,3 +104,18 @@ test('센 음 앞에서는 손을 높이 들었다가 빠르게 내리고, 닿�
     expect(loud.sample(t).velocity.y).toBeCloseTo((loud.sample(t + h).wrist.y - loud.sample(t - h).wrist.y) / (2 * h), 5);
   }
 });
+
+test('한 손이 뒤늦게 센 음으로 들어올 때도 첫 음 앞에서 손을 든다', () => {
+  // 왼손이 먼저 치고 오른손은 6초에 처음 들어온다.
+  const notes = [0.4, 0.5, 0.6, 0.7, 0.8].map((v, i) => ({ t: i, up: i + 0.6, hand: 0, midi: 48, finger: 2, v }));
+  notes.push({ t: 6, up: 6.6, hand: 1, midi: 60, finger: 2, v: 1.2 });
+  const library = { '0:2/48': [-0.3, 0.77, 0.09, 0, 0.03, 0, -0.3, -0.03, 0, 0.73], '1:2/60': [0, 0.77, 0.09, 0, 0.03, 0, 0, -0.03, 0, 0.73] };
+  const [plain, shaped] = [0, 1].map((touch) => new HandPath(notes, 1, true, () => { throw Error('missing fixture'); }, library, touch));
+  const lift = (t) => (shaped.sample(t).wrist.y - plain.sample(t).wrist.y) * 1000;
+  expect(lift(5.9)).toBeGreaterThan(8);
+  for (const t of [5.5, 6, 6.1, 6.5]) expect(lift(t)).toBeCloseTo(0, 6);
+  for (const t of [5.7, 5.8, 5.9, 5.97]) {
+    const h = 1e-5;
+    expect(shaped.sample(t).velocity.y).toBeCloseTo((shaped.sample(t + h).wrist.y - shaped.sample(t - h).wrist.y) / (2 * h), 5);
+  }
+});
