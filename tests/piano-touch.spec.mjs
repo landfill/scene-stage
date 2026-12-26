@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { Vector3 } from 'three';
 import { HandPath } from '../src/works/piano-recital/hand-path.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
 import { Materials } from '../src/works/piano-recital/styles.ts';
+import { digits } from '../src/works/piano-recital/hand-mesh.ts';
+import { fallSpeed } from './piano-strike.mjs';
 
 // 손을 옆으로 옮기지 않고 같은 음을 칠 때 무게 이동만 분리해서 검사한다.
 function stroke(v) {
@@ -119,3 +122,61 @@ test('한 손이 뒤늦게 센 음으로 들어올 때도 첫 음 앞에서 손�
     expect(shaped.sample(t).velocity.y).toBeCloseTo((shaped.sample(t + h).wrist.y - shaped.sample(t - h).wrist.y) / (2 * h), 5);
   }
 });
+
+test('타건 뒤에만 내려간 손끝은 타건 전 속도가 0이다', () => {
+  // 타건까지 멈춰 있다가 11.7ms 뒤에 8mm 내려가 있다. 타건이 60Hz 프레임과 맞든 어긋나든 같아야 한다.
+  for (const strike of [1, 1.005]) {
+    const height = (t) => 0.8 - 0.008 * Math.min(1, Math.max(0, t - strike) / 0.0117);
+    expect(fallSpeed(height, strike - 0.1, strike)).toBe(0);
+    expect(fallSpeed(height, strike - 0.1, strike + 0.025)).toBeGreaterThan(0.6);
+  }
+  // 구간의 양 끝을 반드시 묻고, 밖은 묻지 않는다.
+  const asked = [];
+  fallSpeed((t) => (asked.push(t), 0), 0.9, 1.025);
+  expect([asked[0], asked.at(-1)]).toEqual([0.9, 1.025]);
+  expect(Math.max(...asked)).toBe(1.025);
+});
+
+for (const [slug, stage] of Object.entries(STAGING)) {
+  test(slug + ' 센 음은 약한 음보다 빠르게 내려온다', () => {
+    test.setTimeout(240_000);
+    const piece = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
+    const expression = stage.direction?.expression ?? stage.expression;
+    const mode = expression.seatedJazz ? { directed: true, ceremony: true } : undefined;
+    const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, expression, stage.comic);
+    man.root.position.set(-0.03, 0, 0.44);
+    const tip = new Vector3();
+    const sorted = piece.notes.map((n) => n.v).sort((x, y) => x - y);
+    const [weak, strong] = [0.25, 0.75].map((p) => sorted[Math.floor(p * sorted.length)]);
+    // 자동 운지 곡의 건반은 타건 30ms 전부터 눌린다(autoKeyPressure). 건반의 눌림은 세기와 무관하다.
+    const lead = piece.reviewed ? 0 : 0.03;
+    const fall = (pick) => {
+      const list = { key: [], strike: [], pressed: [] };
+      for (const n of piece.notes.filter((n) => n.t > 0.3 && pick(n.v))) {
+        const { name, length } = digits['LR'[n.hand]][n.finger].segments[2];
+        const bone = man.root.getObjectByName(name);
+        const seen = new Map();
+        const height = (t) => {
+          const at = Math.round((t - n.t) * 1e4);
+          if (!seen.has(at)) {
+            man.update(t, 1 / 60, 0, 1, mode);
+            man.root.updateMatrixWorld(true);
+            seen.set(at, tip.set(0, length, 0).applyMatrix4(bone.matrixWorld).y);
+          }
+          return seen.get(at);
+        };
+        list.key.push(fallSpeed(height, n.t - lead - 0.1, n.t - lead));
+        list.strike.push(fallSpeed(height, n.t - 0.1, n.t));
+        list.pressed.push(fallSpeed(height, n.t - 0.1, n.t + 0.025));
+      }
+      return Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v.sort((x, y) => x - y)[Math.floor(v.length / 2)]]));
+    };
+    const soft = fall((v) => v <= weak), loud = fall((v) => v >= strong);
+    man.dispose();
+    console.log('FALL', slug, JSON.stringify({ soft, loud }));
+    // 판정은 둘이다: 건반이 움직이기 전 100ms와, 타건(n.t) 전 100ms.
+    // pressed는 #209에 처음 적은 구간(타건 25ms 뒤까지)이다. 세기와 무관한 건반의 눌림에 값이 묶여 출력만 한다.
+    expect(loud.key, slug + ' 건반이 움직이기 전').toBeGreaterThan(soft.key);
+    expect(loud.strike, slug + ' 타건 전').toBeGreaterThan(soft.strike);
+  });
+}

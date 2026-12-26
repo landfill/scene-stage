@@ -117,15 +117,15 @@ for (const [slug, stage] of Object.entries(STAGING)) {
     };
     const share = { still: frozen(angles.still), alive: frozen(angles.alive) };
 
-    // 닿기 180ms 전부터 닿을 때까지 손끝의 가장 높은 곳. 세기 하위 25%와 상위 25%의 중앙값을 견준다.
+    // 타건 180ms 전부터 타건까지 손끝의 가장 높은 곳. 타건 뒤에 건반과 함께 내려간 높이가 섞이지 않게 그 안의 프레임만 쓴다. 세기 하위 25%와 상위 25%의 중앙값을 견준다.
     const heard = piece.notes.filter((n) => n.t * F > from + 18 && n.t * F < from + count - 1);
     const sorted = heard.map((n) => n.v).sort((x, y) => x - y);
     const [weak, strong] = [0.25, 0.75].map((p) => sorted[Math.floor(p * sorted.length)]);
     const lift = (key, pick) => {
       const list = heard.filter((n) => pick(n.v)).map((n) => {
-        const track = heights[key][n.hand][n.finger];
-        const at = (t) => { const x = t * F - from, k = Math.floor(x); return track[k] + (track[k + 1] - track[k]) * (x - k); };
-        return Math.max(...Array.from({ length: 19 }, (_, i) => at(n.t - 0.18 + i * 0.01))) - at(n.t);
+        const last = Math.floor(n.t * F - from + 1e-6), first = Math.ceil((n.t - 0.18) * F - from - 1e-6);
+        const part = heights[key][n.hand][n.finger].slice(first, last + 1);
+        return Math.max(...part) - part.at(-1);
       }).sort((x, y) => x - y);
       return list[Math.floor(list.length / 2)];
     };
