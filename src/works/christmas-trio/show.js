@@ -92,6 +92,19 @@ export async function createShow(renderer, base, { samples = 4, still = false, o
     },
     size: (w, h) => screen.size(w, h),
     render: (t) => screen.render(scene, camera, 1 - ramp(186.6, 189.3, t)),
+    /**
+     * 화면 밖에 있는 것까지 한 번 그려 재질과 그림을 모두 GPU에 올리고, 끝날 때까지 기다린다.
+     * 그러지 않으면 인물이 처음 나올 때마다 화면이 멈추고 그동안 소리만 앞서간다.
+     */
+    warm() {
+      const culled = [];
+      scene.traverse((o) => { if (o.frustumCulled) culled.push(o); });
+      for (const o of culled) o.frustumCulled = false;
+      screen.render(scene, camera, 1);
+      for (const o of culled) o.frustumCulled = true;
+      const gl = renderer.getContext();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    },
     dispose() {
       screen.dispose();
       neon.dispose();

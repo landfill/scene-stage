@@ -8,6 +8,8 @@ export interface Show {
   look(name: ViewName, aspect: number, yaw?: number, pitch?: number): void;
   size(width: number, height: number): void;
   render(t: number): void;
+  /** 모든 재질과 그림을 미리 GPU에 올린다 */
+  warm(): void;
   dispose(): void;
 }
 export const DURATION: number;

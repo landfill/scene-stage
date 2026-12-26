@@ -102,6 +102,8 @@ export const mount: Mount = (host, ctx) => {
     show = made;
     resize();
     draw();
+    show.warm();
+    dirty = true;
   })();
   const ready = Promise.all([sound, stage]).then(() => ctx.onProgress(1));
 
@@ -166,6 +168,8 @@ export const mount: Mount = (host, ctx) => {
         audio.currentTime = 0;
         ended = false;
       }
+      // 링크나 이어 보기로 옮긴 자리의 장면을 먼저 그리고 소리를 낸다
+      if (dirty) draw();
       await audio.play();
     },
     pause() {
