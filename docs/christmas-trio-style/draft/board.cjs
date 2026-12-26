@@ -3,6 +3,6 @@ const font=(w)=>{const d='/home/user/scene-stage/node_modules/@fontsource/ibm-pl
 const css=fs.readFileSync('/home/user/scene-stage/node_modules/@fontsource/ibm-plex-sans-kr/500.css','utf8').replace(/url\(\.\/files\/([^)]+\.woff2)\)/g,(m,f)=>`url(data:font/woff2;base64,${fs.readFileSync('/home/user/scene-stage/node_modules/@fontsource/ibm-plex-sans-kr/files/'+f).toString('base64')})`).replace(/, url\(\.\/files\/[^)]+\.woff\) format\('woff'\)/g,'');
 const im=(f)=>`<img src="data:image/png;base64,${fs.readFileSync(f).toString('base64')}">`;
 const html=`<meta charset=utf-8><style>${css}*{box-sizing:border-box;margin:0}body{width:1500px;background:#0f0b0a;color:#f3e9dd;font-family:'IBM Plex Sans KR';padding:22px}h2{font-size:21px;font-weight:500}.g{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.h{padding:4px 2px 10px}.h p{font-size:15px;color:#b9a896;margin-top:2px}img{width:100%;display:block}</style>
-<div class=g><div class=h><h2>원본</h2><p>지금 공개된 공연</p></div><div class=h><h2>새 시안 · 깨끗한 형태</h2><p>붓자국 없이 매끈한 피부, 정돈된 명암</p></div>
-${['front','face','hands','full'].map(k=>['fo','fc'].map(p=>im(`out/${p}_${k}.png`)).join('')).join('')}</div>`;
+<div class=g><div class=h><h2>원본</h2><p>지금 공개된 공연</p></div><div class=h><h2>2D 시안</h2><p>평평한 색, 외곽선, 한 단 그림자</p></div>
+${['front','face','hands','full'].map(k=>['fo','ff'].map(p=>im(`out/${p}_${k}.png`)).join('')).join('')}</div>`;
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1500,height:900},deviceScaleFactor:2});await p.setContent(html);await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(300);await p.screenshot({path:process.argv[2],fullPage:true,type:'jpeg',quality:90});await b.close()})();

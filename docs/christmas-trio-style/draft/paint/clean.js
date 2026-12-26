@@ -48,7 +48,7 @@ function skinBake(T, r, mesh, tex, W, zone, brow) {
 }
 
 // 원본에는 면과 반대로 뒤집힌 법선이 몇 개 있다. 면의 방향으로 바로잡는다
-function fixNormals(T, geo) {
+export function fixNormals(T, geo) {
   const P = geo.attributes.position, N = geo.attributes.normal, I = geo.index.array, n = P.count, f = new Float32Array(n * 3), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(); let k = 0;
   for (let q = 0; q < I.length; q += 3) { a.fromBufferAttribute(P, I[q]); b.fromBufferAttribute(P, I[q + 1]).sub(a); c.fromBufferAttribute(P, I[q + 2]).sub(a); b.cross(c); for (let j = 0; j < 3; j++) { f[I[q + j] * 3] += b.x; f[I[q + j] * 3 + 1] += b.y; f[I[q + j] * 3 + 2] += b.z; } }
   const o = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a.set(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]).normalize(); b.set(N.getX(i), N.getY(i), N.getZ(i)); if (a.lengthSq() > 0.5 && a.dot(b) < 0.1) { b.copy(a); k++; } b.toArray(o, i * 3); } geo.setAttribute('normal', new T.BufferAttribute(o, 3)); return k;

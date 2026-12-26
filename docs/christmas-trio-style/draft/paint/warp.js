@@ -8,6 +8,7 @@ export const FEMALE = {
 // kind: 'skin' | 'eye'(안구: 모양을 유지하며 통째로) | 'hair'
 // 깨끗한 안: 각을 덜고 이목구비의 비율만 어른스럽게 정리한다
 export const CLEAN = { eye: 0.90, eyeY: -0.0006, head: 0.925, pivot: [0, 1.425, 0.02], jaw: 0.088, hollow: 0.15, cheek: 0.55, ang: 0.45, chin: 0.8, bridge: 0.72, nose: 0.20, ridge: 0.45, long: 1 };
+export const FLAT = { eye: 0.98, eyeY: 0, head: 0.93, pivot: [0, 1.425, 0.02], jaw: 0.09, hollow: 0, cheek: 0.15, ang: 0.2, chin: 0.5, bridge: 0.35, nose: 0.34, ridge: 0.15 };
 let SET = FEMALE; export const useShape = (k) => { SET = k; };
 export function warp(p, out, kind = 'skin', k = SET) {
   let [x, y, z] = p; const s = x < 0 ? -1 : 1; const ax = Math.abs(x);

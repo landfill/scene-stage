@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { Show } from './engine.js';
 window.T = T;
-import { warpPerson, useShape, CLEAN } from './paint/warp.js';
+import { warpPerson, useShape, CLEAN, FLAT } from './paint/warp.js';
+import { person2d, stage2d, post2d, PIANIST } from './paint/flat2d.js';
 import { cleanPerson } from './paint/clean.js';
 import { paintPerson } from './paint/material.js';
 const q = new URLSearchParams(location.search);
@@ -13,10 +14,11 @@ const W = +(q.get('w') || 1280), H = +(q.get('h') || 720);
 r.setPixelRatio(1); r.setSize(W, H, false);
 (async () => {
   await show.load('orig/assets/', { samples: 4, shadow: 2048, aniso: 4, packed: true });
+  if (q.get('flat')) { useShape(FLAT); warpPerson(show.people[0], T); person2d(show, 0, T, r, PIANIST); stage2d(show, T); post2d(show, T, r); }
   if (q.get('clean')) { useShape(CLEAN); warpPerson(show.people[0], T); await cleanPerson(show, 0, T, r, q); }
   if (q.get('warp')) warpPerson(show.people[0], T);
   if (q.get('paint')) await paintPerson(show, 0, T, r, q);
-  show.post.size(W, H); show.post.dof = true;
+  show.post.size(W, H); show.post.dof = !q.get('flat');
   window.shot = (t, cam) => {
     show.update(t);
     show.post.fade = 1;
