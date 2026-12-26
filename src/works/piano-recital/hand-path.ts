@@ -12,8 +12,8 @@ export const yawLimits = [
   [-8, 22],
 ].map((pair) => pair.map(degToRad));
 
-/** 센 음 앞에서 손목을 더 드는 높이(m)와 가장 높은 때(손이 떠 있는 시간 안의 비율), 약한 음 앞에서 덜 드는 비율 */
-const LOUD_LIFT = 0.016, LOUD_PEAK = 0.5, SOFT_CUT = 0.8;
+/** 센 음 앞에서 손목을 더 드는 높이(m), 드는 데 쓰는 최대 시간과 내려놓는 최대 시간(초), 약한 음 앞에서 덜 드는 비율 */
+const LOUD_LIFT = 0.016, LOUD_AIR = 0.36, LOUD_FALL = 0.13, SOFT_CUT = 0.8;
 
 /** 음의 세기를 그 곡 안에서의 상대 세기 0(여림) … 1(셈)로 바꾼다. 조용한 곡도 강약의 차이가 손에 보이게 한다. */
 export function forceIn(notes: Note[]) {
@@ -516,27 +516,34 @@ export class HandPath {
     const releaseStart = locked ? Math.min(b.t, Math.max(start, ...a.targets.flatMap((p, i) =>
       p && p.note !== b.targets[i]?.note ? [p.note.up] : []))) : start;
     const k = b === a || t <= releaseStart ? 0 : smootherstep(t, releaseStart, b.t);
+    // 화음 일부만 떼는 자리에는 새로 치는 음이 없다(strength 0). 그때는 세기를 따지지 않는다.
+    const coming = this.touch ? this.attacks[next]?.strength : 0;
+    const force = coming ? this.force(coming) : 0;
     const release = Math.max(b.t - moveDuration(b.t - a.t), ...a.targets.flatMap(p => p ? [p.note.up] : []));
     if (release < b.t) {
       const airSpan = b.t - release;
       const air = clamp((t - release) / airSpan, 0, 1);
-      // 화음 일부만 떼는 자리에는 새로 치는 음이 없다(strength 0). 그때는 세기를 따지지 않는다.
-      const strength = this.touch ? this.attacks[next]?.strength : 0;
-      const force = strength ? this.force(strength) : 0;
       // 약한 음 앞에서는 손을 낮게 옮긴다.
       const liftAmp = Math.min(0.016, airSpan ** 2 * 0.55, a.wrist.distanceTo(b.wrist) * 0.16) *
-        (strength ? 1 - this.touch * SOFT_CUT * (1 - force) : 1);
+        (coming ? 1 - this.touch * SOFT_CUT * (1 - force) : 1);
       wrist.y += 16 * (air * (1 - air)) ** 2 * liftAmp;
       if (t > release && t < b.t) {
         velocity.y += (32 * air * (1 - air) * (1 - 2 * air) * liftAmp) / airSpan;
       }
-      // 센 음 앞에서는 손을 더 들었다가 빠르게 내려놓는다. 가장 센 음에서 두드러지게 제곱으로 키운다. 건반에 닿는 순간에는 원래 높이로 돌아와 있다.
-      if (force && t > release && t < b.t) {
-        const height = this.touch * LOUD_LIFT * force ** 2 * Math.min(1, (airSpan / 0.19) ** 2);
-        const up = clamp(air / LOUD_PEAK, 0, 1), down = clamp((air - LOUD_PEAK) / (1 - LOUD_PEAK), 0, 1);
-        wrist.y += height * (smootherstep(up, 0, 1) - smootherstep(down, 0, 1));
-        velocity.y += (height * 30 / airSpan) *
-          ((up * (1 - up)) ** 2 / LOUD_PEAK - (down * (1 - down)) ** 2 / (1 - LOUD_PEAK));
+    }
+    // 센 음 앞에서는 손을 더 들었다가 빠르게 내려놓는다. 가장 센 음에서 두드러지게 제곱으로 키운다.
+    // 손이 건반에서 일찍 떨어졌으면 그만큼 여유 있게 든다. 닿는 순간에는 원래 높이로 돌아와 있다.
+    if (force) {
+      // 떨어진 손가락이 다 풀리기(100ms) 전에 들면 엄지가 다른 자세로 튄다. 틈이 짧을 때만 떼자마자 든다.
+      const up = Math.max(a.t, ...a.targets.flatMap(p => p ? [p.note.up] : []));
+      const free = Math.max(up, Math.min(b.t - 0.19, Math.max(up + 0.1, b.t - LOUD_AIR)));
+      const span = b.t - free;
+      const fall = Math.min(span / 2, LOUD_FALL), rise = span - fall;
+      if (t > free && t < b.t) {
+        const height = this.touch * LOUD_LIFT * force ** 2 * Math.min(1, (span / 0.19) ** 3);
+        const u = clamp((t - free) / rise, 0, 1), d = clamp((t - b.t + fall) / fall, 0, 1);
+        wrist.y += height * (smootherstep(u, 0, 1) - smootherstep(d, 0, 1));
+        velocity.y += height * 30 * ((u * (1 - u)) ** 2 / rise - (d * (1 - d)) ** 2 / fall);
       }
     }
     // 팔은 타건 전에 조금 열고, 손목이 내려온 뒤에 무게를 받아 다시 풀어 준다.

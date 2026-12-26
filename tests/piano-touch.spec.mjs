@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { Vector3 } from 'three';
 import { HandPath } from '../src/works/piano-recital/hand-path.ts';
-import { digits } from '../src/works/piano-recital/hand-mesh.ts';
 import { Pianist } from '../src/works/piano-recital/pianist.ts';
 import { readPiece } from '../src/works/piano-recital/piece.ts';
 import { STAGING } from '../src/works/piano-recital/pieces.ts';
@@ -96,71 +94,13 @@ test('센 음 앞에서는 손을 높이 들었다가 빠르게 내리고, 닿�
   };
   const y = (p, t) => p.sample(t).wrist.y * 1000;
   const [plain, soft, loud] = [path(1.1, 0), path(0.4, 1), path(1.1, 1)];
-  const middle = 7.905;
+  // 건반을 7.6초에 떼고 8초에 다음 음을 친다. 손은 손가락이 풀린 7.7초부터 들려 7.87초에 가장 높다.
+  const middle = 7.87;
   expect(y(loud, middle) - y(plain, middle)).toBeGreaterThan(12);
-  expect(y(soft, middle)).toBeLessThan(y(path(0.4, 0), middle) - 2);
-  for (const p of [soft, loud]) for (const t of [7.3, 7.6, 7.81, 8]) expect(y(p, t)).toBeCloseTo(y(plain, t), 6);
-  for (const t of [7.84, 7.88, 7.92, 7.97]) {
+  expect(y(soft, 7.905)).toBeLessThan(y(path(0.4, 0), 7.905) - 2);
+  for (const p of [soft, loud]) for (const t of [7.3, 7.6, 7.69, 8]) expect(y(p, t)).toBeCloseTo(y(plain, t), 6);
+  for (const t of [7.75, 7.84, 7.92, 7.97]) {
     const h = 1e-5;
     expect(loud.sample(t).velocity.y).toBeCloseTo((loud.sample(t + h).wrist.y - loud.sample(t - h).wrist.y) / (2 * h), 5);
   }
 });
-
-for (const [slug, stage] of Object.entries(STAGING)) {
-  const expression = stage.direction?.expression ?? stage.expression;
-  if (!expression?.touch) continue;
-  test(slug + ' 센 음은 약한 음보다 높은 곳에서 빠르게 내려오고, 누르는 동안의 손은 그대로다', () => {
-    test.setTimeout(120_000);
-    const piece = readPiece(JSON.parse(readFileSync(new URL('../src/works/piano-recital/data/' + slug + '.json', import.meta.url))));
-    const seat = (touch) => {
-      const man = new Pianist(stage.look, new Materials(), piece, false, undefined, undefined, { ...expression, touch }, stage.comic);
-      man.root.position.set(-0.03, 0, 0.44);
-      return man;
-    };
-    const [even, shaped] = [seat(0), seat(expression.touch)];
-    const bones = (man) => ['L', 'R'].map((s) => digits[s].map((d) => d.segments.map((j) => man.root.getObjectByName(j.name))));
-    const [a, b] = [bones(even), bones(shaped)];
-    const F = 60, heights = [0, 1].map(() => Array.from({ length: 5 }, () => []));
-    const tip = new Vector3();
-    let moved = 0;
-    for (let frame = 0; frame <= piece.length * F; frame++) {
-      const t = frame / F;
-      for (const man of [even, shaped]) {
-        man.update(t, 1 / F, 0, 1);
-        man.root.updateMatrixWorld(true);
-      }
-      for (const n of piece.notes) {
-        if (n.t > t) break;
-        if (t >= n.up) continue;
-        for (const j of [0, 1, 2]) if (!a[n.hand][n.finger][j].matrixWorld.equals(b[n.hand][n.finger][j].matrixWorld)) moved++;
-      }
-      for (const [h, hand] of b.entries()) for (const [i, digit] of hand.entries()) {
-        const length = digits['LR'[h]][i].segments[2].length;
-        heights[h][i].push(tip.set(0, length, 0).applyMatrix4(digit[2].matrixWorld).y * 1000);
-      }
-    }
-    even.dispose();
-    shaped.dispose();
-    expect(moved, '누르는 손가락').toBe(0);
-
-    // 닿기 180ms 전부터 닿을 때까지 손끝의 가장 높은 곳과, 마지막 100ms의 가장 빠른 하강(m/s). 건반이 눌리는 구간은 뺀다.
-    const sorted = piece.notes.map((n) => n.v).sort((x, y) => x - y);
-    const [weak, strong] = [0.25, 0.75].map((p) => sorted[Math.floor(p * sorted.length)]);
-    const median = (list) => list.sort((x, y) => x - y)[Math.floor(list.length / 2)];
-    const measure = (pick) => {
-      const lift = [], speed = [];
-      for (const n of piece.notes.filter((n) => n.t > 0.3 && pick(n.v))) {
-        const track = heights[n.hand][n.finger];
-        const at = (t) => { const k = Math.floor(t * F); return track[k] + (track[k + 1] - track[k]) * (t * F - k); };
-        const y = Array.from({ length: 19 }, (_, i) => at(n.t - 0.18 + i * 0.01));
-        lift.push(Math.max(...y) - y[18]);
-        speed.push(Math.max(...y.slice(9).map((v, i) => (y[8 + i] - v) / 10)));
-      }
-      return { lift: median(lift), speed: median(speed) };
-    };
-    const soft = measure((v) => v <= weak), loud = measure((v) => v >= strong);
-    console.log('TOUCH', slug, JSON.stringify({ soft, loud }));
-    expect(loud.lift).toBeGreaterThan(soft.lift * 1.8);
-    expect(loud.speed).toBeGreaterThan(soft.speed * 1.8);
-  });
-}

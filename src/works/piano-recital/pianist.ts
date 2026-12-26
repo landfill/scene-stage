@@ -2728,8 +2728,9 @@ export class Pianist {
         const [yaw, phi, bend, dip] = arch.angles;
         // 약한 음은 건반 가까이에서 누른다. 손끝과 건반 사이의 거리에 비례하므로 닿는 순간에는 0이 된다.
         const end = own.joints[2], midi = offsets[i].midi, near = presence * (this.expression.touch ?? 0) * offsets[i].near;
-        const gap = near && midi !== undefined
-          ? Math.max(0, end.y + this.root.position.y - KEY_TOP - (isBlack(midi) ? 0.018 : 0) - 0.007) : 0;
+        // 흰건반을 치더라도 손끝이 아직 검은건반 쪽에 있으면 그 위로 지나갈 높이를 남긴다.
+        const floor = midi === undefined || isBlack(midi) ? 0.018 : 0.018 * (1 - ss(end.z + this.root.position.z, -0.075, -0.045));
+        const gap = near ? Math.max(0, end.y + this.root.position.y - KEY_TOP - floor - 0.007) : 0;
         const settle = (0.5 * near * gap) / Math.max(0.03, Math.hypot(end.x - arch.base.x, end.z - arch.base.z));
         if (share <= 0 && !settle) continue;
         const goal = [

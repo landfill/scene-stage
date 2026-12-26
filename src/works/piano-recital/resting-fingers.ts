@@ -67,16 +67,21 @@ export class RestingFingers {
 
     return flex.map((f, i) => {
       const own = this.byFinger[i];
-      const next = own[firstAfter(own, t)];
+      const k = firstAfter(own, t);
+      const next = own[k];
       const wait = next ? next.t - t : Infinity;
+      // 같은 손가락으로 곧바로 다시 칠 때는 미리 내려 둘 틈이 없다.
+      const spare = next && k ? ss(next.t - own[k - 1].up, 0.07, 0.15) : 1;
       const ready = wait < 1 ? 1 - ss(wait, 0.12, 0.7) : 0;
       // 손가락마다 풀리는 정도가 조금씩 다르다.
       const angle = f + ease * (3.4 + 0.8 * i) * (1 - ready) - 2.6 * ready;
+      // 자기 음에 닿기 직전에는 두 움직임을 모두 끝내고 원래 내려오던 길로 합쳐진다.
+      const landing = ss(wait, 0.015, 0.06);
       return {
-        mcp: degToRad(angle > 0 ? DOWN * Math.tanh(angle / DOWN) : UP * Math.tanh(angle / UP)) * RANGE[i],
-        near: next ? (1 - this.force(next.v)) * (1 - ss(wait, 0.1, 0.34)) : 0,
+        mcp: landing * degToRad(angle > 0 ? DOWN * Math.tanh(angle / DOWN) : UP * Math.tanh(angle / UP)) * RANGE[i],
+        near: next ? (1 - this.force(next.v)) * (1 - ss(wait, 0.1, 0.34)) * landing * spare : 0,
         midi: next?.midi,
-        pip: degToRad(i ? 9 * Math.tanh(0.55 * grip) + 0.35 * Math.max(0, f) + 2 * ready : 0),
+        pip: landing * degToRad(i ? 9 * Math.tanh(0.55 * grip) + 0.35 * Math.max(0, f) + 2 * ready : 0),
       };
     });
   }
