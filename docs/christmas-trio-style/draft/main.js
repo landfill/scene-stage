@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { Show } from './engine.js';
 window.T = T;
-import { warpPerson } from './paint/warp.js';
+import { warpPerson, useShape, CLEAN } from './paint/warp.js';
+import { cleanPerson } from './paint/clean.js';
 import { paintPerson } from './paint/material.js';
 const q = new URLSearchParams(location.search);
 const cv = document.getElementById('cv');
@@ -12,6 +13,7 @@ const W = +(q.get('w') || 1280), H = +(q.get('h') || 720);
 r.setPixelRatio(1); r.setSize(W, H, false);
 (async () => {
   await show.load('orig/assets/', { samples: 4, shadow: 2048, aniso: 4, packed: true });
+  if (q.get('clean')) { useShape(CLEAN); warpPerson(show.people[0], T); await cleanPerson(show, 0, T, r, q); }
   if (q.get('warp')) warpPerson(show.people[0], T);
   if (q.get('paint')) await paintPerson(show, 0, T, r, q);
   show.post.size(W, H); show.post.dof = true;

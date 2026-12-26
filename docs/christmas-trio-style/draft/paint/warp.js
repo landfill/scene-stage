@@ -6,7 +6,10 @@ export const FEMALE = {
   eye: 0.81, eyeY: -0.001, head: 0.905, pivot: [0, 1.425, 0.02],
 };
 // kind: 'skin' | 'eye'(안구: 모양을 유지하며 통째로) | 'hair'
-export function warp(p, out, kind = 'skin', k = FEMALE) {
+// 깨끗한 안: 각을 덜고 이목구비의 비율만 어른스럽게 정리한다
+export const CLEAN = { eye: 0.90, eyeY: -0.0006, head: 0.925, pivot: [0, 1.425, 0.02], jaw: 0.088, hollow: 0.15, cheek: 0.55, ang: 0.45, chin: 0.8, bridge: 0.72, nose: 0.20, ridge: 0.45, long: 1 };
+let SET = FEMALE; export const useShape = (k) => { SET = k; };
+export function warp(p, out, kind = 'skin', k = SET) {
   let [x, y, z] = p; const s = x < 0 ? -1 : 1; const ax = Math.abs(x);
   const x0 = x, y0 = y, z0 = z;
   const wHead = ss(1.395, 1.455, y);           // 목 아래(어깨·옷)는 건드리지 않는다
@@ -23,22 +26,22 @@ export function warp(p, out, kind = 'skin', k = FEMALE) {
       // 얼굴 폭: 광대는 남기고 볼과 턱을 좁힌다
       const front = ss(-0.03, 0.05, z0);
       const jaw = 1 - ss(1.462, 1.535, y0);
-      x *= 1 - 0.105 * jaw * front - 0.05 * front * (1 - ss(1.62, 1.72, y0));
+      x *= 1 - (k.jaw ?? 0.105) * jaw * front - 0.05 * front * (1 - ss(1.62, 1.72, y0));
       // 볼살을 덜어 광대 아래를 판다
-      const hollow = g(ax, y0, z0, [0.066, 1.497, 0.112], [0.024, 0.022, 0.04]);
+      const hollow = (k.hollow ?? 1) * g(ax, y0, z0, [0.066, 1.497, 0.112], [0.024, 0.022, 0.04]);
       x -= s * 0.0020 * hollow; z -= 0.0020 * hollow;
       // 광대
-      const cheek = g(ax, y0, z0, [0.078, 1.541, 0.105], [0.022, 0.012, 0.035]);
+      const cheek = (k.cheek ?? 1) * g(ax, y0, z0, [0.078, 1.541, 0.105], [0.022, 0.012, 0.035]);
       x += s * 0.0042 * cheek; z += 0.0040 * cheek; y += 0.0015 * cheek;
       // 턱선과 턱끝
-      const ang = g(ax, y0, z0, [0.074, 1.474, 0.045], [0.018, 0.014, 0.035]); x += s * 0.0050 * ang; y -= 0.0035 * ang;
-      const chin = g(ax, y0, z0, [0, 1.452, 0.142], [0.022, 0.016, 0.03]); z += 0.0012 * chin; y -= 0.0025 * chin;
+      const ang = (k.ang ?? 1) * g(ax, y0, z0, [0.074, 1.474, 0.045], [0.018, 0.014, 0.035]); x += s * 0.0050 * ang; y -= 0.0035 * ang;
+      const chin = (k.chin ?? 1) * g(ax, y0, z0, [0, 1.452, 0.142], [0.022, 0.016, 0.03]); z += 0.0012 * chin; y -= 0.0025 * chin;
       // 콧날: 좁고 곧게, 콧볼을 줄이고 코끝을 내린다
-      const bridge = g(ax, y0, z0, [0, 1.572, 0.155], [0.0135, 0.026, 0.03]); z += 0.0050 * bridge;
+      const bridge = (k.bridge ?? 1) * g(ax, y0, z0, [0, 1.572, 0.155], [0.0135, 0.026, 0.03]); z += 0.0050 * bridge;
       const side = g(ax, y0, z0, [0.018, 1.562, 0.14], [0.010, 0.022, 0.03]); z -= 0.0030 * side;
-      const nose = g(ax, y0, z0, [0, 1.531, 0.163], [0.032, 0.020, 0.03]); x *= 1 - 0.22 * nose; y -= 0.0012 * nose; z += 0.0006 * g(ax, y0, z0, [0, 1.531, 0.172], [0.012, 0.012, 0.02]);
+      const nose = g(ax, y0, z0, [0, 1.531, 0.163], [0.032, 0.020, 0.03]); x *= 1 - (k.nose ?? 0.22) * nose; y -= 0.0012 * nose; z += 0.0006 * g(ax, y0, z0, [0, 1.531, 0.172], [0.012, 0.012, 0.02]);
       // 눈썹뼈: 앞으로, 조금 낮게
-      const ridge = g(ax, y0, z0, [0.046, 1.617, 0.145], [0.036, 0.013, 0.035]); z += 0.0040 * ridge; y -= 0.0030 * ridge;
+      const ridge = (k.ridge ?? 1) * g(ax, y0, z0, [0.046, 1.617, 0.145], [0.036, 0.013, 0.035]); z += 0.0040 * ridge; y -= 0.0030 * ridge;
       // 입: 조금 좁고 도톰하게
       const lip = g(ax, y0, z0, [0, 1.489, 0.158], [0.040, 0.016, 0.03]); x *= 1 + 0.05 * lip; z += 0.0012 * lip; y += (y0 - 1.489) * 0.10 * lip;
       // 인중에서 턱까지 길이를 조금 늘인다
