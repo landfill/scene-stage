@@ -82,9 +82,44 @@ function refine(v: number[], bounds: number[][], cost: (v: number[]) => number) 
   }
   return { x, value };
 }
+/** 손가락 뿌리부터 손끝 패드까지 앞으로 뻗는 길이(mm). 손을 둥글게 쥐면 긴 손가락일수록 건반 안쪽에 닿는다. */
+const fingerReach = (['L', 'R'] as const).map((s) =>
+  digits[s].map((d) => 1000 * (d.root.y + d.segments[0].length + d.segments[1].length + d.contactLength)),
+);
+/** 누르는 깊이: 손가락 길이 차이 1mm당 건반 안쪽으로 들어가는 거리, 화음에 검은건반이 섞일 때 흰건반 손가락이 더 들어가는 거리(mm) */
+const REACH_GAIN = 0.2, BLACK_PULL = 5, THUMB_BLACK_PULL = 3;
+/** 흰건반 앞쪽 접촉의 가장 안쪽(mm). 그보다 깊으면 옆 검은건반과 닿는 구역이다. */
+const WHITE_FRONT_LIMIT = 42;
+
+/**
+ * 손끝이 건반 앞끝에서 얼마나 안쪽을 누를지(mm, 음수가 안쪽) 정한다.
+ * 가운뎃손가락은 깊게, 새끼손가락은 얕게 누른다. 흰건반을 누르는 동안 같은 손이 검은건반도 누르면
+ * 손 전체가 안으로 들어가므로 그 흰건반도 더 깊이 누른다(`nearBlack`).
+ */
+export function pressDepth(note: Note, hand: 0 | 1, nearBlack: boolean) {
+  const i = note.finger;
+  const reach = fingerReach[hand];
+  const mean = (reach[1] + reach[2] + reach[3] + reach[4]) / 4;
+  const longer = i ? REACH_GAIN * (reach[i] - mean) : 0;
+  if (isBlack(note.midi)) return -(83 + longer);
+  const pull = nearBlack ? (i ? BLACK_PULL : THUMB_BLACK_PULL) : 0;
+  return i ? -Math.min(WHITE_FRONT_LIMIT, 31 + longer + pull) : -(19 + pull);
+}
+
+/**
+ * 누르는 동안 같은 손이 검은건반을 함께 누르는 흰건반. 한 음을 누르는 내내 깊이가 같아야
+ * 화음이 바뀔 때 건반 위에서 손끝이 미끄러지지 않으므로, 그 순간의 화음이 아니라 음 전체를 본다.
+ * 엄지가 누르는 검은건반은 세지 않는다. 엄지가 검은건반을 떠나며 드는 길이 안으로 들어온 옆 손가락과
+ * 엇갈려 손끝이 프레임마다 20mm씩 오갔다(〈저녁 종소리〉 0.83초).
+ */
+export function nearBlackKeys(notes: Note[]) {
+  return new Set(notes.filter((n) => !isBlack(n.midi) &&
+    notes.some((q) => q.hand === n.hand && q.finger > 0 && isBlack(q.midi) && q.t < n.up && n.t < q.up)));
+}
+
 // Work in millimetres and degrees while fitting one chord. Each candidate is already
 // an articulated hand. One shared translation places its pads on the keyboard.
-function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>): HandFrame {
+function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>, nearBlack: Set<Note>): HandFrame {
   const side = hand ? 1 : -1;
   const notes = chord.map((note) => {
     const d = digits[hand ? 'R' : 'L'][note.finger],
@@ -102,7 +137,7 @@ function plan(chord: Note[], hand: 0 | 1, unisons: Set<Note>): HandFrame {
       a: d.segments[0].length * 1000,
       b: d.segments[1].length * 1000,
       c: d.contactLength * 1000,
-      depth: shared ? (hand ? -44 : -10) : black ? -83 : i ? -31 : -19,
+      depth: shared ? (hand ? -44 : -10) : pressDepth(note, hand, nearBlack.has(note)),
     };
   });
   const bounds = [
@@ -412,6 +447,7 @@ export class HandPath {
     const unisons = new Set(
       hs.filter((n) => this.byKey.get(n.midi)!.some((q) => q.hand !== hand && q.t < n.up && n.t < q.up)),
     );
+    const nearBlack = nearBlackKeys(hs);
     const shapes = new Map<string, HandFrame>();
     // Rounded MIDI timings can overlap by a millisecond. Replan when that brief overlap ends.
     const changes = new Set(hs.map((n) => n.t));
@@ -426,14 +462,14 @@ export class HandPath {
         hand +
         ':' +
         chord
-          .map((n) => n.finger + '/' + n.midi + (unisons.has(n) ? 'u' : ''))
+          .map((n) => n.finger + '/' + n.midi + (unisons.has(n) ? 'u' : nearBlack.has(n) ? 'd' : ''))
           .sort()
           .join(',');
       let shape = shapes.get(key);
       if (!shape) {
         if (library[key]) shape = decodeChord(library[key], chord);
         else {
-          shape = plan(chord, hand, unisons);
+          shape = plan(chord, hand, unisons, nearBlack);
           calibrate(shape);
           library[key] = [
             ...shape.wrist.toArray(),

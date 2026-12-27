@@ -52,4 +52,4 @@ npm run build
 DECK=1 npx playwright test
 ```
 
-손 메시 또는 IK를 변경한 뒤에는 `node scripts/bake-piano-poses.mjs`로 자세 데이터를 다시 생성한다. 이전 검수의 여섯 곡 최악 화음 확대와 수치는 해당 버전의 기록에 남아 있다. [98dab9a의 검수 기록](https://github.com/landfill/scene-stage/blob/98dab9adea08e38ea259fa1483ec14c40e7e1f83/docs/issue-55/README.md)
+손 메시 또는 IK를 변경한 뒤에는 `node scripts/bake-piano-poses.mjs`로 자세 데이터를 다시 생성한다. 손가락 목표만 바뀌었으면 `--keep-wrists`를 붙여 검토한 손목 자리를 그대로 둔다. 이전 검수의 여섯 곡 최악 화음 확대와 수치는 해당 버전의 기록에 남아 있다. [98dab9a의 검수 기록](https://github.com/landfill/scene-stage/blob/98dab9adea08e38ea259fa1483ec14c40e7e1f83/docs/issue-55/README.md)

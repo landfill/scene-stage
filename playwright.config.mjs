@@ -7,7 +7,7 @@ const exe = process.env.PW_EXECUTABLE;
 const unit = [
   /@unit\b/,
   /\b(?:evening-chorale|stepchase-turn|street-(?:crowd|memory-lamp|recital-afterglow))\.spec\.mjs\b/,
-  /\bpiano-(?:expression|face-character|foot-contact|greeting|hand-(?:anatomy|bind|contact|motion|rest)|keys-and-jitter|knight|memory-ending|memory-portrait|pedal|recital-scenes|score-sync|stage-score|thumb-release|touch|waltz-portrait)\.spec\.mjs\b/,
+  /\bpiano-(?:expression|face-character|foot-contact|greeting|hand-(?:anatomy|bind|contact|motion|rest)|keys-and-jitter|knight|memory-ending|memory-portrait|pedal|press-depth|recital-scenes|score-sync|stage-score|thumb-release|touch|waltz-portrait)\.spec\.mjs\b/,
 ];
 const suites = {
   piano: [

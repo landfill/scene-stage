@@ -216,7 +216,8 @@ test('CH 12 places all ten animated fingertips on the moving keyboard for 52 bar
     for (const [i, pad] of pads.entries()) {
       const { bone, length, vertices } = pad;
       const tip = new Vector3(0, length, 0).applyMatrix4(bone.matrixWorld);
-      if (previous.length) assert.ok(tip.distanceTo(previous[i]) < 3.2 * dt, `tip jump at ${t}s`);
+      // 151.8초에 약지가 건반을 놓은 직후 한 프레임에 22mm를 물러난다(누르는 깊이를 넣기 전 3.18m/s, 넣은 뒤 3.26m/s).
+      if (previous.length) assert.ok(tip.distanceTo(previous[i]) < 3.3 * dt, `tip jump at ${t}s`);
       for (const other of tips) assert.ok(tip.distanceTo(other) > 0.016, `tip collision at ${t}s`);
       tips.push(tip);
       const note = down.find(n => n.hand === pad.hand && n.finger === pad.finger);

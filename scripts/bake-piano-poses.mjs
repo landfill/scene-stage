@@ -1,5 +1,11 @@
 // Rebuild the keyboard poses after editing the hand geometry or the IK limits.
 // The live solver also handles added pieces and unfamiliar chords.
+//
+// --keep-wrists keeps the wrist pose of every chord already in key-poses.json and refreshes
+// only its fingertip targets. Use it when only the targets change (for example the press
+// depth). The wrist search is a greedy step search, so seating every chord again can land in
+// a slightly different pose on another machine, and the motion tests are tuned to the
+// reviewed poses. New chords are still planned and seated.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
@@ -9,7 +15,27 @@ try {
   const [{ Pianist }, { STAGING }, { Materials }, { readPiece }] = await Promise.all(
     ['pianist', 'pieces', 'styles', 'piece'].map((name) => server.ssrLoadModule(work + name + '.ts')),
   );
-  const library = {};
+  const posesFile = new URL('..' + work + 'data/hands/key-poses.json', import.meta.url);
+  const previous = process.argv.includes('--keep-wrists') ? JSON.parse(await readFile(posesFile, 'utf8')) : {};
+  // HandPath reads a chord's key right before it plans and seats a missing chord.
+  let asked;
+  const library = new Proxy({}, {
+    get(target, key) {
+      if (typeof key === 'string') asked = key;
+      return target[key];
+    },
+  });
+  const seat = Pianist.prototype.seatChord;
+  Pianist.prototype.seatChord = function (frame, hand) {
+    // Keys baked before the press depth have no 'd' (held with a black key) mark.
+    const old = previous[asked] ?? previous[asked?.replace(/d/g, '')];
+    if (old?.length === 6 + 4 * frame.targets.filter(Boolean).length) {
+      frame.wrist.fromArray(old);
+      [frame.yaw, frame.pitch, frame.roll] = old.slice(3, 6);
+      return;
+    }
+    return seat.call(this, frame, hand);
+  };
   const tracks = {};
   for (const [slug, stage] of Object.entries(STAGING)) {
     const data = new URL('..' + work + 'data/' + slug + '.json', import.meta.url);
@@ -36,7 +62,7 @@ try {
     '{\n' +
     entries.map(([key, values]) => '  ' + JSON.stringify(key) + ': ' + JSON.stringify(values)).join(',\n') +
     '\n}\n';
-  await writeFile(new URL('..' + work + 'data/hands/key-poses.json', import.meta.url), json);
+  await writeFile(posesFile, json);
   console.log('Baked', entries.length, 'keyboard poses.');
 } finally {
   await server.close();
