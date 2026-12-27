@@ -19,11 +19,13 @@ const spots: Record<VenueId | 'opening' | 'opening-tall', Spot[]> = {
   ],
   'opening-tall': [['hall', 6, 37, 94, 23], ['guide', 13, 46, 17, 17]],
   gallery: [['door', 0, 17, 73, 65], ['guide', 75, 27, 25, 65]],
+  // 사진은 (-7.75, -12)에서 서쪽을 0.148 올려다본 화면이다. 재즈바 벽·입간판이 바뀌면 다시 찍는다
   bar: [
     ['door', 32, 22, 36, 62],
-    ['claude-artifact', 23, 50, 9, 27], ['whitney', 32, 50, 8, 27],
-    ['small-hours', 60, 50, 8, 27], ['kenny-g', 69, 50, 8, 27],
-    ['kenny-g', 13, 62, 9, 23], ['small-hours', 78, 62, 9, 23],
+    ['small-hours', 23, 50, 9, 27], ['christmas-trio', 32, 50, 8, 27],
+    ['whitney', 60, 50, 8, 27], ['claude-artifact', 69, 50, 8, 27],
+    ['christmas-trio', 13, 62, 9, 23], ['small-hours', 78, 62, 9, 23],
+    ['kenny-g', 3.5, 68, 8.5, 22],
   ],
   hall: [
     ['door', 36, 17, 28, 51],
