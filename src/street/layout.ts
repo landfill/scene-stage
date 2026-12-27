@@ -94,12 +94,12 @@ export const HALL_WALL = {
  * 문 가까이 둬서, 건물 앞 전체를 보는 자리에서 포스터 벽(첫 열 4.92m부터)을 가리지 않는다. face는 판이 바라보는 쪽
  */
 export const HALL_STANDS = [
-  { x: 1.95, z: -23.25, face: { x: -0.22, z: 1 }, slug: 'sunlight-in-the-fold' },
-  { x: 3.08, z: -23.4, face: { x: -0.3, z: 1 }, slug: 'la-rue-des-souvenirs' },
+  { x: 1.95, z: -23.25, face: { x: -0.22, z: 1 }, slug: 'la-rue-des-souvenirs' },
+  { x: 3.08, z: -23.4, face: { x: -0.3, z: 1 }, slug: 'christmas-for-three' },
 ];
 /** 12번가 재즈바 앞마당 입간판: 골라 둔 곡 둘(slug)을 문 양옆 앞마당 가장자리에 세운다 */
 export const BAR_STANDS = [
-  { x: -15.8, z: -8.2, face: { x: 1, z: -0.18 }, slug: 'kenny-g' },
+  { x: -15.8, z: -8.2, face: { x: 1, z: -0.18 }, slug: 'christmas-trio' },
   { x: -15.8, z: -15.8, face: { x: 1, z: 0.18 }, slug: 'small-hours' },
 ];
 /**
