@@ -469,13 +469,15 @@ test.describe('피아노 독주회 공통: 흑건반 단일 테이퍼 구조(#15
     test.setTimeout(180_000);
     // [heldRev1mm, heldRev2mm, heldRev4mm, wristRev2mm, freeRev10mm, freeRev5mm] 상한 (수정 전 held 합계: 3021 / 1145 / 307 / 79)
     // freeRev5mm은 쉬는 손가락과 셈여림을 넣은 #210의 값이다. 넘으면 아래에 출력한 시각과 손가락을 먼저 본다.
+    // 누르는 깊이(#209 3번)를 넣은 뒤 la-lampe freeRev5mm 14 → 15, slow-afternoon-waltz freeRev5mm 63 → 67,
+    // la-rue-des-souvenirs heldRev4mm 12 → 14다. la-rue에서 늘어난 것은 4~5mm이고, 8~20mm였던 세 곳은 5mm 아래로 줄거나 없어졌다.
     const bounds = {
       'window-light': [90, 18, 5, 2, 2, 9],
       'sunlight-in-the-fold': [70, 20, 9, 5, 8, 27],
-      'la-lampe': [60, 20, 10, 2, 2, 14],
+      'la-lampe': [60, 20, 10, 2, 2, 15],
       'evening-chorale': [25, 10, 6, 1, 5, 11],
-      'slow-afternoon-waltz': [40, 22, 15, 2, 20, 63],
-      'la-rue-des-souvenirs': [40, 20, 12, 10, 48, 218],
+      'slow-afternoon-waltz': [40, 22, 15, 2, 20, 67],
+      'la-rue-des-souvenirs': [40, 20, 14, 10, 48, 218],
       'after-the-rain-corridor': [20, 12, 6, 1, 6, 13],
       'valse-en-re-mineur': [5, 3, 2, 2, 7, 33],
       'christmas-for-three': [27, 18, 10, 5, 11, 54],
