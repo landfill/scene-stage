@@ -32,7 +32,7 @@ Scene-Stage는 처음부터 이 구조로 기획한 서비스가 아닙니다.
 | A.I. 팝업북 | 빌드 없는 정적 페이지(저장소) | Three.js r128 입체 그림책 | 합성 음악·효과음, 브라우저 낭독 |
 | I Will Always Love You | Vite·TypeScript 앱(비공개 저장소) | Three.js 복셀 무대, 픽셀 장면 | 노래방 MIDI 편곡을 실시간 합성 |
 | 이별하는 돌 | Claude Artifact | Canvas 2D 풍경 | 낭송·피아노 녹음 |
-| 세 사람의 크리스마스 · 두 번째 잔 | [Claude Artifact](https://claude.ai/artifact/YHVvc8FXgV2tsZHZUJ2WXN) | 원본 3D 공연의 연주 동작과 48컷 카메라. 화면은 **2D 그림으로 다시 그림**([그림체](docs/christmas-trio-style/README.md)) | 원본의 음표 데이터를 연주한 음원(MP3) |
+| 세 사람의 크리스마스(재즈바 공연) | [Claude Artifact](https://claude.ai/artifact/YHVvc8FXgV2tsZHZUJ2WXN) | 원본 3D 공연의 연주 동작과 48컷 카메라. 화면은 **2D 그림으로 다시 그림**([그림체](docs/christmas-trio-style/README.md)) | 원본 녹음(MP3) |
 | 피아노 독주회(아홉 곡) | Clairkeys 공개 악보, LilyPond 악보, MIDI | **이 서비스에서 새로 지음**: 로우폴리 공연장과 피아니스트 | 피아노 표본으로 실시간 연주, 〈세 사람의 크리스마스〉는 원본 녹음도 사용 |
 | 홀덤 복기 테이블(게임, 거리 전용) | Claude Artifact | DOM 카드 테이블 | Web Audio 효과음 |
 
