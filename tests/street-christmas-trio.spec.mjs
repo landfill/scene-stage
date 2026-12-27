@@ -1,4 +1,4 @@
-// 12번가 재즈바 〈세 사람의 크리스마스 · 두 번째 잔〉(#211): 인물 파일이 온전한지, 들어가서 듣고 옮기고 나올 수 있는지 본다.
+// 12번가 재즈바 〈세 사람의 크리스마스〉(#211): 인물 파일이 온전한지, 들어가서 듣고 옮기고 나올 수 있는지 본다.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { test, expect } from '@playwright/test';
@@ -73,10 +73,12 @@ test('구간과 컷의 시각이 마디와 맞고, WebGL이 없을 때 넘길 �
   expect(readdirSync(new URL('cuts/', DIR))).toEqual(CUT_TIMES.map((_, i) => `${String(i).padStart(2, '0')}.webp`));
 });
 
-test('내려받는 파일은 원본(29MB)의 3분의 1보다 작고, 음원 길이는 음표와 맞는다', { tag: '@unit' }, () => {
+test('인물과 무대 파일은 원본(23MB)의 4분의 1보다 작고, 녹음 길이는 음표와 맞는다', { tag: '@unit' }, () => {
   // cuts/는 WebGL이 없을 때만 받는다
-  const files = readdirSync(DIR).filter((f) => f !== 'cuts'), total = files.reduce((s, f) => s + statSync(new URL(f, DIR)).size, 0);
-  expect(total).toBeLessThan(9.5e6);
+  const files = readdirSync(DIR).filter((f) => f !== 'cuts'), size = (f) => statSync(new URL(f, DIR)).size;
+  expect(files.filter((f) => f !== 'band.mp3').reduce((s, f) => s + size(f), 0)).toBeLessThan(5.5e6);
+  // 원본 녹음은 256kbps 고정이라 크기로 길이를 안다
+  expect(Math.abs((size('band.mp3') * 8) / 256_000 - DURATION)).toBeLessThan(0.5);
   const index = readFileSync(new URL('../src/works/christmas-trio/index.ts', import.meta.url), 'utf8');
   // 진행률은 인물 파일과 그림의 개수로 센다(네온 간판과 음원은 따로)
   expect(Number(index.match(/const FILES = (\d+)/)[1])).toBe(files.filter((f) => /\.(bin|webp)$/.test(f) && f !== 'neon.webp').length);

@@ -145,7 +145,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-# 재즈바 공연 〈세 사람의 크리스마스 · 두 번째 잔〉
+# 재즈바 공연 〈세 사람의 크리스마스〉
 
 ## Rain Rig, Snow Rig
 
@@ -153,4 +153,4 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 ## Salamander Grand Piano V3
 
-공연 음원(`public/christmas-trio/band.mp3`)의 피아노 소리. Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). 피아노 독주회와 같은 표본 30개로 음표를 연주해 다른 악기와 섞었다.
+공연 녹음(`public/christmas-trio/band.mp3`)의 피아노 소리. Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). 원본 공연의 녹음을 그대로 쓴다.
