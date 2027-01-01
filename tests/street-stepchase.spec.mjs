@@ -169,7 +169,7 @@ test('오락기 클릭·터치로 시작하고 거리의 프레임과 공유 소
   await expect(cabinet(page)).toBeFocused();
   await expect(page).toHaveURL(new RegExp(CABINET_PATH + '\\?q=low&npc=0$'));
   await expect.poll(async () => (await trace()).streetDraws).toBeGreaterThan(stopped.streetDraws);
-  await expect.poll(async () => (await trace()).streetTarget).toBeGreaterThan(0.01);
+  // 이 자리에서는 건물 소리가 들리지 않는다. 거리 소리가 돌아오는 것은 재즈바 앞 오락기에서 본다(street-gugu.spec.mjs)
   await expect.poll(trace).toMatchObject({
     audioContexts: 1, sharedRunning: true, routedToWork: false, frames: 0, observers: 0, listeners: 0, voices: 0, glReleased: true,
   });
@@ -208,13 +208,11 @@ test('공유 주소와 기준 화면은 거리에서 열리고 안내판·작품
   await expect(page.locator('#street-speech')).toBeHidden();
 });
 
-test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀할 수 있다', { tag: '@unit' }, () => {
-  expect(CABINETS.map(({ venue }) => venue).sort()).toEqual(['bar', 'cafe', 'cinema', 'gallery', 'hall']);
+test('세 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀할 수 있다', { tag: '@unit' }, () => {
+  expect(CABINETS.map(({ venue }) => venue).sort()).toEqual(['cafe', 'cinema', 'hall']);
   const approach = {
-    bar: { x: 0, z: -4 },
     hall: { x: 0, z: -4 },
     cafe: { x: 0, z: -4 },
-    gallery: { x: 0.3, z: 22 },
     cinema: { x: 0.3, z: 22 },
   };
   for (const c of CABINETS) {
@@ -228,9 +226,9 @@ test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀�
 });
 
 test('다른 건물 앞 오락기도 키보드로 게임을 열고 나가면 같은 자리와 초점으로 돌아온다', async ({ page }) => {
-  for (const id of ['hall', 'cinema', 'cafe', 'gallery']) {
+  for (const id of ['hall', 'cafe']) {
     await open(page, `${CABINET_PATH}?at=${id}&q=low&npc=0`);
-    const button = page.locator(`.cabinet[data-at="${id}"]`);
+    const button = page.locator(`.cabinet[data-game=stepchase][data-at="${id}"]`);
     await expect(button).toBeVisible();
     for (const input of ['click', 'keyboard']) {
       if (input === 'click') await button.click();
@@ -247,27 +245,6 @@ test('다른 건물 앞 오락기도 키보드로 게임을 열고 나가면 같
       await expect(page).toHaveURL(new RegExp(`${CABINET_PATH}\\?q=low&npc=0&at=${id}$`));
     }
   }
-});
-
-test('광장에서 발견한 오락기를 누르면 걸어가 게임을 연다', async ({ page, isMobile }) => {
-  // 말풍선 검수 주소의 광장 시작 위치에서 시선을 오락기로 돌린다.
-  await open(page, '/?q=low&speech=guide');
-  await page.keyboard.down('ArrowLeft');
-  try {
-    await page.waitForFunction(() => Number(document.querySelector('#street').dataset.yaw) > 0.42, null, { timeout: 15_000 });
-  } finally {
-    await page.keyboard.up('ArrowLeft');
-  }
-  await expect(cabinet(page)).toBeVisible();
-  if (isMobile) await cabinet(page).tap();
-  else await cabinet(page).click();
-  await expect(street(page)).toHaveAttribute('data-mode', 'travel');
-  await expect(arcade(page).locator('[data-action="start-match"]')).toBeVisible({ timeout: 25_000 });
-  await page.goBack();
-  await expect(street(page)).toHaveAttribute('data-mode', 'street');
-  const [x, z] = await pose(page);
-  expect(Math.hypot(Number(x) - CABINET_POSE.x, Number(z) - CABINET_POSE.z)).toBeLessThan(0.1);
-  await expect(page).toHaveURL(/\/\?q=low&speech=guide$/);
 });
 
 async function turnTo(page, targetYaw) {
@@ -318,12 +295,11 @@ async function walkTo(page, tx, tz) {
   }
 }
 
-test('동선에서 갤러리·극장·카드룸 오락기에 다가가면 버튼이 생기고 눌러서 게임을 연다', async ({ page, isMobile }) => {
+test('동선에서 극장·카드룸 오락기에 다가가면 버튼이 생기고 눌러서 게임을 연다', async ({ page, isMobile }) => {
   const activate = (locator) => (isMobile ? locator.tap() : locator.click());
-  // 들머리에서 출발해 갤러리 → 극장 → 광장 카드룸 오락기 순으로 걸어가며 확인한다.
+  // 들머리에서 출발해 극장 → 광장 카드룸 오락기 순으로 걸어가며 확인한다.
   await open(page, '/' + options);
   const stops = [
-    { id: 'gallery', x: 0.3, z: 22.0 },
     { id: 'cinema', x: 0.3, z: 18.0 },
     { id: 'cafe', x: 1.5, z: -5.0 },
   ];
@@ -332,11 +308,11 @@ test('동선에서 갤러리·극장·카드룸 오락기에 다가가면 버튼
     await walkTo(page, x, z);
     const [cx, cz] = (await pose(page)).map(Number);
     await turnTo(page, Math.atan2(-(spec.x - cx), -(spec.z - cz)));
-    const button = page.locator(`.cabinet[data-at="${id}"]`);
+    const button = page.locator(`.cabinet[data-game=stepchase][data-at="${id}"]`);
     await expect(button, `${id} 오락기 버튼이 동선에서 보여야 한다`).toBeVisible();
     await activate(button);
     await expect(arcade(page).locator('[data-action="start-match"]')).toBeVisible({ timeout: 25_000 });
-    await expect(page).toHaveURL(new RegExp(`${CABINET_PLAY_PATH}\\?q=low&npc=0&at=${id}$`));
+    await expect(page).toHaveURL(new RegExp(`${CABINET_PLAY_PATH}\\?q=low&npc=0${id === 'cinema' ? '' : `&at=${id}`}$`));
     if (isMobile) await arcade(page).getByRole('button', { name: '거리로 나가기' }).tap();
     else await page.keyboard.press('Escape');
     await expect(arcade(page)).toHaveCount(0);

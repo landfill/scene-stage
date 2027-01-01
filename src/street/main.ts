@@ -7,7 +7,7 @@ import { clock, escape as e, runtimeText, works as catalogWorks, type Work } fro
 import { hasPlayer, loadWork } from '../works';
 import { StreetWorld, type ScreenRect } from './world';
 import { gacha } from './gacha';
-import { GACHA, GACHA_POSE, BAR_BOARD_POSE, CABINETS, CABINET_PATH, CABINET_PLAY_PATH, CABINET_POSE, CABINET_POSES, EYE, SIGN, SIGNS, SHORTS_POSTERS, START, VENUES, assignVenueWorks, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, isCabinetPath, newest, onFacade, overviewPose, placeUrl, reach, readPlace, readSpot, ro, route, signFront, signNormal, sightBlocked, slide, spotName, standWorks, venueById, venueOf, walkable, yawToward, type SpotId, type Venue, type VenueId } from './layout';
+import { GACHA, GACHA_POSE, ARCADE_TITLES, BAR_BOARD_POSE, CABINETS, EYE, MACHINES, SIGN, SIGNS, SHORTS_POSTERS, START, VENUES, arcadePath, assignVenueWorks, cabinetPose, directoryEntries, facingYaw, inFrontOfBarBoard, inspectPose, newest, onFacade, overviewPose, placeUrl, reach, readCabinet, readPlace, readSpot, ro, route, signFront, signNormal, sightBlocked, slide, spotName, standWorks, venueById, venueOf, walkable, yawToward, type Cabinet, type SpotId, type Venue, type VenueId } from './layout';
 import { SIGN_MAP_ASPECT, drawSignMap } from './labels';
 import { ScenePicker } from './scene-picker';
 import { LOBBY_SECONDS } from './lobby';
@@ -105,7 +105,7 @@ document.querySelector('#app')!.innerHTML = `
     </a>`).join('')}
   </div>
   <div class="spots"><button class="spot" id="dots-machine" aria-label="닷츠 키캡 뽑기" title="한 번 눌러 키캡 뽑기" hidden></button></div>
-  <div class="spots" id="cabinets">${CABINETS.map((c) => `<button class="spot cabinet"${c.venue === 'bar' ? ' id="cabinet"' : ''} data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 StepChase 오락기에서 게임하기</span></button>`).join('')}</div>
+  <div class="spots" id="cabinets">${MACHINES.map((c) => `<button class="spot cabinet"${c === CABINETS[0] ? ' id="cabinet"' : ''} data-game="${c.game}" data-at="${c.venue}" hidden><span class="sr">${venueById(c.venue)!.name} 앞 ${ARCADE_TITLES[c.game]} 오락기에서 게임하기</span></button>`).join('')}</div>
   <aside class="sign-caption" hidden aria-hidden="true"></aside>
   <section class="front" id="front" aria-labelledby="front-title">
     <h2 class="sr" id="front-title"></h2>
@@ -148,7 +148,7 @@ document.querySelector('#app')!.innerHTML = `
 </main>
 <section class="sign-sheet" id="sign-sheet" role="dialog" aria-modal="true" aria-labelledby="sign-sheet-title" tabindex="-1" hidden></section>
 <section class="venue" id="venue" hidden></section>
-<section class="arcade" id="arcade" role="dialog" aria-modal="true" aria-label="StepChase" tabindex="-1" hidden></section>`;
+<section class="arcade" id="arcade" role="dialog" aria-modal="true" tabindex="-1" hidden></section>`;
 
 const root = $('#street');
 const machine = $<HTMLButtonElement>('#dots-machine');
@@ -339,8 +339,7 @@ async function boot() {
   else if (speechAllowed && speechKind) Object.assign(rig, speechPreview(speechKind));
   // 주소에서 시작 위치를 읽는다: /piano-hall, /works/kenny-g. 작품 주소면 그 작품이 걸린 건물 앞으로
   const place = readPlace(location.pathname, location.search);
-  const atCabinet = isCabinetPath(location.pathname);
-  const cabinetVenue = (new URLSearchParams(location.search).get('at') as VenueId) || 'bar';
+  const atCabinet = readCabinet(location.pathname, location.search);
   const named = bySlug(place.work) ?? null;
   const v = atCabinet ? null : named ? venueById(workVenue(named))! : place.venue;
   // 장면 시각(?t=)은 작품 주소에서만 읽고, 주소에서는 지운다(입장 버튼에 그 시각을 보인다).
@@ -351,7 +350,7 @@ async function boot() {
   if (named && place.inside && linked !== 'seat') spotLink = { slug: named.slug, spot: linked };
   // 감상 주소(…/play)로 들어오면 건물 앞에 선다: 작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있다.
   // 옛 주소(/street?at=&work=)나 남은 쿼리는 지금 주소로 고쳐 쓴다
-  const here = atCabinet ? cabinetUrl(cabinetVenue) : placeUrl(v, named?.slug) + options();
+  const here = atCabinet ? cabinetUrl(atCabinet) : placeUrl(v, named?.slug) + options();
   if (location.pathname + location.search !== here) history.replaceState({}, '', here);
   const shot = SHOTS[new URLSearchParams(location.search).get('shot') ?? ''];
   if (shot) {
@@ -362,7 +361,7 @@ async function boot() {
     setMode('street');
   } else if (v) arrive(v, named ?? defaultWork(v), !!named);
   else {
-    if (atCabinet) Object.assign(rig, CABINET_POSES[cabinetVenue] ?? CABINET_POSE);
+    if (atCabinet) Object.assign(rig, cabinetPose(atCabinet));
     setMode('street');
   }
   // 셰이더를 막이 떠 있는 동안 미리 컴파일해 첫 프레임이 덜 멈추게 한다(#100)
@@ -1041,10 +1040,11 @@ const frontUrl = (v: Venue, w: Work | null, inside = false, spot: SpotId = 'seat
   const q = options();
   return placeUrl(v, w?.slug, inside) + q + (inside && spot !== 'seat' ? `${q ? '&' : '?'}room=${spot}` : '');
 };
-const cabinetUrl = (id: VenueId, play = false) => {
+const cabinetUrl = (c: Cabinet, play = false) => {
   const q = new URLSearchParams(options().slice(1));
-  if (id !== 'bar') q.set('at', id);
-  return (play ? CABINET_PLAY_PATH : CABINET_PATH) + (q.size ? `?${q}` : '');
+  // 게임마다 첫 오락기는 건물을 적지 않는다
+  if (c !== readCabinet(arcadePath(c.game))) q.set('at', c.venue);
+  return arcadePath(c.game, play) + (q.size ? `?${q}` : '');
 };
 
 function selectAt(v: Venue, w: Work | null) {
@@ -1063,9 +1063,11 @@ function openChoice(choice: Choice) {
     return approachDots(false);
   }
   if (choice.walk) return pick(choice.venue);
-  if (choice.slug === 'stepchase') {
-    activeCabinet = at?.id ?? 'cinema';
-    if (!at) standAt(CABINET_POSES[activeCabinet]);
+  const machines = MACHINES.filter((c) => c.game === choice.slug);
+  if (machines.length) {
+    // 건물 앞이면 그 건물 쪽 오락기로 켜고, 거리에서는 그 게임의 첫 오락기 앞으로 옮겨 선다
+    activeCabinet = machines.find((c) => c.venue === at?.id) ?? machines[0];
+    if (!at) standAt(cabinetPose(activeCabinet));
     enterArcade();
     return;
   }
@@ -1679,16 +1681,16 @@ addEventListener('popstate', () => {
     leaveArcade(true, home);
     if (home) return;
   }
-  if (isCabinetPath(location.pathname)) {
+  const cabinet = readCabinet(location.pathname, location.search);
+  if (cabinet) {
     if (at) {
       at = null;
       delete root.dataset.at;
       world.setSelected(null);
     }
     if (mode === 'travel') travel = null;
-    const id = ((new URLSearchParams(location.search).get('at') || 'bar') as VenueId);
-    history.replaceState({}, '', cabinetUrl(id));
-    if (!params.has('shot')) Object.assign(rig, CABINET_POSES[id] ?? CABINET_POSE);
+    history.replaceState({}, '', cabinetUrl(cabinet));
+    if (!params.has('shot')) Object.assign(rig, cabinetPose(cabinet));
     setMode('street');
     frame(performance.now());
     return;
@@ -1736,16 +1738,25 @@ function approachDots(draw: boolean) {
 machine.onclick = () => { if (!machine.hidden) approachDots(true); };
 
 let arcadeSession: AbortController | null = null;
-let activeCabinet: VenueId = 'bar';
-let stepChase: ReturnType<typeof import('../games/stepchase').mountStepChase> | null = null;
-cabinets.forEach((button) => button.onclick = () => {
+let activeCabinet = MACHINES[0];
+let arcadeGame: { dispose(): void } | null = null;
+// 게임 코드는 오락기를 켤 때 받는다
+const mountGame: Record<Cabinet['game'], (screen: HTMLElement, bus: ReturnType<typeof wake>) => Promise<() => { dispose(): void }>> = {
+  stepchase: async (screen, bus) => {
+    const { mountStepChase } = await import('../games/stepchase');
+    return () => mountStepChase(screen, { audio: bus.ctx, output: bus.work, high: world.high });
+  },
+  'jongno-gugu': async (screen, bus) => {
+    const { mountJongnoGugu } = await import('../games/jongno-gugu');
+    return () => mountJongnoGugu(screen, { audio: bus.ctx, output: bus.work, high: world.high, link: location.origin + arcadePath('jongno-gugu') });
+  },
+};
+cabinets.forEach((button, i) => button.onclick = () => {
   if (root.inert || mode !== 'street' || button.hidden) return;
-  const id = button.dataset.at as VenueId;
-  const cabinetSpec = CABINETS.find((c) => c.venue === id)!;
-  activeCabinet = id;
+  activeCabinet = MACHINES[i];
   sound.wake();
-  if (Math.hypot(rig.x - cabinetSpec.x, rig.z - cabinetSpec.z) <= 3.5) enterArcade();
-  else goTo(CABINET_POSES[id], enterArcade, true);
+  if (Math.hypot(rig.x - activeCabinet.x, rig.z - activeCabinet.z) <= 3.5) enterArcade();
+  else goTo(cabinetPose(activeCabinet), enterArcade, true);
 });
 
 function enterArcade() {
@@ -1757,7 +1768,8 @@ function enterArcade() {
   stop();
   setMode('arcade');
   root.inert = true;
-  pushPlay({ street: 'arcade', at: activeCabinet }, cabinetUrl(activeCabinet, true));
+  pushPlay({ street: 'arcade', at: activeCabinet.venue }, cabinetUrl(activeCabinet, true));
+  arcade.setAttribute('aria-label', ARCADE_TITLES[activeCabinet.game]);
   arcade.hidden = false;
   arcade.innerHTML = `
     <header class="arcade-top"><button type="button">거리로 나가기</button></header>
@@ -1773,11 +1785,11 @@ function enterArcade() {
     leaveArcade();
   }, { signal });
   arcade.focus({ preventScroll: true });
-  void import('../games/stepchase').then(({ mountStepChase }) => {
+  void mountGame[activeCabinet.game](screen, bus).then((mount) => {
     if (signal.aborted) return;
     screen.replaceChildren();
-    stepChase = mountStepChase(screen, { audio: bus.ctx, output: bus.work, high: world.high });
-    if (document.activeElement === arcade) screen.querySelector<HTMLElement>('.stepchase')?.focus({ preventScroll: true });
+    arcadeGame = mount();
+    if (document.activeElement === arcade) (screen.firstElementChild as HTMLElement).focus({ preventScroll: true });
   }).catch(() => {
     if (!signal.aborted) screen.innerHTML = '<p role="status">오락기를 켜지 못했습니다.</p>';
   });
@@ -1787,8 +1799,8 @@ function leaveArcade(fromHistory = false, home = false) {
   if (mode !== 'arcade') return;
   arcadeSession?.abort();
   arcadeSession = null;
-  stepChase?.dispose();
-  stepChase = null;
+  arcadeGame?.dispose();
+  arcadeGame = null;
   arcade.hidden = true;
   arcade.replaceChildren();
   root.inert = false;
@@ -1802,7 +1814,7 @@ function leaveArcade(fromHistory = false, home = false) {
   frame(performance.now());
   if (home) return;
   if (at) focusSelection();
-  else cabinets.find((b) => b.dataset.at === activeCabinet)?.focus({ preventScroll: true });
+  else cabinets[MACHINES.indexOf(activeCabinet)].focus({ preventScroll: true });
   if (!fromHistory) history.back();
 }
 
@@ -1878,7 +1890,7 @@ function place() {
   const A = world.anchors;
   const live = mode === 'street' || mode === 'front' || mode === 'travel';
   cabinets.forEach((button, i) => {
-    const c = CABINETS[i], dx = rig.x - c.x, dz = rig.z - c.z;
+    const c = MACHINES[i], dx = rig.x - c.x, dz = rig.z - c.z;
     const visible = mode === 'street' && !params.has('shot') && Math.hypot(dx, dz) < 13
       && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) > 0.45;
     putQuad(button, visible ? world.cabinet[i] : null);

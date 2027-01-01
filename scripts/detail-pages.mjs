@@ -4,7 +4,7 @@
 import { readFile, mkdir, writeFile, access, cp } from 'node:fs/promises';
 import { streetChars, workChars } from './street-font-chars.mjs';
 // layout.ts는 다른 모듈을 가져오지 않아 Node가 타입만 지우고 바로 읽는다(Node 22.18 이상)
-import { BAR_CHALK_CAPACITY, CABINET_PATH, CABINET_PLAY_PATH, VENUES, assignVenueWorks, placeUrl, standWorks, venueOf } from '../src/street/layout.ts';
+import { BAR_CHALK_CAPACITY, ARCADE_TITLES, VENUES, arcadePath, assignVenueWorks, placeUrl, standWorks, venueOf } from '../src/street/layout.ts';
 
 const works = JSON.parse(await readFile('src/data/works.json', 'utf8'));
 // 거리용 부분 글꼴(src/street/fonts, #102)에 빠진 글자: 작품 데이터의 글자가 빠졌으면 멈추고(간판에 그려진다), 소스의 글자는 알린다
@@ -104,9 +104,14 @@ await put('/', home.replace('</head>', `<link rel="preload" as="image" media="(a
   </head>`));
 // 옛 주소(/street?at=&work=): 배포에서는 vercel.json이 영구 리다이렉트하고, 그 밖에서는 거리가 열려 주소를 고쳐 쓴다
 await put('/street', home);
-const cabinet = page(streetTpl, { title: `StepChase · ${site}`, desc: '광장 서쪽 오락기에서 하는 3D 계단 추격전.', url: abs(CABINET_PATH) });
-await put(CABINET_PATH, cabinet);
-await put(CABINET_PLAY_PATH, cabinet);
+for (const [game, desc, img] of [
+  ['stepchase', '거리 오락기에서 하는 3D 계단 추격전.'],
+  ['jongno-gugu', '소개팅 가는 길, 낙원동 비둘기를 피해 깨끗한 옷으로 익선동까지 가는 만화풍 3D 게임.', '/jongno-gugu/og.jpg'],
+]) {
+  const html = page(streetTpl, { title: `${ARCADE_TITLES[game]} · ${site}`, desc, img, url: abs(arcadePath(game)) });
+  await put(arcadePath(game), html);
+  await put(arcadePath(game, true), html);
+}
 const newestFirst = [...works].sort((a, b) => b.featuredOrder - a.featuredOrder);
 for (const v of VENUES) {
   const here = newestFirst.filter((w) => venueOf(w) === v.id);

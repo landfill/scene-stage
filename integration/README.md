@@ -30,12 +30,13 @@
 
 ## 거리의 게임
 
-홀덤카페 STEAM & SPADES(`/card-room`)와 광장 서쪽의 오락기(`/games/stepchase`)에서 합니다. 거리 게임은 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
+홀덤카페 STEAM & SPADES(`/card-room`)와 건물 앞 오락기(`/games/stepchase`, `/games/jongno-gugu`)에서 합니다. 거리 게임은 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
 
 | 게임 | 보관 파일과 출처 | 실행 환경과 자산 | 이식 |
 | --- | --- | --- | --- |
 | 홀덤 복기 테이블 | [원본 HTML](sources/holdem-table.html.gz) · [공개 Artifact](https://claude.ai/artifact/11cd5MiBS7hYTxDSrqCyhw) | HTML 한 장(65KB): 텍사스 홀덤 6·9인 토너먼트(봇 5·8명, 8판마다 블라인드 인상), 승률(몬테카를로)·팟 오즈 채점, 169칸 프리플랍 승률 표, 용어집, Web Audio 합성 효과음, 구글 글꼴(Do Hyeon, IBM Plex Sans KR, IBM Plex Mono). 이미지·오디오 파일 없음 | `src/games/holdem/`. 원본 토너먼트와 채점 방식을 유지하고 화면에 맞춰 패와 조작 줄을 배치합니다. 복기 노트는 큰 화면에서는 옆에, 작은 화면에서는 별도 서랍에 표시합니다. 거리와 오디오를 공유하고 퇴장할 때 게임 상태를 저장합니다. 글꼴은 `@fontsource`로 담았습니다. |
 | StepChase | [원본 묶음](sources/stepchase.tar.gz) · [landfill/StepChase 기준 커밋](https://github.com/landfill/StepChase/tree/7f555bfd3718e9658ae792c2c5ee2e4c7a83756c) · [공개 사이트](https://step-chase.vercel.app/) | TypeScript, Three.js 0.172, Web Audio 합성. 계단·구름·캐릭터·효과음을 코드로 만듭니다. 묶음은 기준 커밋의 `git archive`입니다. | `src/games/stepchase/`에 선두(P2)·추격자(P1) 캠페인과 훈련·저장, 온라인 2인 대전을 옮겼습니다. Three.js는 거리의 0.178을 쓰고, CSS와 입력을 게임 화면에 가뒀습니다. 화면 크기를 관찰해 렌더러를 맞추고 공유 출력단으로 소리를 냅니다. 온라인 모드를 고르면 Trystero를 따로 불러 원본의 공개 로비에 접속합니다. 로컬 2인 분할 대전은 원본 묶음에 보관되어 있습니다. [출처와 글꼴 라이선스](../public/THIRD_PARTY_NOTICES.md) |
+| 종로 구구주의보 | 보관 묶음 없음 · [공개 사이트](https://jongno-gugu.vercel.app/) · 비공개 저장소 `landfill/jongno-gugu` 커밋 `5de1021` | TypeScript, Three.js 0.188, esbuild. 미리 구운 골목·인물·비둘기 모델과 그림(`world.json`, PNG 네 장), 합성해 구운 음악과 비둘기 울음(MP3 세 개), 실시간 만화 렌더러(먹선·망점·해칭), Web Audio 효과음 | `src/games/jongno-gugu/`. 게임 진행(`game.ts`, 원본 `main.ts`), 렌더러, HUD, 대사, 결과 카드는 원본 그대로이고 `index.html`과 `boot()`만 `index.ts`·`style.css`로 다시 썼습니다. id와 짧은 클래스가 많아 섀도 루트에 담았고, 창 크기 대신 오락기 화면 크기에 맞춥니다(`vw`·`vh`와 미디어 쿼리 → 컨테이너 쿼리). Three.js는 거리의 0.178을 쓰며, 원본이 통째로 끈 색 관리는 이 게임의 색에서만 변환을 건너뜁니다. 소리는 공유 컨텍스트와 출력단으로 냅니다. Esc는 안내 창과 인물 고르기에서 한 걸음 물러나고 그 밖에는 거리로 나갑니다(원본은 일시정지, 여기서는 P). 결과 카드에는 이 거리의 오락기 주소를 적습니다. 공개 배포본에 있는 자산만 `public/jongno-gugu/`에 그대로 담았고, 모델과 소리를 만드는 코드는 옮기지 않았습니다. 글꼴은 `@fontsource`입니다. |
 
 후보였던 다른 홀덤 페이지(`riverroom-holdem.surroundyou.chatgpt.site`)는 이 작업 환경에서 이름 해석이 되지 않아 내용을 확인하지 못했습니다. 코드를 직접 읽고 검증할 수 있는 위 Artifact를 골랐습니다.
 

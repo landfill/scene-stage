@@ -9,12 +9,12 @@ import { softwareRenderer } from '../player/stage-frames';
 import { additive, Batch } from './kit';
 import * as TX from './textures';
 import { buildDistrict, type DistrictOut, type Quad } from './district';
-import { buildCabinet, finishCabinets } from './cabinet';
+import { buildCabinet, cabinetArt, finishCabinets } from './cabinet';
 import { localTime, type StreetTime } from './local-time';
 import { buildGacha } from './gacha-machine';
 import { buildClocks } from './clocks';
 import { streetLighting } from './daylight';
-import { CABINETS } from './layout';
+import { MACHINES } from './layout';
 import { Mirror, wetGround, lightStreaks, type WetUniforms } from './wet';
 import { buildRoom, type Room, type RoomCtx } from './rooms';
 import { Lobby } from './lobby';
@@ -120,9 +120,9 @@ export class StreetWorld {
     loaded: new Map(),
     ready: Promise.resolve(),
   };
-  /** 모든 작품 표지를 받았거나(실패 포함) 할 때 풀린다. 기준 화면·계측 표가 기다린다 */
+  /** 모든 작품 표지와 오락기 그림을 받았거나(실패 포함) 할 때 풀린다. 기준 화면·계측 표가 기다린다 */
   get coversReady() {
-    return this.covers.ready;
+    return Promise.all([this.covers.ready, cabinetArt]);
   }
   private coverImage(slug: string) {
     const img = this.coverOf.get(slug)?.image as HTMLImageElement | undefined;
@@ -533,7 +533,7 @@ export class StreetWorld {
     const streaks = lightStreaks(this.district.highlights, wet.tWet.value, pbr.pavers.normalMap, this.high);
     this.scene.add(streaks);
     this.syncWatchedMarks();
-    this.cabinet = CABINETS.map((c) => buildCabinet(batch, this.scene, c));
+    this.cabinet = MACHINES.map((c) => buildCabinet(batch, this.scene, c));
     finishCabinets(this.scene);
     const clocks = buildClocks(batch, this.scene, mats);
     this.gacha = buildGacha(batch, this.scene, mats);

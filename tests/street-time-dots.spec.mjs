@@ -5,8 +5,8 @@ import { localDay } from '../src/street/dots-collection.ts';
 import { localTime } from '../src/street/local-time.ts';
 import { drawCap, caps } from '../src/street/keycaps.ts';
 import {
-  CABINET_POSES, CLOCK_TOWER, GACHA, GACHA_POSE, SIGNS, START, VENUES,
-  findRoute, inspectPose, overviewPose, route, signFront, slotBlocked, walkable,
+  CLOCK_TOWER, GACHA, GACHA_POSE, MACHINES, SIGNS, START, VENUES,
+  findRoute, inspectPose, overviewPose, route, signFront, slotBlocked, walkable, cabinetPose,
 } from '../src/street/layout.ts';
 
 test('같은 시각에서 시침·분침과 전광판을 계산한다', { tag: '@unit' }, () => {
@@ -68,7 +68,7 @@ test('시계탑과 기계를 통과하지 않고 기계 양옆에서 광장으�
 });
 
 test('기계에서 각 건물과 오락기까지 걸어가고 안내판과 포스터를 읽을 수 있다', { tag: '@unit' }, () => {
-  const destinations = [...VENUES.map(overviewPose), ...Object.values(CABINET_POSES)];
+  const destinations = [...VENUES.map(overviewPose), ...MACHINES.map(cabinetPose)];
   for (const goal of destinations) {
     let at = GACHA_POSE;
     for (const leg of route(at.x, at.z, goal.x, goal.z)) {

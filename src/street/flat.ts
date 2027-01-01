@@ -6,7 +6,7 @@ import { parseSceneTime, sceneStart, resumeAt } from '../player/resume';
 import { wake } from '../room/sound';
 import { flatGacha } from './flat-gacha';
 import { photoWalk } from './flat-walk';
-import { CABINET_PATH, CABINET_PLAY_PATH, isCabinetPath, readPlace, placeUrl, venueById, venueOf, type Venue } from './layout';
+import { ARCADE_TITLES, CABINETS, arcadePath, readCabinet, readPlace, placeUrl, venueById, venueOf, type ArcadeGame, type Venue } from './layout';
 import { loading } from './loading';
 import { arrivedAtStreet, exitToStreet, pushPlay, streetPageChanged } from './play-history';
 import { icon } from './marquees';
@@ -60,8 +60,10 @@ let link = new URLSearchParams(location.search).get('t');
 const linkSlug = readPlace(location.pathname, location.search).work;
 const find = (slug?: string | null) => works.find(w => w.slug === slug);
 const order = (v: Venue) => works.filter(w => venueOf(w) === v.id).sort((a, b) => b.featuredOrder - a.featuredOrder);
+const arcadeGame = (slug?: string): ArcadeGame | null => slug && slug in ARCADE_TITLES ? slug as ArcadeGame : null;
 const address = (play = false) => selected === 'stepchase'
-  ? (play ? CABINET_PLAY_PATH : CABINET_PATH) + (venue && venue.id !== 'cafe' ? '?at=' + venue.id : '')
+  ? arcadePath(selected, play) + (venue && venue.id !== 'cafe' ? '?at=' + venue.id : '')
+  : selected === 'jongno-gugu' ? arcadePath(selected)
   : placeUrl(venue, find(selected)?.slug, play);
 function startFor(w: Work): StartAt | undefined {
   if (link !== null && w.slug === linkSlug) return { t: sceneStart(parseSceneTime(link), w.runtime), from: 'link' };
@@ -90,16 +92,18 @@ function outside(v: Venue | null, direction = 0) {
 }
 function poster(v: Venue, slug?: string) {
   position(v, 'front');
-  const w = !v.game && slug !== 'stepchase' ? find(slug) ?? order(v)[0] : null;
-  selected = w?.slug ?? (slug === 'stepchase' ? slug : HOLDEM.slug);
-  const stairs = selected === 'stepchase';
-  front.querySelector('.still-place')!.textContent = stairs ? '거리 오락기' : v.name;
-  front.querySelector('h1')!.textContent = w?.title ?? (stairs ? 'StepChase' : HOLDEM.title);
+  const machine = arcadeGame(slug);
+  const w = !v.game && !machine ? find(slug) ?? order(v)[0] : null;
+  selected = w?.slug ?? machine ?? HOLDEM.slug;
+  front.querySelector('.still-place')!.textContent = machine ? '거리 오락기' : v.name;
+  front.querySelector('h1')!.textContent = w?.title ?? (machine ? ARCADE_TITLES[machine] : HOLDEM.title);
   front.querySelector('.still-byline')!.textContent = w?.byline ?? '';
-  front.querySelector('p')!.textContent = w ? w.subtitle + '  ·  ' + clock(w.runtime, false) : stairs ? '2D 계단 오르기' : HOLDEM.line;
+  front.querySelector('p')!.textContent = w ? w.subtitle + '  ·  ' + clock(w.runtime, false)
+    : machine === 'stepchase' ? '2D 계단 오르기' : machine ? 'WebGL 2로 그리는 3D 게임이라 이 브라우저에서는 켤 수 없어요' : HOLDEM.line;
+  enter.hidden = machine === 'jongno-gugu';
   const start = w && startFor(w);
   enter.querySelector('span')!.textContent = !w ? '게임하기' : start?.t ? clock(start.t, false) + '부터 보기' : '감상하기';
-  front.querySelector('.still-list')!.textContent = v.game || stairs ? '게임 목록' : '작품 목록';
+  front.querySelector('.still-list')!.textContent = v.game || machine ? '게임 목록' : '작품 목록';
 }
 function playWork(w: Work, switching = false) {
   const v = venue!;
@@ -152,14 +156,18 @@ function route() {
   const p = readPlace(path, location.search);
   const w = find(p.work);
   const v = w ? venueById(venueOf(w)) : p.venue;
-  if (isCabinetPath(path)) poster(venueById(new URLSearchParams(location.search).get('at')) ?? venueById('cafe')!, 'stepchase');
+  const game = readCabinet(path)?.game;
+  // 오락기를 다른 게임으로 바꾼 건물의 옛 주소는 카드룸 앞 StepChase로 연다
+  const spot = CABINETS.find(c => c.venue === new URLSearchParams(location.search).get('at'))?.venue ?? 'cafe';
+  if (game === 'stepchase') poster(venueById(spot)!, game);
+  else if (game) poster(venueById('hall')!, game);
   else if (v) poster(v, w?.slug);
   else outside(venue);
 }
 function inspect(v: Venue, slug?: string) {
   const replace = !front.hidden;
   // 같은 문을 다시 누르면 방금 감상한 작품으로 돌아간다. 오락기는 문과 별개다.
-  poster(v, slug ?? (v === venue && selected !== 'stepchase' ? selected : undefined));
+  poster(v, slug ?? (v === venue && !arcadeGame(selected) ? selected : undefined));
   if (replace) history.replaceState(history.state, '', address());
   else history.pushState({ street: 'front' }, '', address());
   streetPageChanged();
@@ -197,7 +205,7 @@ function choose(c: Choice) {
   play();
 }
 front.querySelector<HTMLButtonElement>('#back')!.onclick = back;
-front.querySelector<HTMLButtonElement>('.still-list')!.onclick = () => { if (venue) program.browse(selected === 'stepchase' ? 'cafe' : venue.id); };
+front.querySelector<HTMLButtonElement>('.still-list')!.onclick = () => { if (venue) program.browse(arcadeGame(selected) ? 'cafe' : venue.id); };
 enter.onclick = play;
 addEventListener('keydown', ev => {
   if (ev.key !== 'Escape' || ev.defaultPrevented || program.open) return;
