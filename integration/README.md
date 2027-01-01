@@ -30,7 +30,7 @@
 
 ## 거리의 게임
 
-홀덤카페 STEAM & SPADES(`/card-room`)와 건물 앞 오락기(`/games/stepchase`), 피아노홀 오른쪽 앞마당의 오락기(`/games/jongno-gugu`)에서 합니다. 거리 게임은 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
+홀덤카페 STEAM & SPADES(`/card-room`)와 건물 앞 오락기(`/games/stepchase`, `/games/jongno-gugu`)에서 합니다. 거리 게임은 작품 목록(`works.json`)과 공통 플레이어 계약 밖에 두었습니다.
 
 | 게임 | 보관 파일과 출처 | 실행 환경과 자산 | 이식 |
 | --- | --- | --- | --- |

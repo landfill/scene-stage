@@ -105,7 +105,7 @@ await put('/', home.replace('</head>', `<link rel="preload" as="image" media="(a
 // 옛 주소(/street?at=&work=): 배포에서는 vercel.json이 영구 리다이렉트하고, 그 밖에서는 거리가 열려 주소를 고쳐 쓴다
 await put('/street', home);
 for (const [game, desc, img] of [
-  ['stepchase', '광장 서쪽 오락기에서 하는 3D 계단 추격전.'],
+  ['stepchase', '거리 오락기에서 하는 3D 계단 추격전.'],
   ['jongno-gugu', '소개팅 가는 길, 낙원동 비둘기를 피해 깨끗한 옷으로 익선동까지 가는 만화풍 3D 게임.', '/jongno-gugu/og.jpg'],
 ]) {
   const html = page(streetTpl, { title: `${ARCADE_TITLES[game]} · ${site}`, desc, img, url: abs(arcadePath(game)) });

@@ -6,7 +6,7 @@ import { parseSceneTime, sceneStart, resumeAt } from '../player/resume';
 import { wake } from '../room/sound';
 import { flatGacha } from './flat-gacha';
 import { photoWalk } from './flat-walk';
-import { ARCADE_TITLES, arcadePath, readCabinet, readPlace, placeUrl, venueById, venueOf, type ArcadeGame, type Venue } from './layout';
+import { ARCADE_TITLES, CABINETS, arcadePath, readCabinet, readPlace, placeUrl, venueById, venueOf, type ArcadeGame, type Venue } from './layout';
 import { loading } from './loading';
 import { arrivedAtStreet, exitToStreet, pushPlay, streetPageChanged } from './play-history';
 import { icon } from './marquees';
@@ -157,7 +157,9 @@ function route() {
   const w = find(p.work);
   const v = w ? venueById(venueOf(w)) : p.venue;
   const game = readCabinet(path)?.game;
-  if (game === 'stepchase') poster(venueById(new URLSearchParams(location.search).get('at')) ?? venueById('cafe')!, game);
+  // 오락기를 다른 게임으로 바꾼 건물의 옛 주소는 카드룸 앞 StepChase로 연다
+  const spot = CABINETS.find(c => c.venue === new URLSearchParams(location.search).get('at'))?.venue ?? 'cafe';
+  if (game === 'stepchase') poster(venueById(spot)!, game);
   else if (game) poster(venueById('hall')!, game);
   else if (v) poster(v, w?.slug);
   else outside(venue);

@@ -1065,8 +1065,8 @@ function openChoice(choice: Choice) {
   if (choice.walk) return pick(choice.venue);
   const machines = MACHINES.filter((c) => c.game === choice.slug);
   if (machines.length) {
-    // 건물 앞이면 그 건물 쪽 오락기로 켜고, 거리에서는 들머리에서 가까운 오락기 앞으로 옮겨 선다
-    activeCabinet = machines.find((c) => c.venue === (at?.id ?? 'cinema')) ?? machines[0];
+    // 건물 앞이면 그 건물 쪽 오락기로 켜고, 거리에서는 그 게임의 첫 오락기 앞으로 옮겨 선다
+    activeCabinet = machines.find((c) => c.venue === at?.id) ?? machines[0];
     if (!at) standAt(cabinetPose(activeCabinet));
     enterArcade();
     return;
