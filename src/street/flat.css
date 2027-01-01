@@ -42,6 +42,7 @@ main.still { background:#101021; }
 .still-info p { margin:8px 0 24px; font:clamp(15px,1.25vw,21px)/1.4 var(--text); color:#ede2da; }
 .still-controls { display:flex; gap:10px; }
 .still-controls button { min-height:48px; padding:0 22px; display:flex; align-items:center; gap:8px; border-radius:28px; font-size:16px; }
+.still-controls button[hidden] { display:none; }
 .still-controls #enter { background:#ffde9e; color:#271b18; border:1px solid #ffe2ab; }
 .still-controls #enter:hover { background:#ffedc7; }
 .still-controls .still-list { background:#12111be8; border:1px solid #fce5c370; }

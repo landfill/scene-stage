@@ -35,7 +35,7 @@ test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 �
   const list = page.locator('.st-program');
   await page.keyboard.press('/');
   await expect(list).toBeVisible();
-  await expect(list.locator('[data-play]')).toHaveCount(works.length + 2);
+  await expect(list.locator('[data-play]')).toHaveCount(works.length + 3);
   const search = list.getByRole('searchbox');
   await search.fill('없는 작품');
   await expect(list.locator('[data-clear]')).toBeVisible();
@@ -60,7 +60,7 @@ test('거리 준비 중에도 장소와 작품을 찾고, 저장하고, 이어 �
   await expect(page.locator('.st-wait')).toBeHidden();
   await page.locator('.st-find').click();
   await page.locator('.st-dock [data-place=cafe]').click();
-  await expect(list.locator('[data-play]')).toHaveCount(2);
+  await expect(list.locator('[data-play]')).toHaveCount(3);
   await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
   await expect(page.locator('#street')).toHaveAttribute('data-mode', 'loading');

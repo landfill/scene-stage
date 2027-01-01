@@ -510,33 +510,64 @@ export const BAR_BOARD_POSE = {
   yaw: yawToward(-1.7, -0.61),
   pitch: -0.44,
 };
+/** 거리 오락기에서 하는 게임. 주소는 /games/{id} */
+export type ArcadeGame = 'stepchase' | 'jongno-gugu';
+export const ARCADE_TITLES: Record<ArcadeGame, string> = { stepchase: 'StepChase', 'jongno-gugu': '종로 구구주의보' };
+export interface Cabinet {
+  game: ArcadeGame;
+  /** 앞마당에 세워 둔 건물 */
+  venue: VenueId;
+  x: number;
+  z: number;
+  yaw: number;
+  width: number;
+  height: number;
+  /** 앞에 서는 거리(없으면 2.85)와 고개(없으면 -0.25) */
+  stand?: number;
+  pitch?: number;
+}
 /** 광장 서쪽 남쪽 화단 안쪽. 화면은 광장을 향해 조금 북쪽으로 돌려 둔다. */
-export const CABINET = { x: -12.55, z: -6.2, yaw: 1.8, width: 0.82, height: 1.84, venue: 'bar' as VenueId };
+export const CABINET: Cabinet = { game: 'stepchase', x: -12.55, z: -6.2, yaw: 1.8, width: 0.82, height: 1.84, venue: 'bar' };
 /**
- * 각 건물 앞마당 가장자리. 문·포스터·안내판·입간판 시선과 카드룸 이스터에그 공간을 비우고,
+ * StepChase 오락기 다섯 대. 각 건물 앞마당 가장자리. 문·포스터·안내판·입간판 시선과 카드룸 이스터에그 공간을 비우고,
  * 다가오는 주된 동선(광장 (0, -4), 들머리 길 (0.3, 22))에서 화면이 보이게 방향(yaw)을 맞춘다.
  */
-export const CABINETS = [
+export const CABINETS: Cabinet[] = [
   CABINET,
-  { x: -8.5, z: -20.5, yaw: 0, width: 0.82, height: 1.84, venue: 'hall' as VenueId },
+  { game: 'stepchase', x: -8.5, z: -20.5, yaw: 0, width: 0.82, height: 1.84, venue: 'hall' },
   // 극장 남쪽 데크 앞 가장자리: 길 한가운데와 극장 안내판(2.8, 16.6) 시선을 비우고 들머리 길 (0.3, 22) 쪽으로 돌린다.
-  { x: 2.6, z: 12.5, yaw: -1.0, width: 0.82, height: 1.84, venue: 'cinema' as VenueId },
+  { game: 'stepchase', x: 2.6, z: 12.5, yaw: -1.0, width: 0.82, height: 1.84, venue: 'cinema' },
   // 광장 동쪽 남쪽 화단 앞: 광장 안내판 왼쪽으로 시선을 비워 광장 (0, -4)과 카드룸 앞 모두에서 화면이 보인다.
-  { x: 12.3, z: -7.8, yaw: -1.8, width: 0.82, height: 1.84, venue: 'cafe' as VenueId },
+  { game: 'stepchase', x: 12.3, z: -7.8, yaw: -1.8, width: 0.82, height: 1.84, venue: 'cafe' },
   // 갤러리 남쪽 콘크리트 벽 앞 서쪽 인도: 문·포스터·자전거 거치대·볼라드·들머리 안내판 시선을 비우고 들머리 길 (0.3, 22)과 갤러리 앞을 향한다.
-  { x: -3.4, z: 19.5, yaw: 1.92, width: 0.82, height: 1.84, venue: 'gallery' as VenueId },
+  { game: 'stepchase', x: -3.4, z: 19.5, yaw: 1.92, width: 0.82, height: 1.84, venue: 'gallery' },
 ];
-export const CABINET_POSES = Object.fromEntries(CABINETS.map((c) => {
-  const face = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
-  return [c.venue, { x: c.x + face.x * 2.85, z: c.z + face.z * 2.85, yaw: c.yaw, pitch: -0.25 }];
-})) as Record<VenueId, { x: number; z: number; yaw: number; pitch: number }>;
-export const CABINET_POSE = CABINET_POSES.bar;
-export const CABINET_PATH = '/games/stepchase';
-export const CABINET_PLAY_PATH = CABINET_PATH + '/play';
-export const isCabinetPath = (path: string) => {
-  const clean = path.replace(/\/$/, '');
-  return clean === CABINET_PATH || clean === CABINET_PLAY_PATH;
+/**
+ * 〈종로 구구주의보〉 오락기 한 대. 88번가 피아노홀 오른쪽 앞마당, 왼쪽 StepChase의 맞은편이다.
+ * 들머리 길에서 광장에 들어서면 조각 오른쪽, 큰 나무 줄기 왼쪽으로 화면이 보이게 그쪽으로 돌려 둔다(앞자리가 나무 둘레 벤치에 걸리지도 않는다).
+ * 피아노홀 포스터를 읽는 자리에서는 등 뒤라 포스터를 가리지 않는다. 간판 높이까지 담으려고 조금 더 물러서서 본다
+ */
+export const GUGU_CABINET: Cabinet = { game: 'jongno-gugu', x: 8.5, z: -20.5, yaw: -0.45, width: 0.82, height: 2.17, venue: 'hall', stand: 3.3, pitch: -0.115 };
+/** 거리의 오락기 모두 */
+export const MACHINES: Cabinet[] = [...CABINETS, GUGU_CABINET];
+/** 오락기 화면을 마주 보고 서는 자리 */
+export const cabinetPose = (c: Cabinet) => {
+  const d = c.stand ?? 2.85;
+  return { x: c.x + Math.sin(c.yaw) * d, z: c.z + Math.cos(c.yaw) * d, yaw: c.yaw, pitch: c.pitch ?? -0.25 };
 };
+export const CABINET_POSES = Object.fromEntries(CABINETS.map((c) => [c.venue, cabinetPose(c)])) as Record<VenueId, ReturnType<typeof cabinetPose>>;
+export const CABINET_POSE = CABINET_POSES.bar;
+export const arcadePath = (game: ArcadeGame, play = false) => `/games/${game}${play ? '/play' : ''}`;
+export const ARCADE_PATHS = (Object.keys(ARCADE_TITLES) as ArcadeGame[]).flatMap((game) => [arcadePath(game), arcadePath(game, true)]);
+export const CABINET_PATH = arcadePath('stepchase');
+export const CABINET_PLAY_PATH = arcadePath('stepchase', true);
+/** 주소가 가리키는 오락기. 같은 게임이 여러 대면 ?at=건물로 고르고, 없거나 모르는 값이면 첫 대 */
+export function readCabinet(path: string, search = ''): Cabinet | null {
+  const clean = path.replace(/\/$/, '');
+  const same = MACHINES.filter((c) => clean === arcadePath(c.game) || clean === arcadePath(c.game, true));
+  const at = new URLSearchParams(search).get('at');
+  return same.find((c) => c.venue === at) ?? same[0] ?? null;
+}
 // 광장 서편 조각과 벤치 사이. 들머리 길 오른편은 가챠 앞과 뒤에 지날 틈을 남긴다.
 export const CLOCK_TOWER = { x: -6.15, z: -9.1, r: 1.47 };
 export const GACHA = { x: 1.59, z: 21.7, yaw: -0.38, r: 1.02 };
@@ -560,7 +591,7 @@ export const OBSTACLES: Circle[] = [
   { x: AFRAME.x, z: AFRAME.z, r: 0.45 },
   { x: BAR_AFRAME.x, z: BAR_AFRAME.z, r: 0.45 },
   { x: HILL_BARRICADE.x, z: HILL_BARRICADE.z, r: 0.58 },
-  ...CABINETS.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
+  ...MACHINES.map((c) => ({ x: c.x, z: c.z, r: 0.8 })),
   ...HALL_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
   ...BAR_STANDS.map((s) => ({ x: s.x, z: s.z, r: 0.55 })),
 ];
@@ -788,6 +819,7 @@ const WAYPOINTS = [
   { x: 2.4, z: 7 },
   { x: 11.5, z: -12 },
   { x: -11.5, z: -12 },
+  { x: 7.4, z: -22.4 }, // 피아노홀 오른쪽 포스터 벽 앞: 오락기 뒤로 드나드는 길
 ];
 /** a에서 b까지 갈 나(카메라)의 길(꺾는 점 목록, b 포함). 곧게 못 가면 가까운 경유지를 한두 개 고르고, 여의치 않으면 보행자 길 찾기를 쓴다 */
 export function route(ax: number, az: number, bx: number, bz: number) {

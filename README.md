@@ -35,6 +35,7 @@ Scene-Stage는 처음부터 이 구조로 기획한 서비스가 아닙니다.
 | 세 사람의 크리스마스(재즈바 공연) | [Claude Artifact](https://claude.ai/artifact/YHVvc8FXgV2tsZHZUJ2WXN) | 원본 3D 공연의 연주 동작과 48컷 카메라. 화면은 **2D 그림으로 다시 그림**([그림체](docs/christmas-trio-style/README.md)) | 원본 녹음(MP3) |
 | 피아노 독주회(아홉 곡) | Clairkeys 공개 악보, LilyPond 악보, MIDI | **이 서비스에서 새로 지음**: 로우폴리 공연장과 피아니스트 | 피아노 표본으로 실시간 연주, 〈세 사람의 크리스마스〉는 원본 녹음도 사용 |
 | 홀덤 복기 테이블(게임, 거리 전용) | Claude Artifact | DOM 카드 테이블 | Web Audio 효과음 |
+| 종로 구구주의보(게임, 거리 전용) | 정적 웹앱(비공개 저장소) | Three.js 만화풍 골목 | 합성해 구운 음악·비둘기 울음(MP3), Web Audio 효과음 |
 
 ### 원본을 옮긴 작품과 이 서비스에서 지은 작품
 
@@ -126,7 +127,7 @@ MIDI는 마디마다 셋째 박 무렵 페달을 떼어 두었다가 다음 마�
    index.html · src/street/                  video/index.html · src/main.ts · src/room/
    거리 → 안내판 → 건물 앞 → 감상실(3D 방)     선반 → 테이프 → 데크 → 브라운관
    /{건물}, /works/{slug}, /works/{slug}/play /video/works/{slug}, /video/works/{slug}/play
-   + 52번가 카드룸 게임(src/games/holdem/), 거리 오락기 StepChase(src/games/stepchase/), 둘 다 거리 전용
+   + 52번가 카드룸 게임(src/games/holdem/), 거리 오락기 StepChase(src/games/stepchase/)·종로 구구주의보(src/games/jongno-gugu/), 모두 거리 전용
 ```
 
 | | 거리 모드 | 비디오 가게 모드 |
@@ -146,6 +147,7 @@ MIDI는 마디마다 셋째 박 무렵 페달을 떼어 두었다가 다음 마�
 | `/piano-hall` `/jazz-bar` `/cinema` `/gallery` `/card-room` | 그 건물 앞(경로는 `src/street/layout.ts`의 `path`, 간판 이름이 바뀌어도 그대로) |
 | `/card-room/play` | 52번가 카드룸 테이블(작품 대신 게임인 건물만) |
 | `/games/stepchase`, `/games/stepchase/play` | 거리 오락기 앞(바로 들어오면 게임 대신 오락기 앞에 섬). `?at=hall`·`cinema`·`gallery`·`cafe`로 다른 건물 앞 오락기, 없으면 재즈바 쪽 |
+| `/games/jongno-gugu`, `/games/jongno-gugu/play` | 88번가 피아노홀 오른쪽 앞마당의 〈종로 구구주의보〉 오락기 앞(바로 들어오면 게임 대신 오락기 앞에 섬) |
 | `/works/{slug}` | 그 작품이 걸린 건물 앞, 그 포스터를 고른 채로. 주소에 건물이 없어 작품이 다른 건물로 옮겨도 그대로 삼 |
 | `/works/{slug}/play` | 감상 중. 이 주소로 바로 들어오면 건물 앞에 섬(작품 소리는 입장을 누르는 제스처 안에서만 켤 수 있음) |
 | `/works/{slug}/play?t=95` | 장면 시각 링크([#123](https://github.com/landfill/scene-stage/issues/123)). 건물 앞에 서면 입장 버튼에 '1:35 장면부터'가 붙고, 들어가면 95초부터 재생. `95s`·`1m35s`도 읽음. 음수·숫자 아님·작품 길이 넘음이면 처음부터. 감상실 조작 줄의 링크 단추로 지금 장면의 링크를 복사 |
@@ -294,6 +296,7 @@ src/
   - **1번가 갤러리 One of One**(전시): 노출 콘크리트 사무동
   - **52번가 카드룸 Fifty-Two**: 광장 동쪽 화단 너머, 굴뚝이 솟은 붉은 벽돌 건물. 작품 대신 카드 테이블([홀덤 복기 테이블](integration/README.md))
   - **거리 오락기**: 다섯 건물 앞마당 가장자리에 하나씩(재즈바 쪽은 광장 서쪽 화단 안) StepChase 오락기. 누르면 그 앞으로 걸어가 바로 게임이 켜지고, **거리로 나가기**로 돌아옴. 3D 캠페인과 온라인 대전은 WebGL 2에서, 없으면 2D 싱글 플레이
+  - **〈종로 구구주의보〉 오락기**: 피아노홀 오른쪽 앞마당에 한 대. 비둘기가 앉은 노란 기계로, 광장에 들어서면 조각 오른쪽으로 화면이 보임. 소개팅에 가려고 낙원동 골목의 비둘기를 피해 익선동까지 걷는 75초 게임. 켤 때 약 16MB를 받음. WebGL 2가 없으면 프로그램에 나오지 않고, 주소로 들어오면 켤 수 없다고 안내([자리와 원본 비교](docs/jongno-gugu/README.md))
   - 위층 창은 평면 그림 대신 깊이 있는 방: 극장 영사·필름 보관실과 사무실, 52번가 카드룸 서재와 주인의 방(창가에 사람). 이 가운데 극장은 2층 상영관까지 걸어 올라가고, 감상 중에 영사실에도 올라가 볼 수 있음(아래 '24번가 극장은 감상실이 2층'). 나머지 지하·위층은 [#46](https://github.com/landfill/scene-stage/issues/46)
 
 | 단계 | 화면 | 주소 |
@@ -501,7 +504,7 @@ src/
 │   ├── marquees.ts             # 나침반의 다섯 번지 간판과 아이콘
 │   ├── play-history.ts         # 바로 재생할 때의 뒤로 가기 기록
 │   ├── flat.ts, flat.css, flat-walk.ts  # WebGL 2가 없을 때의 2D 사진 거리와 사진 사이 걷기
-│   ├── cabinet.ts              # 거리의 StepChase 오락기
+│   ├── cabinet.ts              # 거리의 오락기(StepChase, 종로 구구주의보)
 │   ├── ghost.ts                # 언덕의 숨은 장면(`?egg=ghost`)
 │   ├── sound.ts                # 거리 소리: 밤 공기, 발소리, 문, 영사기, 12번가 재즈바 웅성거림과 잔 소리, 감상실의 기다림(웅성거림·종·베이스 조율·영사기)
 │   └── style.css
@@ -512,6 +515,7 @@ src/
 │   │   ├── table.js            # 원본 <script>를 함수 하나로 감쌈
 │   │   ├── table.css           # 원본 스타일을 .whd 안으로 가둠
 │   │   └── markup.html         # 원본 <body>
+│   ├── jongno-gugu/            # 거리의 오락기에서 하는 〈종로 구구주의보〉(`/games/jongno-gugu`). 모델·그림·음원은 public/jongno-gugu
 │   └── stepchase/              # 거리의 오락기에서 하는 StepChase 게임(`/games/stepchase`)
 └── works/                      # 작품 모듈 — 비디오 가게 모드와 공용
 ```

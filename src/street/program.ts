@@ -4,7 +4,7 @@ import { HOLDEM } from '../games/holdem/meta';
 import { resumeAt } from '../player/resume';
 import { watchedMap, watchedText } from '../room/rental';
 import { setSfx, sfxEnabled, wake } from '../room/sound';
-import { VENUES, venueById, venueOf, type VenueId } from './layout';
+import { ARCADE_TITLES, VENUES, venueById, venueOf, type VenueId } from './layout';
 import { facade, icon, identity } from './marquees';
 import { gacha } from './gacha';
 import './program.css';
@@ -17,7 +17,8 @@ const items: Item[] = [
     slug: w.slug, title: w.title, caption: w.subtitle, venue: venueOf(w), work: w,
   })),
   { slug: HOLDEM.slug, title: HOLDEM.title, caption: HOLDEM.line, venue: 'cafe' },
-  { slug: 'stepchase', title: 'StepChase', caption: '거리 오락기 · 스텝체이스', venue: 'cafe' },
+  { slug: 'jongno-gugu', title: ARCADE_TITLES['jongno-gugu'], caption: '거리 오락기 · 비둘기 피하기', venue: 'cafe' },
+  { slug: 'stepchase', title: ARCADE_TITLES.stepchase, caption: '거리 오락기 · 스텝체이스', venue: 'cafe' },
 ];
 
 const key = 'ss-program-saved';
@@ -86,6 +87,7 @@ let pending: Choice | null = null;
 let onPick: ((c: Choice) => void) | undefined;
 let toggleSound: (() => void) | undefined;
 let failed = false;
+let still = false;
 let syncing = false;
 let afterBack: (() => void) | undefined;
 
@@ -97,6 +99,7 @@ function render() {
   const v = venueById(group);
   const visible = items.filter(i => {
     if (failed && !i.work) return false;
+    if (still && i.slug === 'jongno-gugu') return false; // WebGL 2가 있어야 켜지는 게임
     if (v && i.venue !== v.id) return false;
     if (group === 'saved' && !saved.has(i.slug)) return false;
     if (group === 'resume' && !positions.get(i.slug)) return false;
@@ -109,7 +112,7 @@ function render() {
   total.textContent = `${v?.name ?? (group === 'saved' ? '저장한 작품' : group === 'resume' ? '이어 볼 작품' : '전체')} · ${visible.length}`;
   list.innerHTML = visible.map(i => {
     const w = i.work, t = positions.get(i.slug), stamp = watched.get(i.slug);
-    const label = i.slug === 'stepchase' ? '거리 오락기' : venueById(i.venue)!.name;
+    const label = i.slug in ARCADE_TITLES ? '거리 오락기' : venueById(i.venue)!.name;
     const info = w ? (t ? `${clock(t, false)}부터 이어서` : stamp ? watchedText(stamp) : i.caption) : i.caption;
     const name = e(i.title);
     const byline = w?.byline ? e(w.byline) : '';
@@ -230,6 +233,7 @@ export const program = {
   get open() { return gacha.open || dialog.open || syncing; },
   browse: open,
   useStillView() {
+    still = true;
     panel.classList.add('st-still');
     help.textContent = matchMedia('(pointer: coarse)').matches
       ? '옆으로 밀어 걷고, 건물을 눌러보세요'

@@ -230,7 +230,7 @@ test('다섯 오락기 앞자리는 충돌을 피하고 각 건물 ID로 복귀�
 test('다른 건물 앞 오락기도 키보드로 게임을 열고 나가면 같은 자리와 초점으로 돌아온다', async ({ page }) => {
   for (const id of ['hall', 'cinema', 'cafe', 'gallery']) {
     await open(page, `${CABINET_PATH}?at=${id}&q=low&npc=0`);
-    const button = page.locator(`.cabinet[data-at="${id}"]`);
+    const button = page.locator(`.cabinet[data-game=stepchase][data-at="${id}"]`);
     await expect(button).toBeVisible();
     for (const input of ['click', 'keyboard']) {
       if (input === 'click') await button.click();
@@ -332,7 +332,7 @@ test('동선에서 갤러리·극장·카드룸 오락기에 다가가면 버튼
     await walkTo(page, x, z);
     const [cx, cz] = (await pose(page)).map(Number);
     await turnTo(page, Math.atan2(-(spec.x - cx), -(spec.z - cz)));
-    const button = page.locator(`.cabinet[data-at="${id}"]`);
+    const button = page.locator(`.cabinet[data-game=stepchase][data-at="${id}"]`);
     await expect(button, `${id} 오락기 버튼이 동선에서 보여야 한다`).toBeVisible();
     await activate(button);
     await expect(arcade(page).locator('[data-action="start-match"]')).toBeVisible({ timeout: 25_000 });

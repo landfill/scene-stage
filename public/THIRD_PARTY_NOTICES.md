@@ -12,15 +12,21 @@ Surroundyou의 [landfill/StepChase](https://github.com/landfill/StepChase)에서
 1인 캠페인과 온라인 2인 대전을 옮겼습니다. 기준 커밋에서 별도 소프트웨어 라이선스 표기를 찾지 못했습니다.
 [공개 원본 서비스](https://step-chase.vercel.app/)
 
-## StepChase 글꼴
+## 종로 구구주의보
 
-Black Han Sans, Noto Sans KR, Orbitron은 Fontsource에서 받았습니다.
-세 글꼴이 배포하는 SIL Open Font License 1.1 전문과 각 저작권 표기를 아래에 싣습니다.
+Surroundyou의 [종로 구구주의보](https://jongno-gugu.vercel.app/)에서 게임 코드와 구운 모델·그림·음원을 옮겼습니다.
+Three.js(MIT, Copyright © 2010-2026 three.js authors)와 아래 Black Han Sans, Do Hyeon 글꼴을 사용합니다.
+
+## 오락기 글꼴
+
+StepChase의 Black Han Sans, Noto Sans KR, Orbitron과 종로 구구주의보의 Black Han Sans, Do Hyeon은 Fontsource에서 받았습니다.
+네 글꼴이 배포하는 SIL Open Font License 1.1 전문과 각 저작권 표기를 아래에 싣습니다.
 
 ```text
 Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
 Google Inc.
 Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron)
+Copyright 2018 The Do Hyeon Project Authors
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
